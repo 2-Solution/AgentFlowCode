@@ -1244,3 +1244,15 @@ h1 + .card:has(> .section-disclosure:only-child > :only-child) {
 .item-plan { flex-wrap: nowrap; }
 .item-plan .af-input { padding: 4px 8px; max-width: 10rem; min-height: 0; height: auto; }
 .item-plan .af-input.plan-wave { width: 4.2rem; }
+/* The dialog is narrow: an item takes two lines, its name and its settings. */
+.plan-editor { max-height: 38vh; }
+.plan-editor thead { display: none; }
+.plan-editor table, .plan-editor tbody { display: block; }
+.plan-editor tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.plan-editor .af-table td { display: flex; align-items: center; gap: 4px; padding: 0; border: 0; white-space: nowrap; }
+.plan-editor .af-table td:nth-child(2) { flex: 1 1 calc(100% - 90px); flex-wrap: wrap; white-space: normal; }
+.plan-editor td:nth-child(2) .hint { flex-basis: 100%; }
+.plan-editor td:nth-child(3)::before { content: "Wave"; }
+.plan-editor td:nth-child(6)::before { content: "waits for"; }
+.plan-editor .af-input { padding: 4px 8px; max-width: 9.5rem; min-height: 0; height: auto; }
+.plan-editor .af-input.plan-wave { width: 3.8rem; }
