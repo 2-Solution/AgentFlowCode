@@ -15,8 +15,12 @@ RUN dotnet restore src/AgentFlowCode.Api/AgentFlowCode.Api.csproj
 
 # Then the sources.
 COPY src/ src/
+# Publish WITH restore (see the Web Dockerfile): publishing --no-restore on
+# top of the csproj-only pre-restore left Blazor framework static web
+# assets unresolved; the API does not serve them today, but the sequence
+# stays fragile.
 RUN dotnet publish src/AgentFlowCode.Api/AgentFlowCode.Api.csproj \
-    -c Release -o /app/publish --no-restore
+    -c Release -o /app/publish
 
 # Runtime stage: ASP.NET runtime image (LTS), non-root user.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

@@ -16,8 +16,13 @@ RUN dotnet restore src/AgentFlowCode.Web/AgentFlowCode.Web.csproj
 
 # Then the sources.
 COPY src/ src/
+# Publish WITH restore: restoring against only the csproj files (the cache
+# pre-step above) and then publishing with --no-restore leaves the Blazor
+# framework static web assets (_framework/blazor.web.js) unresolved — the
+# browser gets a 404, the SignalR circuit never connects and every button
+# on every page does nothing (observed 2027-01-01).
 RUN dotnet publish src/AgentFlowCode.Web/AgentFlowCode.Web.csproj \
-    -c Release -o /app/publish --no-restore
+    -c Release -o /app/publish
 
 # Runtime stage: ASP.NET runtime image (LTS), non-root user.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
