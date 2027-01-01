@@ -1,14 +1,23 @@
 @page "/tasks/{taskId:guid}"
 @rendermode InteractiveServer
+@implements IAsyncDisposable
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 @inject RunEventClient RunEvents
-@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@* The run page (ADR 0030): AgentFlow's task page - header, live canvas with
+   the question dialog over it, activity panel, details drawer, live activity. *@
+
+<PageTitle>@(_task?.Title ?? _run?.Graph.Title ?? "Run")</PageTitle>
 
 @if (_run is null)
 {
-    @if (_notFound)
+    @if (_loadError is not null)
+    {
+        <p class="error-text">@_loadError</p>
+    }
+    else if (_notFound)
     {
         <p>No run found for this task yet. <a href="/">Back to tasks</a></p>
     }
@@ -19,49 +28,99 @@
 }
 else
 {
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--space-4);">
-        <h1 style="margin:0;">@_run.Graph.Title</h1>
-        <div style="display:flex; gap: var(--space-2); align-items:center;">
-            <span class="badge @StateBadgeClass(_run.State)">@_run.State</span>
-            <button class="btn" @onclick="StartNewRunAsync" disabled="@_starting">Start new run</button>
-        </div>
-    </div>
+    var cards = Cards();
+    var shown = cards.FirstOrDefault(c => c.Id == (_selected ?? RunCanvasGraph.Focus(cards).FirstOrDefault()));
+    var dialog = IsOver ? null : RunCardMapper.DialogQuestion(_run.Graph, _run.Questions);
+    var approval = IsOver ? null : cards.FirstOrDefault(c => c.State == RunCardState.WaitingForApproval);
 
-    @* Issue #15: the open question is an overlay card anchored bottom-right
-       INSIDE the canvas container (.run-canvas-overlay, position absolute),
-       so it no longer pushes the graph down. Below 900 px the same card
-       falls back to the stacked flow under the canvas (media query). *@
-    <div class="run-canvas-overlay">
-        <RunGraph Graph="_run.Graph" ActiveNodeId="_run.CurrentNodeId" NodeRuns="_run.Nodes" RunState="_run.State" />
-
-        @if (_openQuestion is not null)
-        {
-            <RunQuestionPanel Question="_openQuestion" Error="AnswerError" OnAnswer="AnswerAsync" />
-        }
-    </div>
-
-    @* Secondary in flow (issue #15): compact collapsible event log, closed
-       by default so it never competes with the graph. *@
-    <div class="card events-card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div class="section-label" style="margin:0; border-bottom:none; padding-bottom:0;">Events</div>
-            <button type="button" class="btn btn-small" @onclick="() => _eventsOpen = !_eventsOpen"
-                    aria-expanded="@_eventsOpen.ToString().ToLowerInvariant()">
-                @(_eventsOpen ? "Hide" : "Show")
-            </button>
-        </div>
-        @if (_eventsOpen)
-        {
-            <div class="event-log">
-                @foreach (var evt in _run.Events.AsEnumerable().Reverse())
-                {
-                    <div class="event-row">
-                        <span class="event-time">@evt.Timestamp.ToLocalTime().ToString("HH:mm:ss")</span>
-                        <span class="event-type">@evt.Type</span>
-                        <span>@evt.Message</span>
+    <div class="run-page af-look">
+        <div class="task-fold">
+            <header class="task-head">
+                <div class="task-head__text">
+                    <div class="task-head__title">
+                        <h1>@(_task?.Title ?? _run.Graph.Title)</h1>
+                        <span class="status-pill @PillTone"><i class="pulse-dot"></i>@Phase(cards)</span>
+                        @if (_task?.ProjectName is { } project)
+                        {
+                            <span class="status-pill">@project</span>
+                        }
                     </div>
-                }
+                    <p class="task-head__meta muted">
+                        @_run.Graph.Title · <span class="mono branch">run @_run.Id.ToString()[..8]</span>
+                        · iteration @(cards.Max(c => c.Iteration) + 1)
+                        · <ElapsedTime Since="_run.StartedAt" Until="@(IsOver ? _run.CompletedAt ?? _run.StartedAt : null)" />
+                    </p>
+                </div>
+                <div class="task-head__actions">
+                    <button type="button" class="@(_detailsOpen ? "active" : "")" aria-pressed="@(_detailsOpen ? "true" : "false")" @onclick="() => _detailsOpen = !_detailsOpen">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4" /><path d="M15 4v16" /></svg>
+                        Details
+                    </button>
+                    @if (approval is not null)
+                    {
+                        <button type="button" class="primary" @onclick="() => ShowDetails(approval.Id)">Review @approval.Title</button>
+                    }
+                    <button type="button" class="@(IsOver ? "primary" : "")" @onclick="StartNewRunAsync" disabled="@_starting">Start new run</button>
+                </div>
+            </header>
+
+            @if (_loadError is not null)
+            {
+                <div class="alert error" role="alert">@_loadError</div>
+            }
+            @if (_isOffline)
+            {
+                <div class="alert warn" role="status">Live updates are not available. Reload the page to see the latest state.</div>
+            }
+            @if (_run.ErrorMessage is not null)
+            {
+                <div class="alert error">@_run.ErrorMessage</div>
+            }
+            @if (_answerError is not null && dialog is null)
+            {
+                <div class="alert error" role="alert">@_answerError</div>
+            }
+
+            <div class="task-layout" @ref="_layout">
+                <RunGraph Graph="_run.Graph" NodeRuns="_run.Nodes" Questions="@(IsOver ? [] : _run.Questions)" RunState="@_run.State"
+                          SelectedNodeId="@shown?.Id" Locked="@(dialog is not null)"
+                          OnSelect="id => _selected = id" OnDetails="ShowDetails" OnAnswer="AnswerOnCardAsync">
+                    @if (dialog is not null)
+                    {
+                        <RunQuestionPanel @key="dialog.Id" Question="dialog" Error="@_answerError"
+                                          Title="@cards.FirstOrDefault(c => c.Id == dialog.NodeId)?.Title"
+                                          OnAnswer="answer => AnswerAsync(dialog, answer)" />
+                    }
+                </RunGraph>
+                <aside class="side">
+                    <div class="split-handle" @ref="_split" role="separator" aria-orientation="vertical" tabindex="0"
+                         aria-label="Resize the activity panel" aria-valuemin="380" aria-valuemax="640"></div>
+                    <div class="panel">
+                        @if (shown is not null)
+                        {
+                            <RunActivityPanel Run="_run" Card="shown" Follow="@(_selected is null)"
+                                              FollowChanged="follow => _selected = follow ? null : shown.Id" />
+                        }
+                    </div>
+                </aside>
             </div>
+        </div>
+
+        <section class="panel activity" aria-label="Live activity">
+            <h2>Live activity</h2>
+            @foreach (var evt in _run.Events.OrderByDescending(e => e.Timestamp).Take(6))
+            {
+                <div @key="evt.Id" class="activity-row">
+                    <span class="dot @EventTone(evt.Type)" aria-hidden="true"></span>
+                    <span class="text">@evt.Message</span>
+                    <time datetime="@evt.Timestamp.ToString("O")">@evt.Timestamp.ToLocalTime().ToString("HH:mm:ss")</time>
+                </div>
+            }
+        </section>
+
+        @if (_detailsOpen)
+        {
+            <RunDetailsDrawer Run="_run" Card="shown" Description="@_task?.Description" OnClose="() => _detailsOpen = false" />
         }
     </div>
 }
@@ -70,83 +129,218 @@ else
     [Parameter] public Guid TaskId { get; set; }
 
     private RunDto? _run;
+    private TaskDto? _task;
+    private Guid _loadedTask;
+    private string? _joinedRun;
+    private string? _selected;
+    private string? _answerError;
+    private string? _loadError;
     private bool _notFound;
     private bool _starting;
-    private string? AnswerError { get; set; }
+    private bool _detailsOpen;
+    private bool _isOffline;
+    private bool _refreshing;
+    private bool _refreshAgain;
+    private bool _splitAttached;
+    private bool _disposed;
+    private ElementReference _layout;
+    private ElementReference _split;
+    private IJSObjectReference? _module;
 
-    private QuestionDto? _openQuestion;
+    private bool IsOver => _run?.State is "Completed" or "Failed";
 
-    // Issue #15: the event log is a secondary, collapsible card; closed by
-    // default so the graph keeps the page.
-    private bool _eventsOpen;
+    private string PillTone => _run!.State switch
+    {
+        "Running" => "running",
+        "WaitingForUser" or "Paused" => "attention",
+        "Completed" => "done",
+        "Failed" => "failed",
+        _ => string.Empty,
+    };
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadAsync();
-        await RunEvents.ConnectAsync();
         RunEvents.RunEventReceived += OnRunEvent;
+        RunEvents.Reconnected += OnReconnected;
+        _loadedTask = TaskId;
+
+        // Connect first: a run can only be joined on an open connection.
+        try
+        {
+            await RunEvents.ConnectAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            _isOffline = true;
+        }
+
+        await RefreshAsync();
+        try
+        {
+            _task = (await Api.ListTasksAsync()).FirstOrDefault(t => t.Id == TaskId);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            // The workflow's title stands in for the task's.
+        }
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_run is not null && _run.TaskId != TaskId)
+        if (_loadedTask != TaskId)
         {
-            await LoadAsync();
+            _loadedTask = TaskId;
+            _task = null;
+            _selected = null;
+            await RefreshAsync();
+            _task = (await Api.ListTasksAsync()).FirstOrDefault(t => t.Id == TaskId);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_run is null || _splitAttached)
+        {
+            return;
+        }
+
+        _splitAttached = true;
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/flow-canvas.js");
+            await _module.InvokeVoidAsync("attachSplit", _split, _layout);
+        }
+        catch (Exception)
+        {
+            // No JavaScript: the panel keeps its default width.
+        }
+    }
+
+    private List<RunCard> Cards() =>
+        [.. RunCanvasGraph.Nodes(_run!.Graph).Select(n => RunCardMapper.Map(n, _run.Nodes, IsOver ? [] : _run.Questions))];
+
+    private string Phase(List<RunCard> cards)
+    {
+        var live = RunCanvasGraph.Focus(cards).Select(id => cards.First(c => c.Id == id).Title).ToList();
+        return _run!.State switch
+        {
+            "Running" when live.Count > 1 => $"{live.Count} steps running",
+            "Running" => $"{live.FirstOrDefault()} running",
+            "WaitingForUser" or "Paused" => $"{live.FirstOrDefault()} waiting for you",
+            var state => state,
+        };
+    }
+
+    private static string EventTone(string type) => type switch
+    {
+        _ when type.EndsWith("Failed", StringComparison.Ordinal) => "error",
+        "QuestionRaised" or "RunPaused" => "warning",
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// Loads the run; the API is the source of truth. Events that arrive
+    /// meanwhile cause exactly one more load, so the page never shows an
+    /// older answer after a newer one.
+    /// </summary>
+    private async Task RefreshAsync()
+    {
+        _refreshAgain = true;
+        if (_refreshing)
+        {
+            return;
+        }
+
+        _refreshing = true;
+        try
+        {
+            while (_refreshAgain && !_disposed)
+            {
+                _refreshAgain = false;
+                await LoadAsync();
+                StateHasChanged();
+            }
+        }
+        finally
+        {
+            _refreshing = false;
         }
     }
 
     private async Task LoadAsync()
     {
-        _run = await Api.GetLatestRunAsync(TaskId);
-        _notFound = _run is null;
-        _openQuestion = null;
-        if (_run is not null)
+        try
         {
-            _openQuestion = _run.Questions.FirstOrDefault(q => q.Answer is null);
-            await RunEvents.JoinRunAsync(_run.Id.ToString());
+            _run = await Api.GetLatestRunAsync(TaskId);
+            _notFound = _run is null;
+            _loadError = null;
+            if (_run is not null && !_isOffline && _joinedRun != _run.Id.ToString())
+            {
+                _joinedRun = _run.Id.ToString();
+                await RunEvents.JoinRunAsync(_joinedRun);
+
+                // What happened between the load and the join sent no event here.
+                _refreshAgain = true;
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _loadError = "The run could not be loaded; the API did not answer.";
         }
     }
 
-    private async void OnRunEvent(RunEventMessage evt)
+    private void OnRunEvent(RunEventMessage evt)
     {
-        if (_run is not null && evt.RunId != _run.Id)
+        if (_run is null || evt.RunId == _run.Id)
         {
-            return;
+            _ = InvokeAsync(RefreshAsync);
         }
-
-        // Reload the aggregate on every event; the API is the source of truth.
-        await InvokeAsync(async () =>
-        {
-            await LoadAsync();
-            StateHasChanged();
-        });
     }
 
-    private async Task AnswerAsync(string answer)
+    private void OnReconnected() => _ = InvokeAsync(RefreshAsync);
+
+    private void ShowDetails(string nodeId)
     {
-        if (_run is null || _openQuestion is null)
+        _selected = nodeId;
+        _detailsOpen = true;
+    }
+
+    private Task AnswerOnCardAsync((string NodeId, string Choice) answer) =>
+        RunCardMapper.OpenQuestion(answer.NodeId, _run?.Questions) is { } question
+            ? AnswerAsync(question, answer.Choice)
+            : Task.CompletedTask;
+
+    private async Task AnswerAsync(QuestionDto question, string answer)
+    {
+        if (_run is null)
         {
             return;
         }
 
-        AnswerError = null;
-        // Choice questions answer with the picked choice; free-text questions
-        // (empty choice list, ADR 0024) with the typed answer. A choice
-        // question with the free-text fallback (ADR 0029) answers with the
-        // typed text, a picked choice (case-insensitive) with the choice.
-        var isChoice = _openQuestion.Choices.Contains(answer);
-        var isTyped = !isChoice;
-        var answered = await Api.AnswerQuestionAsync(
-            TaskId, _run.Id, _openQuestion.Id,
-            choice: isChoice ? answer : null,
-            answer: isTyped ? answer : null);
-        if (answered is null)
+        _answerError = null;
+
+        // A picked choice travels as the choice, everything else as typed text (ADR 0024, ADR 0029).
+        var isChoice = question.Choices.Contains(answer);
+        try
         {
-            AnswerError = "The run is no longer active; reload the page.";
+            var answered = await Api.AnswerQuestionAsync(
+                TaskId, _run.Id, question.Id, choice: isChoice ? answer : null, answer: isChoice ? null : answer);
+            if (answered is null)
+            {
+                _answerError = "The run is no longer active; reload the page.";
+                return;
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _answerError = e is HttpRequestException { StatusCode: not null }
+                ? "The answer was not accepted; reload the page."
+                : "The answer could not be sent; the API did not answer.";
             return;
         }
 
-        await LoadAsync();
+        _selected = null;
+        await RefreshAsync();
     }
 
     private async Task StartNewRunAsync()
@@ -154,9 +348,14 @@ else
         _starting = true;
         try
         {
-            var started = await Api.StartRunAsync(TaskId);
-            await RunEvents.JoinRunAsync(started.RunId.ToString());
-            await LoadAsync();
+            await Api.StartRunAsync(TaskId);
+            _selected = null;
+            _answerError = null;
+            await RefreshAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _loadError = "The run could not be started; the API did not answer.";
         }
         finally
         {
@@ -164,13 +363,21 @@ else
         }
     }
 
-    private static string StateBadgeClass(string state) => state switch
+    public async ValueTask DisposeAsync()
     {
-        "Completed" => "badge-completed",
-        "WaitingForUser" => "badge-waiting",
-        "Running" => "badge-running",
-        "Failed" => "badge-failed",
-        "Paused" => "badge-paused",
-        _ => "badge-pending",
-    };
+        _disposed = true;
+        RunEvents.RunEventReceived -= OnRunEvent;
+        RunEvents.Reconnected -= OnReconnected;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // The browser page is gone.
+            }
+        }
+    }
 }

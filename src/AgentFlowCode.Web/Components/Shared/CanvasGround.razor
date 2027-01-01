@@ -1,0 +1,45 @@
+@using Blazor.Diagrams
+@using System.Globalization
+@implements IDisposable
+@* The dotted ground of the run canvas; it moves and scales with the camera. *@
+<div class="canvas-ground" style="@Style" aria-hidden="true"></div>
+
+@code {
+    [Parameter, EditorRequired] public BlazorDiagram Diagram { get; set; } = null!;
+
+    private BlazorDiagram? _wired;
+
+    private string Style
+    {
+        get
+        {
+            var gap = (18 * Diagram.Zoom).ToString("0.##", CultureInfo.InvariantCulture);
+            var dot = (1.25 * Diagram.Zoom).ToString("0.##", CultureInfo.InvariantCulture);
+            return string.Create(CultureInfo.InvariantCulture,
+                $"--dot:{dot}px;background-size:{gap}px {gap}px;background-position:{Diagram.Pan.X:0.#}px {Diagram.Pan.Y:0.#}px");
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_wired, Diagram))
+        {
+            Dispose();
+            _wired = Diagram;
+            _wired.PanChanged += Refresh;
+            _wired.ZoomChanged += Refresh;
+        }
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        if (_wired is not null)
+        {
+            _wired.PanChanged -= Refresh;
+            _wired.ZoomChanged -= Refresh;
+            _wired = null;
+        }
+    }
+}

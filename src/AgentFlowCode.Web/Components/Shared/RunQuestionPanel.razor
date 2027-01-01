@@ -1,67 +1,139 @@
 @using AgentFlowCode.Api.Contracts
+@* The question dialog over the run canvas (ADR 0030, look of AgentFlow's
+   decision card): the question on the left, one branch per choice with the
+   agent's reasoning beside it, and the typed answer last. Keys: 1-9 pick a
+   choice, O opens the typed answer, Enter sends it, Escape closes it. *@
+<div class="question-overlay">
+    <article class="question-dialog" role="dialog" aria-labelledby="question-dialog-title" tabindex="-1"
+             @ref="_dialog" @onkeydown="OnKeyAsync">
+        <header class="question-dialog__head">
+            <h3 id="question-dialog-title">@NodeTitle needs a decision</h3>
+            <span class="badge WAITING_FOR_USER">Input required</span>
+        </header>
 
-@* Question panel of the run view: a choice question renders its choice
-   buttons, a free-text question (ADR 0024) an input field with a submit
-   button. The agent's recommended choice is marked on its button and named
-   in the prompt area (ADR 0029); a choice question with the free-text
-   fallback offers the typed answer beside the choices. The parent owns
-   answering and error display. *@
-<div class="question-modal run-question-overlay">
-    <div class="section-label" style="border-bottom: none; margin-top: 0;">Question at @Question.NodeId (@Question.Mode)</div>
-    <div class="question-prompt">@Question.Prompt</div>
-    @if (Recommended is not null)
-    {
-        <div class="question-recommendation">The agent recommends: <strong>@Recommended</strong></div>
-    }
-    @if (Question.Choices.Count == 0)
-    {
-        <div class="question-choices question-answer">
-            <input class="af-input" placeholder="Type your answer ..."
-                   maxlength="4000" @bind="_answer" @bind:after="OnAnswerChanged" />
-            <button class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_answer)"
-                    @onclick="SubmitAsync">
-                Send answer
-            </button>
-        </div>
-    }
-    else
-    {
-        <div class="question-choices">
-            @foreach (var choice in Question.Choices)
+        <div class="dc-content @(_sending is null ? "" : "is-sending")" style="--rows:@Rows">
+            <div class="dc-card">
+                <div class="dc-who">
+                    <span class="dc-mono" aria-hidden="true">@NodeTitle[..1].ToUpperInvariant()</span>
+                    <div>
+                        <div class="dc-role">@NodeTitle</div>
+                        <div class="dc-meta">asked <time datetime="@Question.AskedAt.ToString("O")">@Question.AskedAt.ToLocalTime().ToString("HH:mm")</time></div>
+                    </div>
+                </div>
+                <p class="dc-message question-prompt">@Question.Prompt</p>
+                @if (Recommended is not null)
+                {
+                    <p class="dc-context question-recommendation">The agent recommends: <strong>@Recommended</strong></p>
+                }
+            </div>
+
+            <svg class="dc-wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                @for (var i = 0; i < Rows; i++)
+                {
+                    var y = ((i + 0.5) / Rows * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                    <path class="dc-wire @(_hover == i ? "on" : _hover is null ? "" : "dim")" d="M0 50C50 50 50 @y 100 @y" pathLength="1" />
+                }
+            </svg>
+
+            @for (var i = 0; i < Question.Choices.Count; i++)
             {
-                var isRecommended = Recommended is not null && choice == Recommended;
-                <button class="btn @(isRecommended || choice == Question.Choices[0] ? "btn-primary" : "") @QuestionButtonClass(isRecommended)"
-                        @onclick="() => AnswerAsync(choice)">
-                    @choice@(isRecommended ? " (recommended)" : string.Empty)
+                var index = i;
+                var choice = Question.Choices[i];
+                var detail = Question.ChoiceDetails?.GetValueOrDefault(choice);
+                <button type="button" class="dc-branch @State(index, choice)" style="--row:@(index + 1)" disabled="@(_sending is not null)"
+                        @onclick="() => AnswerAsync(choice)"
+                        @onmouseenter="() => _hover = index" @onmouseleave="() => _hover = null"
+                        @onfocus="() => _hover = index" @onblur="() => _hover = null">
+                    <span class="dc-kbd">@(index + 1)</span>
+                    <span class="dc-label">
+                        <span>@choice</span>
+                        @if (choice == Recommended)
+                        {
+                            <span class="dc-pick">Agent's pick</span>
+                        }
+                    </span>
                 </button>
+                @if (!string.IsNullOrWhiteSpace(detail))
+                {
+                    <div class="dc-leaf @State(index, choice)" style="--row:@(index + 1)"><span class="dc-detail">@detail</span></div>
+                }
+            }
+
+            @if (Question.AcceptsFreeText)
+            {
+                <div class="dc-other question-answer @(IsFreeTextOnly ? "solo" : "")" style="--row:@Rows">
+                    @if (_otherOpen || IsFreeTextOnly)
+                    {
+                        <div class="dc-other-input">
+                            <textarea class="af-input" maxlength="4000" aria-label="Your answer" disabled="@(_sending is not null)"
+                                      placeholder="@(IsFreeTextOnly ? "Type your reply…" : "Tell the agent what to do instead…")"
+                                      @ref="_input" @bind="_answer" @bind:event="oninput" @onkeydown="OnInputKeyAsync" @onkeydown:stopPropagation="true"></textarea>
+                            <button type="button" class="sm primary" disabled="@(string.IsNullOrWhiteSpace(_answer) || _sending is not null)"
+                                    @onclick="SubmitAsync">Send</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="dc-branch ghost" disabled="@(_sending is not null)" @onclick="OpenOther">
+                            <span class="dc-kbd">@Rows</span><span>Other…</span>
+                        </button>
+                    }
+                </div>
             }
         </div>
-        @if (Question.AllowsFreeText)
+
+        @if (Error is not null)
         {
-            <div class="question-choices question-answer">
-                <input class="af-input" placeholder="Or type your own answer ..."
-                       maxlength="4000" @bind="_answer" @bind:after="OnAnswerChanged" />
-                <button class="btn" disabled="@string.IsNullOrWhiteSpace(_answer)"
-                        @onclick="SubmitAsync">
-                    Send answer
-                </button>
-            </div>
+            <p class="alert error validation-errors" role="alert">@Error</p>
         }
-    }
-    @if (Error is not null)
-    {
-        <div class="validation-errors">@Error</div>
-    }
+
+        <footer class="dc-foot">
+            @if (_sending is not null)
+            {
+                <span class="dc-hints" role="status"><span class="dc-typing" aria-hidden="true"><span></span><span></span><span></span></span>Sending to @NodeTitle…</span>
+            }
+            else if (_otherOpen || IsFreeTextOnly)
+            {
+                <span class="dc-hints"><span class="dc-kbd">Enter</span>send · <span class="dc-kbd">Shift+Enter</span>new line</span>
+            }
+            else
+            {
+                <span class="dc-hints">Pick a branch <span class="dc-kbd">1</span>–<span class="dc-kbd">@Question.Choices.Count</span>
+                    @if (Question.AcceptsFreeText)
+                    {
+                        <text>· <span class="dc-kbd">O</span>other</text>
+                    }
+                </span>
+            }
+        </footer>
+    </article>
 </div>
 
 @code {
     [Parameter, EditorRequired] public QuestionDto Question { get; set; } = null!;
+
+    /// <summary>Title of the step that asks; its id when not given.</summary>
+    [Parameter] public string? Title { get; set; }
 
     /// <summary>Receives the answer (the picked choice or the typed text).</summary>
     [Parameter] public EventCallback<string> OnAnswer { get; set; }
 
     /// <summary>Error text from the parent's answering attempt, if any.</summary>
     [Parameter] public string? Error { get; set; }
+
+    private ElementReference _dialog;
+    private ElementReference _input;
+    private string _answer = string.Empty;
+    private string? _sending;
+    private bool _otherOpen;
+    private bool _focusInput;
+    private int? _hover;
+
+    private string NodeTitle => string.IsNullOrWhiteSpace(Title) ? Question.NodeId : Title;
+
+    private bool IsFreeTextOnly => Question.Choices.Count == 0;
+
+    private int Rows => Math.Max(1, Question.Choices.Count + (Question.AcceptsFreeText ? 1 : 0));
 
     /// <summary>
     /// The recommended choice, shown only when it is one of the question's
@@ -72,20 +144,83 @@
             ? null
             : Question.Choices.FirstOrDefault(c => string.Equals(c, Question.RecommendedChoice, StringComparison.OrdinalIgnoreCase));
 
-    private string _answer = string.Empty;
+    private string State(int index, string choice) =>
+        _sending is not null ? (_sending == choice ? "on" : "dim")
+        : _hover == index ? "on"
+        : choice == Recommended ? "is-recommended" : string.Empty;
 
-    private static string QuestionButtonClass(bool isRecommended) => isRecommended ? "is-recommended" : string.Empty;
-
-    private void OnAnswerChanged()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Trim on input so the submit button only enables for real content.
-        _answer = _answer.Trim();
+        if (!firstRender && !_focusInput)
+        {
+            return;
+        }
+
+        var target = _focusInput || IsFreeTextOnly ? _input : _dialog;
+        _focusInput = false;
+        try
+        {
+            await target.FocusAsync(preventScroll: true);
+        }
+        catch (Exception)
+        {
+            // No JavaScript: the dialog works without the initial focus.
+        }
     }
 
-    private async Task AnswerAsync(string choice)
+    private async Task OnKeyAsync(KeyboardEventArgs e)
     {
-        await OnAnswer.InvokeAsync(choice);
+        if (_sending is not null || e.CtrlKey || e.AltKey || e.MetaKey)
+        {
+            return;
+        }
+
+        if (e.Key.Length == 1 && char.IsAsciiDigit(e.Key[0]) && e.Key[0] - '1' is var index && index >= 0 && index < Question.Choices.Count)
+        {
+            await AnswerAsync(Question.Choices[index]);
+        }
+        else if (Question.AcceptsFreeText && !_otherOpen && !IsFreeTextOnly
+            && (e.Key is "o" or "O" || e.Key == Rows.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+        {
+            OpenOther();
+        }
     }
 
-    private Task SubmitAsync() => AnswerAsync(_answer.Trim());
+    private async Task OnInputKeyAsync(KeyboardEventArgs e)
+    {
+        if (e is { Key: "Enter", ShiftKey: false })
+        {
+            await SubmitAsync();
+        }
+        else if (e.Key == "Escape" && !IsFreeTextOnly)
+        {
+            _otherOpen = false;
+        }
+    }
+
+    private void OpenOther()
+    {
+        _otherOpen = true;
+        _focusInput = true;
+    }
+
+    private Task SubmitAsync() => string.IsNullOrWhiteSpace(_answer) ? Task.CompletedTask : AnswerAsync(_answer.Trim());
+
+    private async Task AnswerAsync(string answer)
+    {
+        if (_sending is not null)
+        {
+            return;
+        }
+
+        _sending = answer;
+        try
+        {
+            await OnAnswer.InvokeAsync(answer);
+        }
+        finally
+        {
+            _sending = null;
+        }
+    }
 }

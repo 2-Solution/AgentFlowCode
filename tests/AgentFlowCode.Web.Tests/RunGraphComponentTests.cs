@@ -3,14 +3,15 @@ namespace AgentFlowCode.Web.Tests;
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Web.Components.Shared;
 using AgentFlowCode.Web.Services.Graph;
+using AgentFlowCode.Web.Services.RunView;
 using Bunit;
 using Shouldly;
 using Xunit;
 
 /// <summary>
 /// Stubs the library's viewport measurement (getBoundingClientRect +
-/// ObserveResizes, called once per render by DiagramCanvas); keeps strict
-/// mode so any other JS call fails the test.
+/// ObserveResizes, called once per render by DiagramCanvas). Strict mode
+/// stays on; the canvases treat other failing JS calls as "no JavaScript".
 /// </summary>
 internal static class CanvasTestInterop
 {
@@ -24,287 +25,172 @@ internal static class CanvasTestInterop
 }
 
 /// <summary>
-/// Tests for the run canvas (issue #10 / ADR 0025 visuals, ADR 0027 library
-/// layer): one graph per view — HTML node cards carry status, roles and run
-/// output, edges render as the library's SVG links on the shared layout, and
-/// the camera follows the active node. The library's pointer pipeline (pan,
-/// wheel zoom, node drag) cannot be dispatched under bUnit — it runs through
-/// the browser's pointer events — so the interaction math is covered by the
-/// pure CanvasCamera/WorkflowPathGenerator tests (issue #14) instead.
+/// Tests for the run canvas (ADR 0027 library layer, ADR 0030 look): cards
+/// with state, edges, handoffs, the camera and the decisions on a card. The
+/// library's pointer pipeline cannot be dispatched under bUnit; the camera
+/// math has its own tests.
 /// </summary>
-public sealed class RunGraphComponentTests
+public sealed class RunGraphComponentTests : IDisposable
 {
+    private readonly BunitContext context = new();
+
+    public RunGraphComponentTests() => CanvasTestInterop.StubViewportMeasurement(this.context);
+
+    public void Dispose() => this.context.Dispose();
+
     [Fact]
-    public void Render_WithoutJavaScript_RendersNodesAndEdges()
+    public void Render_ShowsACardPerStepAndTheEdges()
     {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        // Strict mode: unhandled JS interop would fail the test — the
-        // canvas must survive without any JavaScript. The library measures
-        // its viewport through JS (getBoundingClientRect); that one call is
-        // stubbed, everything else must stay unhandled (Fit/Follow then fall
-        // back to the fallback viewport).
-        CanvasTestInterop.StubViewportMeasurement(context);
+        var cut = this.Render(Graph("Completed", "Running"), "Running");
 
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph));
-
-        cut.FindAll(".diagram-node").Count.ShouldBe(2);
-        cut.FindAll(".flow-node").Count.ShouldBe(2);
+        cut.FindAll(".wf-node").Count.ShouldBe(2);
         cut.FindAll("g.diagram-link").Count.ShouldBe(1);
-        cut.FindAll(".node-card").Count.ShouldBe(0);
-    }
-
-    [Fact]
-    public void Render_ShowsStatusesAndRolesInsideTheNodes()
-    {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
-
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph));
-
-        cut.Find(".flow-node").TextContent.ShouldContain("Architect");
-        cut.Markup.ShouldContain("Architect");
-        cut.Markup.ShouldContain("architect");
-        cut.Find(".flow-node.state-completed").TextContent.ShouldContain("Completed");
-    }
-
-    [Fact]
-    public void Render_FreeTextQuestionNode_IsMarkedInItsCard()
-    {
-        // ADR 0024: a node whose question expects a typed answer is marked.
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
-
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph));
-
-        cut.Markup.ShouldContain("asks free text");
-    }
-
-    [Fact]
-    public void Render_MarksActiveNodeWithIsActiveClassWhileRunIsLive()
-    {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
-
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "implementer")
-            .Add(p => p.RunState, "Running"));
-
-        cut.FindAll(".flow-node.is-active").Count.ShouldBe(1);
-        cut.Find(".flow-node.is-active").TextContent.ShouldContain("Implementer");
+        cut.Find("[data-node=architect]").ClassList.ShouldContain("COMPLETED");
+        var live = cut.Find("[data-node=implementer]");
+        live.ClassList.ShouldContain("RUNNING");
+        live.TextContent.ShouldContain("Implementer");
+        live.TextContent.ShouldContain("Stub agent");
         cut.FindAll(".flow-live-run").Count.ShouldBe(1);
     }
 
     [Fact]
-    public void Render_FoldsNodeRunsIntoTheNodes()
+    public void Update_WithNewStates_ChangesTheCardsOfTheSameDiagram()
     {
-        var graph = CreateGraph();
-        var runs = new List<NodeRunDto>
+        // Issue #17 regression: every event replaced the diagram while the
+        // canvas stayed subscribed to the first one, so the picture froze
+        // until the page was reloaded.
+        var cut = this.Render(Graph("Running", "Pending"), "Running");
+        var diagram = cut.FindComponent<FlowCanvasHost>().Instance.Diagram;
+
+        cut.Render(p => p.Add(x => x.Graph, Graph("Completed", "Running")));
+
+        cut.FindComponent<FlowCanvasHost>().Instance.Diagram.ShouldBeSameAs(diagram);
+        cut.WaitForAssertion(() =>
         {
-            new(Guid.NewGuid(), "implementer", "Implementer", "implementer", "Failed", 1,
-                null, null, null, "timeout after 120s"),
-        };
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
-
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.NodeRuns, runs));
-
-        var node = cut.Find(".flow-node.state-failed");
-        node.TextContent.ShouldContain("Implementer");
-        node.TextContent.ShouldContain("iteration 2");
-        node.TextContent.ShouldContain("timeout after 120s");
+            cut.Find("[data-node=architect]").ClassList.ShouldContain("COMPLETED");
+            cut.Find("[data-node=implementer]").ClassList.ShouldContain("RUNNING");
+            cut.FindAll(".wf-edge-flow").Count.ShouldBe(1);
+        });
+        diagram.Links.OfType<RunLinkModel>().Single().Baton.ShouldNotBeNull().Text.ShouldBe("requirements");
     }
 
     [Fact]
-    public void Render_RendersLoopEdgesDashedWithLabel()
+    public void Update_WithOtherSteps_ShowsTheNewGraph()
     {
-        var graph = CreateGraph() with
-        {
-            Edges =
-            [
-                new GraphEdgeDto("architect", "implementer", null, false),
-                new GraphEdgeDto("implementer", "architect", "revise", true),
-            ],
-        };
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
+        var cut = this.Render(Graph("Running", "Pending"), "Running");
+        var other = Graph("Running", "Pending");
 
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph));
+        cut.Render(p => p.Add(x => x.Graph, other with { Nodes = [.. other.Nodes, Node("tester", "Pending")] }));
 
-        cut.FindAll(".flow-link-loop").Count.ShouldBe(1);
-        cut.Markup.ShouldContain("revise");
+        cut.WaitForAssertion(() => cut.FindAll(".wf-node").Count.ShouldBe(3));
     }
 
     [Fact]
-    public void Render_RendersSelfLoopArc()
+    public void Camera_FollowsTheLiveStep_ButHoldsAViewTheUserChose()
     {
-        // The AgentFlow default workflow loops the architect's revise choice
-        // back to the architect itself.
-        var graph = CreateGraph() with
-        {
-            Edges = [new GraphEdgeDto("architect", "architect", "revise", true)],
-        };
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
+        var cut = this.Render(Graph("Running", "Pending"), "Running");
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        host.Scale.ShouldBe(1);
 
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph));
+        host.ZoomOut();
+        var chosen = (host.Pan, host.Scale);
+        cut.Render(p => p.Add(x => x.SelectedNodeId, "architect"));
+        (host.Pan, host.Scale).ShouldBe(chosen);
 
-        cut.FindAll(".flow-link-loop").Count.ShouldBe(1);
+        cut.Render(p => p.Add(x => x.Graph, Graph("Completed", "Running")));
+        host.Scale.ShouldBe(1);
     }
 
     [Fact]
-    public void Render_ForkNode_MarksItAsParallelAndDrawsSplitAndRejoinEdges()
+    public async Task CanvasWheel_ZoomsAroundTheCursor()
     {
-        // ADR 0018: the parallel fork is its own node — one edge into each
-        // branch head (split) and one edge from each branch tail to the
-        // join successor (rejoin).
-        var graph = CreateGraph() with
-        {
-            Nodes =
-            [
-                new GraphNodeDto("review-fork", "Review fork", "parallel", "-", "stub", false, "Completed", IsParallel: true),
-                new GraphNodeDto("code-review", "Code review", "reviewer", "code-review", "stub", false, "Completed"),
-                new GraphNodeDto("security-review", "Security review", "reviewer", "security-review", "stub", false, "Completed"),
-                new GraphNodeDto("consolidate", "Consolidate", "consolidator", "consolidate", "stub", false, "Pending"),
-            ],
-            Edges =
-            [
-                new GraphEdgeDto("review-fork", "code-review", null, false),
-                new GraphEdgeDto("review-fork", "security-review", null, false),
-                new GraphEdgeDto("code-review", "consolidate", null, false),
-                new GraphEdgeDto("security-review", "consolidate", null, false),
-            ],
-        };
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
-
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph));
-
-        cut.FindAll(".flow-node.is-fork").Count.ShouldBe(1);
-        cut.FindAll("g.diagram-link").Count.ShouldBe(4);
-    }
-
-    [Fact]
-    public void Render_QuestionNode_ShowsTheAsksChip()
-    {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
-
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph));
-
-        cut.FindAll(".flow-node-question").Count.ShouldBe(1);
-    }
-
-    private static GraphDto CreateGraph() => new(
-        WorkflowId: "sample-1",
-        Title: "Architect -> Implementer",
-        Description: "Test graph",
-        TriggerKind: "OnTaskCreated",
-        Nodes:
-        [
-            new GraphNodeDto("architect", "Architect", "architect", "architect", "stub", false, "Completed"),
-            new GraphNodeDto("implementer", "Implementer", "implementer", "implementer", "stub", true, "Running",
-                IsFreeTextQuestion: true),
-        ],
-        Edges: [new GraphEdgeDto("architect", "implementer", null, false)],
-        Mermaid: "flowchart TD\n    n_architect[Architect]");
-}
-/// <summary>
-/// Issue #13 regression coverage on the library layer (ADR 0027): the
-/// active-element animation classes survive the migration, and Fit/Follow
-/// work without a viewport measurement (the fallback camera). The pointer
-/// pipeline (node drag, background pan, cursor-anchored wheel zoom) runs
-/// through the browser's pointer events and cannot be dispatched under
-/// bUnit — its math lives in the pure CanvasCamera functions, covered by
-/// CanvasCameraTests, and the library's own behaviors are exercised by the
-/// app (issue #14 documents the gap).
-/// </summary>
-public sealed class RunGraphInteractionTests
-{
-    [Fact]
-    public void ActiveNode_CarriesTheAnimationClassesWhileRunIsLive()
-    {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "implementer")
-            .Add(p => p.RunState, "Running"));
-
-        var active = cut.Find(".flow-node.is-active");
-        active.TextContent.ShouldContain("Implementer");
-        // The running node carries the running marker and the live canvas
-        // the sweep container; the active card additionally gets the pulse.
-        active.ClassList.ShouldContain("state-running");
-        active.ClassList.ShouldContain("is-running");
-        cut.FindAll(".flow-live-run").Count.ShouldBe(1);
-    }
-
-    [Fact]
-    public void CanvasWheel_IsClaimed_AndTheHostAppliesTheDeltaStep()
-    {
-        // Issue #16 / ADR 0028: the claimed wheel event reaches the host
-        // (JSInvokable OnCanvasWheel) and moves the camera — anchored at
-        // the cursor, stepped by the normalized delta.
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph));
-
+        // Issue #16 / ADR 0028.
+        var cut = this.Render(Graph("Completed", "Running"), "Running");
         var host = cut.FindComponent<FlowCanvasHost>().Instance;
         host.ViewportWidth.ShouldBe(960);
-        host.ViewportHeight.ShouldBe(540);
+        var (panX, _) = host.Pan;
 
-        // One notch out at the cursor (viewport center): the camera steps
-        // down by WheelStepPer100Px, anchored at the anchor.
-        var (panX, panY) = host.Pan;
-        host.Scale.ShouldBe(1);
-        host.OnCanvasWheel(new WheelClaim(480, 270, 0, 100, 0, false)).GetAwaiter().GetResult();
-        cut.WaitForAssertion(() => host.Scale.ShouldBe(1 / CanvasCamera.WheelStepPer100Px, 0.0001));
+        await cut.InvokeAsync(() => host.OnCanvasWheel(new WheelClaim(480, 270, 0, 100, 0, false)));
+
+        host.Scale.ShouldBe(1 / CanvasCamera.WheelStepPer100Px, 0.0001);
         host.Pan.X.ShouldNotBe(panX);
     }
 
     [Fact]
-    public void ActiveNode_WithoutLiveRun_DoesNotCarryTheLiveClasses()
+    public async Task MeasuredCards_TakeTheirRealHeight()
     {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        CanvasTestInterop.StubViewportMeasurement(context);
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "implementer")
-            .Add(p => p.RunState, "Completed"));
+        var cut = this.Render(Graph("Completed", "Running"), "Running");
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
 
-        cut.FindAll(".flow-live-run").Count.ShouldBe(0);
-        cut.FindAll(".flow-node.is-running").Count.ShouldBe(0);
+        await cut.InvokeAsync(() => host.OnNodeHeights(new() { ["architect"] = 321 }));
+
+        host.Diagram.Nodes.Single(n => n.Id == "architect").Size!.Height.ShouldBe(321);
     }
 
-    private static GraphDto CreateGraph() => new(
-        WorkflowId: "sample-1",
-        Title: "Architect -> Implementer",
-        Description: "Test graph",
-        TriggerKind: "OnTaskCreated",
-        Nodes:
-        [
-            new GraphNodeDto("architect", "Architect", "architect", "architect", "stub", false, "Completed"),
-            new GraphNodeDto("implementer", "Implementer", "implementer", "implementer", "stub", false, "Running"),
-        ],
-        Edges: [new GraphEdgeDto("architect", "implementer", null, false)],
-        Mermaid: "flowchart TD");
+    [Fact]
+    public void Approval_IsDecidedOnItsCard()
+    {
+        (string, string)? decided = null;
+        var graph = Graph("Completed", "WaitingForUser") with { };
+        graph = graph with { Nodes = [graph.Nodes[0], Node("requirements-approval", "WaitingForUser") with { AgentName = "approval" }], Edges = [new("architect", "requirements-approval", null, false)] };
+        var question = new QuestionDto(Guid.NewGuid(), "requirements-approval", "Approve?", ["Approve", "Revise"], "Ask", null, DateTimeOffset.UtcNow, null, false);
+
+        var cut = this.context.Render<RunGraph>(p => p
+            .Add(x => x.Graph, graph).Add(x => x.RunState, "WaitingForUser")
+            .Add(x => x.Questions, [question]).Add(x => x.OnAnswer, a => decided = a));
+        cut.Find(".wf-node.WAITING_FOR_APPROVAL").QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Revise").Click();
+
+        cut.WaitForAssertion(() => decided.ShouldBe(("requirements-approval", "Revise")));
+        RunCardMapper.DialogQuestion(graph, [question]).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Preview_WithoutARun_MarksTheStepsThatAsk()
+    {
+        // ADR 0024: a step whose question expects a typed answer is marked.
+        var graph = Graph("Pending", "Pending");
+        graph = graph with { Nodes = [graph.Nodes[0], graph.Nodes[1] with { HasQuestion = true, IsFreeTextQuestion = true }] };
+
+        var cut = this.Render(graph, null);
+
+        cut.Find("[data-node=implementer]").TextContent.ShouldContain("asks free text");
+        cut.FindAll(".flow-live-run").ShouldBeEmpty();
+        cut.Markup.ShouldNotContain("Focus active");
+    }
+
+    [Fact]
+    public void Error_IsShownOnTheCard()
+    {
+        NodeRunDto run = new(Guid.NewGuid(), "implementer", "Implementer", "implementer", "Failed", 1, null, null, null, "timeout after 120s");
+        var cut = this.context.Render<RunGraph>(p => p
+            .Add(x => x.Graph, Graph("Completed", "Running")).Add(x => x.NodeRuns, [run]).Add(x => x.RunState, "Failed"));
+
+        var card = cut.Find(".wf-node.FAILED").TextContent;
+        card.ShouldContain("timeout after 120s");
+        card.ShouldContain("iter 2");
+    }
+
+    [Theory]
+    [InlineData("implementer")]
+    [InlineData("architect")]
+    public void LoopEdge_IsDrawnWithItsLabel(string from)
+    {
+        var graph = Graph("Completed", "Running");
+        var cut = this.Render(graph with { Edges = [.. graph.Edges, new GraphEdgeDto(from, "architect", "revise", true)] }, "Running");
+
+        cut.FindAll("g.diagram-link").Count.ShouldBe(2);
+        cut.Find(".wf-edge-label").TextContent.ShouldBe("revise");
+    }
+
+    private static GraphNodeDto Node(string id, string state) =>
+        new(id, char.ToUpperInvariant(id[0]) + id[1..], id, id, "stub", false, state);
+
+    private static GraphDto Graph(string architect, string implementer) => new(
+        "sample-1", "Architect -> Implementer", "Test graph", "OnTaskCreated",
+        [Node("architect", architect), Node("implementer", implementer)],
+        [new GraphEdgeDto("architect", "implementer", null, false)],
+        "flowchart TD");
+
+    private IRenderedComponent<RunGraph> Render(GraphDto graph, string? state) =>
+        this.context.Render<RunGraph>(p => p.Add(x => x.Graph, graph).Add(x => x.RunState, state));
 }

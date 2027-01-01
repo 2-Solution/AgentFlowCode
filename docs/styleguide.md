@@ -82,30 +82,13 @@ as well.
 - `.section-disclosure` — create/edit form that renders only after a
   "New …" button was clicked (toggle right-aligned above the form,
   "Close" collapses it again; no content renders while closed).
-- `.question-modal` — surface panel with amber (`--status-waiting`) border;
-  the first choice button is the primary one. A free-text question (ADR
-  0024, `RunQuestionPanel`) renders an `af-input` answer field plus a
-  primary submit button in `.question-answer` (input flexes, submit stays
-  a control). In the run view the panel additionally carries
-  `.run-question-overlay` (issue #15): it anchors bottom-right
-  (absolute, `--space-4` insets, max-width 380 px, `max-height` 70 % with
-  internal scroll, compact typography) over the canvas container
-  (`.run-canvas-overlay`, `position: relative`) instead of pushing the
-  graph down; below 900 px it falls back to the stacked flow under the
-  canvas. No entrance animation, so `prefers-reduced-motion` is not
-  engaged.
-- **Question recommendation** (ADR 0029): the recommended answer the agent
-  states is shown twice — a `.question-recommendation` line under the prompt
-  ("The agent recommends: **\<choice\>**", muted text, the choice in
-  `--accent`) and on the choice button itself: the button text carries the
-  suffix "(recommended)" plus the `is-recommended` class (1 px `--accent`
-  ring), so the marker is never color-only. A choice question with the
-  free-text fallback renders the `.question-answer` row (input + non-primary
-  "Send answer") below the choices.
-- `.event-log` — monospace, muted timestamps, one line per run event. In
-  the run view the log sits in a secondary, collapsible `.events-card`
-  (issue #15): a header row with a small toggle, the list closed by
-  default and capped at 240 px.
+- **Question dialog** (`.question-dialog`, ADR 0030) — lies over the run
+  canvas, which is inert meanwhile: the question, one `.dc-branch` per choice
+  with the agent's reasoning (`.dc-leaf`), "Agent's pick" on the recommended
+  one and "Other…" for a typed answer. Keys: digits, O, Enter, Escape. Below
+  814 px of canvas width the columns stack.
+- `.event-log` — monospace, muted timestamps, one line per run event; in the
+  run view inside the details drawer.
 - **Sidebar navigation** (ADR 0017, styled in `MainLayout.razor.css`) — a
   left `af-sidebar` (surface background, border, 240 px) with the logo +
   "AgentFlowCode" wordmark, one inline-SVG icon per `NavLink`
@@ -132,39 +115,20 @@ stripped) and the footer renders `v<AppVersion.Value>`.
   graph or node-card stack beside it.
 - The export/preview path renders server-side as SVG inside `.graph-svg` —
   no JavaScript and no external script dependency (see `GraphSvgExporter`).
-- The run canvas and the editor canvas (`.flow-view`, `.canvas-surface`)
-  share the AgentFlow-inspired visual language (ADR 0025): a dotted-grid
-  paper ground with a soft top glow (`--canvas-ground`, `--canvas-dot`,
-  `--canvas-glow`), HTML node cards (180x74, shared `GraphLayout`
-  geometry) over an SVG edge layer, all inside the Z.Blazor.Diagrams
-  camera transform (ADR 0027).
-- Node state colors come from the status tokens above, applied through the
-  `state-<status>` CSS classes: completed/failed get the status border,
-  pending gets a dashed muted border without elevation, running and waiting
-  get a rotating conic-gradient border sweep (`@keyframes flow-sweep`,
-  2.4 s linear, `--sweep-1..3` / `--sweep-wait`).
-- During a live run: the active node carries `is-active` — a pulsing accent
-  ring plus elevation (`@keyframes flow-active`, 1.6 s, `--accent-glow` /
-  `--accent-soft`) layered over the state animation, so the currently active
-  card is always visibly alive (ADR 0026); running nodes glow
-  (`--pulse-run`), waiting/paused and failed nodes pulse
-  (`@keyframes flow-pulse`, 1.6 s, `--pulse-wait` / `--pulse-fail`); edges
-  whose source is completed or running carry `flow-live` — an animated dash
-  (`@keyframes flow-dash`, 7/11 dash, 0.85 s linear, offset −36 px) with a
-  soft glow (`--flow-mid`, `--flow-light`). The camera follows the active
-  node (0.6 s eased transition); drag/wheel cancels it. All motion is gated
-  by `prefers-reduced-motion`.
-- Interaction (ADR 0026, ADR 0028): node cards are individually draggable
-  (grab cursor, no text selection); the viewport pans only from background
-  presses; a drag suppresses the click that follows it; "Reset layout"
-  (shown while any node was moved) restores the shared layout; wheel zoom
-  is anchored at the cursor and its step follows the normalized scroll
-  delta (`WheelStepPer100Px` per 100 px on a 0.5-step grid, ADR 0028). The
-  canvas claims pinch and ctrl+wheel (`touch-action: none`,
-  `overscroll-behavior: contain`, non-passive capture listener in
-  `canvas-claims-wheel.js`) so the page itself never zooms; Fit/Follow
-  always move the camera (library/container measurement, first-render JS
-  fallback, else the 960x540 fallback viewport).
+- **The run page** (`.af-look`, ADR 0030) has AgentFlow's look; its tokens
+  live in `wwwroot/agentflow-look.css` and apply only there. Cards are
+  `.wf-node` with the state as class (`RUNNING`, `WAITING_FOR_USER`, …);
+  edges that carry work are `.wf-edge-flow`; a handoff sends a capsule along
+  the edge. The camera frames the steps that need attention; a pan, zoom or
+  drag by the user holds the view until that changes.
+- **The editor canvas** (`.canvas-surface`) keeps the dotted ground and the
+  shared `GraphLayout` geometry (180x74) on the same camera (ADR 0027).
+- Interaction (ADR 0026, ADR 0028): cards are draggable, the ground pans, a
+  drag suppresses the click that follows it, "Reset layout" restores the
+  arrangement. Wheel zoom is anchored at the cursor and follows the scroll
+  delta; `wwwroot/js/flow-canvas.js` claims the wheel so the page never
+  zooms along.
+- All motion is gated by `prefers-reduced-motion`.
 - Status is never color-only: every node carries the state as a text badge.
 
 ## Token list

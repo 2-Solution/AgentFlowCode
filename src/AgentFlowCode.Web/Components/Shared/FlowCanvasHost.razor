@@ -5,108 +5,95 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.JSInterop
 @inject IJSRuntime JS
+@inject ILogger<FlowCanvasHost> Logger
 @implements IAsyncDisposable
-@* The shared interactive canvas host (ADR 0027): everything the three
-   canvases (run, editor, preview) need from Z.Blazor.Diagrams — pan,
-   cursor-anchored wheel zoom, zoom-to-fit, node dragging, keyboard
-   shortcuts — plus the camera follow on the active node. The diagram model
-   is owned by the caller (Diagram parameter); this component only renders
-   it and drives the view through the library's APIs (SetPan/SetZoom;
-   container size from the library's own measurement). Node dragging is
-   live: the custom WorkflowAnchor/WorkflowPathGenerator re-routes the edges
-   as the nodes move. The surface carries the keyboard handlers and the
-   focus ring; the library canvas inside owns the pointer interactions.
-   Without JavaScript the camera keeps its identity transform and the graph
-   still renders (ADR 0025 heritage); Fit/Follow fall back to the fallback
-   viewport (issue #13). *@
+@* The shared interactive canvas host (ADR 0027, ADR 0030): what the run,
+   editor and preview canvases need around Z.Blazor.Diagrams - camera
+   (spotlight on the cards that need attention, fit, zoom, keyboard), the
+   wheel claim and the size of viewport and cards. The caller owns the
+   diagram; the library owns background pan and node drag. A pan or zoom by
+   the user holds the view until the focus moves to other cards. *@
 
-<CascadingValue Value="Diagram" IsFixed="true">
-    <div class="flow-viewport af-canvas-host" @ref="_viewport" tabindex="0" role="application"
-         aria-label="@AriaLabel"
-         @onkeydown="OnKeyDown">
-        @if (NodeActions is not null)
-        {
-            <CascadingValue Value="NodeActions" IsFixed="true">
+<div class="flow-viewport af-canvas-host @(_framing ? "is-framing" : "") @(_measuredWidth > 0 ? "" : "is-unframed")"
+     @ref="_viewport" tabindex="0" role="application" aria-label="@AriaLabel" inert="@Locked" @onkeydown="OnKeyDown">
+    @* Keyed: the library canvas subscribes to the diagram it first gets, so
+       another diagram needs another canvas. *@
+    <CascadingValue @key="Diagram" Value="Diagram" IsFixed="true">
+        <CascadingValue Value="NodeActions" IsFixed="true">
+            @* Not while prerendering: the library calls JavaScript when its
+               canvas is disposed, which the server cannot do there. *@
+            @if (_interactive)
+            {
                 <DiagramCanvas />
-            </CascadingValue>
-        }
-        else
-        {
-            <DiagramCanvas />
-        }
-    </div>
-</CascadingValue>
+            }
+        </CascadingValue>
+    </CascadingValue>
+</div>
 
 @code {
     /// <summary>The diagram to render (nodes, links and the registered widgets).</summary>
-    [Parameter, EditorRequired] public Blazor.Diagrams.BlazorDiagram Diagram { get; set; } = null!;
+    [Parameter, EditorRequired] public BlazorDiagram Diagram { get; set; } = null!;
 
     /// <summary>
-    /// Node id the camera follows: when it changes (and the operator is not
-    /// dragging), the view centers on it with a smooth transition while the
-    /// run is live (ADR 0025 camera follow).
+    /// The cards the camera frames; it follows when they change. Null (the
+    /// editor and the preview) shows the whole graph instead.
     /// </summary>
-    [Parameter] public string? ActiveNodeId { get; set; }
+    [Parameter] public IReadOnlyList<string>? FocusNodeIds { get; set; }
 
-    /// <summary>True while the camera move animates (live run follow).</summary>
-    [Parameter] public bool FollowActive { get; set; }
+    /// <summary>True while a dialog covers the canvas: no pointer, no focus.</summary>
+    [Parameter] public bool Locked { get; set; }
 
-    /// <summary>
-    /// Node-card button actions (connect/remove/clear-loop), supplied by
-    /// hosts whose widgets carry buttons; null for the read-only canvases.
-    /// </summary>
+    /// <summary>Node-card button actions of the editor canvas.</summary>
     [Parameter] public CanvasNodeActions? NodeActions { get; set; }
 
-    /// <summary>
-    /// Raised for a press-drag-release on a node card that did not move
-    /// (the editor canvas: select or complete a connection).
-    /// </summary>
+    /// <summary>Raised for a press on a card that did not move it.</summary>
     [Parameter] public EventCallback<CanvasNodeModel> OnNodeClicked { get; set; }
 
     /// <summary>
     /// Test seam (bUnit cannot dispatch the library's pointer pipeline):
-    /// set to the canvas's node-click handler; takes precedence over
-    /// <see cref="OnNodeClicked"/> when set.
+    /// takes precedence over <see cref="OnNodeClicked"/> when set.
     /// </summary>
     [Parameter] public Action<CanvasNodeModel>? OnNodeClickedDirect { get; set; }
 
-    /// <summary>
-    /// Invokes the node-click seam directly (tests): the same path the
-    /// library's PointerClick takes, without the pointer pipeline.
-    /// </summary>
-    public void ClickNode(CanvasNodeModel node) => OnPointerClick(node, null!);
+    /// <summary>Raised for a press on the empty ground.</summary>
+    [Parameter] public EventCallback OnGroundClicked { get; set; }
 
-    /// <summary>Raised when a node drag released the pointer (offset kept).</summary>
+    /// <summary>Raised when a node drag released the pointer.</summary>
     [Parameter] public EventCallback<CanvasNodeModel> OnNodeDragged { get; set; }
+
+    /// <summary>Raised when the measured viewport size changed.</summary>
+    [Parameter] public EventCallback OnViewportChanged { get; set; }
 
     /// <summary>Accessible label of the focusable surface.</summary>
     [Parameter] public string AriaLabel { get; set; } =
-        "Workflow graph. Plus and minus zoom, arrow keys pan, 0 fits the view, A focuses the active node.";
-
-    /// <summary>Scale the follow camera centers the active node at.</summary>
-    public double FollowScale => CanvasCamera.FollowScale;
+        "Workflow graph. Plus and minus zoom, arrow keys pan, 0 fits the view, F focuses the active node.";
 
     private const double KeyboardPan = 60;
+    private const int FramingMs = 300;
+    private const double ClickThresholdSq = 25; // 5px, issue #13
+
     private ElementReference _viewport;
+    private DotNetObjectReference<FlowCanvasHost>? _self;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _attached;
     private BlazorDiagram? _wired;
-    private string _lastActiveId = "";
     private double _measuredWidth;
     private double _measuredHeight;
-    private bool _pendingFollow;
-    private bool _fitted;
-    private bool _suppressClick;
-    private bool _wheelClaimed;
-    private bool _jsViewportMeasured;
-
-    // Click discrimination (issue #13 behavior on the library layer): the
-    // library drags nodes on any pointer movement, so a click is a press
-    // that released without moving past the threshold.
+    private string? _focusKey;
+    private bool _userMoved;
+    private bool _showsAll;
+    private bool _applying;
+    private bool _framing;
+    private int _framingRun;
+    private bool _disposed;
+    private bool _interactive;
     private CanvasNodeModel? _pressedNode;
+    private bool _pressed;
     private double _pressX;
     private double _pressY;
     private bool _pressedMoved;
 
-    /// <summary>The measured viewport size (0 until the library reports it).</summary>
+    /// <summary>The measured viewport size (0 until the browser reports it).</summary>
     public double ViewportWidth => _measuredWidth;
 
     public double ViewportHeight => _measuredHeight;
@@ -117,43 +104,43 @@
     /// <summary>The current camera pan (diagnostics and tests).</summary>
     public (double X, double Y) Pan => (Diagram.Pan.X, Diagram.Pan.Y);
 
+    /// <summary>Invokes the node-click seam directly (tests).</summary>
+    public void ClickNode(CanvasNodeModel node) => OnPointerClick(node, null);
+
     protected override void OnParametersSet()
     {
-        Wire();
-        FollowActiveNode(auto: true);
-        if (_pendingFollow)
+        var swapped = Wire();
+        var key = FocusNodeIds is null ? null : string.Join('|', FocusNodeIds);
+        if (swapped && _focusKey is null && key is null && _wiredBefore)
         {
-            _pendingFollow = false;
-            FollowActiveNode(auto: false);
+            return; // The editor rebuilt its diagram: the camera was carried over.
         }
 
-        // The graph can arrive after the viewport measurement (a live run
-        // replaces an empty diagram): fit then, so Fit/Follow never no-op
-        // because of event order (issue #16).
-        if (!_fitted && Diagram.Nodes.Count > 0)
-        {
-            _fitted = true;
-            Fit(animated: false);
-        }
-    }
-
-    /// <summary>
-    /// Subscribes to the diagram's pointer events (node click/drag
-    /// discrimination) and re-follows when the diagram was swapped.
-    /// </summary>
-    private void Wire()
-    {
-        if (ReferenceEquals(_wired, Diagram))
+        if (!swapped && key == _focusKey)
         {
             return;
         }
 
-        if (_wired is not null)
+        _focusKey = key;
+        _userMoved = false;
+        _showsAll = false;
+        Frame(animated: !swapped);
+    }
+
+    private bool _wiredBefore;
+
+    private bool Wire()
+    {
+        if (ReferenceEquals(_wired, Diagram))
         {
-            _wired.PointerDown -= OnPointerDown;
-            _wired.PointerMove -= OnPointerMove;
-            _wired.PointerUp -= OnPointerUp;
-            _wired.PointerClick -= OnPointerClick;
+            return false;
+        }
+
+        _wiredBefore = _wired is not null;
+        if (_wired is { } old)
+        {
+            Unwire(old);
+            Apply(old.Pan.X, old.Pan.Y, old.Zoom);
         }
 
         _wired = Diagram;
@@ -161,13 +148,41 @@
         _wired.PointerMove += OnPointerMove;
         _wired.PointerUp += OnPointerUp;
         _wired.PointerClick += OnPointerClick;
+        _wired.PanChanged += OnCameraMoved;
+        _wired.ZoomChanged += OnCameraMoved;
+        return true;
+    }
+
+    private void Unwire(BlazorDiagram diagram)
+    {
+        diagram.PointerDown -= OnPointerDown;
+        diagram.PointerMove -= OnPointerMove;
+        diagram.PointerUp -= OnPointerUp;
+        diagram.PointerClick -= OnPointerClick;
+        diagram.PanChanged -= OnCameraMoved;
+        diagram.ZoomChanged -= OnCameraMoved;
+    }
+
+    /// <summary>A camera move that is not ours is the user's: it holds the view.</summary>
+    private void OnCameraMoved()
+    {
+        if (_applying)
+        {
+            return;
+        }
+
+        _userMoved = true;
+        if (_framing)
+        {
+            _framing = false;
+            _ = InvokeAsync(StateHasChanged);
+        }
     }
 
     private void OnPointerDown(Blazor.Diagrams.Core.Models.Base.Model? model, Blazor.Diagrams.Core.Events.PointerEventArgs e)
     {
-        // Only a left press drags/selects a node (PanBehavior ignores the
-        // others); a middle press must not start a node gesture.
-        _pressedNode = e.Button == 0 ? model as CanvasNodeModel : null;
+        _pressed = e.Button == 0;
+        _pressedNode = _pressed ? model as CanvasNodeModel : null;
         _pressX = e.ClientX;
         _pressY = e.ClientY;
         _pressedMoved = false;
@@ -175,239 +190,158 @@
 
     private void OnPointerMove(Blazor.Diagrams.Core.Models.Base.Model? model, Blazor.Diagrams.Core.Events.PointerEventArgs e)
     {
-        if (_pressedNode is not null && ReferenceEquals(_pressedNode, model))
+        var dx = e.ClientX - _pressX;
+        var dy = e.ClientY - _pressY;
+        if (_pressed && (dx * dx) + (dy * dy) > ClickThresholdSq)
         {
-            var dx = e.ClientX - _pressX;
-            var dy = e.ClientY - _pressY;
-            if (dx * dx + dy * dy > CanvasPointerClickThresholdSq)
-            {
-                _pressedMoved = true;
-            }
+            _pressedMoved = true;
         }
     }
 
     private void OnPointerUp(Blazor.Diagrams.Core.Models.Base.Model? model, Blazor.Diagrams.Core.Events.PointerEventArgs e)
     {
-        if (model is not CanvasNodeModel || !ReferenceEquals(model, _pressedNode))
+        _pressed = false;
+        if (_pressedMoved && _pressedNode is { } dragged)
         {
-            return;
+            _userMoved = true;
+            _ = InvokeAsync(() => OnNodeDragged.InvokeAsync(dragged));
         }
-
-        if (_pressedMoved && _pressedNode is { } dragged && OnNodeDragged.HasDelegate)
-        {
-            // The drag ended: hosts keep the new position (offsets).
-            _ = OnNodeDragged.InvokeAsync(dragged);
-        }
-
-        _suppressClick = _pressedMoved;
     }
 
-    /// <summary>
-    /// The library's click event (a press that did not move): a node click
-    /// selects or completes a connection; a click after a drag is swallowed.
-    /// </summary>
     private void OnPointerClick(Blazor.Diagrams.Core.Models.Base.Model? model, Blazor.Diagrams.Core.Events.PointerEventArgs? e)
     {
-        if (_suppressClick)
+        if (e is not null && _pressedMoved)
         {
-            _suppressClick = false;
+            _pressedMoved = false;
             return;
         }
 
         if (model is CanvasNodeModel node)
         {
-            // Test seam (bUnit cannot dispatch the library's pointer pipeline;
-            // see ADR 0027): the canvas's handler, invoked directly.
             if (OnNodeClickedDirect is not null)
             {
                 OnNodeClickedDirect(node);
                 return;
             }
 
-            if (OnNodeClicked.HasDelegate)
-            {
-                _ = OnNodeClicked.InvokeAsync(node);
-            }
+            _ = InvokeAsync(() => OnNodeClicked.InvokeAsync(node));
+        }
+        else if (model is null)
+        {
+            _ = InvokeAsync(() => OnGroundClicked.InvokeAsync());
         }
     }
 
-    private const double CanvasPointerClickThresholdSq = 25; // 5px, issue #13
+    // ------------------------------------------------------------- camera
 
-
-    private void Attach(BlazorDiagram diagram)
+    /// <summary>Shows the whole graph and keeps it until the focus moves on.</summary>
+    public void Fit()
     {
-        diagram.PointerDown += OnPointerDown;
-        diagram.PointerMove += OnPointerMove;
-        diagram.PointerUp += OnPointerUp;
-        diagram.PointerClick += OnPointerClick;
-        diagram.ContainerChanged += OnContainerChanged;
+        _userMoved = false;
+        _showsAll = true;
+        Frame(animated: true);
     }
 
-    private void Detach(BlazorDiagram diagram)
+    /// <summary>Frames the cards that need attention and follows them again.</summary>
+    public void FocusActive()
     {
-        diagram.PointerDown -= OnPointerDown;
-        diagram.PointerMove -= OnPointerMove;
-        diagram.PointerUp -= OnPointerUp;
-        diagram.PointerClick -= OnPointerClick;
-        diagram.ContainerChanged -= OnContainerChanged;
+        _userMoved = false;
+        _showsAll = false;
+        Frame(animated: true);
     }
 
-    /// <summary>
-    /// The library measured the canvas element (its own ResizeObserver):
-    /// keep the size for the fit/follow math and fit the graph the first
-    /// time it is measured.
-    /// </summary>
-    private void OnContainerChanged()
+    /// <summary>Centers the view on a graph point (the minimap).</summary>
+    public void CenterOn(double x, double y)
     {
-        if (Diagram.Container is not { } container)
+        var (width, height) = CanvasCamera.Viewport(_measuredWidth, _measuredHeight);
+        var (panX, panY, zoom) = CanvasCamera.CenterOn(x, y, width, height, Diagram.Zoom);
+        Apply(panX, panY, zoom);
+        _userMoved = true;
+    }
+
+    private void Frame(bool animated)
+    {
+        if (Bounds(null) is not { } all)
         {
             return;
         }
 
-        if (container.Width <= 0 || container.Height <= 0
-            || (Math.Abs(container.Width - _measuredWidth) < 0.5 && Math.Abs(container.Height - _measuredHeight) < 0.5))
+        var (width, height) = CanvasCamera.Viewport(_measuredWidth, _measuredHeight);
+        var group = _showsAll || FocusNodeIds is null ? null : Bounds(FocusNodeIds);
+        var (panX, panY, zoom) = group is null
+            ? CanvasCamera.FitAll(all, width, height)
+            : CanvasCamera.Spotlight(all, group, width, height);
+        Apply(panX, panY, zoom);
+        if (animated && _measuredWidth > 0)
         {
-            return;
-        }
-
-        _measuredWidth = container.Width;
-        _measuredHeight = container.Height;
-        if (!_fitted && Diagram.Nodes.Count > 0)
-        {
-            _fitted = true;
-            Fit(animated: false);
+            _ = AnimateAsync();
         }
     }
 
-    /// <summary>Fits the whole graph into the viewport (the Fit button / 0 key).</summary>
-    public void Fit(bool animated = true)
+    /// <summary>Lets the browser glide to the new camera (CSS transition) for a moment.</summary>
+    private async Task AnimateAsync()
     {
-        if (GraphBounds() is not { } bounds)
+        var run = ++_framingRun;
+        _framing = true;
+        await InvokeAsync(StateHasChanged);
+        await Task.Delay(FramingMs + 50);
+        if (run == _framingRun && !_disposed)
         {
-            return;
+            _framing = false;
+            await InvokeAsync(StateHasChanged);
         }
-
-        var (viewportWidth, viewportHeight) = CanvasCamera.Viewport(ViewportWidth, ViewportHeight);
-        var (panX, panY, zoom) = CanvasCamera.Fit(bounds.Right - bounds.Left, bounds.Bottom - bounds.Top, viewportWidth, viewportHeight);
-        Apply(panX, panY, zoom, animated, force: true);
     }
 
-    private Blazor.Diagrams.Core.Geometry.Rectangle? GraphBounds()
+    private Blazor.Diagrams.Core.Geometry.Rectangle? Bounds(IReadOnlyList<string>? ids)
     {
-        if (Diagram.Nodes.Count == 0)
-        {
-            return null;
-        }
-
         Blazor.Diagrams.Core.Geometry.Rectangle? bounds = null;
-        foreach (var node in Diagram.Nodes)
+        foreach (var node in Diagram.Nodes.Where(n => ids is null || ids.Contains(n.Id)))
         {
-            var nodeBounds = node.GetBounds();
-            if (nodeBounds is null)
+            if (node.GetBounds() is { } box)
             {
-                continue;
+                bounds = bounds is null ? box : bounds.Union(box);
             }
-
-            bounds = bounds is null ? nodeBounds : bounds.Union(nodeBounds);
         }
 
         return bounds;
     }
 
-    /// <summary>
-    /// Centers the active node (auto: on ActiveNodeId change during a live
-    /// run; manual: the Follow button / A key). Skipped while a node drag
-    /// is in progress (the gesture owns the camera then); deferred until
-    /// the next parameter pass when the diagram has no nodes yet.
-    /// </summary>
-    public void FollowActiveNode(bool auto)
+    private void Apply(double panX, double panY, double zoom)
     {
-        var active = ActiveNodeId;
-        if (active is null)
+        _applying = true;
+        try
         {
-            _lastActiveId = "";
-            return;
-        }
-
-        if (auto && (active == _lastActiveId || !FollowActive))
-        {
-            return;
-        }
-
-        var node = Diagram.Nodes.FirstOrDefault(n => n.Id == active) as CanvasNodeModel;
-        if (node is null)
-        {
-            // The graph arrives with a later parameter pass: follow then.
-            if (auto)
+            Diagram.Batch(() =>
             {
-                _pendingFollow = true;
-            }
-
-            return;
+                Diagram.SetZoom(zoom);
+                Diagram.SetPan(panX, panY);
+            });
         }
-
-        _lastActiveId = active;
-        CenterOn(node, FollowScale, animated: auto && FollowActive, force: true);
-    }
-
-    private void CenterOn(CanvasNodeModel node, double scale, bool animated, bool force)
-    {
-        var (viewportWidth, viewportHeight) = CanvasCamera.Viewport(ViewportWidth, ViewportHeight);
-        var center = new Blazor.Diagrams.Core.Geometry.Point(
-            node.Position.X + GraphLayout.NodeWidth / 2.0,
-            node.Position.Y + GraphLayout.NodeHeight / 2.0);
-        var (panX, panY, zoom) = CanvasCamera.CenterOn(center.X, center.Y, viewportWidth, viewportHeight, scale);
-        Apply(panX, panY, zoom, animated, force);
-    }
-
-    /// <summary>
-    /// Applies the camera through the library's APIs, batched (one refresh).
-    /// </summary>
-    private void Apply(double panX, double panY, double zoom, bool animated, bool force)
-    {
-        if (!force && Math.Abs(Diagram.Pan.X - panX) < 0.01 && Math.Abs(Diagram.Pan.Y - panY) < 0.01
-            && Math.Abs(Diagram.Zoom - zoom) < 0.0001)
+        finally
         {
-            return;
+            _applying = false;
         }
-
-        Diagram.Batch(() =>
-        {
-            Diagram.SetPan(panX, panY);
-            Diagram.SetZoom(zoom);
-        });
     }
 
-    public void ZoomIn() => ZoomBy(CanvasCamera.WheelStep, ViewportWidth / 2, ViewportHeight / 2);
+    public void ZoomIn() => ZoomBy(CanvasCamera.WheelStep);
 
-    public void ZoomOut() => ZoomBy(1 / CanvasCamera.WheelStep, ViewportWidth / 2, ViewportHeight / 2);
+    public void ZoomOut() => ZoomBy(1 / CanvasCamera.WheelStep);
 
-    /// <summary>
-    /// Zooms around the viewport center (the buttons; the library's wheel
-    /// zoom anchors at the cursor itself). Without a measurement the center
-    /// is the fallback viewport's (issue #13).
-    /// </summary>
-    private void ZoomBy(double factor, double anchorX, double anchorY)
+    private void ZoomBy(double factor)
     {
-        var (viewportWidth, viewportHeight) = CanvasCamera.Viewport(ViewportWidth, ViewportHeight);
-        anchorX = Anchor(anchorX, viewportWidth);
-        anchorY = Anchor(anchorY, viewportHeight);
+        var (width, height) = CanvasCamera.Viewport(_measuredWidth, _measuredHeight);
+        ZoomAt(factor, width / 2, height / 2);
+    }
+
+    private void ZoomAt(double factor, double anchorX, double anchorY)
+    {
         var (panX, panY, zoom) = CanvasCamera.ZoomAt(Diagram.Pan.X, Diagram.Pan.Y, Diagram.Zoom, factor, anchorX, anchorY);
-        Apply(panX, panY, zoom, animated: true, force: false);
+        Apply(panX, panY, zoom);
+        _userMoved = true;
     }
 
-    private static double Anchor(double anchor, double viewport) =>
-        anchor >= 0 && anchor <= viewport ? anchor : viewport / 2;
+    // ------------------------------------------------------------ browser
 
-    /// <summary>
-    /// First-render wiring (issue #16): claim the wheel through the
-    /// non-passive capture listener (the page must never zoom from a canvas
-    /// gesture) and measure the viewport once through JS — both the old
-    /// canvas and the library's own measurement can be the first to report,
-    /// the measurement is only a fallback when the library stayed silent.
-    /// Failures are tolerated: without JavaScript the canvas renders and
-    /// Fit/Follow keep the fallback viewport.
-    /// </summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)
@@ -415,127 +349,113 @@
             return;
         }
 
+        _interactive = true;
+        StateHasChanged();
         try
         {
-            var js = await JS.InvokeAsync<IJSObjectReference>("import", "/js/canvas-claims-wheel.js");
-            await js.InvokeVoidAsync("initCanvasWheelClaim.attach", this);
-            _wheelClaimed = true;
-        }
-        catch (Exception)
-        {
-            _wheelClaimed = false;
-        }
+            var rect = await JS.InvokeAsync<Blazor.Diagrams.Core.Geometry.Rectangle>(
+                "ZBlazorDiagrams.getBoundingClientRect", _viewport);
+            await OnViewportSize(rect.Width, rect.Height);
 
-        if (Diagram.Container is null)
+            _self = DotNetObjectReference.Create(this);
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/flow-canvas.js");
+            _attached = await _module.InvokeAsync<IJSObjectReference>("attach", _viewport, _self);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException)
         {
-            try
-            {
-                var rect = await JS.InvokeAsync<Blazor.Diagrams.Core.Geometry.Rectangle>(
-                    "ZBlazorDiagrams.getBoundingClientRect", _viewport);
-                if (rect.Width > 0 && rect.Height > 0
-                    && (Math.Abs(rect.Width - _measuredWidth) > 0.5 || Math.Abs(rect.Height - _measuredHeight) > 0.5))
-                {
-                    _jsViewportMeasured = true;
-                    _measuredWidth = rect.Width;
-                    _measuredHeight = rect.Height;
-                    if (!_fitted && Diagram.Nodes.Count > 0)
-                    {
-                        _fitted = true;
-                        Fit(animated: false);
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // No JavaScript: the fallback viewport takes over.
-            }
+            // The browser page is gone.
+        }
+        catch (Exception e)
+        {
+            // The graph stays usable with the fallback viewport.
+            Logger.LogWarning(e, "The canvas script did not load; wheel zoom and measured sizes are off.");
         }
     }
 
+    /// <summary>The browser measured the viewport.</summary>
+    [JSInvokable]
+    public async Task OnViewportSize(double width, double height)
+    {
+        if (width <= 0 || height <= 0
+            || (Math.Abs(width - _measuredWidth) < 0.5 && Math.Abs(height - _measuredHeight) < 0.5))
+        {
+            return;
+        }
+
+        _measuredWidth = width;
+        _measuredHeight = height;
+        if (!_userMoved)
+        {
+            Frame(animated: false);
+        }
+
+        await OnViewportChanged.InvokeAsync();
+        StateHasChanged();
+    }
+
+    /// <summary>The browser measured cards (layout pixels, independent of the zoom).</summary>
+    [JSInvokable]
+    public Task OnNodeHeights(Dictionary<string, double> heights)
+    {
+        var changed = false;
+        foreach (var node in Diagram.Nodes)
+        {
+            if (heights.TryGetValue(node.Id, out var height) && height > 0
+                && node.Size is { } size && Math.Abs(size.Height - height) >= 0.5)
+            {
+                node.Size = new Blazor.Diagrams.Core.Geometry.Size(size.Width, height);
+                node.Refresh();
+                node.RefreshLinks();
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            Diagram.Refresh();
+            if (!_userMoved)
+            {
+                Frame(animated: true);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>
-    /// The claimed wheel events (ADR 0028): the capture listener has already
-    /// called preventDefault — the page never zooms. The library's own zoom
-    /// applies its fixed ScaleFactor per event and ignores the delta (a
-    /// trackpad's line-mode delta of 3 would feel frozen next to a mouse
-    /// notch); the host therefore accumulates the raw deltas and applies the
-    /// delta-proportional part on top, anchored at the latest cursor
-    /// position, on the renderer's thread.
+    /// A claimed wheel gesture (ADR 0028), its cursor relative to the
+    /// viewport: zooms around the cursor, as far as the wheel turned.
     /// </summary>
     [JSInvokable]
     public Task OnCanvasWheel(WheelClaim claim)
     {
-        _pendingWheelY += claim.DeltaY;
-        _pendingWheelDeltaMode = claim.DeltaMode;
-        _pendingWheelX = claim.ClientX;
-        _pendingWheelYPosition = claim.ClientY;
-        _wheelFlush = _wheelFlush ?? FlushWheel();
-        return _wheelFlush;
+        var factor = CanvasCamera.WheelZoomFactor(CanvasCamera.NormalizeDeltaY(claim.DeltaY, claim.DeltaMode));
+        if (Math.Abs(factor - 1) > 1e-9)
+        {
+            ZoomAt(factor, claim.ClientX, claim.ClientY);
+        }
+
+        return Task.CompletedTask;
     }
 
-    private double _pendingWheelY;
-    private int _pendingWheelDeltaMode;
-    private double _pendingWheelX;
-    private double _pendingWheelYPosition;
-    private Task? _wheelFlush;
-
-    /// <summary>
-    /// Applies the accumulated delta in one batch per renderer queue
-    /// (round trip + render cycle): one step per 100 normalized px, the
-    /// fling clamp per event.
-    /// </summary>
-    private async Task FlushWheel()
+    /// <summary>F was pressed anywhere outside an input field.</summary>
+    [JSInvokable]
+    public void OnFocusKey()
     {
-        try
+        if (FocusNodeIds is not null && !Locked)
         {
-            await Task.Yield();
-            var deltaY = _pendingWheelY;
-            var deltaMode = _pendingWheelDeltaMode;
-            var clientX = _pendingWheelX;
-            var clientY = _pendingWheelYPosition;
-            _pendingWheelY = 0;
-            _wheelFlush = null;
-
-            var normalized = CanvasCamera.NormalizeDeltaY(deltaY, deltaMode);
-            var factor = CanvasCamera.WheelZoomFactor(normalized);
-            if (Math.Abs(factor - 1) < 1e-9)
-            {
-                return;
-            }
-
-            var (viewportWidth, viewportHeight) = CanvasCamera.Viewport(ViewportWidth, ViewportHeight);
-            var (anchorX, anchorY) = ContainerPoint(clientX, clientY, viewportWidth, viewportHeight);
-            var (panX, panY, zoom) = CanvasCamera.ZoomAt(Diagram.Pan.X, Diagram.Pan.Y, Diagram.Zoom, factor, anchorX, anchorY);
-            Apply(panX, panY, zoom, animated: false, force: true);
-        }
-        catch (Exception)
-        {
-            _wheelFlush = null;
+            FocusActive();
         }
     }
 
-    /// <summary>The cursor in viewport coordinates (container-relative when measured, else page-relative).</summary>
-    private (double X, double Y) ContainerPoint(double clientX, double clientY, double fallbackWidth, double fallbackHeight)
-    {
-        if (_jsViewportMeasured && Diagram.Container is { } container)
-        {
-            return (clientX - container.Left, clientY - container.Top);
-        }
-
-        return (
-            Math.Clamp(clientX, 0, fallbackWidth),
-            Math.Clamp(clientY, 0, fallbackHeight));
-    }
-
-    private void OnKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs args)
+    private void OnKeyDown(KeyboardEventArgs args)
     {
         switch (args.Key)
         {
-            case "+":
-            case "=":
+            case "+" or "=":
                 ZoomIn();
                 break;
-            case "-":
-            case "_":
+            case "-" or "_":
                 ZoomOut();
                 break;
             case "ArrowLeft":
@@ -553,33 +473,35 @@
             case "0":
                 Fit();
                 break;
-            case "a":
-            case "A":
-                if (ActiveNodeId is not null)
-                {
-                    FollowActiveNode(auto: false);
-                }
-
-                break;
-            default:
-                return;
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         if (_wired is not null)
         {
-            Detach(_wired);
+            Unwire(_wired);
         }
 
-        if (_wheelClaimed)
+        try
         {
-            _ = JS.InvokeVoidAsync("eval", "window.initCanvasWheelClaim && window.initCanvasWheelClaim.detach()");
-            _wheelClaimed = false;
+            if (_attached is not null)
+            {
+                await _attached.InvokeVoidAsync("dispose");
+                await _attached.DisposeAsync();
+            }
+
+            if (_module is not null)
+            {
+                await _module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser page is gone, and its listeners with it.
         }
 
-        return ValueTask.CompletedTask;
+        _self?.Dispose();
     }
-
 }

@@ -34,7 +34,7 @@
     }
 </div>
 
-<div class="canvas-surface canvas-content" tabindex="0" @onkeydown="OnSurfaceKeyDown">
+<div class="canvas-surface" tabindex="0" @onkeydown="OnSurfaceKeyDown">
     <FlowCanvasHost @ref="_host" Diagram="_diagram" NodeActions="_actions"
                     OnNodeClicked="OnNodeClicked" OnNodeClickedDirect="OnNodeClickDirect" OnNodeDragged="OnNodeDragged"
                     AriaLabel="Workflow canvas. Plus and minus zoom, arrow keys pan, 0 fits the view. Drag a card to move it." />

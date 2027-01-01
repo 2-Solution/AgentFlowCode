@@ -426,7 +426,7 @@ public sealed class OrchestrationService(
         {
             context.Run.State = RunState.Completed;
             context.Run.CompletedAt = DateTimeOffset.UtcNow;
-            context.Run.FinalOutput = output.Data?.ToString();
+            context.Run.FinalOutput = output.Data is FlowMessage message ? message.Content : output.Data?.ToString();
             context.PendingRequest = null;
             context.PendingQuestionId = null;
 

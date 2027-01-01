@@ -31,9 +31,10 @@ gets one; cross-reference them instead of repeating.
 | [0024](0024-free-text-questions.md) | Questions: free text and choices coexist; answers feed the node conversation; approval demoted to a confirmation step |
 | [0025](0025-live-run-canvas.md) | Live run canvas: one graph per view, layered no-wrap layout, camera follow (AgentFlow-inspired) |
 | [0026](0026-canvas-interaction-fixes.md) | Canvas interaction fixes: cursor-anchored zoom, per-node dragging, active-element animation (issue #13) |
-| [0027](0027-zbd-canvas-library.md) | All canvases on Z.Blazor.Diagrams 3.0.5 instead of the hand-written canvas of ADR 0025 (issue #14) |
+| [0027](0027-zbd-canvas-library.md) | All canvases on Z.Blazor.Diagrams instead of the hand-written canvas of ADR 0025 (issue #14) |
 | [0028](0028-canvas-interaction-round-2.md) | Canvas interaction round 2 on Z.Blazor.Diagrams: delta-driven wheel zoom, page-claiming wheel listener, Fit/Follow never no-op (issue #16) |
 | [0029](0029-option-questions-with-recommendation.md) | Option questions proposed by the agent, with a recommendation; free text is the fallback (issue #12) |
+| [0030](0030-run-view-look.md) | The run page takes the look of AgentFlow on Blazor and Z.Blazor.Diagrams (issue #17) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

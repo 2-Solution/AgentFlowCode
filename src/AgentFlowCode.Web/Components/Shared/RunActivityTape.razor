@@ -1,0 +1,89 @@
+@using static System.FormattableString
+@implements IDisposable
+@* The recorded calls over time, one lane per kind, newest at the right. *@
+<div class="tape @(WithNames ? "named" : "")">
+    <svg viewBox="0 0 @W @Height" preserveAspectRatio="none" role="img" aria-label="Calls over time">
+        @for (var lane = 0; lane < Lanes.Length; lane++)
+        {
+            <line class="tape-lane" x1="0" x2="@W" y1="@N(Middle(lane))" y2="@N(Middle(lane))" />
+        }
+        @foreach (var (entry, x, width) in Bars())
+        {
+            <rect class="tape-bar @(entry.Failed ? "err" : "") @(entry.EndedAt is null ? "now" : "")" x="@N(x)" width="@N(width)"
+                  y="@N(Middle(Array.IndexOf(Lanes, entry.Station)) - (Bar / 2))" height="@N(Bar)" rx="1.5"
+                  style="fill:var(--act-@(RunActivity.StationOf(entry.Station).Tone)-hot)"><title>@RunActivity.StationOf(entry.Station).Name: @entry.Label</title></rect>
+        }
+    </svg>
+    @if (WithNames)
+    {
+        @for (var lane = 0; lane < Lanes.Length; lane++)
+        {
+            <span class="tape-name" style="top:@(N(Middle(lane)))px">@RunActivity.StationOf(Lanes[lane]).Name</span>
+        }
+    }
+    <div class="tape-time"><span>00:00</span><span>@RunActivity.Clock(Span)</span></div>
+</div>
+
+@code {
+    private const double W = 400;
+    private static readonly string[] Lanes = [RunActivity.You, RunActivity.Model, RunActivity.AgentFlow];
+
+    [Parameter, EditorRequired] public IReadOnlyList<ActivityEntry> Entries { get; set; } = [];
+
+    /// <summary>The large tape with lane names; otherwise the strip of the whole run.</summary>
+    [Parameter] public bool WithNames { get; set; }
+
+    private PeriodicTimer? _timer;
+
+    private double Height => WithNames ? 180 : 42;
+
+    private double Bar => WithNames ? 22 : 7;
+
+    private DateTimeOffset Start => Entries.Count > 0 ? Entries.Min(e => e.StartedAt) : default;
+
+    private TimeSpan Span => Entries.Count > 0 ? Entries.Max(e => e.EndedAt ?? DateTimeOffset.UtcNow) - Start : TimeSpan.Zero;
+
+    private double Middle(int lane) => Height / Lanes.Length * (lane + 0.5);
+
+    private IEnumerable<(ActivityEntry Entry, double X, double Width)> Bars()
+    {
+        var total = Math.Max(1, Span.TotalMilliseconds);
+        foreach (var entry in Entries)
+        {
+            var from = (entry.StartedAt - Start).TotalMilliseconds / total * W;
+            var to = ((entry.EndedAt ?? DateTimeOffset.UtcNow) - Start).TotalMilliseconds / total * W;
+            var width = Math.Max(3, to - from);
+            yield return (entry, Math.Min(from, W - width), width);
+        }
+    }
+
+    private static string N(double value) => Invariant($"{value:0.#}");
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        var isLive = Entries.Any(e => e.EndedAt is null);
+        if (isLive && _timer is null)
+        {
+            _timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            _ = TickAsync(_timer);
+        }
+        else if (!isLive)
+        {
+            Dispose();
+        }
+    }
+
+    private async Task TickAsync(PeriodicTimer timer)
+    {
+        while (await timer.WaitForNextTickAsync())
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+        _timer = null;
+    }
+}
