@@ -57,6 +57,10 @@ public sealed class OrchestrationService(
 
         await this.AddEventAsync(context, null, RunEventTypes.RunStarted, $"Run started for workflow '{load.Graph.Title}'.");
 
+        // CA2016 (accepted finding): RunStreamingAsync has no CancellationToken
+        // overload (only a session-id overload); the run is not bound to the
+        // request token. The consume loop below subscribes the run's own
+        // cancellation source via WatchStreamAsync instead.
         var handle = await InProcessExecution.RunStreamingAsync(
             load.Workflow, new FlowMessage("task", task.Name));
         context.Handle = handle;

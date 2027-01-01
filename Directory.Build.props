@@ -1,0 +1,11 @@
+<Project>
+  <!-- Settings for every C# project of this repository. -->
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Adopted C# rules are warnings only and must never fail a build. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);CA1849;VSTHRD002;CA2016;S108;NU1903</WarningsNotAsErrors>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)tools/warnings.props" />
+</Project>

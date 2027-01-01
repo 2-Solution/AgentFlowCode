@@ -1,0 +1,22 @@
+# C# rules of this repository. Warnings only: WarningsNotAsErrors in
+# Directory.Build.props keeps them from failing a build. The rules marked
+# "(tool)" need the analyzer packages that tools/warnings.props adds.
+root = true
+
+[*.cs]
+# a synchronous call in an async method that has an async counterpart
+dotnet_diagnostic.CA1849.severity = warning
+# .Result, .Wait() and GetAwaiter().GetResult() (tool)
+dotnet_diagnostic.VSTHRD002.severity = warning
+# a CancellationToken that is at hand and not passed on
+dotnet_diagnostic.CA2016.severity = warning
+# an empty block, above all an empty catch; a comment that says why is enough (tool)
+dotnet_diagnostic.S108.severity = warning
+
+[*.{csproj,props,targets}]
+indent_style = space
+indent_size = 2
+
+[*.{yaml,yml,json,md}]
+indent_style = space
+indent_size = 2

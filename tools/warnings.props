@@ -1,0 +1,11 @@
+<Project>
+  <!-- Included by Directory.Build.props: switches the adopted C# warning
+       rules on for every project of this repository. Only the rules named in
+       .editorconfig are active; everything else stays off via the globalconfig.
+       SonarAnalyzer.CSharp: Sonar Source-Available License, used as a tool only. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" Version="17.14.15" PrivateAssets="all" />
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" PrivateAssets="all" />
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)warnings.globalconfig" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+# every other rule of the added packages stays off; .editorconfig names the
+# ones that count (see docs/adr/0010-csharp-architecture-rules.md)
+is_global = true
+dotnet_analyzer_diagnostic.severity = none
+dotnet_diagnostic.CA1849.severity = warning
+dotnet_diagnostic.VSTHRD002.severity = warning
+dotnet_diagnostic.CA2016.severity = warning
+dotnet_diagnostic.S108.severity = warning
