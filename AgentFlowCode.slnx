@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AgentFlowCode.Api/AgentFlowCode.Api.csproj" />
+    <Project Path="src/AgentFlowCode.Application/AgentFlowCode.Application.csproj" />
+    <Project Path="src/AgentFlowCode.Domain/AgentFlowCode.Domain.csproj" />
+    <Project Path="src/AgentFlowCode.Infrastructure/AgentFlowCode.Infrastructure.csproj" />
+    <Project Path="src/AgentFlowCode.Web/AgentFlowCode.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AgentFlowCode.IntegrationTests/AgentFlowCode.IntegrationTests.csproj" />
+    <Project Path="tests/AgentFlowCode.UnitTests/AgentFlowCode.UnitTests.csproj" />
+    <Project Path="tests/AgentFlowCode.Web.Tests/AgentFlowCode.Web.Tests.csproj" />
+  </Folder>
+</Solution>

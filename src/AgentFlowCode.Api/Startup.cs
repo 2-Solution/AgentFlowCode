@@ -1,0 +1,92 @@
+namespace AgentFlowCode.Api;
+
+using AgentFlowCode.Api.Hubs;
+using AgentFlowCode.Application;
+using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Application.Orchestration;
+using AgentFlowCode.Application.WorkflowModeling;
+using AgentFlowCode.Infrastructure;
+using AgentFlowCode.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Serilog;
+
+/// <summary>
+/// Real Startup class: wires Infrastructure, Application services, SignalR,
+/// Swagger and the REST pipeline.
+/// </summary>
+public sealed class Startup(IConfiguration configuration)
+{
+    public IConfiguration Configuration { get; } = configuration;
+
+    public void ConfigureServices(IServiceCollection services)
+    {
+        services.AddControllers()
+            .AddJsonOptions(options => options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
+        services.AddSignalR();
+        services.AddEndpointsApiExplorer();
+        services.AddSwaggerGen();
+        services.AddHealthChecks();
+
+        services.AddCors(options => options.AddDefaultPolicy(policy => policy
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials()));
+
+        // Application services.
+        services.AddSingleton<IMafWorkflowFactory, MafWorkflowFactory>();
+        services.AddSingleton<WorkflowLoader>();
+        services.AddSingleton<IOrchestrationService, OrchestrationService>();
+        services.AddSingleton<IRunEventBroadcaster, SignalRunEventBroadcaster>();
+
+        // Infrastructure (EF Core: SQLite default, PostgreSQL via Database:Provider).
+        var provider = this.Configuration.GetValue<string>("Database:Provider") ?? "Sqlite";
+        var connectionString = this.Configuration.GetConnectionString(provider)
+            ?? throw new InvalidOperationException($"No connection string configured for database provider '{provider}'.");
+        services.AddAgentFlowInfrastructure(provider, connectionString);
+
+        services.Configure<ApiBehaviorOptions>(options =>
+        {
+            options.InvalidModelStateResponseFactory = context =>
+            {
+                var errors = context.ModelState
+                    .SelectMany(kvp => kvp.Value?.Errors.Select(e => e.ErrorMessage) ?? [])
+                    .ToList();
+                return new BadRequestObjectResult(new Contracts.ValidationProblemDto(errors));
+            };
+        });
+    }
+
+    public void Configure(IApplicationBuilder app, IWebHostEnvironment environment)
+    {
+        app.UseSerilogRequestLogging();
+
+        // Ensure the database exists (first slice uses EnsureCreated; the
+        // migration workflow is documented in CLAUDE.md for later slices).
+        this.EnsureDatabase(app);
+
+        if (environment.IsDevelopment())
+        {
+            app.UseSwagger();
+            app.UseSwaggerUI();
+        }
+
+        app.UseCors();
+        app.UseRouting();
+        app.UseAuthorization();
+
+        app.UseEndpoints(endpoints =>
+        {
+            endpoints.MapControllers();
+            endpoints.MapHub<RunsHub>("/hubs/runs");
+            endpoints.MapHealthChecks("/health");
+        });
+    }
+
+    private void EnsureDatabase(IApplicationBuilder app)
+    {
+        using var scope = app.ApplicationServices.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AgentFlowDbContext>();
+        db.Database.EnsureCreated();
+    }
+}

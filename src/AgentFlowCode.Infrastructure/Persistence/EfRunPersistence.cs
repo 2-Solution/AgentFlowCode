@@ -1,0 +1,137 @@
+namespace AgentFlowCode.Infrastructure.Persistence;
+
+using AgentFlowCode.Application;
+using AgentFlowCode.Domain;
+using Microsoft.EntityFrameworkCore;
+
+/// <summary>
+/// EF Core implementation of <see cref="IRunPersistence"/>; each call uses a
+/// fresh <see cref="AgentFlowDbContext"/> (via <c>IDbContextFactory</c>) so it
+/// is safe to call from background orchestration loops and request handlers.
+/// </summary>
+public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> contextFactory)
+    : IRunPersistence
+{
+    public async Task<TaskItem?> GetTaskAsync(Guid taskId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Tasks
+            .Include(t => t.Definition)
+            .FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TaskItem>> ListTasksAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tasks = await db.Tasks
+            .Include(t => t.Definition)
+            .OrderByDescending(t => t.CreatedAt)
+            .ToListAsync(cancellationToken);
+        return tasks;
+    }
+
+    public async Task AddTaskAsync(TaskItem task, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.Tasks.Add(task);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<WorkflowRun?> GetRunAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await IncludeChildren(db.WorkflowRuns)
+            .FirstOrDefaultAsync(r => r.Id == runId, cancellationToken);
+    }
+
+    public async Task<WorkflowRun?> GetLatestRunAsync(Guid taskId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await IncludeChildren(db.WorkflowRuns)
+            .Where(r => r.TaskId == taskId)
+            .OrderByDescending(r => r.StartedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task AddRunAsync(WorkflowRun run, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.WorkflowRuns.Add(run);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task SaveRunAsync(WorkflowRun run, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await IncludeChildren(db.WorkflowRuns)
+            .FirstOrDefaultAsync(r => r.Id == run.Id, cancellationToken);
+
+        if (tracked is null)
+        {
+            // Run not persisted yet: store the whole aggregate.
+            db.WorkflowRuns.Add(run);
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        // Scalars of the run.
+        tracked.State = run.State;
+        tracked.CurrentNodeId = run.CurrentNodeId;
+        tracked.CompletedAt = run.CompletedAt;
+        tracked.FinalOutput = run.FinalOutput;
+        tracked.ErrorMessage = run.ErrorMessage;
+
+        // Node runs: update existing, add new.
+        foreach (var node in run.NodeRuns)
+        {
+            var trackedNode = tracked.NodeRuns.FirstOrDefault(n => n.Id == node.Id);
+            if (trackedNode is null)
+            {
+                db.NodeRuns.Add(node);
+            }
+            else
+            {
+                trackedNode.State = node.State;
+                trackedNode.Iteration = node.Iteration;
+                trackedNode.StartedAt = node.StartedAt;
+                trackedNode.CompletedAt = node.CompletedAt;
+                trackedNode.Output = node.Output;
+                trackedNode.ErrorMessage = node.ErrorMessage;
+                trackedNode.Title = node.Title;
+                trackedNode.Role = node.Role;
+            }
+        }
+
+        // Questions and events: append-only, add everything not yet persisted.
+        foreach (var question in run.Questions)
+        {
+            if (tracked.Questions.All(q => q.Id != question.Id))
+            {
+                db.AgentQuestions.Add(question);
+            }
+            else
+            {
+                var trackedQuestion = tracked.Questions.First(q => q.Id == question.Id);
+                trackedQuestion.Answer = question.Answer;
+                trackedQuestion.AnsweredAt = question.AnsweredAt;
+                trackedQuestion.AutoAnswered = question.AutoAnswered;
+            }
+        }
+
+        foreach (var evt in run.Events)
+        {
+            if (tracked.Events.All(e => e.Id != evt.Id))
+            {
+                db.RunEvents.Add(evt);
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static IQueryable<WorkflowRun> IncludeChildren(IQueryable<WorkflowRun> query) =>
+        query
+            .Include(r => r.NodeRuns)
+            .Include(r => r.Questions)
+            .Include(r => r.Events);
+}

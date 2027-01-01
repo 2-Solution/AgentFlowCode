@@ -1,0 +1,419 @@
+/* ==========================================================================
+   AgentFlowCode UI - design tokens and component styles.
+   The token list is specified in docs/styleguide.md; components consume
+   tokens only (no hardcoded colors, radii or spacing).
+   ========================================================================== */
+
+:root,
+:root[data-theme="dark"] {
+    --bg: #0f0f13;
+    --surface: #1a1a1f;
+    --surface-raised: #232329;
+    --border: #2e2e36;
+    --text: #e8e8ea;
+    --text-muted: #9a9aa3;
+
+    --accent: #c6f04a;
+    --accent-hover: #d6f56f;
+    --accent-soft: rgba(198, 241, 74, 0.14);
+    --accent-glow: 0 0 12px rgba(198, 241, 74, 0.35);
+    --accent-text: #c6f04a;
+
+    --status-completed: #3fb950;
+    --status-waiting: #d29922;
+    --status-running: #58a6ff;
+    --status-failed: #f85149;
+    --status-pending: #6e7681;
+
+    --radius-card: 8px;
+    --radius-control: 6px;
+    --radius-pill: 999px;
+
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-6: 24px;
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+        --bg: #f4f2ec;
+        --surface: #ffffff;
+        --surface-raised: #faf9f5;
+        --border: #e0dccf;
+        --text: #1c1c1e;
+        --text-muted: #6e6e76;
+
+        --accent: #c6f04a;
+        --accent-hover: #d6f56f;
+        --accent-soft: rgba(198, 241, 74, 0.16);
+        --accent-glow: 0 0 12px rgba(198, 241, 74, 0.35);
+        --accent-text: #4f7a00;
+    }
+}
+
+/* ------------------------------------------------------------------ base */
+
+html {
+    background: var(--bg);
+}
+
+body {
+    margin: 0;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--bg);
+}
+
+h1, h2, h3 {
+    font-weight: 600;
+    margin: 0 0 var(--space-3) 0;
+    color: var(--text);
+}
+
+a {
+    color: var(--accent-text);
+    text-decoration: none;
+}
+
+a:hover {
+    color: var(--accent-hover);
+}
+
+code, .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+}
+
+.section-label {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 600;
+    margin: var(--space-6) 0 var(--space-2) 0;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-2);
+}
+
+/* --------------------------------------------------------------- layout */
+
+.af-topbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-6);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.af-brand {
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.af-brand .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    box-shadow: var(--accent-glow);
+}
+
+.af-topbar nav {
+    display: flex;
+    gap: var(--space-4);
+    margin-left: var(--space-4);
+}
+
+.af-topbar nav a {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.af-topbar nav a:hover,
+.af-topbar nav a.active {
+    color: var(--text);
+}
+
+.af-container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: var(--space-6);
+}
+
+/* ------------------------------------------------------------ components */
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border);
+    padding: var(--space-2) var(--space-4);
+    cursor: pointer;
+    background: var(--surface-raised);
+    color: var(--text);
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn:hover {
+    border-color: var(--text-muted);
+}
+
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #101008;
+    font-weight: 600;
+}
+
+.btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+}
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: 12px;
+    font-weight: 500;
+    border-radius: var(--radius-pill);
+    padding: 2px var(--space-2);
+    white-space: nowrap;
+}
+
+.badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: currentColor;
+}
+
+.badge-completed { color: var(--status-completed); background: rgba(63, 185, 80, 0.12); }
+.badge-waiting   { color: var(--status-waiting);   background: rgba(210, 153, 34, 0.12); }
+.badge-running   { color: var(--status-running);   background: rgba(88, 166, 255, 0.12); }
+.badge-failed    { color: var(--status-failed);    background: rgba(248, 81, 73, 0.12); }
+.badge-pending   { color: var(--status-pending);   background: rgba(110, 118, 129, 0.12); }
+.badge-paused    { color: var(--status-waiting);   background: rgba(210, 153, 34, 0.12); }
+.badge-accent    { color: var(--accent-text);      background: var(--accent-soft); }
+
+table.af-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.af-table th {
+    text-align: left;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 600;
+    padding: var(--space-3) var(--space-3);
+    border-bottom: 1px solid var(--border);
+}
+
+.af-table td {
+    padding: 10px var(--space-3);
+    border-bottom: 1px solid var(--border);
+}
+
+.af-table tbody tr:hover {
+    background: var(--accent-soft);
+}
+
+input.af-input,
+textarea.af-input,
+select.af-input {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: var(--space-2) var(--space-3);
+    outline: none;
+}
+
+input.af-input:focus,
+textarea.af-input:focus,
+select.af-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+textarea.af-input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    min-height: 260px;
+    resize: vertical;
+}
+
+label.af-label {
+    display: block;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: var(--space-3) 0 var(--space-1) 0;
+}
+
+/* ------------------------------------------------------------ run graph */
+
+.mermaid-graph {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+    margin-bottom: var(--space-4);
+    overflow-x: auto;
+}
+
+.mermaid-graph svg {
+    max-width: 100%;
+    height: auto;
+}
+
+.node-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--space-3);
+}
+
+.node-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: var(--space-3);
+}
+
+.node-card .node-title {
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.node-card .node-role {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: var(--space-1);
+}
+
+.node-card.state-completed { border-color: var(--status-completed); }
+.node-card.state-waiting   { border-color: var(--status-waiting); }
+.node-card.state-running   { border-color: var(--status-running); }
+.node-card.state-failed    { border-color: var(--status-failed); }
+.node-card.state-pending   { border-color: var(--status-pending); }
+
+.node-card.is-active {
+    border-color: var(--accent);
+    box-shadow: var(--accent-glow);
+}
+
+@keyframes af-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(210, 153, 34, 0.0), 0 0 0 1px var(--status-waiting); }
+    50%      { box-shadow: 0 0 12px 0 rgba(210, 153, 34, 0.35), 0 0 0 1px var(--status-waiting); }
+}
+
+.node-card.state-waiting {
+    animation: af-pulse 2s ease-in-out infinite;
+}
+
+.node-card.state-completed.is-active,
+.node-card.state-waiting.is-active,
+.node-card.state-running.is-active,
+.node-card.state-pending.is-active,
+.node-card.state-failed.is-active {
+    border-color: var(--accent);
+    box-shadow: var(--accent-glow);
+    animation: none;
+}
+
+/* ------------------------------------------------------------- question */
+
+.question-modal {
+    background: var(--surface-raised);
+    border: 1px solid var(--status-waiting);
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.question-modal .question-prompt {
+    font-weight: 600;
+    margin-bottom: var(--space-3);
+}
+
+.question-modal .question-choices {
+    display: flex;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------------- events */
+
+.event-log {
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.event-log .event-row {
+    display: flex;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.event-log .event-time {
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.event-log .event-type {
+    color: var(--accent-text);
+    white-space: nowrap;
+    min-width: 130px;
+}
+
+.error-text {
+    color: var(--status-failed);
+}
+
+.validation-errors {
+    color: var(--status-failed);
+    font-size: 12px;
+    margin: var(--space-2) 0;
+}

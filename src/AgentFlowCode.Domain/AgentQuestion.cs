@@ -1,0 +1,31 @@
+namespace AgentFlowCode.Domain;
+
+/// <summary>
+/// A question a node asks the user while the run is waiting for input.
+/// </summary>
+public sealed class AgentQuestion
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid RunId { get; set; }
+
+    /// <summary>Node that raised the question.</summary>
+    public string NodeId { get; set; } = string.Empty;
+
+    public string Prompt { get; set; } = string.Empty;
+
+    /// <summary>Allowed answers as JSON array.</summary>
+    public string ChoicesJson { get; set; } = "[]";
+
+    public QuestionMode Mode { get; set; } = QuestionMode.Ask;
+
+    /// <summary>The given answer (a choice), once answered.</summary>
+    public string? Answer { get; set; }
+
+    public DateTimeOffset AskedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset? AnsweredAt { get; set; }
+
+    /// <summary>True when the answer was produced automatically (auto mode).</summary>
+    public bool AutoAnswered { get; set; }
+}

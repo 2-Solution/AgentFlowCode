@@ -1,0 +1,186 @@
+@page "/tasks/{taskId:guid}"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject RunEventClient RunEvents
+@inject NavigationManager Navigation
+
+@if (_run is null)
+{
+    @if (_notFound)
+    {
+        <p>No run found for this task yet. <a href="/">Back to tasks</a></p>
+    }
+    else
+    {
+        <p>Loading run...</p>
+    }
+}
+else
+{
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--space-4);">
+        <h1 style="margin:0;">@_run.Graph.Title</h1>
+        <div style="display:flex; gap: var(--space-2); align-items:center;">
+            <span class="badge @StateBadgeClass(_run.State)">@_run.State</span>
+            <button class="btn" @onclick="StartNewRunAsync" disabled="_starting">Start new run</button>
+        </div>
+    </div>
+
+    <RunGraph Graph="_run.Graph" ActiveNodeId="_run.CurrentNodeId" />
+
+    @if (_openQuestion is not null)
+    {
+        <div class="question-modal">
+            <div class="section-label" style="border-bottom: none; margin-top: 0;">Question at @_openQuestion.NodeId (@_openQuestion.Mode)</div>
+            <div class="question-prompt">@_openQuestion.Prompt</div>
+            <div class="question-choices">
+                @foreach (var choice in _openQuestion.Choices)
+                {
+                    <button class="btn @(choice == _openQuestion.Choices.FirstOrDefault() ? "btn-primary" : "")"
+                            @onclick="() => AnswerAsync(choice)">
+                        @choice
+                    </button>
+                }
+            </div>
+            @if (_answerError is not null)
+            {
+                <div class="validation-errors">@_answerError</div>
+            }
+        </div>
+    }
+
+    <div class="card">
+        <div class="section-label">Nodes</div>
+        <div class="node-cards">
+            @foreach (var node in _run.Nodes)
+            {
+                <div class="node-card state-@node.State.ToLowerInvariant() @(node.NodeId == _run.CurrentNodeId ? "is-active" : "")">
+                    <div class="node-title">
+                        <span>@node.Title</span>
+                        <span class="badge @StateBadgeClass(node.State)">@node.State</span>
+                    </div>
+                    <div class="node-role">@node.Role (iteration @(node.Iteration + 1))</div>
+                    @if (node.Output is not null)
+                    {
+                        <div class="node-role mono">@node.Output</div>
+                    }
+                    @if (node.ErrorMessage is not null)
+                    {
+                        <div class="node-role error-text">@node.ErrorMessage</div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="section-label">Events</div>
+        <div class="event-log">
+            @foreach (var evt in _run.Events.AsEnumerable().Reverse())
+            {
+                <div class="event-row">
+                    <span class="event-time">@evt.Timestamp.ToLocalTime().ToString("HH:mm:ss")</span>
+                    <span class="event-type">@evt.Type</span>
+                    <span>@evt.Message</span>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid TaskId { get; set; }
+
+    private RunDto? _run;
+    private bool _notFound;
+    private bool _starting;
+    private string? _answerError;
+
+    private QuestionDto? _openQuestion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        await RunEvents.ConnectAsync();
+        RunEvents.RunEventReceived += OnRunEvent;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_run is not null && _run.TaskId != TaskId)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _run = await Api.GetLatestRunAsync(TaskId);
+        _notFound = _run is null;
+        _openQuestion = null;
+        if (_run is not null)
+        {
+            _openQuestion = _run.Questions.FirstOrDefault(q => q.Answer is null);
+            await RunEvents.JoinRunAsync(_run.Id.ToString());
+        }
+    }
+
+    private async void OnRunEvent(RunEventMessage evt)
+    {
+        if (_run is not null && evt.RunId != _run.Id)
+        {
+            return;
+        }
+
+        // Reload the aggregate on every event; the API is the source of truth.
+        await InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task AnswerAsync(string choice)
+    {
+        if (_run is null || _openQuestion is null)
+        {
+            return;
+        }
+
+        _answerError = null;
+        var answered = await Api.AnswerQuestionAsync(TaskId, _run.Id, _openQuestion.Id, choice);
+        if (answered is null)
+        {
+            _answerError = "The run is no longer active; reload the page.";
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task StartNewRunAsync()
+    {
+        _starting = true;
+        try
+        {
+            var started = await Api.StartRunAsync(TaskId);
+            await RunEvents.JoinRunAsync(started.RunId.ToString());
+            await LoadAsync();
+        }
+        finally
+        {
+            _starting = false;
+        }
+    }
+
+    private static string StateBadgeClass(string state) => state switch
+    {
+        "Completed" => "badge-completed",
+        "WaitingForUser" => "badge-waiting",
+        "Running" => "badge-running",
+        "Failed" => "badge-failed",
+        "Paused" => "badge-paused",
+        _ => "badge-pending",
+    };
+}

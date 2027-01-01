@@ -1,0 +1,164 @@
+namespace AgentFlowCode.Api.Contracts;
+
+using AgentFlowCode.Application.WorkflowModeling;
+using AgentFlowCode.Domain;
+
+// ---------------------------------------------------------------------------
+// Request DTOs
+// ---------------------------------------------------------------------------
+
+/// <summary>Create-task request.</summary>
+public sealed record CreateTaskRequest(string Name, string Description, string Yaml);
+
+/// <summary>Answer-question request.</summary>
+public sealed record AnswerQuestionRequest(string Choice);
+
+/// <summary>Start-run request (optional task description override).</summary>
+public sealed record StartRunRequest(string? Description);
+
+// ---------------------------------------------------------------------------
+// Response DTOs
+// ---------------------------------------------------------------------------
+
+public sealed record TaskDto(
+    Guid Id,
+    string Name,
+    string Description,
+    DateTimeOffset CreatedAt,
+    string? WorkflowId,
+    string? Title);
+
+public sealed record GraphNodeDto(
+    string Id,
+    string Title,
+    string Role,
+    string AgentName,
+    string Harness,
+    bool HasQuestion,
+    string State);
+
+public sealed record GraphEdgeDto(string From, string To, string? Label, bool IsLoop);
+
+public sealed record GraphDto(
+    string WorkflowId,
+    string Title,
+    string Description,
+    string TriggerKind,
+    IReadOnlyList<GraphNodeDto> Nodes,
+    IReadOnlyList<GraphEdgeDto> Edges,
+    string Mermaid);
+
+public sealed record NodeRunDto(
+    Guid Id,
+    string NodeId,
+    string Title,
+    string Role,
+    string State,
+    int Iteration,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CompletedAt,
+    string? Output,
+    string? ErrorMessage);
+
+public sealed record QuestionDto(
+    Guid Id,
+    string NodeId,
+    string Prompt,
+    IReadOnlyList<string> Choices,
+    string Mode,
+    string? Answer,
+    DateTimeOffset AskedAt,
+    DateTimeOffset? AnsweredAt,
+    bool AutoAnswered);
+
+public sealed record RunEventDto(
+    Guid Id,
+    string? NodeId,
+    string Type,
+    string Message,
+    DateTimeOffset Timestamp);
+
+public sealed record RunDto(
+    Guid Id,
+    Guid TaskId,
+    string State,
+    string? CurrentNodeId,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? CompletedAt,
+    string? FinalOutput,
+    string? ErrorMessage,
+    GraphDto Graph,
+    IReadOnlyList<NodeRunDto> Nodes,
+    IReadOnlyList<QuestionDto> Questions,
+    IReadOnlyList<RunEventDto> Events);
+
+public sealed record ValidationProblemDto(IReadOnlyList<string> Errors);
+
+/// <summary>Response of task creation: the task plus the started run.</summary>
+public sealed record TaskCreatedResponse(TaskDto Task, Guid RunId, string RunState);
+
+/// <summary>Response of an explicit run start.</summary>
+public sealed record RunStartedResponse(Guid RunId, string RunState);
+
+// ---------------------------------------------------------------------------
+// Mapping
+// ---------------------------------------------------------------------------
+
+/// <summary>Maps domain aggregates to API DTOs (graph model included).</summary>
+public static class RunMapper
+{
+    public static TaskDto ToTaskDto(TaskItem task) => new(
+        task.Id,
+        task.Name,
+        task.Description,
+        task.CreatedAt,
+        task.Definition.WorkflowId,
+        task.Definition.Title);
+
+    public static RunDto ToRunDto(WorkflowRun run, WorkflowGraph graph)
+    {
+        var states = run.NodeRuns.ToDictionary(n => n.NodeId, n => n.State);
+        var mermaid = MermaidExporter.Export(graph, states, run.CurrentNodeId);
+
+        var graphDto = new GraphDto(
+            graph.Id,
+            graph.Title,
+            graph.Description,
+            graph.TriggerKind,
+            graph.Nodes
+                .Select(n => new GraphNodeDto(
+                    n.Id, n.Title, n.Role, n.AgentName, n.Harness, n.HasQuestion,
+                    states.GetValueOrDefault(n.Id).ToString()))
+                .ToList(),
+            graph.Edges
+                .Select(e => new GraphEdgeDto(e.From, e.To, e.Label, e.IsLoop))
+                .ToList(),
+            mermaid);
+
+        return new RunDto(
+            run.Id,
+            run.TaskId,
+            run.State.ToString(),
+            run.CurrentNodeId,
+            run.StartedAt,
+            run.CompletedAt,
+            run.FinalOutput,
+            run.ErrorMessage,
+            graphDto,
+            run.NodeRuns
+                .Select(n => new NodeRunDto(
+                    n.Id, n.NodeId, n.Title, n.Role, n.State.ToString(), n.Iteration,
+                    n.StartedAt, n.CompletedAt, n.Output, n.ErrorMessage))
+                .ToList(),
+            run.Questions
+                .Select(q => new QuestionDto(
+                    q.Id, q.NodeId, q.Prompt,
+                    System.Text.Json.JsonSerializer.Deserialize<IReadOnlyList<string>>(q.ChoicesJson) ?? [],
+                    q.Mode.ToString(), q.Answer, q.AskedAt, q.AnsweredAt, q.AutoAnswered))
+                .ToList(),
+            run.Events
+                .OrderBy(e => e.Timestamp)
+                .Select(e => new RunEventDto(e.Id, e.NodeId, e.Type, e.Message, e.Timestamp))
+                .ToList());
+    }
+}

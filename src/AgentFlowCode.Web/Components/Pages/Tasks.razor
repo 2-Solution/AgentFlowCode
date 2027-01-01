@@ -1,0 +1,119 @@
+@page "/"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+
+<h1>Tasks</h1>
+
+<div class="card">
+    <div class="section-label">Create task</div>
+    <label class="af-label" for="task-name">Name</label>
+    <input id="task-name" class="af-input" @bind="_name" placeholder="Feature X implementation" />
+    <label class="af-label" for="task-description">Description</label>
+    <input id="task-description" class="af-input" @bind="_description" placeholder="What should the flow accomplish?" />
+    <label class="af-label" for="task-sample">Workflow sample</label>
+    <select id="task-sample" class="af-input" @bind="_selectedSample" @bind:after="OnSampleChanged">
+        <option value="">(empty)</option>
+        @foreach (var sample in SampleWorkflows.All)
+        {
+            <option value="@sample.Key">@sample.Key</option>
+        }
+    </select>
+    <label class="af-label" for="task-yaml">Workflow YAML</label>
+    <textarea id="task-yaml" class="af-input" @bind="_yaml"></textarea>
+    @if (_errors.Count > 0)
+    {
+        <div class="validation-errors">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </div>
+    }
+    <div style="margin-top: var(--space-3);">
+        <button class="btn btn-primary" @onclick="CreateAsync" disabled="_creating">
+            @(_creating ? "Creating..." : "Create task and run")
+        </button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="section-label">Existing tasks</div>
+    @if (_tasks.Count == 0)
+    {
+        <p>No tasks yet.</p>
+    }
+    else
+    {
+        <table class="af-table">
+            <thead>
+            <tr>
+                <th>Name</th>
+                <th>Workflow</th>
+                <th>Created</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var task in _tasks)
+            {
+                <tr>
+                    <td>@task.Name</td>
+                    <td><span class="mono">@task.WorkflowId</span></td>
+                    <td>@task.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                    <td><a href="tasks/@task.Id">Open run</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private List<TaskDto> _tasks = [];
+    private string _name = string.Empty;
+    private string _description = string.Empty;
+    private string? _selectedSample;
+    private string _yaml = string.Empty;
+    private List<string> _errors = [];
+    private bool _creating;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _tasks = [.. await Api.ListTasksAsync()];
+    }
+
+    private void OnSampleChanged()
+    {
+        if (_selectedSample is not null && SampleWorkflows.All.TryGetValue(_selectedSample, out var yaml))
+        {
+            _yaml = yaml;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        _errors.Clear();
+        _creating = true;
+        try
+        {
+            var created = await Api.CreateTaskAsync(new CreateTaskRequest(_name, _description, _yaml));
+            Navigation.NavigateTo($"tasks/{created.Task.Id}");
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        catch (Exception ex)
+        {
+            _errors.Add(ex.Message);
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+}
