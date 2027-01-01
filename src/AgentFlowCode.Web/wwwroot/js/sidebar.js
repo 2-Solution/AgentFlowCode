@@ -4,36 +4,54 @@
 (() => {
     const KEY = 'af.sidebar.collapsed';
     const root = document.documentElement;
-    const TALK = 'af.talk.open';
-    let collapsed = false, open = false, talk = false, follower = null;
-    try { collapsed = localStorage.getItem(KEY) === '1'; talk = localStorage.getItem(TALK) === '1'; } catch { /* no storage: it starts expanded */ }
+    const TALK = 'af.talk.beside';
+    // talk: the talk stands beside the pages, as long as there is room for both.
+    // over: without that room it was asked for on this page and covers it.
+    // wide: the menu was widened by hand although the talk needs the room.
+    let collapsed = false, open = false, talk = true, over = false, wide = false, follower = null, told = null, path = location.pathname;
+    try { collapsed = localStorage.getItem(KEY) === '1'; talk = localStorage.getItem(TALK) !== '0'; } catch { /* no storage: it starts expanded */ }
 
     const set = (element, name, value) => {
         if (element && element.getAttribute(name) !== value) {
             element.setAttribute(name, value);
         }
     };
+    // The workflow designer has three columns and needs more room than the other pages.
+    const fits = () => innerWidth >= (/^\/workflows\/./.test(location.pathname) ? 1500 : 1180);
+    const shown = () => location.pathname !== '/' && (fits() ? talk : over);
+    const narrow = () => collapsed || (shown() && innerWidth < 1800 && !wide);
     const apply = () => {
-        for (const [name, on] of [['af-nav-collapsed', collapsed], ['af-nav-open', open], ['af-talk-open', talk]]) {
+        const beside = shown() && fits();
+        const room = innerWidth - (innerWidth < 768 ? 0 : narrow() ? 72 : 240) - (beside ? 400 : 0);
+        for (const [name, on] of [['af-nav-collapsed', narrow()], ['af-nav-open', open], ['af-talk-open', shown()], ['af-talk-beside', beside], ['af-page-narrow', room < 1100]]) {
             if (root.classList.contains(name) !== on) {
                 root.classList.toggle(name, on);
             }
         }
-        set(document.querySelector('[data-nav=collapse]'), 'aria-expanded', String(!collapsed));
+        set(document.querySelector('[data-nav=collapse]'), 'aria-expanded', String(!narrow()));
         set(document.querySelector('[data-nav=menu]'), 'aria-expanded', String(open));
-        document.querySelectorAll('[data-nav=talk]').forEach(button => set(button, 'aria-expanded', String(talk)));
-    };
-
-    // The talk at the side. The start page is a talk itself, so there the button only leads to it.
-    const tell = () => follower?.invokeMethodAsync('Opened', talk && !document.querySelector('.talk')).catch(() => { });
-    const setTalk = value => {
-        talk = value;
-        try { localStorage.setItem(TALK, talk ? '1' : '0'); } catch { /* lasts for this page */ }
-        apply();
+        document.querySelectorAll('[data-nav=talk]').forEach(button => set(button, 'aria-expanded', String(shown())));
         tell();
     };
+
+    // The start page is the talk itself, so there the button only leads to it.
+    const tell = () => {
+        if (follower && told !== shown()) {
+            told = shown();
+            follower.invokeMethodAsync('Opened', told).catch(() => { });
+        }
+    };
+    const setTalk = value => {
+        if (fits()) {
+            talk = value;
+            try { localStorage.setItem(TALK, talk ? '1' : '0'); } catch { /* lasts for this page */ }
+        } else {
+            over = value;
+        }
+        apply();
+    };
     window.agentFlowTalk = {
-        follow: dotnet => { follower = dotnet; tell(); },
+        follow: dotnet => { follower = dotnet; told = null; tell(); },
         page: () => location.pathname,
         toEnd: end => end?.isConnected && follow(end.parentElement),
     };
@@ -90,7 +108,8 @@
     document.addEventListener('click', event => {
         const action = event.target.closest?.('[data-nav]')?.dataset.nav;
         if (action === 'collapse') {
-            collapsed = !collapsed;
+            wide = narrow();
+            collapsed = !wide;
             try { localStorage.setItem(KEY, collapsed ? '1' : '0'); } catch { /* lasts for this page */ }
         } else if (action === 'menu') {
             open = !open;
@@ -100,7 +119,7 @@
             if (here) {
                 here.focus();
             } else {
-                setTalk(!talk);
+                setTalk(!shown());
             }
         } else if (action === 'talk-close') {
             setTalk(false);
@@ -132,10 +151,17 @@
     });
 
     // Going to another page replaces the attributes with those the server sent.
+    addEventListener('resize', apply);
     new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['class'] });
     document.addEventListener('DOMContentLoaded', () => {
         apply();
-        window.Blazor?.addEventListener('enhancedload', () => { apply(); tell(); });
+        window.Blazor?.addEventListener('enhancedload', () => {
+            if (path !== location.pathname) {
+                path = location.pathname;
+                over = false;
+            }
+            apply();
+        });
     });
     apply();
 })();

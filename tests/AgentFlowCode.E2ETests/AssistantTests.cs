@@ -9,7 +9,7 @@ using static Microsoft.Playwright.Assertions;
 public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
 {
     [Fact]
-    public Task Chat_SendsWithEnter_BreaksWithAltEnter_AndStaysBesideOtherPages() => this.InBrowserAsync(async page =>
+    public Task Chat_SendsWithEnter_BreaksWithAltEnter_AndPagesOpenBesideIt() => this.InBrowserAsync(async page =>
     {
         await OpenAsync(page, "/");
         var input = page.Locator(".talk-compose textarea");
@@ -25,13 +25,34 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await Expect(page.GetByText(RunningApp.ModelAnswer).First).ToBeVisibleAsync();
 
         await OpenAsync(page, "/workflows");
-        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
-        await page.ClickAsync(".af-sidebar [data-nav=talk]");
         await Expect(page.Locator(".af-dock")).ToContainTextAsync(RunningApp.ModelAnswer);
         await page.ClickAsync(".af-nav a[title=Projects]");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Projects");
         await Expect(page.Locator(".af-dock .talk-compose")).ToBeVisibleAsync();
+        Task<bool> ToTheLeft() => page.EvaluateAsync<bool>("() => document.querySelector('.af-dock').getBoundingClientRect().right <= document.querySelector('.af-main').getBoundingClientRect().left + 1");
+        (await ToTheLeft()).ShouldBeTrue();
+        await LooksRightAsync(page);
+
+        // Without the page there is only the talk, without the talk only the page.
+        await page.GetByText("Close page").ClickAsync();
+        await Expect(page.Locator(".talk .chat")).ToContainTextAsync(RunningApp.ModelAnswer);
+        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
+        await page.ClickAsync(".af-nav a[title=Projects]");
         await page.ClickAsync("[data-nav=talk-close]");
+        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
+        await Expect(page.GetByText("Close page")).ToBeHiddenAsync();
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Projects");
+        await page.ReloadAsync();
+        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
+
+        // A small window has no room for both: the talk covers the page when asked, and the next page is free again.
+        await page.ClickAsync(".af-sidebar [data-nav=talk]");
+        await page.SetViewportSizeAsync(1000, 800);
+        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
+        await page.ClickAsync(".af-sidebar [data-nav=talk]");
+        await Expect(page.Locator(".af-dock .talk-compose")).ToBeVisibleAsync();
+        await page.ClickAsync(".af-nav a[title=Tasks]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Tasks");
         await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
     });
 

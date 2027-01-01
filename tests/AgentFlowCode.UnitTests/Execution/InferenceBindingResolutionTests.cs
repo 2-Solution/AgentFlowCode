@@ -76,7 +76,7 @@ public sealed class InferenceBindingResolutionTests
 
         var exception = Should.Throw<WorkflowInferenceException>(
             () => this.factory.Build(model, new InferenceResolution(new Dictionary<string, InferenceSystem>(), null)));
-        exception.Message.ShouldContain("no inference system is bound");
+        exception.Message.ShouldContain("no inference server is bound");
     }
 
     [Fact]

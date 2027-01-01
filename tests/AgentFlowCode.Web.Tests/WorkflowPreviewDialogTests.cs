@@ -96,13 +96,13 @@ public sealed class WorkflowPreviewDialogTests
         var preview = CreatePreview() with
         {
             RefinedByLlm = true,
-            RefinementNote = "Refined via inference system 'local-llm'.",
+            RefinementNote = "Refined via inference server 'local-llm'.",
         };
         var cut = context.Render<WorkflowPreviewDialog>(parameters => parameters
             .Add(p => p.Preview, preview)
             .Add(p => p.WorkflowName, "Refined"));
 
-        cut.Markup.ShouldContain("Refined via inference system 'local-llm'.");
+        cut.Markup.ShouldContain("Refined via inference server 'local-llm'.");
     }
 
     private static WorkflowPreviewResponseDto CreatePreview() => new(

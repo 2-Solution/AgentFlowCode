@@ -49,7 +49,7 @@ public sealed record SaveWorkflowRequest(
     string Yaml);
 
 // ---------------------------------------------------------------------------
-// Inference systems (registry)
+// Inference servers (registry)
 // ---------------------------------------------------------------------------
 
 public sealed record InferenceSystemDto(

@@ -2,7 +2,7 @@ namespace AgentFlowCode.Application.WorkflowDerivation;
 
 /// <summary>
 /// Optional LLM refinement pass over the heuristic draft (ADR 0020,
-/// user decision: combined derivation). When no inference system is
+/// user decision: combined derivation). When no inference server is
 /// configured the implementation must return null without any network
 /// call — the heuristic draft stands alone and the preview degrades
 /// gracefully.
@@ -10,7 +10,7 @@ namespace AgentFlowCode.Application.WorkflowDerivation;
 public interface IWorkflowRefiner
 {
     /// <summary>
-    /// Attempts to refine the draft. Returns null when no inference system
+    /// Attempts to refine the draft. Returns null when no inference server
     /// is configured or the refinement failed (invalid output, endpoint
     /// unreachable) — the caller then keeps the heuristic draft.
     /// </summary>

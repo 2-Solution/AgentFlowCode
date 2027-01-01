@@ -83,7 +83,7 @@ public sealed record WorkflowTrigger(string Kind);
 
 /// <summary>
 /// Validated, provider-neutral model of a declarative workflow definition.
-/// <see cref="InferenceDefault"/> names the inference system agent nodes use
+/// <see cref="InferenceDefault"/> names the inference server agent nodes use
 /// when the node itself names none (YAML <c>inference:</c> section).
 /// </summary>
 public sealed record WorkflowDefinitionModel(

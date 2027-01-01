@@ -10,7 +10,7 @@ using AgentFlowCode.Domain;
 
 /// <summary>
 /// LLM refinement of the heuristic draft over the configured default
-/// inference system (ADR 0011, ADR 0020). When no inference system is
+/// inference server (ADR 0011, ADR 0020). When no inference server is
 /// configured it returns null immediately — no HTTP call, no crash; the
 /// heuristic draft stands alone. Any failure of the call or of the answer
 /// (unparseable YAML, wrong kind) also degrades to null. The prompt and
@@ -109,7 +109,7 @@ public sealed class InferenceWorkflowRefiner(
             var model = new WorkflowYamlParser().Parse(StripFences(content));
             var spec = WorkflowYamlWriter.ToSpec(model);
             return new WorkflowRefinement(
-                spec, $"Refined via inference system '{system.Name}'; the heuristic draft was adjusted.");
+                spec, $"Refined via inference server '{system.Name}'; the heuristic draft was adjusted.");
         }
         catch (Exception)
         {

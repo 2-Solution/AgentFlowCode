@@ -1,7 +1,7 @@
 namespace AgentFlowCode.Domain;
 
 /// <summary>
-/// A registered inference system (LLM endpoint) the workflow agent nodes bind
+/// A registered inference server (LLM endpoint) the workflow agent nodes bind
 /// to by name. Lives above the projects: workflows reference it by name, the
 /// executor resolves the reference at run time (ADR 0011).
 /// </summary>

@@ -27,6 +27,9 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
     {
         await OpenAsync(page, "/workflows");
         var menu = page.Locator(".af-sidebar");
+        (await BoxAsync(menu)).Width.ShouldBeLessThan(100); // It makes room for the conversation.
+        await page.ClickAsync("[data-nav=talk-close]");
+        await RestAsync(async () => (await BoxAsync(menu)).Width);
         var wide = (await BoxAsync(menu)).Width;
         await page.EvaluateAsync("() => scrollTo(0, 99999)");
         var footer = await BoxAsync(page.Locator(".af-sidebar-footer"));

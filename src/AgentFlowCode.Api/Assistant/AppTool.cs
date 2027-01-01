@@ -74,7 +74,7 @@ public static class AppTools
         Read("list_workflows", "See the workflows", "All workflows.", "api/workflows"),
         Read("get_workflow", "See a workflow", "A workflow with its YAML and its revision.", "api/workflows/{workflowId}", Workflow),
         new("check_workflow", "Check a workflow", "Checks the YAML of a workflow without saving it. Do this before you save one.", "POST", "api/workflows/validate", [Yaml], false),
-        Read("list_models", "See the models", "The inference systems with their models.", "api/inference-systems"),
+        Read("list_models", "See the models", "The inference servers with their models.", "api/inference-systems"),
         Read("list_coding_agents", "See the coding agents", "The coding agents and whether they are signed in.", "api/agents"),
 
         Change(StartWork, "Start work", "Writes a ticket into the local backlog of a project and starts the workflow that is set for it there.", "POST", "",

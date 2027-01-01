@@ -22,7 +22,7 @@ public sealed class InferenceSystemsController(
 {
     private static readonly HashSet<string> KnownTypes = new(StringComparer.Ordinal) { "openai-compatible" };
 
-    /// <summary>List all registered inference systems.</summary>
+    /// <summary>List all registered inference servers.</summary>
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<InferenceSystemDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
@@ -31,7 +31,7 @@ public sealed class InferenceSystemsController(
         return this.Ok(systems.Select(CatalogMapper.ToDto).ToList());
     }
 
-    /// <summary>Get an inference system.</summary>
+    /// <summary>Get an inference server.</summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(InferenceSystemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -126,7 +126,7 @@ public sealed class InferenceSystemsController(
         }
     }
 
-    /// <summary>Register an inference system.</summary>
+    /// <summary>Register an inference server.</summary>
     [HttpPost]
     [ProducesResponseType(typeof(InferenceSystemDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
@@ -142,7 +142,7 @@ public sealed class InferenceSystemsController(
         if (await store.GetByNameAsync(request.Name.Trim(), cancellationToken) is not null)
         {
             return this.Conflict(new ValidationProblemDto(
-                [$"An inference system named '{request.Name.Trim()}' already exists; names must be unique."]));
+                [$"An inference server named '{request.Name.Trim()}' already exists; names must be unique."]));
         }
 
         var system = ToDomain(new Domain.InferenceSystem(), request);
@@ -152,11 +152,11 @@ public sealed class InferenceSystemsController(
             await store.ClearDefaultExceptAsync(system.Id, cancellationToken);
         }
 
-        logger.LogInformation("Registered inference system {InferenceSystemId} ({Name})", system.Id, system.Name);
+        logger.LogInformation("Registered inference server {InferenceSystemId} ({Name})", system.Id, system.Name);
         return this.CreatedAtAction(nameof(this.Get), new { id = system.Id }, CatalogMapper.ToDto(system));
     }
 
-    /// <summary>Update an inference system.</summary>
+    /// <summary>Update an inference server.</summary>
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(InferenceSystemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
@@ -181,7 +181,7 @@ public sealed class InferenceSystemsController(
         if (nameOwner is not null && nameOwner.Id != id)
         {
             return this.Conflict(new ValidationProblemDto(
-                [$"An inference system named '{request.Name.Trim()}' already exists; names must be unique."]));
+                [$"An inference server named '{request.Name.Trim()}' already exists; names must be unique."]));
         }
 
         ToDomain(system, request);
@@ -194,7 +194,7 @@ public sealed class InferenceSystemsController(
         return this.Ok(CatalogMapper.ToDto(system));
     }
 
-    /// <summary>Remove an inference system from the registry.</summary>
+    /// <summary>Remove an inference server from the registry.</summary>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
