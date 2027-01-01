@@ -47,7 +47,7 @@ public sealed class AiAndConversationTests : IDisposable
         cut.Find(".side-uses").TextContent.ShouldContain("Architect");
 
         cut.Find(".ops-actions .btn-primary").Click();
-        cut.FindAll(".side .pick strong").Select(h => h.TextContent).ShouldBe(["Codex", "Model endpoint"]);
+        cut.FindAll(".side .pick strong").Select(h => h.TextContent).ShouldBe(["Codex", "Inference server"]);
     }
 
     [Fact]

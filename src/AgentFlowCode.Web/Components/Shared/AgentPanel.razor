@@ -11,7 +11,7 @@
             <p class="net-state"><span class="led is-@(Agent.Problem is not null ? "bad" : Agent.SignedInBy is null ? "unknown" : "good")"></span>@(Agent.Problem is not null ? "Cannot run" : Agent.SignedInBy is null ? "Has no access to a model yet" : "Ready")</p>
             @if (Agent.Problem is not null) { <div class="validation-errors">@Agent.Problem</div> }
             <dl>
-                <dt>Model access</dt><dd>@(Agent.Endpoint is not null ? $"Endpoint {Agent.Endpoint}" : Agent.Access switch { "apiKey" => "API key", "subscription" => "Account", _ => Agent.SignedInBy is { } by ? $"{by}, found on the server" : "none" })</dd>
+                <dt>Model access</dt><dd>@(Agent.Endpoint is not null ? $"Inference server {Agent.Endpoint}" : Agent.Access switch { "apiKey" => "API key", "subscription" => "Account", _ => Agent.SignedInBy is { } by ? $"{by}, found on the server" : "none" })</dd>
                 @if (Agent.Model is not null) { <dt>Model</dt><dd class="mono">@Agent.Model</dd> }
             </dl>
             @if (Agent is { Problem: null, SignedInBy: null, Access: "subscription" }) { @SignIn }
@@ -23,7 +23,7 @@
             <form @onsubmit="SaveAsync">
                 <fieldset class="ways">
                     <legend>How does it reach a model?</legend>
-                    <label class="way @(_access == "endpoint" ? "is-on" : null)"><input type="radio" name="way" checked="@(_access == "endpoint")" @onchange="@(() => _access = "endpoint")" /><strong>Your endpoint</strong><span class="hint">No account needed. Needs <span class="mono">@Wire.Path</span>.</span></label>
+                    <label class="way @(_access == "endpoint" ? "is-on" : null)"><input type="radio" name="way" checked="@(_access == "endpoint")" @onchange="@(() => _access = "endpoint")" /><strong>Your inference server</strong><span class="hint">No account needed. Needs <span class="mono">@Wire.Path</span>.</span></label>
                     <label class="way @(_access == "subscription" ? "is-on" : null)"><input type="radio" name="way" checked="@(_access == "subscription")" @onchange="@(() => _access = "subscription")" /><strong>Account of the provider</strong><span class="hint">@(Has("subscription") ? "Signed in on this server." : "Not signed in on this server.")</span></label>
                     @if (Keys.GetValueOrDefault(Agent.Harness) is { } key)
                     {
@@ -32,16 +32,16 @@
                 </fieldset>
                 @if (_access == "endpoint")
                 {
-                    @if (Models.Count == 0) { <p>There is no endpoint yet.</p> }
+                    @if (Models.Count == 0) { <p>There is no inference server yet.</p> }
                     else
                     {
-                        <label for="way-endpoint">Endpoint</label>
+                        <label for="way-endpoint">Inference server</label>
                         <select id="way-endpoint" class="af-input" @bind="_endpoint">
                             @foreach (var model in Models) { <option value="@model.Id">@model.Name@(Offers(model.Id) == false ? $" (without {Wire.Name})" : "")</option> }
                         </select>
-                        @if (Offers(_endpoint) == false) { <div class="validation-errors" role="status">This endpoint does not offer <span class="mono">@Wire.Path</span>, which @Surroundings.AgentName(Agent.Harness) needs.@(Agent.Harness == "gemini" ? " A gateway such as LiteLLM can translate." : "")</div> }
+                        @if (Offers(_endpoint) == false) { <div class="validation-errors" role="status">This server does not offer <span class="mono">@Wire.Path</span>, which @Surroundings.AgentName(Agent.Harness) needs.@(Agent.Harness == "gemini" ? " A gateway such as LiteLLM can translate." : "")</div> }
                     }
-                    <button type="button" class="btn btn-small" @onclick="OnNewEndpoint">New endpoint</button>
+                    <button type="button" class="btn btn-small" @onclick="OnNewEndpoint">New inference server</button>
                 }
                 else if (_access == "subscription" && !Has("subscription")) { @SignIn }
                 @if (_access is not null)

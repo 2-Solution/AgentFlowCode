@@ -1,8 +1,8 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
-@* One model endpoint: whether it answers, what it speaks, who uses it; the form on request. *@
-<SidePanel Title="@(_form ? Model is null ? "New endpoint" : $"Edit {Model.Name}" : Model!.Name)" OnClose="OnClose">
+@* One inference server: whether it answers, what it speaks, who uses it; the form on request. *@
+<SidePanel Title="@(_form ? Model is null ? "New inference server" : $"Edit {Model.Name}" : Model!.Name)" OnClose="OnClose">
     <Mark><HarnessLogo Harness="inference" /></Mark>
     <ChildContent>
         @if (_form)
@@ -37,7 +37,7 @@
                     </li>
                 }
             </ul>
-            <p class="hint">An agent works with this endpoint when its interface is offered.</p>
+            <p class="hint">An agent works with this server when its interface is offered.</p>
             <dl>
                 <dt>Base URL</dt><dd class="mono">@Model!.BaseUrl</dd>
                 <dt>Default model</dt><dd class="mono">@Model.DefaultModel @(Live is not null && AiRouting.IsMissing(Model, Live) ? "(not served)" : "")</dd>

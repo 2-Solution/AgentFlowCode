@@ -35,7 +35,7 @@
             @if (_found.Agents.Count > 0 && _found.Agents.All(a => a.IsSetUp)) { <p class="hint">All of them are set up.</p> }
         </div>
         <h3>Models</h3>
-        <div class="picks"><button type="button" class="pick" @onclick="() => _open = New"><HarnessLogo Harness="inference" /><strong>Model endpoint</strong></button></div>
+        <div class="picks"><button type="button" class="pick" @onclick="() => _open = New"><HarnessLogo Harness="inference" /><strong>Inference server</strong></button></div>
         <p class="hint">Other agents over ACP (Agent Client Protocol) cannot be connected yet.</p>
     </SidePanel>
 }

@@ -291,6 +291,9 @@ public sealed class ApiClient
     public async Task<StageStateDto?> GetConnectionStateAsync(Guid id, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StageStateDto>($"api/connections/{id}/state", cancellationToken);
 
+    public async Task<ConnectionContentDto?> GetConnectionContentAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<ConnectionContentDto>($"api/connections/{id}/content", cancellationToken);
+
     /// <returns>Its id.</returns>
     public async Task<Guid> SaveConnectionAsync(SaveConnectionRequest request, Guid? id, CancellationToken cancellationToken = default)
     {

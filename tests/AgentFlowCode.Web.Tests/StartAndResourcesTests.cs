@@ -87,6 +87,23 @@ public sealed class StartAndResourcesTests : IDisposable
         this.backend.Sent.ShouldContain(s => s.StartsWith("DELETE", StringComparison.Ordinal));
     }
 
+    /// <summary>A choice of one is none; of several, the project worked on last is the likely one.</summary>
+    [Fact]
+    public void Start_AsksForTheProject_OnlyWhenThereAreSeveral()
+    {
+        const string Blog = "00000000-0000-0000-0000-000000000033";
+        this.context.Render<Start>().FindAll(".talk-compose select").ShouldBeEmpty();
+
+        this.backend.Answers["GET api/projects"] = $$"""
+            [{"id":"{{Project}}","name":"Shop","description":"","repositoryCount":1,"backlogCount":1,"createdAt":"2027-01-01T10:00:00Z"},
+             {"id":"{{Blog}}","name":"Blog","description":"","repositoryCount":1,"backlogCount":1,"createdAt":"2027-01-01T10:00:00Z"}]
+            """;
+        this.backend.Answers["GET api/tasks"] = $$"""[{"id":"{{TaskId}}","title":"x","description":"","createdAt":"2027-01-01T11:00:00Z","projectId":"{{Blog}}"}]""";
+        var cut = this.context.Render<Start>();
+        cut.Find(".talk-compose label").TextContent.ShouldStartWith("Project:");
+        cut.Find(".talk-compose select").GetAttribute("value").ShouldBe(Blog);
+    }
+
     [Fact]
     public void Resources_ShowWhatIsSetUp_AndTheDeviceInFrontOfThePerson()
     {
@@ -102,6 +119,41 @@ public sealed class StartAndResourcesTests : IDisposable
         cut.Find(".side h2").TextContent.ShouldBe("Claude Code");
         cut.Find(".net-host-head").Click();
         cut.Find(".side").TextContent.ShouldContain("/srv/shop");
+    }
+
+    /// <summary>The picture tells which account reaches what, who uses it, and what AgentFlowCode is made of.</summary>
+    [Fact]
+    public void Resources_ShowWhatAnAccountReaches_AndThePartsOfTheProduct()
+    {
+        this.backend.Answers["GET api/inference-systems"] = "[]";
+        this.backend.Answers["GET api/agents"] = "[]";
+        this.backend.Answers[$"GET api/projects/{Project}/stages"] = """{"stages":[],"records":[],"approvers":[],"mayChange":true}""";
+        this.backend.Answers["GET api/projects/" + Project] = $$"""
+            {"id":"{{Project}}","name":"Shop","description":"","createdAt":"2027-01-01T10:00:00Z",
+             "repositories":[{"id":"00000000-0000-0000-0000-000000000004","name":"shop","sourceType":"GitHub","location":"git@github.com:ada/web.git","connectionId":"{{Hub}}"}],
+             "backlogs":[{"id":"{{Backlog}}","name":"Ideas","sourceType":"Local","repositoryIds":[]}]}
+            """;
+        this.backend.Answers["GET api/connections"] = $$"""
+            {"isAdministrator":true,"connections":[{"id":"{{Hub}}","name":"Hub","kind":"GitHub","credential":"token","forAllProjects":true,"projects":[],"uses":[],"mayChangeAccess":true,"mayChangeUse":true}]}
+            """;
+        this.backend.Answers[$"GET api/connections/{Hub}/state"] = """{"isHealthy":true,"details":"answers"}""";
+        var places = string.Join(",", new[] { "web", "a", "b", "c", "d", "e", "f" }.Select(n => $$"""{"name":"ada/{{n}}","address":"https://github.com/ada/{{n}}","hasTickets":true,"isReadOnly":{{(n == "b" ? "true" : "false")}} }"""));
+        this.backend.Answers[$"GET api/connections/{Hub}/content"] = $$"""{"isListed":true,"account":"ada","places":[{{places}}],"isComplete":true}""";
+
+        var cut = this.context.Render<Resources>();
+
+        cut.FindAll(".net-service strong").Select(p => p.TextContent).ShouldBe(["UI", "Control", "Distributor", "Runner", "Stage runner"]);
+        cut.FindAll(".net-node").Last().QuerySelector(".net-address")!.TextContent.ShouldBe("ada at github.com");
+        cut.FindAll(".net-row").Select(r => (r.QuerySelector(".net-row-name")!.TextContent, r.QuerySelector(".hint")!.TextContent)).ShouldBe(
+            [("Ideas", "Shop"), ("ada/web", "Shop"), ("ada/a", "free to use"), ("ada/b", "read only"), ("ada/c", "free to use"), ("ada/d", "free to use"), ("2 more", "show all")]);
+
+        cut.FindAll(".net-service")[3].Click();
+        cut.Find(".side h2").TextContent.ShouldBe("Runner");
+        cut.FindAll(".net-row").Last().Click();
+        cut.FindAll(".side .net-items li").Count(l => l.TextContent.Contains("used by Shop")).ShouldBe(1);
+        cut.Find("[aria-label='Use ada/f']").Click();
+        cut.Find("#repo-location").GetAttribute("value").ShouldBe("https://github.com/ada/f");
+        cut.Find("#repo-name").GetAttribute("value").ShouldBe("f");
     }
 
     [Theory]
@@ -129,6 +181,7 @@ public sealed class StartAndResourcesTests : IDisposable
              {"id":"00000000-0000-0000-0000-000000000023","name":"Other","kind":"GitLab","credential":"none","forAllProjects":false,"projects":[{"id":"00000000-0000-0000-0000-000000000099","name":"Blog"}],"uses":[],"mayChangeAccess":true,"mayChangeUse":true}]}
             """;
         this.backend.Answers[$"GET api/connections/{Hub}/state"] = """{"isHealthy":false,"details":"The token is refused; it may have expired.","duty":"Access"}""";
+        this.backend.Answers[$"GET api/connections/{Hub}/content"] = """{"isListed":true,"places":[],"isComplete":true,"problem":"It did not tell."}""";
 
         var cut = this.context.Render<Resources>();
         string[] Names() => [.. cut.FindAll(".net-name").Select(d => d.TextContent)];
@@ -140,6 +193,7 @@ public sealed class StartAndResourcesTests : IDisposable
         cut.Find(".net-filter").Change("all");
         Names().ShouldBe(["You", "Hub"]);
 
+        cut.Find(".net-row.is-free").TextContent.ShouldContain("Cannot be listed");
         cut.FindAll(".net-node").Last().Click();
         cut.Find(".side").TextContent.ShouldContain("The token is refused");
         cut.Find(".duties dd.is-now").TextContent.ShouldBe("Ada, Bo");

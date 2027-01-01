@@ -93,6 +93,7 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IConnectionStore, EfConnectionStore>();
         services.AddSingleton<IResponsibilityStore, EfResponsibilityStore>();
         services.AddSingleton<Connections>();
+        services.AddSingleton<ConnectionContents>();
         // Tokens of connections are encrypted with these keys (ADR 0055); losing them means entering the tokens again.
         services.AddDataProtection().SetApplicationName("AgentFlowCode.Api").PersistKeysToFileSystem(new DirectoryInfo(
             this.Configuration.GetValue<string>("DataProtection:Path") ?? Path.Combine(Path.GetTempPath(), "agentflowcode-api-keys")));

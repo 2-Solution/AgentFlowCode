@@ -42,3 +42,13 @@ Nobody could see what belongs to everybody, what to one project, and whom to ask
 
 Without the volume `api-keys` a restored database has unreadable tokens; they have to be
 entered again. Back up both. Agents and model keys keep their variables for now.
+
+## Update 2027-01-01: the page shows what an account reaches
+
+- Each connection tells its account and the repositories and ticket projects that account
+  reaches (`GET /api/connections/{id}/content`, `ConnectionContents`), who uses them and which are free.
+  The map shows a few of the free ones, the details all of them, up to five pages per service.
+- "Use" opens the form of a repository or backlog with everything filled in.
+- Everybody signed in sees the names, as everybody may already choose the connection.
+- A service tells what the **account** may do, not what the token may; only "read only" is certain.
+- The parts of AgentFlowCode itself (ADR 0058) are on the page too, as built in.

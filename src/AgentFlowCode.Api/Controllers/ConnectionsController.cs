@@ -4,6 +4,7 @@ using System.Security.Claims;
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Api.Security;
 using AgentFlowCode.Application;
+using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.Users;
 using AgentFlowCode.Domain;
@@ -20,7 +21,7 @@ using Microsoft.AspNetCore.Mvc;
 [Route("api/connections")]
 [Produces("application/json")]
 public sealed class ConnectionsController(
-    IConnectionStore store, IResponsibilityStore responsibilities, IProjectStore projects, Connections connections, ILogger<ConnectionsController> logger) : ControllerBase
+    IConnectionStore store, IResponsibilityStore responsibilities, IProjectStore projects, Connections connections, ConnectionContents contents, ILogger<ConnectionsController> logger) : ControllerBase
 {
     private bool IsAdministrator => this.User.IsInRole(SessionAuthenticationHandler.AdminRole);
 
@@ -49,6 +50,20 @@ public sealed class ConnectionsController(
 
         var (answers, details, calls) = await connections.LookAsync(connection, cancellationToken);
         return this.Ok(new StageStateDto(answers, null, details, calls?.ToString()));
+    }
+
+    /// <summary>The repositories and projects its account reaches.</summary>
+    [HttpGet("{id:guid}/content")]
+    public async Task<IActionResult> Content(Guid id, CancellationToken cancellationToken)
+    {
+        if (await store.GetAsync(id, cancellationToken) is not { } connection)
+        {
+            return this.NotFound();
+        }
+
+        return this.Ok(await contents.ReadAsync(connection, cancellationToken) is { } content
+            ? new ConnectionContentDto(true, content.Account, [.. content.Places.Select(p => new ConnectionPlaceDto(p.Name, p.Title, p.Address, p.HasTickets, p.IsReadOnly))], content.IsComplete, content.Problem)
+            : new ConnectionContentDto(false, null, [], true, null));
     }
 
     [HttpPost]

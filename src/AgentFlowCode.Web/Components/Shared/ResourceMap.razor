@@ -31,9 +31,13 @@ else
                                 <td>@State(node)</td>
                             </tr>
                         }
-                        @foreach (var item in LocalItems)
+                        @foreach (var part in Parts)
                         {
-                            <tr @key="item.Key"><td><button type="button" class="net-pick" @onclick="() => _form = item.Form"><span class="net-mark is-@item.Icon.ToString().ToLowerInvariant()"><NetIcon Kind="item.Icon" /></span> @item.Name</button></td><td>@item.Project</td><td class="mono">@item.Place</td><td>AgentFlowCode</td><td>@item.What</td><td>@(item.Hint ?? "")</td></tr>
+                            <tr @key="part.Key"><td><button type="button" class="net-pick" @onclick="() => Choose(part.Key)"><span class="net-mark"><NetIcon /></span> @part.Name</button></td><td>All projects</td><td class="mono">@part.Service</td><td>AgentFlowCode</td><td>built in</td><td><span class="net-state"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span>@part.Text</span></td></tr>
+                        }
+                        @foreach (var item in ProjectItems)
+                        {
+                            <tr @key="item.Key"><td><button type="button" class="net-pick" @onclick="() => _form = item.Form"><span class="net-mark is-@item.Icon.ToString().ToLowerInvariant()"><NetIcon Kind="item.Icon" /></span> @item.Name</button></td><td>@item.Project</td><td class="mono">@item.Place</td><td>@(item.Connection ?? "AgentFlowCode")</td><td>@item.What</td><td>@(item.Hint ?? "")</td></tr>
                         }
                     </tbody>
                 </table>
@@ -53,9 +57,14 @@ else
 
                 <section class="net-host @(_chosen == HostKey ? "is-chosen" : null)" style="top:@(HostTop)px" aria-label="AgentFlowCode">
                     <button type="button" class="net-host-head" aria-pressed="@(_chosen == HostKey ? "true" : "false")" @onclick="() => Choose(HostKey)"><NetIcon /><strong>AgentFlowCode</strong></button>
-                    @foreach (var service in Services)
+                    @foreach (var part in Parts)
                     {
-                        <div class="net-service" @key="service.Name"><span class="led is-@(service.State.ToString().ToLowerInvariant())"></span><span class="mono">@service.Name</span><span class="hint">@service.Text</span></div>
+                        <button type="button" class="net-service" aria-pressed="@(_chosen == part.Key ? "true" : "false")" @key="part.Key" @onclick="() => Choose(part.Key)"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span><strong>@part.Name</strong><span class="hint">@part.Text</span></button>
+                    }
+                    @if (HostRows.Count > 0)
+                    {
+                        <h2>Kept on this server</h2>
+                        @foreach (var row in HostRows) { @Line(row, null) }
                     }
                 </section>
 
@@ -65,9 +74,10 @@ else
                 @foreach (var node in _nodes.Where(n => n.InNetwork == isPrivate))
                 {
                     @Box(node, 67, 33, _tops[node.Key])
+                    @foreach (var (row, i) in _rows[node.Key].Select((r, i) => (r, i))) { @Line(row, _tops[node.Key] + NodeHeight + i * RowHeight) }
                 }
                 }
-                @if (_nodes.Count == 0) { <p class="net-none hint">@(Scope.Length > 0 ? "Nothing here with this choice." : "Nothing connected yet. Add a code host, a server or a model endpoint.")</p> }
+                @if (_nodes.Count == 0) { <p class="net-none hint">@(Scope.Length > 0 ? "Nothing here with this choice." : "Nothing connected yet. Add a code host, a server or an inference server.")</p> }
             </div></div>
         }
 
@@ -75,8 +85,8 @@ else
         {
             switch (_form)
             {
-                case RepositoryForm f: <RepositoryPanel ProjectId="f.Project.Id" Repository="f.Repository" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
-                case BacklogForm f: <BacklogPanel ProjectId="f.Project.Id" Backlog="f.Backlog" Repositories="f.Project.Repositories" Workflows="_workflows" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
+                case RepositoryForm f: <RepositoryPanel ProjectId="f.Project.Id" Repository="f.Repository" Proposed="f.Proposed" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
+                case BacklogForm f: <BacklogPanel ProjectId="f.Project.Id" Backlog="f.Backlog" Proposed="f.Proposed" Repositories="f.Project.Repositories" Workflows="_workflows" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case StageForm f: <StagePanel ProjectId="f.Project.Id" Stage="f.Stage" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case ModelForm f: <EndpointPanel Model="f.Model" Live="@(f.Model is null ? null : _modelStates.GetValueOrDefault(f.Model.Id))" IsFirst="_systems.Count == 0" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case ConnectionForm f: <ConnectionPanel Kind="@f.Kind" Projects="ProjectNames" IsAdministrator="_mayConnect" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
@@ -93,7 +103,7 @@ else
                     <h4 class="picks-head">@(group.Key switch { NodeKind.CodeHost => "Code", NodeKind.Tracker => "Tickets", _ => "Servers and models" })</h4>
                     <div class="picks">
                         @foreach (var kind in group) { <button type="button" class="pick" @key="kind" @onclick="() => OpenForm(new ConnectionForm(kind))"><span class="net-mark is-@Surroundings.KindOf(kind).ToString().ToLowerInvariant()"><NetIcon Kind="Surroundings.KindOf(kind)" /></span>@PanelForm.KindName(kind)</button> }
-                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new ModelForm(null))"><span class="net-mark is-model"><NetIcon Kind="NodeKind.Model" /></span>Model endpoint</button> }
+                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new ModelForm(null))"><span class="net-mark is-model"><NetIcon Kind="NodeKind.Model" /></span>Inference server</button> }
                     </div>
                     }
                     <p class="hint">You choose whether all, some or just one project may use it.</p>
@@ -125,6 +135,10 @@ else
             {
                 <ConnectionPanel Connection="connection" Kind="@connection.Kind" State="StateOf(chosen, connection)" Projects="ProjectNames" IsAdministrator="_mayConnect" OnClose="() => _chosen = null" OnChanged="LoadAsync" @key="chosen.Key">
                     @Items("Used by", ItemsOf(connection))
+                    @if (!_contents.TryGetValue(connection.Id, out var content) || content is not { IsListed: false })
+                    {
+                        <ReachableList Content="content" Projects="MayUse(connection)" UsedBy="p => UsersOf(connection, p)" OnUse="x => Use(connection, x.Place, x.Project)" />
+                    }
                     <Duties Data="_duties" ResourceId="connection.Id" Name="@connection.Name" IsConnection="true" Now="@(chosen.State == NodeState.Bad ? StateOf(chosen, connection)?.Duty ?? "Outage" : null)" OnChanged="LoadAsync" />
                 </ConnectionPanel>
             }
@@ -147,6 +161,14 @@ else
                 </SidePanel>
             }
         }
+        else if (!Compact && Parts.Find(p => p.Key == _chosen) is { Key: not null } part)
+        {
+            <SidePanel Title="@part.Name" OnClose="() => _chosen = null" @key="part.Key">
+                <p class="net-state"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span>@part.Text</p>
+                <p>@part.About</p>
+                <dl><dt>Runs as</dt><dd class="mono">@part.Service</dd><dt>Place</dt><dd>Built in, on this server</dd><dt>Version</dt><dd class="mono">@AppVersion.Value</dd></dl>
+            </SidePanel>
+        }
         else if (!Compact && _chosen == HostKey)
         {
             <SidePanel Title="AgentFlowCode" OnClose="() => _chosen = null" @key="HostKey">
@@ -165,6 +187,8 @@ else
     private const int NodeHeight = 58;
     private const int HostTop = 34;
     private const int ServiceHeight = 40;
+    private const int RowHeight = 30;
+    private const int MaxFree = 4;
     private const int WebY = HostTop + 46 + ServiceHeight / 2;
 
     private readonly Dictionary<string, int> _tops = [];
@@ -172,9 +196,9 @@ else
     private static readonly string[] Kinds = ["GitHub", "GitLab", "AzureDevOps", "Bitbucket", "Gitea", "Git", "Jira", "Linear", "YouTrack", "OpenProject", "Redmine", "ServiceNow", "Webhook", "Ssh", "Docker", "Kubernetes"];
 
     /// <summary>A form at the side; a null part makes a new one.</summary>
-    private sealed record RepositoryForm(ProjectDetailDto Project, ProjectRepositoryDto? Repository);
+    private sealed record RepositoryForm(ProjectDetailDto Project, ProjectRepositoryDto? Repository, (string, Guid, string)? Proposed = null);
 
-    private sealed record BacklogForm(ProjectDetailDto Project, ProjectBacklogDto? Backlog);
+    private sealed record BacklogForm(ProjectDetailDto Project, ProjectBacklogDto? Backlog, (string, Guid, string)? Proposed = null);
 
     private sealed record StageForm(ProjectDetailDto Project, StageDto? Stage);
 
@@ -187,12 +211,23 @@ else
     {
         public string Key => $"item:{Id}";
 
-        public NodeKind Icon => Form is BacklogForm ? NodeKind.Tracker : NodeKind.CodeHost;
+        public NodeKind Icon => Form switch { BacklogForm => NodeKind.Tracker, StageForm => NodeKind.Stage, _ => NodeKind.CodeHost };
+
+        /// <summary>Name of the connection it goes through.</summary>
+        public string? Connection { get; init; }
 
         /// <summary>What is missing, or how much is in it.</summary>
         public string? Hint { get; init; }
     }
 
+    /// <summary>One line below a node: what is used there and by whom, or what could be.</summary>
+    private sealed record Row(string Key, string Name, string Note, NodeKind Icon, bool IsUsed, Action Open);
+
+    /// <summary>A part of AgentFlowCode itself (ADR 0058).</summary>
+    private readonly record struct Part(string Key, string Name, string Service, NodeState State, string Text, string About);
+
+    private readonly Dictionary<Guid, ConnectionContentDto?> _contents = [];
+    private readonly Dictionary<string, IReadOnlyList<Row>> _rows = [];
     private Task _read = Task.CompletedTask;
     private object? _form;
     private bool _adding, _mayConnect;
@@ -246,11 +281,75 @@ else
     /// <summary>Repositories and backlogs that reach nothing outside.</summary>
     private List<Item> LocalItems => [.. AllItems.Where(x => x.Connection is null && x.Item.Form is not StageForm && (Scope.Length == 0 || Scope == x.Project.ToString())).Select(x => x.Item)];
 
+    /// <summary>Every repository and backlog, wherever it is.</summary>
+    private List<Item> ProjectItems => [.. AllItems.Where(x => x.Item.Form is not StageForm && (Scope.Length == 0 || Scope == x.Project.ToString()))
+        .Select(x => x.Item with { Connection = _connections.FirstOrDefault(c => c.Id == x.Connection)?.Name })];
+
+    private List<Row> HostRows => Compact ? [] : [.. LocalItems.Select(i => new Row(i.Key, i.Name, i.Project, i.Icon, true, () => OpenForm(i.Form)))];
+
+    /// <summary>What is used through a connection, then a few it also reaches, then how many more there are.</summary>
+    private List<Row> RowsOf(NetNode node)
+    {
+        if (Compact || _connections.FirstOrDefault(c => node.Key == $"connection:{c.Id}") is not { } connection)
+        {
+            return [];
+        }
+
+        var used = AllItems.Where(x => x.Connection == connection.Id && (Scope is "" or "all" || Scope == x.Project.ToString())).Select(x => x.Item).ToList();
+        List<Row> rows = [.. used.Select(i => new Row(i.Key, i.Form is StageForm ? i.Name : ShortOf(i.Place), i.Project, i.Icon, true, () => Edit(i, node)))];
+        var free = _contents.GetValueOrDefault(connection.Id)?.Places.Where(p => UsersOf(connection, p).Count == 0).ToList() ?? [];
+        rows.AddRange(free.Take(MaxFree).Select(p => new Row($"place:{connection.Id}:{p.Name}:{p.Address}", p.Name, p.IsReadOnly ? "read only" : "free to use", p.Address is null ? NodeKind.Tracker : NodeKind.CodeHost, false, () => Choose(node.Key))));
+        if (_contents.GetValueOrDefault(connection.Id)?.Problem is not null)
+        {
+            rows.Add(connection.Credential == "none" ? new Row($"more:{connection.Id}", "No account", "add a token", node.Kind, false, () => Choose(node.Key))
+                : new Row($"more:{connection.Id}", "Cannot be listed", "see why", node.Kind, false, () => Choose(node.Key)));
+        }
+
+        if (free.Count > MaxFree)
+        {
+            rows.Add(new Row($"more:{connection.Id}", $"{free.Count - MaxFree} more", "show all", node.Kind, false, () => Choose(node.Key)));
+        }
+
+        return rows;
+    }
+
+    private void Edit(Item item, NetNode node)
+    {
+        Choose(node.Key);
+        if (item.Form is not StageForm || _mayConnect) { _form = item.Form; }
+    }
+
+    /// <summary>The projects that work with a place already.</summary>
+    private IReadOnlyList<string> UsersOf(ConnectionDto connection, ConnectionPlaceDto place) => [.. AllItems
+        .Where(x => x.Connection == connection.Id && (x.Item.Form is BacklogForm ? place.HasTickets && Same(x.Item.Place, place.Name)
+            : x.Item.Form is RepositoryForm && place.Address is not null && (Same(x.Item.Place, place.Name) || Same(ShortOf(x.Item.Place), ShortOf(place.Address)))))
+        .Select(x => x.Item.Project).Distinct()];
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>An address without its server, for a line that stands below it.</summary>
+    private static string ShortOf(string address)
+    {
+        var path = Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? Uri.UnescapeDataString(uri.AbsolutePath) : address.Contains('@') ? address[(address.IndexOf(':') + 1)..] : address;
+        path = path.Trim('/');
+        return path.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? path[..^4] : path;
+    }
+
+    private IReadOnlyList<PersonDto> MayUse(ConnectionDto connection) => connection.ForAllProjects ? ProjectNames : connection.Projects;
+
+    private void Use(ConnectionDto connection, ConnectionPlaceDto place, Guid projectId)
+    {
+        if (_setups.FirstOrDefault(s => s.Project.Id == projectId)?.Project is { } project)
+        {
+            OpenForm(place.Address is { } address ? new RepositoryForm(project, null, (connection.Kind, connection.Id, address)) : new BacklogForm(project, null, (connection.Kind, connection.Id, place.Name)));
+        }
+    }
+
     private List<Item> ItemsOf(ConnectionDto connection) => [.. AllItems.Where(x => x.Connection == connection.Id).Select(x => x.Item)];
 
     private List<Item> ItemsOf(NetNode node) => node.Kind switch
     {
-        NodeKind.Model => [.. _systems.Where(s => node.Key == "model:" + (Surroundings.Authority(s.BaseUrl) ?? s.Name)).Select(s => new Item(s.Id, "Model endpoint", s.Name, string.Empty, s.BaseUrl, new ModelForm(s)))],
+        NodeKind.Model => [.. _systems.Where(s => node.Key == "model:" + (Surroundings.Authority(s.BaseUrl) ?? s.Name)).Select(s => new Item(s.Id, "Inference server", s.Name, string.Empty, s.BaseUrl, new ModelForm(s)))],
         NodeKind.Stage => [.. AllItems.Where(x => x.Connection is null && x.Item.Form is StageForm { Stage: { } stage } && node.Key == "stage:" + Surroundings.StageHost(stage)).Select(x => x.Item)],
         _ => [],
     };
@@ -258,24 +357,25 @@ else
     private StageStateDto? StateOf(NetNode node, ConnectionDto connection) => _connectionStates.GetValueOrDefault(connection.Id) is { IsHealthy: not null } own ? own
         : node.State == NodeState.Unknown ? _connectionStates.GetValueOrDefault(connection.Id) : new StageStateDto(node.State == NodeState.Good, null, node.Problem ?? "Its stages answer.");
 
-    private List<(string Name, NodeState State, string Text)> Services
+    private List<Part> Parts
     {
         get
         {
             var off = _agents.Count > 0 && _agents.All(a => a.Problem is not null);
-            List<(string, NodeState, string)> services =
+            return
             [
-                ("web", NodeState.Good, "UI"), ("api", NodeState.Good, "runs, git, MCP"),
-                ("agents", _agents.Count == 0 ? NodeState.Unknown : off ? NodeState.Bad : NodeState.Good, off ? "not available" : "sandbox"),
+                new("part:web", "UI", "web", NodeState.Good, "pages", "The pages in the browser. They know only the control."),
+                new("part:api", "Control", "api", NodeState.Good, "runs, tickets, code hosts", "Walks through the workflows, asks people and talks to trackers and code hosts. Only it holds the tokens and the database."),
+                new("part:distributor", "Distributor", "api", NodeState.Good, "2 runners", "Chooses the runner of a step. Today that is always the built-in one; runners on other machines follow."),
+                new("part:agents", "Runner", "agents", _agents.Count == 0 ? NodeState.Unknown : off ? NodeState.Bad : NodeState.Good, off ? "not available" : "agents, checks", "Runs the coding agents and the commands of checks, in a container of its own without tokens and with a list of allowed hosts."),
+                new("part:stages", "Stage runner", "stages", NodeState.Unknown, "deploys", "Runs the commands that bring software to a stage. Only it holds the keys of the servers, and no agent runs here."),
             ];
-            if (_nodes.Any(n => n.From == "stages")) { services.Add(("stages", NodeState.Unknown, "deploys")); }
-            return services;
         }
     }
 
-    private int Height => Math.Max(_bottom, HostTop + 46 + Services.Count * ServiceHeight + 12) + 4;
+    private int Height => Math.Max(_bottom, HostTop + 46 + Parts.Count * ServiceHeight + (HostRows.Count > 0 ? 34 + HostRows.Count * RowHeight : 0) + 12) + 4;
 
-    private int ServiceY(string name) => WebY + Math.Max(0, Services.FindIndex(s => s.Name == name)) * ServiceHeight;
+    private int ServiceY(string name) => WebY + Math.Max(0, Parts.FindIndex(p => p.Key == "part:" + name)) * ServiceHeight;
 
     private string Wire(NetNode node)
     {
@@ -295,8 +395,15 @@ else
             @Mark(node)
             <span class="net-name">@node.Name</span>
             @State(node)
-            <span class="net-address mono">@(node.Kind == NodeKind.Browser ? node.Address : $"{node.Link.Split(' ')[0]} {node.Address.Split("://")[^1]}")</span>
+            <span class="net-address mono">@(node.Kind == NodeKind.Browser ? node.Address : $"{(AccountOf(node) is { } account ? $"{account} at" : node.Link.Split(' ')[0])} {node.Address.Split("://")[^1]}")</span>
             @if (node.Kind != NodeKind.Browser) { <span class="net-scope @(node.Projects is null ? "is-all" : null)" title="Used by: @node.Scope">@(node.Projects is { Count: > 1 } several ? $"{several.Count} projects" : node.Scope)</span> }
+        </button>;
+
+    private string? AccountOf(NetNode node) => _connections.FirstOrDefault(c => node.Key == $"connection:{c.Id}") is { } connection ? _contents.GetValueOrDefault(connection.Id)?.Account : null;
+
+    private RenderFragment Line(Row row, int? top) =>
+        @<button type="button" class="net-row @(row.IsUsed ? null : "is-free")" style="@(top is null ? null : $"top:{top}px")" title="@row.Name" @key="row.Key" @onclick="row.Open">
+            <span class="net-mark is-@row.Icon.ToString().ToLowerInvariant()"><NetIcon Kind="row.Icon" /></span><span class="net-row-name">@row.Name</span><span class="hint">@row.Note</span>
         </button>;
 
     private static RenderFragment State(NetNode node) => @<span class="net-state"><span class="led is-@(node.State.ToString().ToLowerInvariant())"></span>@node.StateText</span>;
@@ -435,6 +542,7 @@ else
             await Task.WhenAll([
                 .. _systems.Select(s => AskAsync(_modelStates, s.Id, () => Api.GetInferenceStateAsync(s.Id))),
                 .. _connections.Select(c => AskAsync(_connectionStates, c.Id, () => Api.GetConnectionStateAsync(c.Id))),
+                .. Compact ? [] : _connections.Select(c => AskAsync(_contents, c.Id, () => Api.GetConnectionContentAsync(c.Id))),
                 .. _setups.SelectMany(p => p.Stages.Select(s => AskAsync(_stageStates, s.Id, () => Api.GetStageStateAsync(p.Project.Id, s.Id)))),
             ]);
         }
@@ -449,6 +557,7 @@ else
             .Where(n => Scope.Length == 0 || n.Projects is null || (Scope != "all" && n.Projects.Any(p => p.Id.ToString() == Scope)))
             .OrderBy(n => !n.InNetwork).ThenBy(n => n.From switch { "api" => 0, "agents" => 1, _ => 2 })];
         _tops.Clear();
+        _rows.Clear();
         _zones = [];
         var y = 0;
         foreach (var zone in _nodes.GroupBy(n => n.InNetwork))
@@ -458,7 +567,8 @@ else
             foreach (var node in zone)
             {
                 _tops[node.Key] = y;
-                y += NodeHeight + 10;
+                _rows[node.Key] = RowsOf(node);
+                y += NodeHeight + _rows[node.Key].Count * RowHeight + 10;
             }
 
             _zones.Add((zone.Key, top, y - top + 4));

@@ -97,9 +97,9 @@
     <form class="talk-compose" @onsubmit="SubmitAsync">
         <textarea data-send aria-label="@Invitation" placeholder="@Invitation" rows="2" maxlength="8000" @bind="_text" @bind:event="oninput"></textarea>
         <div>
-            @if (Projects.Count > 0)
+            @if (Projects.Count > 1)
             {
-                <label>in <select aria-label="Project" @bind="_projectId">
+                <label title="Where the ticket is created; its repository and workflow are used">Project: <select aria-label="Project" @bind="_projectId">
                     @foreach (var project in Projects) { <option value="@project.Id">@project.Name</option> }
                 </select></label>
             }
