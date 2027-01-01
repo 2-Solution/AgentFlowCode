@@ -83,7 +83,10 @@ as well.
   "New …" button was clicked (toggle right-aligned above the form,
   "Close" collapses it again; no content renders while closed).
 - `.question-modal` — surface panel with amber (`--status-waiting`) border;
-  the first choice button is the primary one.
+  the first choice button is the primary one. A free-text question (ADR
+  0024, `RunQuestionPanel`) renders an `af-input` answer field plus a
+  primary submit button in `.question-answer` (input flexes, submit stays
+  a control).
 - `.event-log` — monospace, muted timestamps, one line per run event.
 - **Sidebar navigation** (ADR 0017, styled in `MainLayout.razor.css`) — a
   left `af-sidebar` (surface background, border, 240 px) with the logo +

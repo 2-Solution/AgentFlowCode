@@ -16,8 +16,13 @@ public sealed record CreateTaskRequest(
     string Title,
     string Description);
 
-/// <summary>Answer-question request.</summary>
-public sealed record AnswerQuestionRequest(string Choice);
+/// <summary>
+/// Answer-question request: a choice question is answered with
+/// <see cref="Choice"/> (one of the declared choices), a free-text question
+/// (ADR 0024) with <see cref="Answer"/> (typed text, trimmed, non-empty,
+/// at most 4000 characters). Exactly one of the two is used.
+/// </summary>
+public sealed record AnswerQuestionRequest(string? Choice, string? Answer = null);
 
 /// <summary>Start-run request (optional task description override).</summary>
 public sealed record StartRunRequest(string? Description);
@@ -48,7 +53,9 @@ public sealed record GraphNodeDto(
     string Harness,
     bool HasQuestion,
     string State,
-    bool IsParallel = false);
+    bool IsParallel = false,
+    /// <summary>True when the node's question expects a typed answer (ADR 0024).</summary>
+    bool IsFreeTextQuestion = false);
 
 public sealed record GraphEdgeDto(string From, string To, string? Label, bool IsLoop);
 
@@ -184,7 +191,7 @@ public static class RunMapper
                 .Select(n => new GraphNodeDto(
                     n.Id, n.Title, n.Role, n.AgentName, n.Harness, n.HasQuestion,
                     states?.GetValueOrDefault(n.Id).ToString() ?? NodeRunState.Pending.ToString(),
-                    n.IsParallel))
+                    n.IsParallel, n.IsFreeTextQuestion))
                 .ToList(),
             graph.Edges
                 .Select(e => new GraphEdgeDto(e.From, e.To, e.Label, e.IsLoop))

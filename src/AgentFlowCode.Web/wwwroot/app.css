@@ -403,6 +403,16 @@ label.af-label {
     flex-wrap: wrap;
 }
 
+/* Free-text question (ADR 0024): input field plus submit share the row. */
+.question-modal .question-answer {
+    align-items: center;
+}
+
+.question-modal .question-answer .af-input {
+    flex: 1 1 auto;
+    width: auto;
+}
+
 /* --------------------------------------------------------------- events */
 
 .event-log {

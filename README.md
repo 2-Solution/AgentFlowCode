@@ -124,6 +124,16 @@ actions:
         maxLoops: 3
 ```
 
+A question **without** `choices` expects a typed free-text answer (ADR
+0024): omit `choices`, `default`, `loop` and `mode: auto`; the run view then
+shows an answer field instead of choice buttons.
+
+```yaml
+    question:
+      prompt: What is your understanding of the requirements?
+      mode: ask
+```
+
 See `docs/adr/0002-declarative-yaml-format.md` for the format and the loader,
 and `.claude/skills/workflow-yaml` for authoring rules.
 

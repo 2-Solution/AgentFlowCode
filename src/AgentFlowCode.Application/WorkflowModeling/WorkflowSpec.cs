@@ -179,6 +179,9 @@ public sealed record QuestionNodeSpec
     public string? LoopTarget { get; set; }
 
     public int MaxLoops { get; set; } = 1;
+
+    /// <summary>True for a free-text question (no choices, ADR 0024).</summary>
+    public bool IsFreeText => this.Choices.Count == 0;
 }
 
 /// <summary>An edge of the structured workflow (sequence edge or loop back edge).</summary>

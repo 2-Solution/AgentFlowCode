@@ -21,7 +21,7 @@
                     <span class="mono">@node.AgentName</span> / @node.Role / @node.Harness
                     @if (node.HasQuestion)
                     {
-                        <span> - asks</span>
+                        <span> - asks@(node.IsFreeTextQuestion ? " free text" : string.Empty)</span>
                     }
                 </div>
             </div>

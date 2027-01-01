@@ -107,15 +107,49 @@ public sealed class WorkflowGraphBuilderTests
     {
         var graph = this.GraphOf(AgentFlowCode.Application.SampleWorkflows.AgentFlowDefault);
 
-        graph.Nodes.Count.ShouldBe(9);
+        graph.Nodes.Count.ShouldBe(10);
         graph.FindNode("review-fork").ShouldNotBeNull().IsParallel.ShouldBeTrue();
         graph.Edges.ShouldContain(e => !e.IsLoop && e.From == "review-fork" && e.To == "code-review");
         graph.Edges.ShouldContain(e => !e.IsLoop && e.From == "review-fork" && e.To == "security-review");
         graph.Edges.ShouldContain(e => !e.IsLoop && e.From == "code-review" && e.To == "consolidate");
         graph.Edges.ShouldContain(e => !e.IsLoop && e.From == "security-review" && e.To == "consolidate");
         graph.Edges.ShouldContain(e => e.IsLoop && e.From == "consolidate" && e.To == "implementer" && e.Label == "fix");
-        graph.Edges.ShouldContain(e => e.IsLoop && e.From == "architect" && e.To == "architect");
+        graph.Edges.ShouldContain(e => e.IsLoop && e.From == "requirements-approval" && e.To == "architect");
         graph.Edges.ShouldNotContain(e => !e.IsLoop && e.From == "implementer" && e.To == "consolidate");
+    }
+
+    [Fact]
+    public void Build_WithFreeTextQuestion_MarksTheNodeAndQuestion()
+    {
+        // ADR 0024: a question without choices is a free-text question; the
+        // graph exposes it so the UI renders an input field instead of
+        // choice buttons.
+        var graph = this.GraphOf(AgentFlowCode.Application.SampleWorkflows.AgentFlowDefault);
+
+        var architect = graph.FindNode("architect").ShouldNotBeNull();
+        architect.HasQuestion.ShouldBeTrue();
+        architect.IsFreeTextQuestion.ShouldBeTrue();
+
+        var question = graph.FindQuestion("architect").ShouldNotBeNull();
+        question.IsFreeText.ShouldBeTrue();
+        question.Choices.ShouldBeEmpty();
+
+        var approval = graph.FindQuestion("requirements-approval").ShouldNotBeNull();
+        approval.IsFreeText.ShouldBeFalse();
+        approval.Choices.ShouldBe(["approve", "revise"]);
+        graph.FindNode("requirements-approval").ShouldNotBeNull().IsFreeTextQuestion.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Export_WithFreeTextQuestionNode_MarksTheQuestionMarker()
+    {
+        // ADR 0024: a free-text question node is marked "(?✎)" in the graph.
+        var graph = this.GraphOf(AgentFlowCode.Application.SampleWorkflows.AgentFlowDefault);
+
+        var mermaid = MermaidExporter.Export(graph);
+
+        mermaid.ShouldContain("n_architect[\"Architect (?✎)\"]");
+        mermaid.ShouldContain("n_requirements_approval[\"Requirements Approval (?)\"]");
     }
 
     [Fact]

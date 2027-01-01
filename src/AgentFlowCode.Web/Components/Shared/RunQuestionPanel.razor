@@ -1,0 +1,61 @@
+@using AgentFlowCode.Api.Contracts
+
+@* Question panel of the run view: a choice question renders its choice
+   buttons, a free-text question (ADR 0024) an input field with a submit
+   button. The parent owns answering and error display. *@
+<div class="question-modal">
+    <div class="section-label" style="border-bottom: none; margin-top: 0;">Question at @Question.NodeId (@Question.Mode)</div>
+    <div class="question-prompt">@Question.Prompt</div>
+    @if (Question.Choices.Count == 0)
+    {
+        <div class="question-choices question-answer">
+            <input class="af-input" placeholder="Type your answer ..."
+                   maxlength="4000" @bind="_answer" @bind:after="OnAnswerChanged" />
+            <button class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_answer)"
+                    @onclick="SubmitAsync">
+                Send answer
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="question-choices">
+            @foreach (var choice in Question.Choices)
+            {
+                <button class="btn @(choice == Question.Choices.FirstOrDefault() ? "btn-primary" : "")"
+                        @onclick="() => AnswerAsync(choice)">
+                    @choice
+                </button>
+            }
+        </div>
+    }
+    @if (Error is not null)
+    {
+        <div class="validation-errors">@Error</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public QuestionDto Question { get; set; } = null!;
+
+    /// <summary>Receives the answer (the picked choice or the typed text).</summary>
+    [Parameter] public EventCallback<string> OnAnswer { get; set; }
+
+    /// <summary>Error text from the parent's answering attempt, if any.</summary>
+    [Parameter] public string? Error { get; set; }
+
+    private string _answer = string.Empty;
+
+    private void OnAnswerChanged()
+    {
+        // Trim on input so the submit button only enables for real content.
+        _answer = _answer.Trim();
+    }
+
+    private async Task AnswerAsync(string choice)
+    {
+        await OnAnswer.InvokeAsync(choice);
+    }
+
+    private Task SubmitAsync() => AnswerAsync(_answer.Trim());
+}

@@ -138,6 +138,86 @@ public sealed class OrchestrationServiceTests
             () => this.service.AnswerQuestionAsync(run.Id, question.Id, "nonsense"));
     }
 
+    // -------------------------------------------------------------- free text
+
+    [Fact]
+    public async Task AnswerQuestion_FreeText_FlowsIntoTheNextNode()
+    {
+        // ADR 0024: the answer of a free-text question becomes the input of
+        // the next node, so the agent continues with the user's
+        // understanding (real MAF engine, stub agents).
+        const string yaml = """
+            kind: Workflow
+            id: understanding-first
+            title: Understanding first
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: architect
+                title: Architect
+                agent:
+                  name: architect
+                  role: architect
+                  harness: stub
+                question:
+                  prompt: What is your understanding of the requirements?
+                  mode: ask
+              - kind: InvokeAgent
+                id: implementer
+                title: Implementer
+                agent:
+                  name: implementer
+                  role: implementer
+                  harness: stub
+            """;
+
+        var run = await this.StartRunAsync(yaml);
+
+        await WaitForAsync(() => run.State == RunState.WaitingForUser);
+        var question = run.Questions.Single();
+        question.ChoicesJson.ShouldBe("[]");
+        run.NodeRuns.Single(n => n.NodeId == "architect").State.ShouldBe(NodeRunState.WaitingForUser);
+
+        await this.service.AnswerQuestionAsync(run.Id, question.Id, "  Billing must stay reversible.  ");
+
+        await WaitForAsync(() => run.State == RunState.Completed);
+        question.Answer.ShouldBe("Billing must stay reversible.");
+        run.NodeRuns.ShouldAllBe(n => n.State == NodeRunState.Completed);
+        run.NodeRuns.Single(n => n.NodeId == "implementer")
+            .Output.ShouldContain("Billing must stay reversible.");
+        run.FinalOutput.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task AnswerQuestion_FreeTextBlank_IsRejected()
+    {
+        var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
+
+        await WaitForAsync(() => run.State == RunState.WaitingForUser);
+        var question = run.Questions.Single();
+
+        await Should.ThrowAsync<InvalidQuestionAnswerException>(
+            () => this.service.AnswerQuestionAsync(run.Id, question.Id, "   "));
+
+        // The run stays parked; the question can still be answered.
+        run.State.ShouldBe(RunState.WaitingForUser);
+        await this.service.AnswerQuestionAsync(run.Id, question.Id, "Nothing open.");
+        await WaitForAsync(() => run.Questions.Count == 2);
+    }
+
+    [Fact]
+    public async Task AnswerQuestion_FreeTextOverTheCap_IsRejected()
+    {
+        var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
+
+        await WaitForAsync(() => run.State == RunState.WaitingForUser);
+        var question = run.Questions.Single();
+
+        await Should.ThrowAsync<InvalidQuestionAnswerException>(
+            () => this.service.AnswerQuestionAsync(run.Id, question.Id, new string('x', InvalidQuestionAnswerException.MaxLength + 1)));
+    }
+
     [Fact]
     public async Task StartRun_EmitsEventsAndBroadcastsThem()
     {
@@ -208,14 +288,21 @@ public sealed class OrchestrationServiceTests
 
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
 
-        // First question is the requirements gate.
-        var gate = run.Questions.Single();
-        gate.Mode.ShouldBe(QuestionMode.Ask);
-        await this.service.AnswerQuestionAsync(run.Id, gate.Id, "approve");
+        // First question is the architect's free-text understanding round
+        // (ADR 0024); the answer flows into the approval node.
+        var understanding = run.Questions.Single();
+        understanding.ChoicesJson.ShouldBe("[]");
+        await this.service.AnswerQuestionAsync(run.Id, understanding.Id, "Payments must stay reversible; no other open points.");
+
+        // Second question is the requirements approval (fixed choices).
+        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 2);
+        var approval = run.Questions.Last();
+        approval.Prompt.ShouldContain("Approve");
+        await this.service.AnswerQuestionAsync(run.Id, approval.Id, "approve");
 
         // Both review branches complete (fan-out + fan-in, ADR 0017) and the
         // join successor waits for the consolidate answer.
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 2);
+        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 3);
         run.NodeRuns.Single(n => n.NodeId == "code-review").State.ShouldBe(NodeRunState.Completed);
         run.NodeRuns.Single(n => n.NodeId == "security-review").State.ShouldBe(NodeRunState.Completed);
         run.NodeRuns.Single(n => n.NodeId == "consolidate").State.ShouldBe(NodeRunState.WaitingForUser);
@@ -237,9 +324,11 @@ public sealed class OrchestrationServiceTests
         var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
 
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "approve");
+        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "No open points.");
+        await WaitForAsync(() => run.Questions.Count == 2);
+        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "approve");
 
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 2);
+        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 3);
         var firstImplementer = run.NodeRuns.Single(n => n.NodeId == "implementer").Iteration;
         var firstCodeReview = run.NodeRuns.Single(n => n.NodeId == "code-review").Iteration;
 
@@ -247,7 +336,7 @@ public sealed class OrchestrationServiceTests
         // branches run again (loop back after the join, ADR 0017).
         await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "fix");
 
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 3);
+        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 4);
         run.NodeRuns.Single(n => n.NodeId == "implementer").Iteration.ShouldBe(firstImplementer + 1);
         run.NodeRuns.Single(n => n.NodeId == "code-review").Iteration.ShouldBe(firstCodeReview + 1);
         run.NodeRuns.Single(n => n.NodeId == "security-review").Iteration.ShouldBeGreaterThanOrEqualTo(1);
@@ -264,17 +353,23 @@ public sealed class OrchestrationServiceTests
         var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
 
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
-        var architectIteration = run.NodeRuns.Single(n => n.NodeId == "architect").Iteration;
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "revise");
-
-        // The self-loop on the architect runs it again and re-raises the gate.
+        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "Focus on the billing flow.");
         await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 2);
-        run.NodeRuns.Single(n => n.NodeId == "architect").Iteration.ShouldBeGreaterThan(architectIteration);
-        run.Questions.Last().Prompt.ShouldContain("plan");
 
+        var architectIteration = run.NodeRuns.Single(n => n.NodeId == "architect").Iteration;
+        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "revise");
+
+        // The approval's revise loop re-runs the architect, which raises its
+        // free-text understanding question again (ADR 0024).
+        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 3);
+        run.NodeRuns.Single(n => n.NodeId == "architect").Iteration.ShouldBeGreaterThan(architectIteration);
+        run.Questions.Last().Prompt.ShouldContain("understanding of the requirements");
+
+        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "Nothing further.");
+        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 4);
         await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "approve");
 
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 3);
+        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 5);
         run.Questions.Last().Prompt.ShouldContain("Changes needed");
     }
 

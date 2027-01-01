@@ -46,6 +46,20 @@ public sealed class RunGraphComponentTests
     }
 
     [Fact]
+    public void Render_FreeTextQuestionNode_IsMarkedInItsCard()
+    {
+        // ADR 0024: a node whose question expects a typed answer is marked.
+        var graph = CreateGraph();
+        using var context = new BunitContext();
+
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph));
+
+        cut.Markup.ShouldContain("asks free text");
+        cut.Markup.ShouldNotContain("asks </");
+    }
+
+    [Fact]
     public void Render_MarksActiveNodeWithIsActiveClass()
     {
         var graph = CreateGraph();
@@ -138,7 +152,8 @@ public sealed class RunGraphComponentTests
         Nodes:
         [
             new GraphNodeDto("architect", "Architect", "architect", "architect", "stub", false, "Completed"),
-            new GraphNodeDto("implementer", "Implementer", "implementer", "implementer", "stub", true, "Running"),
+            new GraphNodeDto("implementer", "Implementer", "implementer", "implementer", "stub", true, "Running",
+                IsFreeTextQuestion: true),
         ],
         Edges: [new GraphEdgeDto("architect", "implementer", null, false)],
         Mermaid: "flowchart TD\n    n_architect[Architect]");

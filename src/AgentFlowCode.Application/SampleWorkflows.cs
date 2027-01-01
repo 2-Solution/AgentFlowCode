@@ -146,30 +146,33 @@ public static class SampleWorkflows
 
     /// <summary>
     /// The AgentFlow default workflow (backend/agentflow/workflow/
-    /// default_workflow.py), ported faithfully to the declarative format
-    /// (ADR 0002 + ADR 0017): Architect plans, the Requirements Gate asks
-    /// the user to approve requirements, assumptions and the plan
-    /// ("revise" loops back to the Architect), the Orchestrator splits the
-    /// work, the Implementer builds, Code Review and Security Review
-    /// inspect the checkpoint in parallel, the Consolidate step merges
-    /// their findings ("fix" loops back to the Implementer, at most three
-    /// times), the Architect verifies the result and the run ends Ready
-    /// for PR.
+    /// default_workflow.py), ported to the declarative format
+    /// (ADR 0002 + ADR 0017) with the understanding-first question model
+    /// (ADR 0024): the Architect runs discovery — its question asks for the
+    /// user's understanding of requirements and assumptions as free text —
+    /// and a dedicated Requirements Approval node asks the user to approve
+    /// the plan ("revise" loops back to the Architect), the Orchestrator
+    /// splits the work, the Implementer builds, Code Review and Security
+    /// Review inspect the checkpoint in parallel, the Consolidate step
+    /// merges their findings ("fix" loops back to the Implementer, at most
+    /// three times), the Architect verifies the result and the run ends
+    /// Ready for PR.
     /// </summary>
     public const string AgentFlowDefault = """
         kind: Workflow
         id: agentflow-default
         title: AgentFlow default workflow
         description: >
-          Architect plans, the Requirements Gate asks the user to approve
-          requirements, assumptions and the plan ("revise" loops back to the
+          The Architect asks understanding questions about the requirements
+          and assumptions (free text), the Requirements Approval node asks
+          the user to approve the plan ("revise" loops back to the
           Architect), the Orchestrator splits the work, the Implementer
           builds, Code Review and Security Review inspect the checkpoint in
           parallel, the Consolidate step merges their findings ("fix" loops
           back to the Implementer, at most three times), the Architect
-          verifies the result and the run ends Ready for PR. Faithful port
-          of AgentFlow's default_workflow.py with a parallel review fork
-          (ADR 0002, ADR 0017).
+          verifies the result and the run ends Ready for PR. Port of
+          AgentFlow's default_workflow.py with a parallel review fork
+          (ADR 0002, ADR 0017) and understanding-first questions (ADR 0024).
         trigger:
           kind: OnTaskCreated
         actions:
@@ -181,7 +184,17 @@ public static class SampleWorkflows
               role: architect
               harness: stub
             question:
-              prompt: Requirements, assumptions and the plan look good?
+              prompt: Before the plan is finalized - what is your understanding of the requirements, and which assumptions or open points should the plan address?
+              mode: ask
+          - kind: InvokeAgent
+            id: requirements-approval
+            title: Requirements Approval
+            agent:
+              name: approval
+              role: architect
+              harness: stub
+            question:
+              prompt: The plan is ready for review. Approve the requirements, assumptions and the plan?
               choices: [approve, revise]
               default: approve
               mode: ask

@@ -34,6 +34,11 @@ must be one of the question's choices (`InvalidQuestionChoiceException`,
 HTTP 400), only the current open question can be answered and only while
 the run is live (HTTP 409 otherwise).
 
+Since ADR 0024 a question without choices is free text: the answer must
+then be a non-empty trimmed answer of at most 4000 characters
+(`InvalidQuestionAnswerException`, HTTP 400) and `auto` / the maxLoops
+auto-answer never applies — the run always waits for the human.
+
 ## Consequences
 
 - Waiting costs no resources: the MAF enumeration has ended while the

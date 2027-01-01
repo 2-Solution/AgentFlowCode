@@ -101,7 +101,8 @@ public static class WorkflowGraphBuilder
         action.Agent.Name,
         action.Agent.Harness,
         HasQuestion: action.Question is not null,
-        IsParallel: false);
+        IsParallel: false,
+        IsFreeTextQuestion: action.Question?.IsFreeText ?? false);
 
     /// <summary>All agent actions of the model: the top-level ones plus every parallel branch member.</summary>
     private static IEnumerable<WorkflowAction> EnumerateActions(WorkflowDefinitionModel model)
