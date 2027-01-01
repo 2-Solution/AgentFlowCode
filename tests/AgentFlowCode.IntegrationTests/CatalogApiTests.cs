@@ -1,0 +1,279 @@
+namespace AgentFlowCode.IntegrationTests;
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Shouldly;
+using Xunit;
+
+/// <summary>
+/// CRUD flows of the catalog API over the real HTTP stack: workflows
+/// (incl. validate, spec and render), inference systems, projects with
+/// repositories, backlogs and backlog items.
+/// </summary>
+public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFactory>
+{
+    private readonly AgentFlowWebApplicationFactory factory;
+
+    public CatalogApiTests(AgentFlowWebApplicationFactory factory) => this.factory = factory;
+
+    [Fact]
+    public async Task WorkflowLifecycle_ValidateCreateSpecRoundTripRenderDelete()
+    {
+        var client = this.factory.CreateClient();
+
+        // Validation without persistence: valid and invalid YAML.
+        var valid = await client.PostAsJsonAsync("/api/workflows/validate", new { yaml = SampleYaml });
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var validation = await valid.Content.ReadFromJsonAsync<JsonElement>();
+        validation.GetProperty("isValid").GetBoolean().ShouldBeTrue();
+        validation.GetProperty("workflowId").GetString().ShouldBe("catalog-test");
+
+        var invalid = await client.PostAsJsonAsync("/api/workflows/validate", new { yaml = "kind: Workflow\nactions: []" });
+        var invalidResult = await invalid.Content.ReadFromJsonAsync<JsonElement>();
+        invalidResult.GetProperty("isValid").GetBoolean().ShouldBeFalse();
+        invalidResult.GetProperty("errors").EnumerateArray().ShouldNotBeEmpty();
+
+        // Create.
+        var createResponse = await client.PostAsJsonAsync("/api/workflows", new
+        {
+            name = "Catalog test",
+            description = "Created by CatalogApiTests",
+            version = "1.0",
+            yaml = SampleYaml,
+        });
+        createResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await createResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var id = created.GetProperty("id").GetGuid();
+        created.GetProperty("workflowId").GetString().ShouldBe("catalog-test");
+        created.GetProperty("graph").GetProperty("nodes").GetArrayLength().ShouldBe(2);
+
+        // Invalid YAML is rejected with validation problems.
+        var badCreate = await client.PostAsJsonAsync("/api/workflows", new { name = "bad", description = "", version = "1.0", yaml = "kind: Workflow" });
+        badCreate.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // Spec round trip: the structured form reflects the inference bindings.
+        var specResponse = await client.GetAsync($"/api/workflows/{id}/spec");
+        specResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var spec = await specResponse.Content.ReadFromJsonAsync<JsonElement>();
+        spec.GetProperty("inferenceDefault").GetString().ShouldBe("local-aipc");
+        spec.GetProperty("nodes").EnumerateArray().First().GetProperty("inference").GetString().ShouldBe("fast-inference");
+
+        // Render the spec back to YAML: valid and with the inference section.
+        var renderResponse = await client.PostAsJsonAsync("/api/workflows/render", spec);
+        renderResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var render = await renderResponse.Content.ReadFromJsonAsync<JsonElement>();
+        render.GetProperty("isValid").GetBoolean().ShouldBeTrue();
+        render.GetProperty("yaml").GetString().ShouldContain("inference:");
+
+        // Delete.
+        var delete = await client.DeleteAsync($"/api/workflows/{id}");
+        delete.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task InferenceSystemLifecycle_CreateRejectDuplicateDelete()
+    {
+        var client = this.factory.CreateClient();
+        var name = $"is-{Guid.NewGuid():N}"[..20];
+
+        var create = await client.PostAsJsonAsync("/api/inference-systems", new
+        {
+            name,
+            type = "openai-compatible",
+            baseUrl = "http://localhost:9/v1",
+            defaultModel = "test-model",
+            models = new[] { "test-model", "other-model" },
+            apiKeyEnvVar = "TEST_API_KEY",
+            notes = "integration test entry",
+            isDefault = false,
+        });
+        create.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await create.Content.ReadFromJsonAsync<JsonElement>();
+        var id = created.GetProperty("id").GetGuid();
+        created.GetProperty("apiKeyEnvVar").GetString().ShouldBe("TEST_API_KEY");
+
+        // Unknown type is rejected.
+        var bad = await client.PostAsJsonAsync("/api/inference-systems", new
+        {
+            name = name + "x",
+            type = "antropic",
+            baseUrl = "http://localhost:9/v1",
+            defaultModel = "m",
+            isDefault = false,
+        });
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // Duplicate name conflicts.
+        var duplicate = await client.PostAsJsonAsync("/api/inference-systems", new
+        {
+            name,
+            type = "openai-compatible",
+            baseUrl = "http://localhost:9/v1",
+            defaultModel = "m",
+            isDefault = false,
+        });
+        duplicate.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        // Non-absolute base URL is rejected.
+        var noUrl = await client.PostAsJsonAsync("/api/inference-systems", new
+        {
+            name = name + "y",
+            type = "openai-compatible",
+            baseUrl = "not a url",
+            defaultModel = "m",
+            isDefault = false,
+        });
+        noUrl.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        var delete = await client.DeleteAsync($"/api/inference-systems/{id}");
+        delete.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task ProjectLifecycle_DefaultsNestedAggregatesAndBacklogItems()
+    {
+        var client = this.factory.CreateClient();
+
+        // Default creation: one localGit repository plus one local backlog, linked.
+        var create = await client.PostAsJsonAsync("/api/projects", new { name = $"Project {Guid.NewGuid():N}", description = "Catalog test" });
+        create.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var project = await create.Content.ReadFromJsonAsync<JsonElement>();
+        var projectId = project.GetProperty("id").GetGuid();
+        project.GetProperty("repositories").GetArrayLength().ShouldBe(1);
+        project.GetProperty("backlogs").GetArrayLength().ShouldBe(1);
+        var backlogId = project.GetProperty("backlogs")[0].GetProperty("id").GetGuid();
+        var repositoryId = project.GetProperty("repositories")[0].GetProperty("id").GetGuid();
+        project.GetProperty("backlogs")[0].GetProperty("repositoryIds").EnumerateArray()
+            .ShouldContain(v => v.GetGuid() == repositoryId);
+
+        // Nested repository with an unknown source type is rejected.
+        var badRepo = await client.PostAsJsonAsync($"/api/projects/{projectId}/repositories", new
+        {
+            name = "bad",
+            sourceType = "svn",
+            location = "/tmp",
+        });
+        badRepo.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // A github repository without a token env var reference stays allowed
+        // (the token is optional; only its storage form is constrained to
+        // env-var references).
+        var noToken = await client.PostAsJsonAsync($"/api/projects/{projectId}/repositories", new
+        {
+            name = "No token",
+            sourceType = "github",
+            location = "https://github.com/example/repo",
+            defaultBranch = "main",
+        });
+        noToken.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        // A valid second repository.
+        var repo = await client.PostAsJsonAsync($"/api/projects/{projectId}/repositories", new
+        {
+            name = "Second repo",
+            sourceType = "github",
+            location = "https://github.com/example/repo",
+            defaultBranch = "main",
+            tokenEnvVar = "GITHUB_TOKEN",
+        });
+        repo.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var repoDto = await repo.Content.ReadFromJsonAsync<JsonElement>();
+        var secondRepoId = repoDto.GetProperty("id").GetGuid();
+
+        // Backlog items of the local backlog: list, add, delete.
+        var items = await client.GetAsync($"/api/projects/{projectId}/backlogs/{backlogId}/items");
+        items.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var itemsDto = await items.Content.ReadFromJsonAsync<JsonElement>();
+        itemsDto.GetProperty("connected").GetBoolean().ShouldBeTrue();
+
+        var addItem = await client.PostAsJsonAsync(
+            $"/api/projects/{projectId}/backlogs/{backlogId}/items",
+            new { title = "Implement the login", description = "From the test" });
+        addItem.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var item = await addItem.Content.ReadFromJsonAsync<JsonElement>();
+        var itemId = item.GetProperty("id").GetGuid();
+
+        var deleteItem = await client.DeleteAsync($"/api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}");
+        deleteItem.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // A non-local backlog reports "not connected yet" for its items.
+        var remoteBacklog = await client.PostAsJsonAsync($"/api/projects/{projectId}/backlogs", new
+        {
+            name = "Jira backlog",
+            sourceType = "jira",
+            baseUrl = "https://jira.example.com",
+            projectKey = "EX",
+            tokenEnvVar = "JIRA_TOKEN",
+            repositoryIds = new[] { secondRepoId },
+        });
+        remoteBacklog.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var remoteBacklogDto = await remoteBacklog.Content.ReadFromJsonAsync<JsonElement>();
+        var remoteBacklogId = remoteBacklogDto.GetProperty("id").GetGuid();
+
+        var remoteItems = await client.GetAsync($"/api/projects/{projectId}/backlogs/{remoteBacklogId}/items");
+        remoteItems.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var remoteItemsDto = await remoteItems.Content.ReadFromJsonAsync<JsonElement>();
+        remoteItemsDto.GetProperty("connected").GetBoolean().ShouldBeFalse();
+        remoteItemsDto.GetProperty("state").GetString().ShouldBe("not_connected_yet");
+
+        // Adding an item to a non-local backlog is rejected.
+        var remoteAdd = await client.PostAsJsonAsync($"/api/projects/{projectId}/backlogs/{remoteBacklogId}/items", new { title = "x" });
+        remoteAdd.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        // A referenced workflow/project cannot be deleted while tasks use them.
+        var workflow = await client.PostAsJsonAsync("/api/workflows", new
+        {
+            name = $"Task wf {Guid.NewGuid():N}",
+            description = "",
+            version = "1.0",
+            yaml = SampleYaml,
+        });
+        var workflowDto = await workflow.Content.ReadFromJsonAsync<JsonElement>();
+        var workflowId = workflowDto.GetProperty("id").GetGuid();
+        var task = await client.PostAsJsonAsync("/api/tasks", new
+        {
+            projectId,
+            workflowId,
+            title = "Task blocks deletion",
+            description = "From the test",
+        });
+        if (task.StatusCode != HttpStatusCode.Created)
+        {
+            throw new Xunit.Sdk.XunitException(
+                $"Task creation failed: {await task.Content.ReadAsStringAsync()}");
+        }
+
+        var projectDelete = await client.DeleteAsync($"/api/projects/{projectId}");
+        projectDelete.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var workflowDelete = await client.DeleteAsync($"/api/workflows/{workflowId}");
+        workflowDelete.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    private const string SampleYaml = """
+        kind: Workflow
+        id: catalog-test
+        title: Catalog test
+        description: Created by CatalogApiTests
+        trigger:
+          kind: OnTaskCreated
+        inference:
+          default: local-aipc
+        actions:
+          - kind: InvokeAgent
+            id: architect
+            title: Architect
+            agent:
+              name: architect
+              role: architect
+              harness: stub
+              inference: fast-inference
+          - kind: InvokeAgent
+            id: implementer
+            title: Implementer
+            agent:
+              name: implementer
+              role: implementer
+              harness: stub
+        """;
+}
