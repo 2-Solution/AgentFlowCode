@@ -76,6 +76,10 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             // catalog workflow, no foreign key (a workflow can be deleted
             // without blocking, the assignment then resolves to nothing).
             entity.Property(p => p.DefaultWorkflowId);
+            // Task automation rules (ADR 0023).
+            entity.Property(p => p.AutoCreateTasks).IsRequired();
+            entity.Property(p => p.RequiredItemState).HasConversion<string>().HasMaxLength(16);
+            entity.Property(p => p.StartMode).HasConversion<string>().HasMaxLength(16);
             entity.HasMany(p => p.Repositories)
                 .WithOne()
                 .HasForeignKey(r => r.ProjectId)
@@ -128,6 +132,13 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(i => i.ItemTypeName).HasMaxLength(100).IsRequired();
             entity.Property(i => i.Title).HasMaxLength(300).IsRequired();
             entity.Property(i => i.Description).HasMaxLength(4000);
+            // Internal item state, mapped from the source-specific state
+            // (ADR 0023).
+            entity.Property(i => i.State).HasConversion<string>().HasMaxLength(16);
+            // Stable item identity for remote sources: one mirrored row per
+            // (backlog, external id); NULL external ids (local items) are
+            // distinct in both providers.
+            entity.HasIndex(i => new { i.BacklogId, i.ExternalId }).IsUnique();
         });
 
         modelBuilder.Entity<BacklogWorkflowMapping>(entity =>
@@ -148,6 +159,11 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             task.HasKey(t => t.Id);
             task.Property(t => t.Title).HasMaxLength(300).IsRequired();
             task.Property(t => t.Description).HasMaxLength(2000);
+            // Lifecycle of the attached task (ADR 0023) and the one-task-per-
+            // backlog-item invariant: manual tasks have no item (NULL is
+            // distinct in the unique index of both providers).
+            task.Property(t => t.State).HasConversion<string>().HasMaxLength(16);
+            task.HasIndex(t => t.BacklogItemId).IsUnique();
             task.HasOne(t => t.Workflow)
                 .WithMany()
                 .HasForeignKey(t => t.WorkflowId)

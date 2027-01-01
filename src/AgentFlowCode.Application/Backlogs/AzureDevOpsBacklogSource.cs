@@ -105,6 +105,8 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
             ItemTypeName = MapItemTypeName(workItem.Fields?.WorkItemType),
             Title = workItem.Fields?.Title ?? string.Empty,
             Description = workItem.Fields?.Description,
+            // Internal state vocabulary (ADR 0023), mapped in one place.
+            State = BacklogItemStateMapping.FromAzureDevOps(workItem.Fields?.State),
         }).ToList();
         return new BacklogItemsResult(true, "connected", items);
     }

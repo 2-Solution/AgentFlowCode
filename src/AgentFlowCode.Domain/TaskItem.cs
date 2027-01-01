@@ -24,6 +24,11 @@ public sealed class TaskItem
     /// <summary>Backlog item the task works on, if it was created from one (manual tasks have none).</summary>
     public Guid? BacklogItemId { get; set; }
 
+    /// <summary>Lifecycle state of the attached task (ADR 0023): Created
+    /// until a run is started (StartMode Automatic or a manual start), then
+    /// Started. Run progress lives in the run aggregate.</summary>
+    public TaskItemState State { get; set; } = TaskItemState.Created;
+
     public Project? Project { get; set; }
 
     public WorkflowDefinition? Workflow { get; set; }

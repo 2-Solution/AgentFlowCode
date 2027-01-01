@@ -96,6 +96,11 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -103,7 +108,8 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BacklogId");
+                    b.HasIndex("BacklogId", "ExternalId")
+                        .IsUnique();
 
                     b.ToTable("backlog_items", (string)null);
                 });
@@ -247,6 +253,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AutoCreateTasks")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -262,6 +271,16 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("RequiredItemState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("StartMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.HasKey("Id");
 
@@ -404,6 +423,11 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -414,7 +438,8 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BacklogItemId");
+                    b.HasIndex("BacklogItemId")
+                        .IsUnique();
 
                     b.HasIndex("ProjectId");
 

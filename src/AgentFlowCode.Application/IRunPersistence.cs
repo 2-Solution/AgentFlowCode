@@ -14,6 +14,15 @@ public interface IRunPersistence
 
     Task AddTaskAsync(TaskItem task, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The task attached to a backlog item, if any (ADR 0023: one task per
+    /// item — the idempotency anchor of the automation).
+    /// </summary>
+    Task<TaskItem?> GetTaskForBacklogItemAsync(Guid backlogItemId, CancellationToken cancellationToken = default);
+
+    /// <summary>Persists the task's lifecycle state (ADR 0023).</summary>
+    Task UpdateTaskStateAsync(Guid taskId, TaskItemState state, CancellationToken cancellationToken = default);
+
     Task<WorkflowRun?> GetRunAsync(Guid runId, CancellationToken cancellationToken = default);
 
     /// <summary>Returns the most recent run of a task, children included.</summary>

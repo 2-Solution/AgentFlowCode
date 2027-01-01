@@ -183,6 +183,21 @@ public sealed class ApiClient(HttpClient http)
             ?? throw new InvalidOperationException("Empty response while updating a project.");
     }
 
+    /// <summary>Sets the project's task automation rules (ADR 0023).</summary>
+    public async Task<ProjectDetailDto?> SetAutomationSettingsAsync(
+        Guid id, SaveAutomationSettingsRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/projects/{id}/automation-settings", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken);
+    }
+
     public async Task<ProjectRepositoryDto> AddRepositoryAsync(Guid projectId, SaveRepositoryRequest request, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync($"api/projects/{projectId}/repositories", request, cancellationToken);

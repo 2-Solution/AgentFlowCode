@@ -17,6 +17,12 @@ public interface IProjectStore
 
     Task UpdateBasicsAsync(Project project, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Sets the project's task automation rules (ADR 0023). Returns false
+    /// when the project does not exist.
+    /// </summary>
+    Task<bool> UpdateAutomationSettingsAsync(Guid projectId, ProjectAutomationSettings settings, CancellationToken cancellationToken = default);
+
     /// <summary>Deletes the project; returns the outcome (not deleted when tasks still reference it).</summary>
     Task<ProjectDeleteResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 

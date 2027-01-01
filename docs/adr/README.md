@@ -27,6 +27,7 @@ gets one; cross-reference them instead of repeating.
 | [0020](0020-project-workflow-assignment-and-derivation.md) | Project workflow assignment, repo-derived workflow preview (heuristic + optional LLM refinement) and export as backlog task |
 | [0021](0021-connection-dots-disclosure-forms.md) | Connection status dots, click-revealed create/edit forms and inline backlog items on the project page |
 | [0022](0022-graph-edge-routing.md) | Graph SVG edge routing without overlaps: corridors, spread ports, headroom for loop arcs |
+| [0023](0023-task-automation.md) | Project task automation: every issue becomes a task by default, required item state, manual/automatic start |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

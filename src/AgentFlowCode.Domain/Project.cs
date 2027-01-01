@@ -22,6 +22,18 @@ public sealed class Project
     /// </summary>
     public Guid? DefaultWorkflowId { get; set; }
 
+    /// <summary>
+    /// Task automation rules (ADR 0023): new backlog items get a task
+    /// attached by default, items qualify when their internal state matches
+    /// <see cref="RequiredItemState"/>, and <see cref="StartMode"/> decides
+    /// whether the attached task starts processing right away.
+    /// </summary>
+    public bool AutoCreateTasks { get; set; } = ProjectAutomationSettings.Default.AutoCreateTasks;
+
+    public BacklogItemState RequiredItemState { get; set; } = ProjectAutomationSettings.Default.RequiredItemState;
+
+    public TaskStartMode StartMode { get; set; } = ProjectAutomationSettings.Default.StartMode;
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public List<ProjectRepository> Repositories { get; set; } = [];

@@ -59,6 +59,8 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
                     ItemTypeName = "Issue",
                     Title = issue.Title ?? string.Empty,
                     Description = issue.Body,
+                    // Internal state vocabulary (ADR 0023), mapped in one place.
+                    State = BacklogItemStateMapping.FromGitHub(issue.State),
                 })
                 .ToList();
             return new BacklogItemsResult(true, "connected", items);
@@ -99,6 +101,9 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
         public string? Title { get; set; }
 
         public string? Body { get; set; }
+
+        /// <summary>Issue lifecycle state ("open"/"closed"); mapped onto the internal vocabulary (ADR 0023).</summary>
+        public string? State { get; set; }
 
         /// <summary>Present on pull requests; pull requests are not backlog items.</summary>
         [JsonPropertyName("pull_request")]

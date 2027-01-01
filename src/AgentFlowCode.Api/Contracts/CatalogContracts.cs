@@ -78,6 +78,9 @@ public sealed record ProjectDetailDto(
     string Name,
     string Description,
     Guid? DefaultWorkflowId,
+    bool AutoCreateTasks,
+    string RequiredItemState,
+    string StartMode,
     DateTimeOffset CreatedAt,
     IReadOnlyList<ProjectRepositoryDto> Repositories,
     IReadOnlyList<ProjectBacklogDto> Backlogs);
@@ -130,7 +133,10 @@ public sealed record BacklogItemDto(
     string ItemTypeName,
     string Title,
     string? Description,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string State = "Open",
+    Guid? TaskId = null,
+    string? TaskState = null);
 
 public sealed record CreateBacklogItemRequest(string Title, string? Description, string? ItemTypeName = null);
 
@@ -200,6 +206,13 @@ public sealed record SaveWorkflowAssignmentRequest(Guid WorkflowId);
 public sealed record ExportWorkflowTaskRequest(string Name, string Yaml);
 
 // ---------------------------------------------------------------------------
+// Project task automation (ADR 0023)
+// ---------------------------------------------------------------------------
+
+/// <summary>Sets the project's task automation rules (ADR 0023).</summary>
+public sealed record SaveAutomationSettingsRequest(bool AutoCreateTasks, string RequiredItemState, string StartMode);
+
+// ---------------------------------------------------------------------------
 // Mapping
 // ---------------------------------------------------------------------------
 
@@ -259,6 +272,9 @@ public static class CatalogMapper
         project.Name,
         project.Description,
         project.DefaultWorkflowId,
+        project.AutoCreateTasks,
+        project.RequiredItemState.ToString(),
+        project.StartMode.ToString(),
         project.CreatedAt,
         project.Repositories.Select(ToDto).ToList(),
         project.Backlogs.Select(ToDto).ToList());
@@ -286,7 +302,8 @@ public static class CatalogMapper
         item.ItemTypeName,
         item.Title,
         item.Description,
-        item.CreatedAt);
+        item.CreatedAt,
+        item.State.ToString());
 }
 
 /// <summary>Validate-YAML request (no persistence).</summary>

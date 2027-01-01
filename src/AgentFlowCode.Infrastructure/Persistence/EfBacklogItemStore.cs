@@ -25,10 +25,34 @@ public sealed class EfBacklogItemStore(IDbContextFactory<AgentFlowDbContext> con
         return await db.Set<BacklogItem>().FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
     }
 
+    public async Task<BacklogItem?> FindAsync(
+        Guid backlogId, string externalId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Set<BacklogItem>()
+            .FirstOrDefaultAsync(i => i.BacklogId == backlogId && i.ExternalId == externalId, cancellationToken);
+    }
+
     public async Task AddAsync(BacklogItem item, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.Set<BacklogItem>().Add(item);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdateAsync(BacklogItem item, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Set<BacklogItem>().FirstOrDefaultAsync(i => i.Id == item.Id, cancellationToken);
+        if (tracked is null)
+        {
+            throw new InvalidOperationException($"Backlog item '{item.Id}' does not exist.");
+        }
+
+        tracked.Title = item.Title;
+        tracked.Description = item.Description;
+        tracked.ItemTypeName = item.ItemTypeName;
+        tracked.State = item.State;
         await db.SaveChangesAsync(cancellationToken);
     }
 
