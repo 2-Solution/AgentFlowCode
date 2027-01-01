@@ -332,12 +332,6 @@ label.af-label {
     font-size: 11px;
 }
 
-.graph-node.state-completed rect { stroke: var(--status-completed); }
-.graph-node.state-waiting   rect { stroke: var(--status-waiting); }
-.graph-node.state-running   rect { stroke: var(--status-running); }
-.graph-node.state-failed    rect { stroke: var(--status-failed); stroke-width: 2; }
-.graph-node.state-pending   rect { stroke: var(--status-pending); }
-
 .graph-node.is-active rect {
     stroke: var(--accent);
     stroke-width: 2.5;
@@ -383,15 +377,6 @@ label.af-label {
     background-size: auto, 18px 18px, auto;
 }
 
-.flow-controls {
-    position: absolute;
-    top: var(--space-2);
-    right: var(--space-2);
-    z-index: 2;
-    display: flex;
-    gap: var(--space-1);
-}
-
 .flow-viewport {
     position: absolute;
     inset: 0;
@@ -401,7 +386,7 @@ label.af-label {
     /* Issue #16 / ADR 0028: the canvas owns every touch/wheel gesture
        inside it — a two-finger trackpad pinch or ctrl+wheel must zoom the
        canvas (claimed by the non-passive capture listener in
-       canvas-claims-wheel.js), never the page. */
+       js/flow-canvas.js), never the page. */
     touch-action: none;
     overscroll-behavior: contain;
     user-select: none;
@@ -416,36 +401,11 @@ label.af-label {
     outline-offset: -2px;
 }
 
-.flow-content {
-    position: absolute;
-    top: 0;
-    left: 0;
-    transform-origin: 0 0;
-    will-change: transform;
-}
-
-.flow-content.is-animating {
-    transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.flow-edges {
-    position: absolute;
-    top: 0;
-    left: 0;
-    overflow: visible;
-    pointer-events: none;
-}
-
 .flow-edge {
     stroke: var(--text-muted);
     stroke-width: 1.5;
     fill: none;
     opacity: 0.7;
-}
-
-.flow-edge-loop {
-    stroke: var(--status-waiting);
-    stroke-dasharray: 6 4;
 }
 
 /* Live edges (the source node is done and the run is still active):
@@ -472,228 +432,10 @@ label.af-label {
     white-space: nowrap;
 }
 
-/* Node cards: fixed 180x74 geometry, matching GraphLayout. Cards are
-   draggable (issue #13): grab cursor, no text selection while dragging. */
-.flow-node {
-    position: absolute;
-    height: 74px;
-    box-sizing: border-box;
-    background: var(--surface-raised);
-    border: 1.5px solid var(--border);
-    border-radius: var(--radius-card);
-    padding: var(--space-2) var(--space-3);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-    overflow: hidden;
-    cursor: grab;
-    user-select: none;
-}
-
-.flow-node:active {
-    cursor: grabbing;
-}
-
-.flow-node-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-2);
-}
-
-.flow-node-title {
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.flow-node-meta {
-    font-size: 11px;
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.flow-node-output,
-.flow-node-error {
-    max-width: 120px;
-    vertical-align: bottom;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.flow-node-error { color: var(--status-failed); }
-
-.flow-node-question {
-    position: absolute;
-    right: var(--space-2);
-    bottom: var(--space-1);
-    font-size: 10px;
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-pill);
-    background: var(--accent-soft);
-    color: var(--accent-text);
-}
-
-.flow-node-fork-mark {
-    position: absolute;
-    left: var(--space-2);
-    bottom: var(--space-1);
-    color: var(--accent-text);
-    font-size: 11px;
-}
-
-.flow-node.is-fork {
-    border-style: dashed;
-    border-color: var(--accent);
-}
-
-/* States: text badge carries the state; the border color only echoes it. */
-.flow-node.state-completed { border-color: var(--status-completed); }
-.flow-node.state-failed    { border-color: var(--status-failed); }
-.flow-node.state-pending,
-.flow-node.state-unknown {
-    border-style: dashed;
-    border-color: var(--status-pending);
-    opacity: 0.85;
-    box-shadow: none;
-}
-
-.flow-node.state-pending .flow-node-title { color: var(--text-muted); }
-
-/* Running and waiting: a rotating conic sweep on the border. */
-.flow-node.state-running,
-.flow-node.state-waitingforuser,
-.flow-node.state-paused {
-    border-color: transparent;
-    border-width: 3px;
-}
-
-.flow-node.state-running {
-    background:
-        linear-gradient(var(--surface-raised), var(--surface-raised)) padding-box,
-        conic-gradient(from var(--sweep-angle),
-            var(--sweep-1) 0deg, var(--sweep-2) 60deg, var(--sweep-3) 120deg,
-            var(--sweep-1) 180deg, var(--sweep-2) 240deg, var(--sweep-3) 300deg,
-            var(--sweep-1) 360deg) border-box;
-    animation: flow-sweep 2.4s linear infinite;
-}
-
-.flow-node.state-waitingforuser,
-.flow-node.state-paused {
-    background:
-        linear-gradient(var(--surface-raised), var(--surface-raised)) padding-box,
-        conic-gradient(from var(--sweep-angle),
-            var(--sweep-3) 0deg, var(--sweep-wait) 60deg, var(--sweep-3) 120deg,
-            var(--sweep-3) 360deg) border-box;
-    animation: flow-sweep 2.4s linear infinite;
-}
-
-@keyframes flow-sweep {
-    to { --sweep-angle: 360deg; }
-}
-
-/* Pulses and elevation only while the run is active. */
-.flow-live-run .flow-node.state-running { box-shadow: var(--pulse-run); }
-
-.flow-live-run .flow-node.state-waitingforuser,
-.flow-live-run .flow-node.state-paused {
-    --pulse: var(--pulse-wait);
-    animation: flow-sweep 2.4s linear infinite, flow-pulse 1.6s ease-in-out infinite;
-}
-
-.flow-live-run .flow-node.state-failed {
-    --pulse: var(--pulse-fail);
-    animation: flow-pulse 1.6s ease-in-out infinite;
-}
-
-/* The active element: an animated marker independent of the state sweep —
-   a pulsing accent ring plus elevation, so the currently active card is
-   always visibly alive (issue #13; the conic sweep alone was tied to the
-   node's state and could render without motion). */
-.flow-node.is-active {
-    border-color: var(--accent);
-    /* State animations first, then the active pulse: the last one in the
-       list wins the box-shadow, so the active marker is never masked by a
-       state sweep (issue #13). */
-    animation: flow-sweep 2.4s linear infinite, flow-active 1.6s ease-in-out infinite;
-}
-
-@keyframes flow-active {
-    0%, 100% { box-shadow: var(--accent-glow), 0 2px 6px rgba(0, 0, 0, 0.25); }
-    50%      { box-shadow: var(--accent-glow), 0 0 0 3px var(--accent-soft), 0 10px 26px rgba(0, 0, 0, 0.3); }
-}
-
-.flow-live-run .flow-node.is-active {
-    border-color: var(--accent);
-}
-
-@keyframes flow-pulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
-    50%      { box-shadow: var(--pulse, 0 0 0 0 rgba(0, 0, 0, 0)); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-    .flow-live,
-    .flow-node.is-active,
-    .flow-node.state-running,
-    .flow-node.state-waitingforuser,
-    .flow-node.state-paused {
+    .flow-live {
         animation: none;
     }
-
-    .flow-content.is-animating {
-        transition: none;
-    }
-}
-
-
-/* ------------------------------------------------------------- question */
-
-.question-modal {
-    background: var(--surface-raised);
-    border: 1px solid var(--status-waiting);
-    border-radius: var(--radius-card);
-    padding: var(--space-4);
-    margin-bottom: var(--space-4);
-}
-
-.question-modal .question-prompt {
-    font-weight: 600;
-    margin-bottom: var(--space-3);
-}
-
-.question-modal .question-choices {
-    display: flex;
-    gap: var(--space-2);
-    flex-wrap: wrap;
-}
-
-/* Recommendation (ADR 0029): the prompt area names the answer the agent
-   recommends; the recommended choice button keeps the accent ring. */
-.question-modal .question-recommendation {
-    color: var(--text-muted);
-    margin-bottom: var(--space-2);
-}
-
-.question-modal .question-recommendation strong {
-    color: var(--accent);
-}
-
-.question-modal .btn.is-recommended {
-    box-shadow: 0 0 0 1px var(--accent);
-}
-
-/* Free-text question (ADR 0024): input field plus submit share the row. */
-.question-modal .question-answer {
-    align-items: center;
-}
-
-.question-modal .question-answer .af-input {
-    flex: 1 1 auto;
-    width: auto;
 }
 
 /* --------------------------------------------------------------- events */
@@ -795,7 +537,7 @@ label.af-label {
     outline: none;
     cursor: grab;
     /* Issue #16 / ADR 0028: see .flow-viewport — the canvas claims
-       pinch/ctrl+wheel (canvas-claims-wheel.js). */
+       pinch/ctrl+wheel (js/flow-canvas.js). */
     touch-action: none;
     overscroll-behavior: contain;
     background:
@@ -816,31 +558,6 @@ label.af-label {
     gap: var(--space-1);
 }
 
-.canvas-content {
-    position: absolute;
-    top: 0;
-    left: 0;
-    transform-origin: 0 0;
-    will-change: transform;
-}
-
-.canvas-content.is-animating {
-    transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .canvas-content.is-animating {
-        transition: none;
-    }
-}
-
-.canvas-edges {
-    position: absolute;
-    top: 0;
-    left: 0;
-    overflow: visible;
-    pointer-events: none;
-}
 
 .canvas-edge {
     stroke: var(--text-muted);
@@ -865,11 +582,6 @@ label.af-label {
     color: var(--status-waiting);
     font-size: 13px;
     line-height: 1;
-}
-
-.canvas-edge-label {
-    fill: var(--text-muted);
-    font-size: 11px;
 }
 
 .canvas-node {
@@ -1009,80 +721,4 @@ textarea.af-input {
     border-top: 1px dashed var(--border);
     margin-top: var(--space-4);
     padding-top: var(--space-2);
-}
-
-/* ==========================================================================
-   Issue #15: the run question is an overlay card over the run canvas
-   instead of a block below it, and the events card below the canvas is a
-   compact, collapsible secondary surface.
-   ========================================================================== */
-
-/* Positioning context for the overlay: the canvas fills the container and
-   the question card anchors bottom-right inside it. */
-.run-canvas-overlay {
-    position: relative;
-}
-
-.run-canvas-overlay > .flow-view {
-    margin-bottom: 0;
-}
-
-/* The overlay card: same amber-bordered surface as the stacked
-   .question-modal, compacted and limited to ~380 px so it covers only the
-   corner of the graph it needs. */
-.run-question-overlay {
-    position: absolute;
-    right: var(--space-4);
-    bottom: var(--space-4);
-    z-index: 3;
-    width: 100%;
-    max-width: 380px;
-    margin: 0;
-    padding: var(--space-3);
-    /* Long content scrolls inside the card instead of growing over the
-       canvas. */
-    max-height: 70%;
-    overflow-y: auto;
-}
-
-/* Compact typography inside the overlay card. */
-.run-question-overlay .section-label {
-    margin: 0 0 var(--space-1) 0;
-    padding-bottom: 0;
-    border-bottom: none;
-    font-size: 11px;
-}
-
-.run-question-overlay .question-prompt {
-    font-size: 13px;
-    margin-bottom: var(--space-2);
-}
-
-.run-question-overlay .question-choices {
-    gap: var(--space-1);
-}
-
-.run-question-overlay .btn {
-    font-size: 12px;
-    padding: var(--space-1) var(--space-2);
-}
-
-/* Below ~900 px the canvas is too small to spare a corner: the question
-   panel falls back to the stacked flow under it (the pre-#15 behaviour). */
-@media (max-width: 900px) {
-    .run-canvas-overlay > .flow-view {
-        margin-bottom: var(--space-4);
-    }
-
-    .run-question-overlay {
-        position: static;
-        max-width: none;
-        max-height: none;
-        overflow: visible;
-    }
-}
-
-/* Secondary events card: visually quieter than the graph, compact list. */
-.events-card .event-log {
-    max-height: 240px;
 }

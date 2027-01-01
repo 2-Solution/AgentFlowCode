@@ -33,7 +33,7 @@ public interface IMafWorkflowFactory
 /// <c>agent.inference</c>, the workflow's <c>inference.default</c> or the
 /// registry default, in that order.
 /// </summary>
-public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients) : IMafWorkflowFactory
+public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null) : IMafWorkflowFactory
 {
     public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference)
     {
@@ -293,7 +293,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients)
         var proposesChoices = action.Question?.AgentChoices ?? false;
         if (IsStub(agent.Harness))
         {
-            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices);
+            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices, stubAgents?.Delay ?? TimeSpan.Zero);
         }
 
         var system = ResolveSystem(action, model, inference);

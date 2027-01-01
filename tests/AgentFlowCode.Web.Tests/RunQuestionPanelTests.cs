@@ -7,96 +7,92 @@ using Shouldly;
 using Xunit;
 
 /// <summary>
-/// Tests for the run question panel: a choice question renders its choice
-/// buttons, a free-text question (ADR 0024) renders an input field with a
-/// submit button instead.
+/// Tests for the question dialog (ADR 0024, ADR 0029, ADR 0030): one branch
+/// per choice with the agent's reasoning, a typed answer, and the keys.
 /// </summary>
-public sealed class RunQuestionPanelTests
+public sealed class RunQuestionPanelTests : IDisposable
 {
+    private readonly BunitContext context = new();
+    private string? received;
+
+    public void Dispose() => this.context.Dispose();
+
     [Fact]
-    public void Render_ChoiceQuestion_RendersChoiceButtonsWithoutInput()
+    public void ChoiceQuestion_ShowsABranchPerChoiceAndNoInput()
     {
-        using var context = new BunitContext();
+        var cut = this.Render(Question(["approve", "revise"]));
 
-        var cut = context.Render<RunQuestionPanel>(parameters => parameters
-            .Add(p => p.Question, new QuestionDto(
-                Guid.NewGuid(), "code-reviewer", "Approve the implementation?",
-                ["approve", "revise"], "Ask", null, DateTimeOffset.UtcNow, null, false)));
-
-        cut.FindAll(".question-choices button").Count.ShouldBe(2);
-        cut.Markup.ShouldContain("approve");
-        cut.Markup.ShouldContain("revise");
-        cut.FindAll("input.af-input").Count.ShouldBe(0);
+        cut.FindAll(".dc-branch").Count.ShouldBe(2);
+        cut.FindAll("textarea").ShouldBeEmpty();
+        cut.FindAll(".dc-branch")[1].Click();
+        this.received.ShouldBe("revise");
     }
 
     [Fact]
-    public void Render_FreeTextQuestion_RendersAnswerInputWithDisabledSubmit()
+    public void Choices_ShowTheReasonsAndTheRecommendation()
     {
-        using var context = new BunitContext();
+        var cut = this.Render(Question(["small", "large"]) with
+        {
+            RecommendedChoice = "small",
+            ChoiceDetails = new Dictionary<string, string> { ["large"] = "More to review." },
+        });
 
-        var cut = context.Render<RunQuestionPanel>(parameters => parameters
-            .Add(p => p.Question, new QuestionDto(
-                Guid.NewGuid(), "architect", "What is your understanding of the requirements?",
-                [], "Ask", null, DateTimeOffset.UtcNow, null, false)));
-
-        var input = cut.Find("input.af-input");
-        input.ShouldNotBeNull();
-        input.GetAttribute("maxlength").ShouldBe("4000");
-
-        var submit = cut.Find(".question-answer button");
-        submit.HasAttribute("disabled").ShouldBeTrue();
-
-        cut.FindAll(".question-choices button").Count.ShouldBe(1); // submit only
+        cut.FindAll(".dc-leaf").Single().TextContent.ShouldBe("More to review.");
+        cut.Find(".dc-branch.is-recommended").TextContent.ShouldContain("Agent's pick");
     }
 
     [Fact]
-    public void Submit_WithTypedText_InvokesAnswerWithTrimmedText()
+    public void ForeignRecommendation_IsNotShown() =>
+        this.Render(Question(["a", "b"]) with { RecommendedChoice = "c" }).Markup.ShouldNotContain("Agent's pick");
+
+    [Theory]
+    [InlineData("2", "large")]
+    [InlineData("3", null)]
+    [InlineData("0", null)]
+    public void DigitKeys_PickAChoice(string key, string? expected)
     {
-        using var context = new BunitContext();
-        string? received = null;
+        this.Render(Question(["small", "large"])).Find(".question-dialog").KeyDown(key);
 
-        var cut = context.Render<RunQuestionPanel>(parameters => parameters
-            .Add(p => p.Question, new QuestionDto(
-                Guid.NewGuid(), "architect", "What is your understanding of the requirements?",
-                [], "Ask", null, DateTimeOffset.UtcNow, null, false))
-            .Add(p => p.OnAnswer, value => received = value));
-
-        cut.Find("input.af-input").Change("  Billing must stay reversible.  ");
-        var submit = cut.Find(".question-answer button");
-        submit.HasAttribute("disabled").ShouldBeFalse();
-        submit.Click();
-
-        received.ShouldBe("Billing must stay reversible.");
+        this.received.ShouldBe(expected);
     }
 
     [Fact]
-    public void Render_QuestionPanel_CarriesOverlayAnchorClass()
+    public void Other_OpensWithItsKeyAndSendsTheTypedAnswer()
     {
-        // Issue #15: in the run view the panel anchors bottom-right over the
-        // canvas; the overlay hook class must be part of the component
-        // markup (the positioning lives in the app.css media query).
-        using var context = new BunitContext();
+        var cut = this.Render(Question(["small", "large"]) with { AllowsFreeText = true });
 
-        var cut = context.Render<RunQuestionPanel>(parameters => parameters
-            .Add(p => p.Question, new QuestionDto(
-                Guid.NewGuid(), "code-reviewer", "Approve the implementation?",
-                ["approve", "revise"], "Ask", null, DateTimeOffset.UtcNow, null, false)));
+        cut.Find(".question-dialog").KeyDown("o");
+        cut.Find("textarea").Input("only the API");
+        cut.Find("textarea").KeyDown("Enter");
 
-        var root = cut.Find(".question-modal");
-        root.ClassList.Contains("run-question-overlay").ShouldBeTrue();
+        this.received.ShouldBe("only the API");
     }
 
     [Fact]
-    public void Render_WithError_ShowsTheError()
+    public void FreeTextQuestion_SendsTheTrimmedText()
     {
-        using var context = new BunitContext();
+        var cut = this.Render(Question([]));
+        cut.Find("textarea").GetAttribute("maxlength").ShouldBe("4000");
+        cut.Find(".question-answer button").HasAttribute("disabled").ShouldBeTrue();
 
-        var cut = context.Render<RunQuestionPanel>(parameters => parameters
-            .Add(p => p.Question, new QuestionDto(
-                Guid.NewGuid(), "architect", "What is your understanding of the requirements?",
-                [], "Ask", null, DateTimeOffset.UtcNow, null, false))
-            .Add(p => p.Error, "The run is no longer active; reload the page."));
+        cut.Find("textarea").Input("  Billing must stay reversible.  ");
+        cut.Find(".question-answer button").Click();
 
-        cut.Find(".validation-errors").TextContent.ShouldContain("no longer active");
+        this.received.ShouldBe("Billing must stay reversible.");
     }
+
+    [Fact]
+    public void Error_IsShown()
+    {
+        var cut = this.context.Render<RunQuestionPanel>(p => p
+            .Add(x => x.Question, Question([])).Add(x => x.Error, "The run is no longer active; reload the page."));
+
+        cut.Find("[role=alert]").TextContent.ShouldContain("no longer active");
+    }
+
+    private static QuestionDto Question(IReadOnlyList<string> choices) =>
+        new(Guid.NewGuid(), "architect", "How far?", choices, "Ask", null, DateTimeOffset.UtcNow, null, false);
+
+    private IRenderedComponent<RunQuestionPanel> Render(QuestionDto question) =>
+        this.context.Render<RunQuestionPanel>(p => p.Add(x => x.Question, question).Add(x => x.OnAnswer, a => this.received = a));
 }

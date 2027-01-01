@@ -1,0 +1,21 @@
+@* The mark in front of a step: a cube for an agent, a shield for a person's
+   decision, lines for a system step (glyphs from AgentFlow, see NOTICE). *@
+<span class="harness-logo @(Kind == RunCardKind.Agent ? "generic" : "gate")" title="@Title">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="@Glyph" />
+    </svg>
+</span>
+
+@code {
+    [Parameter] public RunCardKind Kind { get; set; }
+
+    [Parameter] public string? Title { get; set; }
+
+    private string Glyph => Kind switch
+    {
+        RunCardKind.Approval => "M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6zM9 12l2 2 4-4",
+        RunCardKind.System => "M4 6h16M4 12h16M4 18h10",
+        _ => "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
+    };
+}

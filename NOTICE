@@ -1,0 +1,18 @@
+AgentFlowCode
+
+This product includes parts of AgentFlow (https://github.com/robse7en/agentflow):
+
+  AgentFlow
+  Copyright 2026 Rob Rodolfo
+  This product was created by Rob Rodolfo (https://github.com/robse7en).
+
+  Licensed under the Apache License, Version 2.0 (licenses/AgentFlow-LICENSE).
+  Taken over and changed: design tokens and styles, card positions, edge and
+  handoff rules, icons and geometry of the activity map
+  (src/AgentFlowCode.Web/wwwroot/agentflow-look.css,
+  src/AgentFlowCode.Web/Services/RunView and the run components in
+  src/AgentFlowCode.Web/Components/Shared).
+
+The fonts in src/AgentFlowCode.Web/wwwroot/fonts are licensed under the SIL
+Open Font License 1.1: Inter (licenses/Inter-OFL.txt) and JetBrains Mono
+(licenses/JetBrainsMono-OFL.txt).

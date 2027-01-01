@@ -1,0 +1,42 @@
+@implements IDisposable
+@* A duration that ticks once a second while it has no end. *@
+@Text
+
+@code {
+    [Parameter] public DateTimeOffset? Since { get; set; }
+
+    [Parameter] public DateTimeOffset? Until { get; set; }
+
+    private PeriodicTimer? _timer;
+
+    private string Text => Since is { } since ? RunActivity.Clock((Until ?? DateTimeOffset.UtcNow) - since) : "–";
+
+    private bool IsTicking => Since is not null && Until is null;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (IsTicking && _timer is null)
+        {
+            _timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            _ = TickAsync(_timer);
+        }
+        else if (!IsTicking)
+        {
+            Dispose();
+        }
+    }
+
+    private async Task TickAsync(PeriodicTimer timer)
+    {
+        while (await timer.WaitForNextTickAsync())
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+        _timer = null;
+    }
+}

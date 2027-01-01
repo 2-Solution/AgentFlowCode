@@ -16,7 +16,7 @@ namespace AgentFlowCode.Web.Services.Graph;
 /// (pan, zoom, fit, node dragging) is the library's and the card itself is
 /// our own widget rendering <see cref="Data"/>.
 /// </summary>
-public sealed class CanvasNodeModel : NodeModel
+public class CanvasNodeModel : NodeModel
 {
     public CanvasNodeModel(string id, NodeCard data, Point? position = null)
         : base(id, position)
@@ -83,7 +83,7 @@ public static class CanvasDiagramFactory
 {
     /// <summary>
     /// Creates a <see cref="BlazorDiagram"/> configured for our canvases:
-    /// zoom 0.3–2.5 with the wheel (the library's cursor-anchored zoom),
+    /// zoom 0.1–2.5 with the wheel (the library's cursor-anchored zoom),
     /// panning and node dragging from the library defaults, no grid and no
     /// virtualization (the graphs are small and virtualization would hide
     /// nodes the camera follow just centered — ADR 0027, known gaps). The
@@ -98,12 +98,12 @@ public static class CanvasDiagramFactory
             AllowMultiSelection = false,
             AllowPanning = true,
         };
+        options.Zoom.Enabled = false; // FlowCanvasHost zooms by the wheel delta (ADR 0028)
         options.Zoom.Minimum = CanvasCamera.MinScale;
         options.Zoom.Maximum = CanvasCamera.MaxScale;
         options.Zoom.ScaleFactor = CanvasCamera.WheelStep;
 
         var diagram = new BlazorDiagram(options);
-        diagram.RegisterComponent<CanvasNodeModel, CanvasNodeWidget>();
         diagram.RegisterComponent<CanvasLinkModel, CanvasLinkWidget>();
         diagram.RegisterComponent<LinkLabelModel, CanvasLinkLabelWidget>();
         return diagram;
@@ -178,8 +178,8 @@ public static class CanvasDiagramFactory
     /// edges the running blue (--status-running), everything else the muted
     /// text color — the same palette the ADR 0025 arrow markers used.
     /// </summary>
-    internal static string? LinkColor(CanvasEdge edge) =>
-        edge.IsLoop ? "var(--status-waiting)" : edge.Live ? "var(--status-running)" : null;
+    internal static string LinkColor(CanvasEdge edge) =>
+        edge.IsLoop ? "var(--status-waiting)" : edge.Live ? "var(--status-running)" : "var(--text-muted)";
 
     /// <summary>Stable link key for a graph edge.</summary>
     public static string EdgeKey(string from, string to, bool isLoop) =>

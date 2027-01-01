@@ -1,185 +1,237 @@
 @using AgentFlowCode.Api.Contracts
-@using AgentFlowCode.Web.Services
 @using AgentFlowCode.Web.Services.Graph
+@using Blazor.Diagrams
+@inject IJSRuntime JS
 @implements IDisposable
+@* The run canvas (ADR 0030): AgentFlow's look on the Z.Blazor.Diagrams layer.
+   One diagram lives as long as the graph has the same steps; state changes
+   update its cards and edges in place, so the camera, the animations and a
+   drag in progress survive every event of the run. *@
 
-@* The run canvas (ADR 0025 visuals, ADR 0027 library): one graph of the run
-   view on the Z.Blazor.Diagrams layer — HTML node cards from GraphLayout,
-   custom links carrying the ADR 0025 routing and edge motion, pan/zoom/fit
-   and node dragging from the library, the camera following the active node
-   while the run is live. Statuses and edge motion update live through the
-   run's SignalR events; without JavaScript the camera keeps its identity
-   transform and the graph still renders. The preview dialog uses this same
-   component (read-only: no active node, no run state). *@
-
-<div class="flow-view @(IsLive ? "flow-live-run" : "")">
-    <div class="flow-controls" role="group" aria-label="Canvas view controls">
-        <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
-        <button type="button" class="btn btn-small" @onclick="ZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
-        <button type="button" class="btn btn-small" @onclick="Fit" title="Fit the whole workflow to the view (0)" aria-label="Fit to view">Fit</button>
-        @if (ActiveNodeId is not null)
-        {
-            <button type="button" class="btn btn-small" @onclick="Follow" title="Center the active node (A)" aria-label="Focus active node">Follow</button>
-        }
-        @if (_movedNodes.Count > 0)
-        {
-            <button type="button" class="btn btn-small" @onclick="ResetLayout" title="Undo the manual node positions" aria-label="Reset layout">Reset layout</button>
-        }
-    </div>
-
-    <CascadingValue Value="IsLive" Name="LiveRun">
-        <CascadingValue Value="ActiveNodeId" Name="ActiveNodeId">
-            <FlowCanvasHost @ref="_host" Diagram="_diagram"
-                            ActiveNodeId="ActiveNodeId"
-                            FollowActive="IsLive"
-                            OnNodeDragged="OnNodeDragged" />
-        </CascadingValue>
+<div class="flow-view af-look @(IsLive ? "flow-live-run" : "")">
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+        <defs>
+            <marker id="af-arrow" viewBox="-10 -10 20 20" markerWidth="12.5" markerHeight="12.5" refX="0" refY="0" orient="auto-start-reverse">
+                <polyline points="-5,-4 0,0 -5,4 -5,-4" fill="#b1b1b7" stroke="#b1b1b7" stroke-linecap="round" stroke-linejoin="round" />
+            </marker>
+        </defs>
+    </svg>
+    <CanvasGround Diagram="_diagram" />
+    <CascadingValue Value="_actions" IsFixed="true">
+        <FlowCanvasHost @ref="_host" Diagram="_diagram" FocusNodeIds="_focus" Locked="Locked"
+                        OnNodeClicked="node => OnSelect.InvokeAsync(node.Id)"
+                        OnGroundClicked="() => OnSelect.InvokeAsync(null)"
+                        OnNodeDragged="OnNodeDraggedAsync"
+                        OnViewportChanged="StateHasChanged" />
     </CascadingValue>
+    <div class="canvas-actions" role="group" aria-label="Canvas view controls" inert="@Locked">
+        @if (RunState is not null)
+        {
+            <button type="button" class="sm" title="Zoom to the step that needs attention (F)" @onclick="() => _host?.FocusActive()">Focus active</button>
+        }
+        <button type="button" class="sm" title="Zoom out to show the whole workflow (0)" @onclick="() => _host?.Fit()">Fit all</button>
+        <button type="button" class="sm" title="Undo the manual card positions" disabled="@(_moved.Count == 0)" @onclick="ResetLayoutAsync">Reset layout</button>
+    </div>
+    <RunMinimap Diagram="_diagram" ViewportWidth="@(_host?.ViewportWidth ?? 0)" ViewportHeight="@(_host?.ViewportHeight ?? 0)"
+                OnCenter="at => _host?.CenterOn(at.X, at.Y)" />
+    @ChildContent
 </div>
 
 @code {
-    /// <summary>Graph model of the run, statuses included.</summary>
+    /// <summary>The graph, statuses included.</summary>
     [Parameter, EditorRequired] public GraphDto Graph { get; set; } = null!;
 
-    /// <summary>Node the run currently waits on or executes; the camera follows it.</summary>
-    [Parameter] public string? ActiveNodeId { get; set; }
-
-    /// <summary>Per-node run records (iteration, output, error) folded into the graph nodes.</summary>
+    /// <summary>Per-step run records (state, times, output, error).</summary>
     [Parameter] public IReadOnlyList<NodeRunDto>? NodeRuns { get; set; }
 
-    /// <summary>Run state; when the run is active the canvas animates (camera follow, edge motion).</summary>
+    /// <summary>The run's questions; an open approval is decided on its card.</summary>
+    [Parameter] public IReadOnlyList<QuestionDto>? Questions { get; set; }
+
+    /// <summary>State of the run, or null for a preview without a run.</summary>
     [Parameter] public string? RunState { get; set; }
 
+    [Parameter] public string? SelectedNodeId { get; set; }
+
+    /// <summary>True while a dialog covers the canvas.</summary>
+    [Parameter] public bool Locked { get; set; }
+
+    /// <summary>Raised with the clicked card, or null for the empty ground.</summary>
+    [Parameter] public EventCallback<string?> OnSelect { get; set; }
+
+    /// <summary>Raised when a card asks for the details of its step.</summary>
+    [Parameter] public EventCallback<string> OnDetails { get; set; }
+
+    /// <summary>Raised when an approval is decided on its card.</summary>
+    [Parameter] public EventCallback<(string NodeId, string Choice)> OnAnswer { get; set; }
+
+    /// <summary>What lies over the canvas (the question dialog).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private const int BatonMs = 1950;
+
+    private readonly RunCardActions _actions = new();
+    private readonly Dictionary<string, double[]> _moved = [];
     private FlowCanvasHost? _host;
-    private Blazor.Diagrams.BlazorDiagram _diagram = null!;
-    private GraphLayout.Result _layout = EmptyLayout();
-    private string _builtFor = "";
+    private BlazorDiagram _diagram = null!;
+    private IReadOnlyList<RunEdge> _edges = [];
+    private IReadOnlyList<string>? _focus;
+    private Dictionary<string, string>? _states;
+    private string _shape = "";
+    private bool _disposed;
 
-    /// <summary>Operator-dragged node positions, kept across rebuilds (issue #13).</summary>
-    private readonly Dictionary<string, Blazor.Diagrams.Core.Geometry.Point> _dragOffsets = [];
+    private bool IsLive => RunState is "Running" or "WaitingForUser" or "Paused";
 
-    /// <summary>Node ids the operator moved (the Reset layout button shows).</summary>
-    private HashSet<string> _movedNodes = [];
-
-    /// <summary>True while the run itself is in motion (live canvas, not the static export preview).</summary>
-    private bool IsLive => RunGraphMapper.IsLiveRun(RunState);
-
-    private static GraphLayout.Result EmptyLayout() =>
-        new(new Dictionary<string, (int Left, int Top)>(), new Dictionary<string, int>(), 0, 0);
+    private string StorageKey => $"af.run.positions.{Graph.WorkflowId}";
 
     protected override void OnInitialized()
     {
-        Recompute();
-        _diagram = BuildDiagram();
+        _actions.ShowDetails = id => InvokeAsync(() => OnDetails.InvokeAsync(id));
+        _actions.Answer = (id, choice) => InvokeAsync(() => OnAnswer.InvokeAsync((id, choice)));
     }
 
     protected override void OnParametersSet()
     {
-        Recompute();
-        ApplyOffsets();
-    }
+        var nodes = RunCanvasGraph.Nodes(Graph);
+        var cards = nodes.Select(n => RunCardMapper.Map(n, NodeRuns, Questions, SelectedNodeId)).ToList();
+        _edges = RunCanvasGraph.Edges(Graph);
 
-    /// <summary>
-    /// Re-lays out and rebuilds the diagram when the graph, the runs or the
-    /// run state change. The layout is deterministic (GraphLayout ranks), so
-    /// a rebuild keeps node identity by graph id; operator-dragged positions
-    /// survive through <see cref="_dragOffsets"/> (the run stays the source
-    /// of truth — ADR 0026/0027).
-    /// </summary>
-    private void Recompute()
-    {
-        var signature = Signature();
-        if (signature == _builtFor && _diagram is not null)
+        var shape = Graph.WorkflowId + ";" + string.Join(';', nodes.Select(n => n.Id)) + ";" + string.Join(';', _edges.Select(e => e.Key));
+        if (shape != _shape)
         {
-            return;
+            _shape = shape;
+            _states = null;
+            _diagram = RunDiagramFactory.Build(cards, _edges, RunCanvasGraph.Positions(Graph));
+            ApplyMoved();
         }
 
-        _builtFor = signature;
-        _layout = GraphLayout.Compute(new GraphLayout.Input(
-            [.. Graph.Nodes.Select(n => n.Id)],
-            [.. Graph.Edges.Select(e => (e.From, e.To, e.IsLoop))]));
-
-        _diagram = BuildDiagram();
+        Update(cards);
+        _focus = RunState is null ? null : RunCanvasGraph.Focus(cards);
     }
 
-    private string Signature()
+    /// <summary>Brings the cards and edges of the living diagram up to date.</summary>
+    private void Update(List<RunCard> cards)
     {
-        var runs = NodeRuns is null ? "" : string.Join("|", NodeRuns.Select(r => $"{r.NodeId}:{r.State}:{r.Iteration}:{r.Output?.Length ?? 0}:{r.ErrorMessage?.Length ?? 0}"));
-        return string.Join(";",
-            Graph.Nodes.Select(n => $"{n.Id}:{n.State}"),
-            Graph.Edges.Select(e => $"{e.From}>{e.To}:{e.IsLoop}:{e.Label}"),
-            RunState ?? "",
-            ActiveNodeId ?? "",
-            runs);
-    }
+        var states = cards.ToDictionary(c => c.Id, c => c.State);
+        var handoffs = RunEdgeFlow.Handoffs(_edges, _states, states).Select(e => e.Key).ToHashSet();
+        _states = states;
 
-    private Blazor.Diagrams.BlazorDiagram BuildDiagram()
-    {
-        var runsByNode = RunGraphMapper.RunsByNode(NodeRuns);
-        var nodesById = Graph.Nodes.ToDictionary(n => n.Id);
-
-        return CanvasDiagramFactory.Build(
-            _layout,
-            nodeId => nodesById.TryGetValue(nodeId, out var node)
-                ? RunGraphMapper.CardOf(node, RunsOf(runsByNode, nodeId))
-                : NodeCard.Empty(nodeId),
-            new CanvasEdgeInput(RunGraphMapper.EdgesOf(Graph, _layout, runsByNode, RunState)),
-            offsets: _dragOffsets);
-    }
-
-    /// <summary>
-    /// Keeps operator drags across rebuilds: a node that already has an
-    /// offset is re-positioned on the freshly built diagram (the library
-    /// re-routes its edges through the anchors).
-    /// </summary>
-    private void ApplyOffsets()
-    {
-        if (_dragOffsets.Count == 0)
+        var byId = cards.ToDictionary(c => c.Id);
+        foreach (var node in _diagram.Nodes.OfType<RunNodeModel>())
         {
-            return;
-        }
-
-        _diagram.Batch(() =>
-        {
-            foreach (var node in _diagram.Nodes.OfType<CanvasNodeModel>())
+            if (node.Card != byId[node.Id])
             {
-                if (_dragOffsets.TryGetValue(node.Id, out var at))
-                {
-                    node.Position = at;
-                    node.RefreshLinks();
-                }
+                node.Card = byId[node.Id];
+                node.Refresh();
+            }
+        }
+
+        foreach (var link in _diagram.Links.OfType<RunLinkModel>())
+        {
+            var flows = RunEdgeFlow.Flows(link.Edge, _edges, states);
+            var done = RunEdgeFlow.IsDone(link.Edge, states);
+            var hands = handoffs.Contains(link.Edge.Key);
+            if (hands)
+            {
+                link.Baton = new Baton($"{link.Edge.Key}@{Environment.TickCount64}", BatonText(link.Edge), link.Edge.IsLoop);
+                _ = EndBatonAsync(link, link.Baton);
+            }
+
+            if (hands || link.Flows != flows || link.Done != done)
+            {
+                link.Flows = flows;
+                link.Done = done;
+                link.Refresh();
+            }
+        }
+    }
+
+    private string BatonText(RunEdge edge) => RunEdgeFlow.BatonText(
+        Graph.Nodes.First(n => n.Id == edge.From).Role,
+        Questions?.Where(q => q.NodeId == edge.From && q.AnsweredAt is not null).MaxBy(q => q.AnsweredAt)?.Answer);
+
+    private async Task EndBatonAsync(RunLinkModel link, Baton baton)
+    {
+        await Task.Delay(BatonMs);
+        await InvokeAsync(() =>
+        {
+            if (!_disposed && ReferenceEquals(link.Baton, baton))
+            {
+                link.Baton = null;
+                link.Refresh();
             }
         });
     }
 
-    private void OnNodeDragged(CanvasNodeModel node)
+    // ------------------------------------------- positions set by the user
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        _dragOffsets[node.Id] = node.Position;
-        _movedNodes.Add(node.Id);
-        StateHasChanged();
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey) is { Length: > 0 } json
+                && System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, double[]>>(json) is { } stored)
+            {
+                foreach (var (id, at) in stored.Where(s => s.Value is { Length: 2 }))
+                {
+                    _moved[id] = at;
+                }
+
+                ApplyMoved();
+                StateHasChanged();
+            }
+        }
+        catch (Exception)
+        {
+            // No browser storage: the workflow keeps its own arrangement.
+        }
     }
 
-    private void ResetLayout()
+    private void ApplyMoved()
     {
-        _dragOffsets.Clear();
-        _movedNodes = [];
-        ApplyOffsets();
-        StateHasChanged();
+        foreach (var node in _diagram.Nodes.OfType<RunNodeModel>())
+        {
+            if (_moved.TryGetValue(node.Id, out var at))
+            {
+                node.SetPosition(at[0], at[1]);
+            }
+        }
     }
 
-    private static IReadOnlyList<NodeRunDto>? RunsOf(IReadOnlyDictionary<string, List<NodeRunDto>> runsByNode, string nodeId) =>
-        runsByNode.TryGetValue(nodeId, out var runs) ? runs : null;
-
-    private void ZoomIn() => _host?.ZoomIn();
-
-    private void ZoomOut() => _host?.ZoomOut();
-
-    private void Fit() => _host?.Fit();
-
-    private void Follow() => _host?.FollowActiveNode(auto: false);
-
-    public void Dispose()
+    private async Task OnNodeDraggedAsync(CanvasNodeModel node)
     {
-        // The diagram is a plain model; the host unsubscribes on dispose.
+        _moved[node.Id] = [node.Position.X, node.Position.Y];
+        await StoreAsync("localStorage.setItem", StorageKey, System.Text.Json.JsonSerializer.Serialize(_moved));
     }
+
+    private async Task ResetLayoutAsync()
+    {
+        _moved.Clear();
+        var positions = RunCanvasGraph.Positions(Graph);
+        foreach (var node in _diagram.Nodes.OfType<RunNodeModel>())
+        {
+            node.SetPosition(positions[node.Id].X, positions[node.Id].Y);
+        }
+
+        _host?.FocusActive();
+        await StoreAsync("localStorage.removeItem", StorageKey);
+    }
+
+    private async Task StoreAsync(string function, params object[] arguments)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(function, arguments);
+        }
+        catch (Exception)
+        {
+            // No browser storage: the positions last for this page.
+        }
+    }
+
+    public void Dispose() => _disposed = true;
 }

@@ -11,96 +11,102 @@ using Shouldly;
 using Xunit;
 
 /// <summary>
-/// Tests for the run detail page (issue #10): the run view renders exactly
-/// one graph — the live canvas — and no separate node-card stack; the node
-/// statuses and details live inside the graph nodes.
+/// Tests for the run page (ADR 0030): the live canvas with the question
+/// dialog over it, the activity panel, the details and the live updates.
 /// </summary>
 public sealed class RunDetailComponentTests
 {
     private static readonly Guid TaskId = Guid.Parse("00000000-0000-0000-0000-000000000020");
     private static readonly Guid RunId = Guid.Parse("00000000-0000-0000-0000-000000000021");
 
+    private readonly StubRunHttpHandler handler = new();
+    private readonly RecordingRunEventClient events = new();
+
     [Fact]
-    public void Render_WithRun_ShowsOneGraphAndNoNodeCardStack()
+    public void Page_ShowsTheRunAndFollowsTheLiveStep()
     {
-        var handler = new StubRunHttpHandler();
-        handler.Responses[$"api/tasks/{TaskId}/runs/latest"] = RunJson();
+        var cut = this.RenderPage();
 
-        using var context = NewContext();
-        context.Services.AddSingleton(new ApiClient(new HttpClient(handler)
-        {
-            BaseAddress = new Uri("http://localhost/"),
-        }));
-        context.Services.AddSingleton<RunEventClient>(new NoopRunEventClient());
-
-        var cut = context.Render<RunDetail>(parameters => parameters
-            .Add(p => p.TaskId, TaskId));
-
-        // Exactly one graph: the flow canvas with both nodes; no duplicate
-        // node-card stack below it.
         cut.FindAll(".flow-view").Count.ShouldBe(1);
-        cut.FindAll(".flow-node").Count.ShouldBe(2);
-        cut.FindAll("g.diagram-link").Count.ShouldBe(1);
-        cut.FindAll(".node-card").Count.ShouldBe(0);
-        cut.FindAll(".node-cards").Count.ShouldBe(0);
-        cut.Markup.ShouldContain("Events");
+        cut.FindAll(".wf-node").Count.ShouldBe(2);
+        cut.Find(".status-pill").TextContent.ShouldContain("Implementer running");
+        cut.Find(".act .dtitle").TextContent.ShouldBe("Implementer");
+        cut.FindAll(".activity-row").Count.ShouldBe(2);
     }
 
     [Fact]
-    public void Render_WithOpenQuestion_QuestionIsOverlayInsideCanvasContainer()
+    public void Page_ConnectsBeforeItJoinsTheRun()
     {
-        // Issue #15 regression: the question panel sat below the canvas as a
-        // full-width block and pushed the graph out of the viewport; it must
-        // render inside the canvas container as the bottom-right overlay.
-        var handler = new StubRunHttpHandler();
-        handler.Responses[$"api/tasks/{TaskId}/runs/latest"] = RunJson(withOpenQuestion: true);
+        // Issue #17 regression: joining on a closed connection did nothing,
+        // so the first view of a run got no live events.
+        this.RenderPage();
 
-        var context = NewContext();
-        context.Services.AddSingleton(new ApiClient(new HttpClient(handler)
-        {
-            BaseAddress = new Uri("http://localhost/"),
-        }));
-        context.Services.AddSingleton<RunEventClient>(new NoopRunEventClient());
-
-        var cut = context.Render<RunDetail>(parameters => parameters
-            .Add(p => p.TaskId, TaskId));
-
-        var overlay = cut.Find(".run-canvas-overlay");
-        overlay.QuerySelector(".flow-view").ShouldNotBeNull();
-        var panel = overlay.QuerySelector(".run-question-overlay");
-        panel.ShouldNotBeNull();
-        panel!.ClassList.Contains("question-modal").ShouldBeTrue();
-        // The question is no longer a sibling block after the canvas.
-        cut.FindAll(".run-canvas-overlay ~ .question-modal").Count.ShouldBe(0);
-        cut.FindAll(".question-modal").Count.ShouldBe(1);
+        this.events.Calls.ShouldBe(["connect", $"join {RunId}"]);
     }
 
     [Fact]
-    public void Render_EventsCard_StartsCollapsedAndTogglesOpen()
+    public void RunEvent_UpdatesThePageWithoutAReload()
     {
-        // Issue #15: the events card is a secondary, collapsible surface —
-        // closed by default, the log renders after the toggle.
-        var handler = new StubRunHttpHandler();
-        handler.Responses[$"api/tasks/{TaskId}/runs/latest"] = RunJson();
+        var cut = this.RenderPage();
 
-        var context = NewContext();
-        context.Services.AddSingleton(new ApiClient(new HttpClient(handler)
-        {
-            BaseAddress = new Uri("http://localhost/"),
-        }));
-        context.Services.AddSingleton<RunEventClient>(new NoopRunEventClient());
+        this.handler.Responses[RunPath] = RunJson(withOpenQuestion: true);
+        this.events.Send(RunId);
 
-        var cut = context.Render<RunDetail>(parameters => parameters
-            .Add(p => p.TaskId, TaskId));
+        cut.WaitForAssertion(() => cut.Find(".task-layout .question-dialog").TextContent.ShouldContain("Proceed with the plan?"));
+        cut.Find(".flow-viewport").HasAttribute("inert").ShouldBeTrue();
+    }
 
-        cut.Find(".events-card").ShouldNotBeNull();
-        cut.FindAll(".event-log").Count.ShouldBe(0);
-        cut.FindAll(".events-card .btn").Count.ShouldBe(1);
+    [Fact]
+    public void RunEvent_OfAnotherRun_IsIgnored()
+    {
+        this.RenderPage();
+        var before = this.handler.Requests;
 
-        cut.Find(".events-card .btn").Click();
+        this.events.Send(Guid.NewGuid());
+
+        this.handler.Requests.ShouldBe(before);
+    }
+
+    [Fact]
+    public void LostAnswer_ShowsTheReason()
+    {
+        // Issue #17 regression: the page showed the words "AnswerError".
+        var cut = this.RenderPage(withOpenQuestion: true);
+
+        cut.Find(".dc-branch").Click();
+
+        cut.WaitForAssertion(() => cut.Find(".question-dialog [role=alert]").TextContent.ShouldContain("no longer active"));
+    }
+
+    [Fact]
+    public void Details_ShowTheStepAndTheEventLog()
+    {
+        var cut = this.RenderPage();
+        cut.FindAll(".details-drawer").ShouldBeEmpty();
+
+        cut.FindAll(".task-head__actions button")[0].Click();
+        cut.FindAll(".details-drawer .tabs button").Single(b => b.TextContent == "Events").Click();
 
         cut.FindAll(".event-log .event-row").Count.ShouldBe(2);
-        cut.FindAll(".events-card .btn").Single().TextContent.Trim().ShouldBe("Hide");
+    }
+
+    [Fact]
+    public void ApiWithoutAnswer_KeepsThePageAlive()
+    {
+        this.handler.IsDown = true;
+
+        this.RenderPage().Markup.ShouldContain("the API did not answer");
+    }
+
+    private static string RunPath => $"api/tasks/{TaskId}/runs/latest";
+
+    private IRenderedComponent<RunDetail> RenderPage(bool withOpenQuestion = false)
+    {
+        this.handler.Responses[RunPath] = RunJson(withOpenQuestion);
+        var context = NewContext();
+        context.Services.AddSingleton(new ApiClient(new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
+        context.Services.AddSingleton<RunEventClient>(this.events);
+        return context.Render<RunDetail>(parameters => parameters.Add(p => p.TaskId, TaskId));
     }
 
     private const string OpenQuestionJson =
@@ -145,25 +151,43 @@ public sealed class RunDetailComponentTests
         }
         """;
 
-    private sealed class NoopRunEventClient : RunEventClient
+    private sealed class RecordingRunEventClient() : RunEventClient(new RunEventClientOptions("http://localhost"))
     {
-        public NoopRunEventClient()
-            : base(new RunEventClientOptions("http://localhost"))
+        public List<string> Calls { get; } = [];
+
+        public override Task ConnectAsync(CancellationToken cancellationToken = default)
         {
+            this.Calls.Add("connect");
+            return Task.CompletedTask;
         }
 
-        public override Task ConnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public override Task JoinRunAsync(string runId, CancellationToken cancellationToken = default)
+        {
+            this.Calls.Add($"join {runId}");
+            return Task.CompletedTask;
+        }
 
-        public override Task JoinRunAsync(string runId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Send(Guid runId) =>
+            this.Raise(new RunEventMessage(Guid.NewGuid(), runId, "implementer", "NodeStarted", "started", DateTimeOffset.UtcNow));
     }
 
     private sealed class StubRunHttpHandler : HttpMessageHandler
     {
         public Dictionary<string, string> Responses { get; } = [];
 
+        public bool IsDown { get; set; }
+
+        public int Requests { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            this.Requests++;
+            if (this.IsDown)
+            {
+                throw new HttpRequestException("down");
+            }
+
             var path = request.RequestUri!.AbsolutePath.TrimStart('/');
             if (this.Responses.TryGetValue(path, out var body))
             {
@@ -173,7 +197,8 @@ public sealed class RunDetailComponentTests
                 });
             }
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            return Task.FromResult(new HttpResponseMessage(
+                path.EndsWith("/answer", StringComparison.Ordinal) ? HttpStatusCode.Conflict : HttpStatusCode.NotFound));
         }
     }
 

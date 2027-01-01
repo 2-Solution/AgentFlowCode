@@ -40,7 +40,7 @@ public sealed class Startup(IConfiguration configuration)
         });
 
         services.AddSingleton(new RunEventClientOptions(apiBaseUrl));
-        services.AddSingleton<RunEventClient>();
+        services.AddScoped<RunEventClient>();
     }
 
     public void Configure(IApplicationBuilder app, IWebHostEnvironment environment)

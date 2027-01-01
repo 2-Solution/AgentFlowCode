@@ -42,7 +42,7 @@ is not usable in a Blazor Server app without embedding a separate Vue SPA.
 ## Decision
 
 All canvas representations — the live run canvas, the workflow editor and
-the preview dialog — use **Z.Blazor.Diagrams 3.0.5** (MIT license,
+the preview dialog — use **Z.Blazor.Diagrams 3.0.4.1** (MIT license,
 Blazor-Server-native, custom HTML nodes + SVG links, minimal JS) instead of
 the hand-written canvas of ADR 0025.
 
@@ -97,7 +97,7 @@ the hand-written canvas of ADR 0025.
 - `FlowCamera`, `CanvasPointerState` and `wwwroot/js/flowcanvas.js` are
   deleted together with their tests; the library provides camera, pointer
   state and viewport measurement
-- The Web project gains one package (`Z.Blazor.Diagrams` 3.0.5); the
+- The Web project gains one package (`Z.Blazor.Diagrams` 3.0.4.1; ADR 0030 says why not 3.0.5); the
   library's own JS is included, our hand-written canvas interop is not
 - Interaction fixes (issue #16 class defects) now come from the library and
   its versions instead of from our gesture code

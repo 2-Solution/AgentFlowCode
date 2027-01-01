@@ -47,6 +47,7 @@ public sealed class OrchestrationServiceTests
         question.Answer.ShouldBe("approve");
         question.AutoAnswered.ShouldBeTrue();
         run.FinalOutput.ShouldNotBeNull();
+        run.FinalOutput.ShouldNotContain("FlowMessage {"); // the text, not the record
     }
 
     [Fact]

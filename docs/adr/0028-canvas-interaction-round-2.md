@@ -67,7 +67,7 @@ so the fixes were re-applied on the library layer:
   (`FlowCanvasHost.OnCanvasWheel`, batched per renderer queue).
 - The zoom buttons keep the coarser `WheelStep` (1.2) per notch.
 
-### The page claims the wheel: `canvas-claims-wheel.js`
+### The page claims the wheel: `canvas-claims-wheel.js` (now `flow-canvas.js`, ADR 0030)
 
 - The old `flowcanvas.js` approach is ported: a capture-phase,
   **non-passive** `wheel` listener (`{ capture: true, passive: false }`)

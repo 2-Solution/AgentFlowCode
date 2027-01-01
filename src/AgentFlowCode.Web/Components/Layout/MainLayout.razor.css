@@ -54,19 +54,20 @@
     color: var(--text);
 }
 
-.af-logo {
+/* The logo is a render fragment: its elements carry no scope attribute. */
+::deep .af-logo {
     flex-shrink: 0;
 }
 
-.af-logo .logo-flow {
+::deep .af-logo .logo-flow {
     stroke: var(--text-muted);
 }
 
-.af-logo .logo-node {
+::deep .af-logo .logo-node {
     fill: var(--text-muted);
 }
 
-.af-logo .logo-node-accent {
+::deep .af-logo .logo-node-accent {
     fill: var(--accent);
     filter: drop-shadow(0 0 4px var(--accent));
 }

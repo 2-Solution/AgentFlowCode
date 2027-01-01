@@ -1,0 +1,50 @@
+@* An edge of the run canvas: curve, arrow, label, the travelling dashes while
+   work flows and the capsule at a handoff (ADR 0030). *@
+@{
+    var (path, labelX, labelY) = Route();
+    var label = Link.Edge.Label;
+}
+<g class="wf-edge @(Link.Flows ? "wf-edge-flow" : Link.Done ? "is-done" : "") @(Link.Edge.IsLoop ? "is-loop" : "")" data-edge="@Link.Edge.Key">
+    <path class="wf-edge-path" d="@path" marker-end="url(#af-arrow)" />
+    @if (Link.Edge.IsLoop && !string.IsNullOrWhiteSpace(label))
+    {
+        var width = (label.Length * 6.2) + 8;
+        <rect class="wf-edge-label-bg" x="@F(labelX - (width / 2))" y="@F(labelY - 9)" width="@F(width)" height="18" rx="4" />
+        @((MarkupString)$"<text class=\"wf-edge-label\" x=\"{F(labelX)}\" y=\"{F(labelY + 4)}\" text-anchor=\"middle\">{System.Net.WebUtility.HtmlEncode(label)}</text>")
+    }
+    @if (Link.Baton is { } baton)
+    {
+        var w = (baton.Text.Length * 6.4) + 16;
+        var along = $"offset-path:path('{path}')";
+        var chip = (MarkupString)($"<rect class=\"bt-chip\" x=\"{F(-w / 2)}\" y=\"-29\" width=\"{F(w)}\" height=\"19\" rx=\"9.5\"/>"
+            + $"<text class=\"bt-text\" x=\"0\" y=\"-15.6\" text-anchor=\"middle\">{System.Net.WebUtility.HtmlEncode(baton.Text)}</text>");
+        <g @key="baton.Key" class="bt @(baton.IsLoop ? "loop" : "")" aria-hidden="true">
+            <path class="bt-seg" d="@path" pathLength="1" />
+            <g class="bt-head" style="@along"><circle class="bt-dot" r="5.2" /><g class="bt-in">@chip</g></g>
+            <g class="bt-linger" style="@along;offset-distance:100%"><g class="bt-rise">@chip</g></g>
+            <g class="bt-still" style="@along;offset-distance:50%">@chip</g>
+        </g>
+    }
+</g>
+
+@code {
+    /// <summary>The link this renders (set by the diagram library).</summary>
+    [Parameter, EditorRequired] public RunLinkModel Link { get; set; } = null!;
+
+    private (string Path, double LabelX, double LabelY) Route()
+    {
+        var sx = Link.From.Position.X + RunNodeModel.CardWidth;
+        var sy = Link.From.Middle;
+        var tx = Link.To.Position.X;
+        var ty = Link.To.Middle;
+        if (!Link.Edge.IsLoop)
+        {
+            return (RunEdgePath.Forward(sx, sy, tx, ty), (sx + tx) / 2, (sy + ty) / 2);
+        }
+
+        var top = Link.LoopTop();
+        return (RunEdgePath.Loop(sx, sy, tx, ty, top), (sx + tx) / 2, top);
+    }
+
+    private static string F(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}

@@ -1,0 +1,101 @@
+@using Blazor.Diagrams
+@using System.Globalization
+@implements IDisposable
+@* Overview of the whole graph, bottom right; a press or drag moves the view there. *@
+@if (_box is { } box)
+{
+    <svg class="wf-minimap" width="@Width" height="@Height" role="img" aria-label="Workflow overview"
+         viewBox="@($"{F(box.X)} {F(box.Y)} {F(box.W)} {F(box.H)}")"
+         @onpointerdown="Move" @onpointermove="Drag">
+        @foreach (var node in Diagram.Nodes.OfType<RunNodeModel>())
+        {
+            <rect class="wf-minimap-node @node.Card.State" x="@F(node.Position.X)" y="@F(node.Position.Y)" rx="12"
+                  width="@F(RunNodeModel.CardWidth)" height="@F(node.Size?.Height ?? RunNodeModel.EstimatedHeight)" />
+        }
+        <path class="wf-minimap-mask" fill-rule="evenodd" d="@MaskPath(box)" />
+        <rect class="wf-minimap-view" x="@F(_view.X)" y="@F(_view.Y)" width="@F(_view.W)" height="@F(_view.H)" />
+    </svg>
+}
+
+@code {
+    private const double Width = 180;
+    private const double Height = 110;
+
+    [Parameter, EditorRequired] public BlazorDiagram Diagram { get; set; } = null!;
+
+    [Parameter] public double ViewportWidth { get; set; }
+
+    [Parameter] public double ViewportHeight { get; set; }
+
+    /// <summary>Asks the canvas to center its view on a graph point.</summary>
+    [Parameter] public EventCallback<(double X, double Y)> OnCenter { get; set; }
+
+    private BlazorDiagram? _wired;
+    private (double X, double Y, double W, double H)? _box;
+    private (double X, double Y, double W, double H) _view;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_wired, Diagram))
+        {
+            Dispose();
+            _wired = Diagram;
+            _wired.PanChanged += Refresh;
+            _wired.ZoomChanged += Refresh;
+            _wired.Changed += Refresh;
+        }
+
+        Measure();
+    }
+
+    private void Refresh() => InvokeAsync(() =>
+    {
+        Measure();
+        StateHasChanged();
+    });
+
+    private void Measure()
+    {
+        var nodes = Diagram.Nodes.OfType<RunNodeModel>().ToList();
+        if (nodes.Count == 0 || ViewportWidth <= 0)
+        {
+            _box = null;
+            return;
+        }
+
+        var zoom = Diagram.Zoom;
+        _view = (-Diagram.Pan.X / zoom, -Diagram.Pan.Y / zoom, ViewportWidth / zoom, ViewportHeight / zoom);
+        var left = Math.Min(_view.X, nodes.Min(n => n.Position.X));
+        var top = Math.Min(_view.Y, nodes.Min(n => n.Position.Y));
+        var right = Math.Max(_view.X + _view.W, nodes.Max(n => n.Position.X + RunNodeModel.CardWidth));
+        var bottom = Math.Max(_view.Y + _view.H, nodes.Max(n => n.Position.Y + (n.Size?.Height ?? RunNodeModel.EstimatedHeight)));
+
+        // Keep the aspect ratio of the map, with a small edge.
+        var scale = Math.Max((right - left) / Width, (bottom - top) / Height);
+        var w = (Width + 10) * scale;
+        var h = (Height + 10) * scale;
+        _box = (((left + right) - w) / 2, ((top + bottom) - h) / 2, w, h);
+    }
+
+    private Task Drag(PointerEventArgs e) => (e.Buttons & 1) == 1 ? Move(e) : Task.CompletedTask;
+
+    private Task Move(PointerEventArgs e) => _box is { } box
+        ? OnCenter.InvokeAsync((box.X + (e.OffsetX / Width * box.W), box.Y + (e.OffsetY / Height * box.H)))
+        : Task.CompletedTask;
+
+    private string MaskPath((double X, double Y, double W, double H) box) =>
+        $"M{F(box.X)} {F(box.Y)}h{F(box.W)}v{F(box.H)}h{F(-box.W)}zM{F(_view.X)} {F(_view.Y)}h{F(_view.W)}v{F(_view.H)}h{F(-_view.W)}z";
+
+    private static string F(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    public void Dispose()
+    {
+        if (_wired is not null)
+        {
+            _wired.PanChanged -= Refresh;
+            _wired.ZoomChanged -= Refresh;
+            _wired.Changed -= Refresh;
+            _wired = null;
+        }
+    }
+}

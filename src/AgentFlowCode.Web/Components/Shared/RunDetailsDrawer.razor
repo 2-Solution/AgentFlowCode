@@ -1,0 +1,111 @@
+@using AgentFlowCode.Api.Contracts
+@* The details of a run in a drawer at the right: the shown step, the
+   questions and their answers, and the complete event log. *@
+<div class="details-overlay" @onkeydown="OnKey">
+    <div class="details-backdrop" @onclick="OnClose"></div>
+    <aside class="details-drawer" role="dialog" aria-label="Details">
+        <div class="panel-title">
+            <h3>Details</h3>
+            <button type="button" class="sm" @ref="_close" @onclick="OnClose">Close</button>
+        </div>
+        <div class="tabs">
+            @foreach (var tab in Tabs)
+            {
+                <button type="button" class="@(tab == _tab ? "active" : "")" @onclick="() => _tab = tab">@tab</button>
+            }
+        </div>
+        <div class="details-body">
+            @switch (_tab)
+            {
+                case "Step" when Card is not null:
+                    <div class="panel-title">
+                        <h3>@Card.Title</h3>
+                        <span class="badge @Card.State">@Card.Badge</span>
+                    </div>
+                    @if (Card.Error is not null)
+                    {
+                        <div class="alert error">@Card.Error</div>
+                    }
+                    <dl class="kv">
+                        <dt>Kind</dt><dd>@Card.Subtitle</dd>
+                        <dt>Agent</dt><dd class="mono">@Card.AgentName</dd>
+                        <dt>Iteration</dt><dd>@(Card.Iteration + 1)</dd>
+                        <dt>Started</dt><dd>@(Card.StartedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "not started")</dd>
+                        <dt>Finished</dt><dd>@(Card.EndedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "—")</dd>
+                    </dl>
+                    @if (Card.Message is not null)
+                    {
+                        <h4>Output</h4>
+                        <pre>@Card.Message</pre>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Description))
+                    {
+                        <h4>Requirement</h4>
+                        <pre>@Description</pre>
+                    }
+                    break;
+                case "Questions":
+                    @foreach (var question in Run.Questions.OrderByDescending(q => q.AskedAt))
+                    {
+                        <div class="details-question">
+                            <span class="muted">@Run.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId)?.Title</span>
+                            <strong>@question.Prompt</strong>
+                            <span>@(question.Answer ?? "Not answered yet")@(question.AutoAnswered ? " (by default)" : "")</span>
+                        </div>
+                    }
+                    @if (Run.Questions.Count == 0)
+                    {
+                        <p class="muted">No questions in this run yet.</p>
+                    }
+                    break;
+                case "Events":
+                    <div class="event-log">
+                        @foreach (var evt in Run.Events.OrderByDescending(e => e.Timestamp))
+                        {
+                            <div class="event-row">
+                                <span class="event-time">@evt.Timestamp.ToLocalTime().ToString("HH:mm:ss")</span>
+                                <span class="event-type">@evt.Type</span>
+                                <span>@evt.Message</span>
+                            </div>
+                        }
+                    </div>
+                    break;
+            }
+        </div>
+    </aside>
+</div>
+
+@code {
+    private static readonly string[] Tabs = ["Step", "Questions", "Events"];
+
+    [Parameter, EditorRequired] public RunDto Run { get; set; } = null!;
+
+    [Parameter] public RunCard? Card { get; set; }
+
+    /// <summary>The requirement the run works on.</summary>
+    [Parameter] public string? Description { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference _close;
+    private string _tab = "Step";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            await _close.FocusAsync();
+        }
+        catch (Exception)
+        {
+            // No JavaScript: the drawer works without the initial focus.
+        }
+    }
+
+    private Task OnKey(KeyboardEventArgs e) => e.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+}

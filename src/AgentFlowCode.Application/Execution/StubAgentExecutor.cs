@@ -13,33 +13,41 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
     private readonly string role;
     private readonly string harness;
     private readonly bool proposesChoices;
+    private readonly TimeSpan delay;
 
     /// <param name="id">Executor id, equal to the workflow node id.</param>
     /// <param name="role">Agent role (architect, implementer, ...).</param>
     /// <param name="harness">Agent harness identifier (currently: stub).</param>
     /// <param name="proposesChoices">True when the node's question takes the agent's own options (ADR 0029).</param>
-    public StubAgentExecutor(string id, string role, string harness, bool proposesChoices = false)
+    /// <param name="delay">How long the stub pretends to work; zero by default.</param>
+    public StubAgentExecutor(string id, string role, string harness, bool proposesChoices = false, TimeSpan delay = default)
         : base(id)
     {
         this.role = role;
         this.harness = harness;
         this.proposesChoices = proposesChoices;
+        this.delay = delay;
     }
 
-    public override ValueTask<FlowMessage> HandleAsync(
+    public override async ValueTask<FlowMessage> HandleAsync(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        if (this.delay > TimeSpan.Zero)
+        {
+            await Task.Delay(this.delay, cancellationToken);
+        }
+
         var content = $"[{this.role}/{this.harness}] {this.role} handled '{message.Content}'.";
 
         if (!this.proposesChoices)
         {
-            return ValueTask.FromResult(new FlowMessage(NodeId, content));
+            return new FlowMessage(NodeId, content);
         }
 
         // Same hand-over as a real agent: the options travel as a block in
         // the answer and are taken out again.
         var (text, proposal) = AgentQuestionProposal.Extract($"{content}\n\n{StubProposal.ToBlock()}");
-        return ValueTask.FromResult(new FlowMessage(NodeId, text) { Proposal = proposal });
+        return new FlowMessage(NodeId, text) { Proposal = proposal };
     }
 
     private static readonly AgentQuestionProposal StubProposal = new(

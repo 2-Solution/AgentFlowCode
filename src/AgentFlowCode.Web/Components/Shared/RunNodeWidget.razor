@@ -1,0 +1,113 @@
+@* A card of the run canvas (ADR 0030): mark, title, state badge, chips, the
+   current activity, the last message, actions and a footer with the time. *@
+@{ var card = Node.Card; }
+<div class="wf-node @card.State @(card.Selected ? "selected" : "")" data-node="@card.Id"
+     aria-label="@($"{card.Title}, {card.Badge.ToLowerInvariant()}")">
+    <span class="wf-handle in" aria-hidden="true"></span>
+    <div class="wf-body">
+        <div class="head">
+            <HarnessLogo Kind="card.Kind" Title="@card.Subtitle" />
+            <div class="titles">
+                <span class="title" title="@card.Title">@card.Title</span>
+                <span class="subtitle">@card.Subtitle</span>
+            </div>
+            <span class="badge @card.State">@card.Badge</span>
+        </div>
+        @if (card.Kind == RunCardKind.Agent || card.Iteration > 0 || card.Asks is not null)
+        {
+            <div class="chips">
+                @if (card.Kind == RunCardKind.Agent)
+                {
+                    <span class="chip mono" title="Agent">@card.AgentName</span>
+                }
+                @if (card.Asks is not null && card.State == RunCardState.Pending)
+                {
+                    <span class="chip">@card.Asks</span>
+                }
+                @if (card.Iteration > 0)
+                {
+                    <span class="chip">iter @(card.Iteration + 1)</span>
+                }
+            </div>
+        }
+        @if (RunCardState.IsLive(card.State))
+        {
+            var station = RunActivity.StationOf(RunCardState.IsWaiting(card.State) ? RunActivity.You : RunActivity.Model);
+            <div class="wf-now">
+                <svg class="act-glyph" viewBox="-10 -10 20 20" aria-hidden="true">
+                    <path d="@station.Icon" fill="none" stroke="@($"var(--act-{station.Tone}-hot)")" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="lb">@(RunCardState.IsWaiting(card.State) ? "Waiting for your decision" : "Working on the step")</span>
+            </div>
+        }
+        @if (card.Error is not null)
+        {
+            <div class="message error" title="@card.Error">@card.Error</div>
+        }
+        else if (card.Message is not null && !RunCardState.IsWaiting(card.State))
+        {
+            <div class="message" title="@card.Message">@card.Message</div>
+        }
+        @if (card.State != RunCardState.Pending)
+        {
+            <div class="actions" @onpointerdown:stopPropagation="true" @onpointerup:stopPropagation="true">
+                @foreach (var choice in card.Choices)
+                {
+                    <button type="button" class="sm @(choice == card.Choices[0] ? "success" : "")" disabled="@_busy"
+                            @onclick="() => AnswerAsync(choice)">@Capitalized(choice)</button>
+                }
+                <button type="button" class="sm" @onclick="() => Actions.ShowDetails(card.Id)">@(card.Choices.Count > 0 ? "Review" : "Details")</button>
+            </div>
+        }
+    </div>
+    @if (card.Kind == RunCardKind.Agent || card.StartedAt is not null)
+    {
+        <div class="wf-foot">
+            @if (card.StartedAt is not null)
+            {
+                <span class="elapsed">
+                    @if (RunCardState.IsLive(card.State))
+                    {
+                        <span class="live-dot"></span>
+                    }
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                    <ElapsedTime Since="card.StartedAt" Until="@(RunCardState.IsLive(card.State) ? null : card.EndedAt ?? card.StartedAt)" />
+                    @if (card.Iteration > 0)
+                    {
+                        <span class="dim">· run @(card.Iteration + 1)</span>
+                    }
+                </span>
+            }
+            else
+            {
+                <span class="dim">@(card.State == RunCardState.Pending ? "not started" : "—")</span>
+            }
+            <span class="cost dim" title="Agents do not report cost yet">—</span>
+        </div>
+    }
+    <span class="wf-handle out" aria-hidden="true"></span>
+</div>
+
+@code {
+    /// <summary>The node whose card this renders (set by the diagram library).</summary>
+    [Parameter, EditorRequired] public RunNodeModel Node { get; set; } = null!;
+
+    [CascadingParameter] public RunCardActions Actions { get; set; } = new();
+
+    private bool _busy;
+
+    private async Task AnswerAsync(string choice)
+    {
+        _busy = true;
+        try
+        {
+            await Actions.Answer(Node.Card.Id, choice);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+}

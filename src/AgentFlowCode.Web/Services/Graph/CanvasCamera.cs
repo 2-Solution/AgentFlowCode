@@ -1,3 +1,5 @@
+using Blazor.Diagrams.Core.Geometry;
+
 namespace AgentFlowCode.Web.Services.Graph;
 
 /// <summary>
@@ -12,11 +14,8 @@ namespace AgentFlowCode.Web.Services.Graph;
 /// </summary>
 public static class CanvasCamera
 {
-    /// <summary>Fit margin around the graph (the library's default, ADR 0025 used 20).</summary>
-    public const double FitMargin = 20;
-
     /// <summary>Zoom limits of our canvases (the diagram options use the same).</summary>
-    public const double MinScale = 0.3;
+    public const double MinScale = 0.1;
 
     public const double MaxScale = 2.5;
 
@@ -53,32 +52,51 @@ public static class CanvasCamera
             ? (measuredWidth, measuredHeight)
             : (FallbackWidth, FallbackHeight);
 
+    /// <summary>Space kept between a framed card and the edge of the viewport.</summary>
+    public const double SpotlightPadding = 24;
+
+    /// <summary>A framed group never shrinks below this; it then shows from its top edge.</summary>
+    public const double MinSpotlightScale = 0.75;
+
     /// <summary>
-    /// The camera that fits a graph of <paramref name="graphWidth"/> ×
-    /// <paramref name="graphHeight"/> into the viewport: smallest scale that
-    /// shows everything, clamped to the zoom limits, never magnifying a
-    /// small graph (ADR 0025).
+    /// The camera that shows the whole graph with a margin of 15 %, never
+    /// magnified, clamped to the zoom limits.
     /// </summary>
-    public static (double PanX, double PanY, double Zoom) Fit(
-        double graphWidth,
-        double graphHeight,
-        double viewportWidth,
-        double viewportHeight)
+    public static (double PanX, double PanY, double Zoom) FitAll(Rectangle all, double viewportWidth, double viewportHeight)
     {
-        if (graphWidth <= 0 || graphHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0)
+        if (all.Width <= 0 || all.Height <= 0 || viewportWidth <= 0 || viewportHeight <= 0)
         {
             return (0, 0, 1);
         }
 
-        var zoom = Math.Min(
-            viewportWidth / (graphWidth + 2 * FitMargin),
-            viewportHeight / (graphHeight + 2 * FitMargin));
-        zoom = Math.Clamp(zoom, MinScale, MaxScale);
-        zoom = Math.Min(zoom, 1.0);
+        var zoom = Math.Min(viewportWidth / (all.Width * 1.15), viewportHeight / (all.Height * 1.15));
+        zoom = Math.Clamp(zoom, MinScale, FollowScale);
+        return CenterOn(all.Left + (all.Width / 2), all.Top + (all.Height / 2), viewportWidth, viewportHeight, zoom);
+    }
 
-        var panX = viewportWidth / 2 - graphWidth / 2 * zoom;
-        var panY = viewportHeight / 2 - graphHeight / 2 * zoom;
+    /// <summary>
+    /// The camera that frames the cards needing attention at reading size:
+    /// centered, but never panned past the ends of the graph, so the first
+    /// and last steps sit against their edge.
+    /// </summary>
+    public static (double PanX, double PanY, double Zoom) Spotlight(
+        Rectangle all, Rectangle group, double viewportWidth, double viewportHeight)
+    {
+        const double Pad = SpotlightPadding;
+        var zoom = Math.Clamp(
+            Math.Min(FollowScale, Math.Min((viewportWidth - (2 * Pad)) / group.Width, (viewportHeight - (2 * Pad)) / group.Height)),
+            MinSpotlightScale,
+            MaxScale);
+        var fitsHeight = (group.Height * zoom) + (2 * Pad) <= viewportHeight;
+        var panX = Axis(all.Left, all.Width, (viewportWidth / 2) - ((group.Left + (group.Width / 2)) * zoom), viewportWidth);
+        var panY = Axis(all.Top, all.Height,
+            fitsHeight ? (viewportHeight / 2) - ((group.Top + (group.Height / 2)) * zoom) : Pad - (group.Top * zoom), viewportHeight);
         return (panX, panY, zoom);
+
+        double Axis(double start, double length, double wanted, double viewport) =>
+            (length * zoom) + (2 * Pad) <= viewport
+                ? ((viewport - (length * zoom)) / 2) - (start * zoom)
+                : Math.Clamp(wanted, viewport - Pad - ((start + length) * zoom), Pad - (start * zoom));
     }
 
     /// <summary>

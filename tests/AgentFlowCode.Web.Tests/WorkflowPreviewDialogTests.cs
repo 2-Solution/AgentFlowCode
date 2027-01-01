@@ -31,7 +31,7 @@ public sealed class WorkflowPreviewDialogTests
             .Add(p => p.Export, () => exportCalls++));
 
         cut.Markup.ShouldContain("Derived workflow preview");
-        cut.FindAll(".flow-node").Count.ShouldBe(2);
+        cut.FindAll(".wf-node").Count.ShouldBe(2);
         cut.FindAll("g.diagram-link").Count.ShouldBe(1);
         cut.FindAll(".af-table tbody tr").Count.ShouldBe(2);
         cut.Markup.ShouldContain("my-repo/.claude/skills/demo/SKILL.md");
