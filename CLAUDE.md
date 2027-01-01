@@ -42,10 +42,11 @@ the Blazor UI shows them live. Read `README.md` for the run commands and
 - **UI:** consume only the design tokens from
   `src/AgentFlowCode.Web/wwwroot/app.css` (list in `docs/styleguide.md`);
   if CSS and styleguide disagree, adjust the CSS, not the spec.
-- **Database:** first slice uses `EnsureCreated` (ADR 0005). Before the
-  first schema change after this slice, switch to EF migrations
-  (`dotnet ef migrations add`), keep SQLite and PostgreSQL both working,
-  and update ADR 0005.
+- **Database:** schema changes go through EF migrations, one assembly per
+  provider (`dotnet tool run dotnet-ef -- migrations add <Name> --project
+  src/AgentFlowCode.Migrations.<Sqlite|Npgsql> --startup-project
+  src/AgentFlowCode.Api`); the API applies them at startup
+  (`Database.Migrate()`, ADR 0005). Keep SQLite and PostgreSQL both working.
 - **Tests:** every reported bug gets a regression test in the same change
   (red without the fix, green with); orchestration tests run the real MAF
   engine — see `docs/DOCUMENTATION.md` §"Architecture decisions and tests".

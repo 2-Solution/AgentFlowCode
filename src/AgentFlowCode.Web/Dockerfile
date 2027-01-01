@@ -8,6 +8,8 @@ COPY tools/warnings.props tools/
 COPY src/AgentFlowCode.Domain/AgentFlowCode.Domain.csproj src/AgentFlowCode.Domain/
 COPY src/AgentFlowCode.Application/AgentFlowCode.Application.csproj src/AgentFlowCode.Application/
 COPY src/AgentFlowCode.Infrastructure/AgentFlowCode.Infrastructure.csproj src/AgentFlowCode.Infrastructure/
+COPY src/AgentFlowCode.Migrations.Sqlite/AgentFlowCode.Migrations.Sqlite.csproj src/AgentFlowCode.Migrations.Sqlite/
+COPY src/AgentFlowCode.Migrations.Npgsql/AgentFlowCode.Migrations.Npgsql.csproj src/AgentFlowCode.Migrations.Npgsql/
 COPY src/AgentFlowCode.Api/AgentFlowCode.Api.csproj src/AgentFlowCode.Api/
 COPY src/AgentFlowCode.Web/AgentFlowCode.Web.csproj src/AgentFlowCode.Web/
 RUN dotnet restore src/AgentFlowCode.Web/AgentFlowCode.Web.csproj

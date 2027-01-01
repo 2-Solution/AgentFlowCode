@@ -13,6 +13,7 @@ using AgentFlowCode.Infrastructure;
 using AgentFlowCode.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 /// <summary>
@@ -77,9 +78,10 @@ public sealed class Startup(IConfiguration configuration)
     {
         app.UseSerilogRequestLogging();
 
-        // Ensure the database exists (first slice uses EnsureCreated; the
-        // migration workflow is documented in CLAUDE.md for later slices).
-        this.EnsureDatabase(app);
+        // Apply the EF migrations at startup (ADR 0005): the schema lives in
+        // the migrations under AgentFlowCode.Infrastructure, so SQLite and
+        // PostgreSQL stay on one definition.
+        this.MigrateDatabase(app);
 
         if (environment.IsDevelopment())
         {
@@ -99,10 +101,10 @@ public sealed class Startup(IConfiguration configuration)
         });
     }
 
-    private void EnsureDatabase(IApplicationBuilder app)
+    private void MigrateDatabase(IApplicationBuilder app)
     {
         using var scope = app.ApplicationServices.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AgentFlowDbContext>();
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
     }
 }

@@ -24,11 +24,17 @@ public static class InfrastructureServiceCollectionExtensions
         {
             if (string.Equals(provider, "Postgres", StringComparison.OrdinalIgnoreCase))
             {
-                options.UseNpgsql(connectionString);
+                // One migrations assembly per provider (ADR 0005): provider-
+                // specific model annotations make a shared snapshot impossible.
+                options.UseNpgsql(
+                    connectionString,
+                    npgsql => npgsql.MigrationsAssembly("AgentFlowCode.Migrations.Npgsql"));
             }
             else
             {
-                options.UseSqlite(connectionString);
+                options.UseSqlite(
+                    connectionString,
+                    sqlite => sqlite.MigrationsAssembly("AgentFlowCode.Migrations.Sqlite"));
             }
         });
 

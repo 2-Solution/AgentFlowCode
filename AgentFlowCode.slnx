@@ -4,6 +4,8 @@
     <Project Path="src/AgentFlowCode.Application/AgentFlowCode.Application.csproj" />
     <Project Path="src/AgentFlowCode.Domain/AgentFlowCode.Domain.csproj" />
     <Project Path="src/AgentFlowCode.Infrastructure/AgentFlowCode.Infrastructure.csproj" />
+    <Project Path="src/AgentFlowCode.Migrations.Npgsql/AgentFlowCode.Migrations.Npgsql.csproj" />
+    <Project Path="src/AgentFlowCode.Migrations.Sqlite/AgentFlowCode.Migrations.Sqlite.csproj" />
     <Project Path="src/AgentFlowCode.Web/AgentFlowCode.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
