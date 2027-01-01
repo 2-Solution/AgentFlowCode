@@ -63,7 +63,14 @@ public sealed class ButtonStateRegressionTests
         context.Services.AddSingleton(new ApiClient(Client()));
         var cut = context.Render<Tasks>();
 
-        cut.Find("button.btn-primary").GetAttribute("disabled").ShouldBeNull();
+        // The form opens at the side, only when asked for.
+        cut.FindAll("#task-title").ShouldBeEmpty();
+        cut.Find(".page-head .btn-primary").Click();
+        cut.Find(".side #task-title");
+
+        cut.Find(".side button.btn-primary").GetAttribute("disabled").ShouldBeNull();
+        cut.Find(".side-close").Click();
+        cut.FindAll(".side").ShouldBeEmpty();
     }
 
     /// <summary>

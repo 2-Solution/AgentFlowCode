@@ -10,6 +10,7 @@
     <Project Path="src/AgentFlowCode.Web/AgentFlowCode.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/AgentFlowCode.E2ETests/AgentFlowCode.E2ETests.csproj" />
     <Project Path="tests/AgentFlowCode.IntegrationTests/AgentFlowCode.IntegrationTests.csproj" />
     <Project Path="tests/AgentFlowCode.UnitTests/AgentFlowCode.UnitTests.csproj" />
     <Project Path="tests/AgentFlowCode.Web.Tests/AgentFlowCode.Web.Tests.csproj" />

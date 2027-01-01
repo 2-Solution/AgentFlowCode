@@ -1,49 +1,31 @@
-@*
-    Reveal-on-click wrapper for create/edit forms (issue #7). The child
-    content renders only after the toggle button was clicked; call
-    Reset() after submit or cancel to hide the section again.
-*@
+@* A button, and the form behind it in the panel at the side (issue #7, ADR 0053). *@
 <div class="section-disclosure">
-    <div style="display:flex; justify-content:flex-end; margin-bottom: var(--space-2);">
-        <button type="button" class="btn btn-small" @onclick="Toggle">@ToggleLabel</button>
-    </div>
+    <button type="button" class="btn btn-small" @onclick="() => OpenChanged.InvokeAsync(true)">@OpenLabel</button>
     @if (Open)
     {
-        @ChildContent
+        <SidePanel Title="@(Title ?? OpenLabel)" OnClose="() => OpenChanged.InvokeAsync(false)">
+            @ChildContent
+            @if (Errors is { Count: > 0 })
+            {
+                <div class="validation-errors" role="alert">@foreach (var error in Errors) { <div>@error</div> }</div>
+            }
+        </SidePanel>
     }
 </div>
 
 @code {
-    /// <summary>Label of the reveal button while the section is closed.</summary>
+    /// <summary>Label of the button.</summary>
     [Parameter] public string OpenLabel { get; set; } = "New";
 
-    /// <summary>Label of the hide button while the section is open.</summary>
-    [Parameter] public string CloseLabel { get; set; } = "Close";
+    /// <summary>Headline of the panel; without one the label of the button.</summary>
+    [Parameter] public string? Title { get; set; }
 
-    /// <summary>The form content; rendered only while the section is open.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    /// <summary>Whether the section is currently open.</summary>
+    /// <summary>What went wrong, where the person is looking.</summary>
+    [Parameter] public IReadOnlyList<string>? Errors { get; set; }
+
     [Parameter] public bool Open { get; set; }
 
-    /// <summary>Fires whenever the open state changes.</summary>
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
-
-    private string ToggleLabel => Open ? CloseLabel : OpenLabel;
-
-    private async Task Toggle()
-    {
-        Open = !Open;
-        await OpenChanged.InvokeAsync(Open);
-    }
-
-    /// <summary>Hides the section (call after submit or cancel).</summary>
-    public async Task Reset()
-    {
-        if (Open)
-        {
-            Open = false;
-            await OpenChanged.InvokeAsync(Open);
-        }
-    }
 }

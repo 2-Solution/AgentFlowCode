@@ -6,10 +6,9 @@
 @inject NavigationManager Navigation
 @implements IDisposable
 
-<h1>Tasks</h1>
+<header class="page-head"><h1>Tasks</h1><button type="button" class="btn btn-primary" @onclick="() => _formOpen = true">New task</button></header>
 
 <div class="card">
-    <div class="section-label">Existing tasks</div>
     @{ var shown = _view.Apply(_tasks); }
     @if (_tasks.Count == 0)
     {
@@ -73,76 +72,80 @@
     }
 </div>
 
-<div class="card">
-    <div class="section-label">Create task from the catalog</div>
-    <label class="af-label" for="task-project">Project</label>
-    <select id="task-project" class="af-input" @bind="_selectedProjectId" @bind:after="OnProjectChanged">
-        <option value="">(select a project)</option>
-        @foreach (var project in _projects)
-        {
-            <option value="@project.Id">@project.Name</option>
-        }
-    </select>
+@if (_formOpen)
+{
+    <SidePanel Title="New task" OnClose="() => _formOpen = false">
+        <form @onsubmit="CreateAsync">
+            <label for="task-project">Project</label>
+            <select id="task-project" class="af-input" @bind="_selectedProjectId" @bind:after="OnProjectChanged">
+                <option value="@Guid.Empty">(select a project)</option>
+                @foreach (var project in _projects)
+                {
+                    <option value="@project.Id">@project.Name</option>
+                }
+            </select>
 
-    <label class="af-label" for="task-backlog">Backlog</label>
-    <select id="task-backlog" class="af-input" @bind="_selectedBacklogId" @bind:after="OnBacklogChanged">
-        <option value="">(select a backlog)</option>
-        @foreach (var backlog in _backlogs)
-        {
-            <option value="@backlog.Id">@backlog.Name (@backlog.SourceType)</option>
-        }
-    </select>
+            <label for="task-backlog">Backlog</label>
+            <select id="task-backlog" class="af-input" @bind="_selectedBacklogId" @bind:after="OnBacklogChanged">
+                <option value="@Guid.Empty">(select a backlog)</option>
+                @foreach (var backlog in _backlogs)
+                {
+                    <option value="@backlog.Id">@backlog.Name (@backlog.SourceType)</option>
+                }
+            </select>
 
-    @if (_backlogState is not null && !_backlogState.Connected)
-    {
-        <div class="validation-errors">Backlog source "@_backlogState.State": not connected yet. Create the task without a backlog item or pick a local backlog.</div>
-    }
-    else if (_backlogItems.Count > 0)
-    {
-        <label class="af-label" for="task-backlog-item">Backlog item</label>
-        <select id="task-backlog-item" class="af-input" @bind="_selectedBacklogItemId" @bind:after="OnBacklogItemChanged">
-            <option value="">(select a backlog item)</option>
-            @foreach (var item in _backlogItems)
+            @if (_backlogState is not null && !_backlogState.Connected)
             {
-                <option value="@item.Id">@(item.ExternalId is null ? item.Title : $"{item.ExternalId} {item.Title}")</option>
+                <div class="validation-errors">Backlog source "@_backlogState.State": not connected yet. Create the task without a backlog item or pick a local backlog.</div>
             }
-        </select>
-        @if (_resolution is not null)
-        {
-            @if (_resolution.WorkflowCatalogId is { } workflowId)
+            else if (_backlogItems.Count > 0)
             {
-                <div class="hint">Runs workflow <span class="mono">@(_resolution.WorkflowTitle ?? _resolution.WorkflowName ?? workflowId.ToString())</span> (item type "@_resolutionWorkflowType", ADR 0013).</div>
+                <label for="task-backlog-item">Backlog item</label>
+                <select id="task-backlog-item" class="af-input" @bind="_selectedBacklogItemId" @bind:after="OnBacklogItemChanged">
+                    <option value="@Guid.Empty">(select a backlog item)</option>
+                    @foreach (var item in _backlogItems)
+                    {
+                        <option value="@item.Id">@(item.ExternalId is null ? item.Title : $"{item.ExternalId} {item.Title}")</option>
+                    }
+                </select>
+                @if (_resolution is not null)
+                {
+                    @if (_resolution.WorkflowCatalogId is { } workflowId)
+                    {
+                        <div class="hint">Runs workflow <span class="mono">@(_resolution.WorkflowTitle ?? _resolution.WorkflowName ?? workflowId.ToString())</span> (item type "@_resolutionWorkflowType", ADR 0013).</div>
+                    }
+                    else if (_resolution.Error is { } error)
+                    {
+                        <div class="validation-errors">@error</div>
+                    }
+                }
             }
-            else if (_resolution.Error is { } error)
+            else if (_selectedBacklogId != default)
             {
-                <div class="validation-errors">@error</div>
+                <div class="hint">No backlog items yet: add one in the <a href="projects/@_selectedProjectId">project</a>.</div>
             }
-        }
-    }
-    else
-    {
-        <div class="hint">No backlog items yet — create one in the project's backlogs.</div>
-    }
 
-    <label class="af-label" for="task-title">Title</label>
-    <input id="task-title" class="af-input" @bind="_title" placeholder="Feature X implementation" />
-    <label class="af-label" for="task-description">Description</label>
-    <input id="task-description" class="af-input" @bind="_description" placeholder="What should the flow accomplish?" />
-    @if (_errors.Count > 0)
-    {
-        <div class="validation-errors">
-            @foreach (var error in _errors)
+            <label for="task-title">Title</label>
+            <input id="task-title" class="af-input" @bind="_title" placeholder="Feature X implementation" />
+            <label for="task-description">Description</label>
+            <textarea id="task-description" class="af-input" rows="7" @bind="_description" placeholder="What should the flow accomplish?"></textarea>
+            @if (_errors.Count > 0)
             {
-                <div>@error</div>
+                <div class="validation-errors">
+                    @foreach (var error in _errors)
+                    {
+                        <div>@error</div>
+                    }
+                </div>
             }
-        </div>
-    }
-    <div style="margin-top: var(--space-3);">
-        <button class="btn btn-primary" @onclick="CreateAsync" disabled="@_creating">
-            @(_creating ? "Creating..." : "Create task and run")
-        </button>
-    </div>
-</div>
+            <div class="side-actions">
+                <button type="submit" class="btn btn-primary" disabled="@_creating">
+                    @(_creating ? "Creating..." : "Create task and run")
+                </button>
+            </div>
+        </form>
+    </SidePanel>
+}
 
 @code {
     private static readonly (string Column, string Text)[] Columns = [("state", "State"), ("title", "Title"), ("project", "Project"), ("workflow", "Workflow"), ("created", "Created")];
@@ -189,6 +192,7 @@
     private string _description = string.Empty;
     private List<string> _errors = [];
     private bool _creating;
+    private bool _formOpen;
 
     protected override async Task OnInitializedAsync()
     {
@@ -258,8 +262,17 @@
 
         if (_selectedBacklogId != default)
         {
-            _backlogState = await Api.ListBacklogItemsAsync(_selectedProjectId, _selectedBacklogId);
-            _backlogItems = _backlogState?.Items.Count > 0 ? [.. _backlogState.Items] : [];
+            _errors.Clear();
+            try
+            {
+                _backlogState = await Api.ListBacklogItemsAsync(_selectedProjectId, _selectedBacklogId);
+                _backlogItems = [.. _backlogState?.Items ?? []];
+            }
+            catch (HttpRequestException)
+            {
+                _selectedBacklogId = default;
+                _errors.Add("The backlog could not be read. Choose it again.");
+            }
         }
     }
 

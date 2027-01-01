@@ -94,6 +94,29 @@ public sealed class ProjectDetailComponentTests : IDisposable
     }
 
     [Fact]
+    public void NewItem_OpensAtTheSide_OneFormAtATime()
+    {
+        this.SetupProject();
+        this.SetupItems(connected: true, state: "connected");
+        using var context = this.ContextWith(new BunitContext());
+        var cut = context.Render<ProjectDetail>(parameters => parameters
+            .Add(p => p.Id, Guid.Parse(ProjectId)));
+
+        cut.FindAll("#item-title").ShouldBeEmpty();
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New item").Click();
+        cut.Find(".side #item-title").Change("Cart loses items");
+        cut.Find(".side form").Submit();
+
+        this.handler.Requests.ShouldContain(r => r.Method == "POST" && r.Path.EndsWith("/items", StringComparison.Ordinal) && r.Body.Contains("Cart loses items", StringComparison.Ordinal));
+        cut.FindAll(".side").ShouldBeEmpty();
+
+        // One form at a time.
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New item").Click();
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New backlog").Click();
+        cut.FindAll(".side").ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public void CreateForm_CollapsesAfterCancelAndAfterSubmit()
     {
         this.SetupProject();

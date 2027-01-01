@@ -86,7 +86,8 @@ The same rules as aipc ADR 0082 apply to this repository:
 
 - Tests are xUnit v3 on the Microsoft.Testing.Platform runner (see
   `global.json`); assertions with Shouldly, substitutes with NSubstitute,
-  components with bUnit.
+  components with bUnit, the whole product in a browser with Playwright
+  (ADR 0054). Writing a case: `.claude/skills/test/SKILL.md`.
 - **A regression test for every reported bug**: a test that is red without
   the fix and green with it, added in the same change. The two bugs the
   integration tests found in the first slice (SQLite `ORDER BY

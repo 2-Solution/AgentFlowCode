@@ -9,9 +9,8 @@
 
 <div class="card">
     <SectionDisclosure Open="_formOpen" OpenChanged="value => _formOpen = value"
-        OpenLabel="New workflow" CloseLabel="Close">
+        OpenLabel="New workflow">
         <ChildContent>
-            <div class="section-label">New workflow</div>
             <label class="af-label" for="wf-name">Name</label>
             <input id="wf-name" class="af-input" @bind="_name" placeholder="arch-impl-review" />
             <label class="af-label" for="wf-description">Description</label>

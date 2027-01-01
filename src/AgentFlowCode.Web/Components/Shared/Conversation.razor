@@ -37,7 +37,7 @@
         {
             <div class="chat-line @(message.FromPerson ? "is-person" : "is-ai")" @key="message.Id">
                 @if (message.Text.Length > 0) { <p>@message.Text</p> }
-                @foreach (var part in message.Shows) { <AppPart @key="part" Kind="@part.Kind" Id="part.Id" /> }
+                @foreach (var part in message.Shows.Distinct()) { <AppPart @key="part" Kind="@part.Kind" Id="part.Id" /> }
                 @foreach (var suggestion in message.Suggestions)
                 {
                     <div class="talk-card chat-suggestion" @key="suggestion.Id">

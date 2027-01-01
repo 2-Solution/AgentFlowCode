@@ -22,7 +22,7 @@ external connection actually works.
 
 ## Decision
 
-- **Click-revealed create forms.** A `SectionDisclosure` component
+- **Click-revealed create forms** (since ADR 0053 in the panel at the side). A `SectionDisclosure` component
   (`src/AgentFlowCode.Web/Components/Shared/SectionDisclosure.razor`)
   wraps every layout-level create/edit form: the form renders only after
   the "New …" toggle is clicked and collapses again after submit or

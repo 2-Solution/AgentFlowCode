@@ -18,25 +18,17 @@ else
 
     @if (_editing)
     {
-        <div class="card" style="margin-bottom: var(--space-4);">
-            <div class="section-label">Edit project</div>
-            <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-                <div>
-                    <label class="af-label" for="project-name">Name</label>
-                    <input id="project-name" class="af-input" @bind="_editName" />
-                </div>
-                <div>
-                    <label class="af-label" for="project-description">Description</label>
-                    <input id="project-description" class="af-input" @bind="_editDescription" />
-                </div>
-            </div>
-            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-                <button class="btn btn-primary" @onclick="SaveProjectAsync" disabled="@_savingProject">
-                    @(_savingProject ? "Saving..." : "Save")
-                </button>
+        <SidePanel Title="Edit project" OnClose="CancelEditing">
+            <label class="af-label" for="project-name">Name</label>
+            <input id="project-name" class="af-input" @bind="_editName" />
+            <label class="af-label" for="project-description">Description</label>
+            <textarea id="project-description" class="af-input" rows="4" @bind="_editDescription"></textarea>
+            @if (_errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in _errors) { <div>@error</div> }</div> }
+            <div class="side-actions">
+                <button class="btn btn-primary" @onclick="SaveProjectAsync" disabled="@_savingProject">@(_savingProject ? "Saving..." : "Save")</button>
                 <button class="btn" @onclick="CancelEditing">Cancel</button>
             </div>
-        </div>
+        </SidePanel>
     }
 
     @if (_errors.Count > 0)
@@ -54,42 +46,12 @@ else
     }
 
     <div class="card">
+        <div class="card-head">
         <div class="section-label">Repositories</div>
-        <table class="af-table">
-            <thead>
-            <tr>
-                <th>Name</th>
-                <th>Source</th>
-                <th>Location</th>
-                <th>Branch</th>
-                <th>Token env var</th>
-                <th>State</th>
-                <th></th>
-            </tr>
-            </thead>
-            <tbody>
-            @foreach (var repository in _project.Repositories)
-            {
-                <tr>
-                    <td>@repository.Name</td>
-                    <td>@repository.SourceType</td>
-                    <td class="mono">@repository.Location</td>
-                    <td class="mono">@(repository.DefaultBranch ?? "-")</td>
-                    <td class="mono">@(repository.TokenEnvVar ?? "-")</td>
-                    <td><ConnectionDot State="@(_repositoryStates.GetValueOrDefault(repository.Id)?.State)" /></td>
-                    <td>
-                        <button class="btn btn-small" @onclick="() => EditRepository(repository)">Edit</button>
-                        <button class="btn btn-small" @onclick="() => DeleteRepositoryAsync(repository)">Delete</button>
-                    </td>
-                </tr>
-            }
-            </tbody>
-        </table>
-        <SectionDisclosure Open="_repoFormOpen" OpenChanged="value => _repoFormOpen = value"
-            OpenLabel="New repository" CloseLabel="Close">
+        <SectionDisclosure Open="_repoFormOpen" OpenChanged="value => { CloseForms(); _repoFormOpen = value; }"
+            OpenLabel="New repository" Title="@(_repoEditingId is null ? "New repository" : $"Edit {_repoName}")" Errors="_errors">
             <ChildContent>
-                <div class="section-label">@(_repoEditingId is null ? "Add repository" : $"Edit repository: {_repoName}")</div>
-                <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
+                <div>
                     <div>
                         <label class="af-label" for="repo-name">Name</label>
                         <input id="repo-name" class="af-input" @bind="_repoName" />
@@ -151,7 +113,7 @@ else
                         <input id="repo-token" class="af-input mono" @bind="_repoToken" placeholder="(github/gitlab only)" />
                     </div>
                 </div>
-                <div style="margin-top: var(--space-3); display:flex; gap: var(--space-2);">
+                <div class="side-actions">
                     <button class="btn btn-primary" @onclick="SaveRepositoryAsync" disabled="@_savingRepository">
                         @(_savingRepository ? "Saving..." : (_repoEditingId is null ? "Add repository" : "Save repository"))
                     </button>
@@ -159,6 +121,37 @@ else
                 </div>
             </ChildContent>
         </SectionDisclosure>
+        </div>
+        <table class="af-table">
+            <thead>
+            <tr>
+                <th>Name</th>
+                <th>Source</th>
+                <th>Location</th>
+                <th>Branch</th>
+                <th>Token env var</th>
+                <th>State</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var repository in _project.Repositories)
+            {
+                <tr>
+                    <td>@repository.Name</td>
+                    <td>@repository.SourceType</td>
+                    <td class="mono">@repository.Location</td>
+                    <td class="mono">@(repository.DefaultBranch ?? "-")</td>
+                    <td class="mono">@(repository.TokenEnvVar ?? "-")</td>
+                    <td><ConnectionDot State="@(_repositoryStates.GetValueOrDefault(repository.Id)?.State)" /></td>
+                    <td>
+                        <button class="btn btn-small" @onclick="() => EditRepository(repository)">Edit</button>
+                        <button class="btn btn-small" @onclick="() => DeleteRepositoryAsync(repository)">Delete</button>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
     </div>
 
     <ProjectStages ProjectId="Id" />
@@ -170,7 +163,7 @@ else
             <div>
                 <label class="af-label" for="project-workflow">Assigned workflow</label>
                 <select id="project-workflow" class="af-input" style="max-width: 28rem;" @bind="_assignedWorkflowId" @bind:after="SaveAssignmentAsync">
-                    <option value="">(none)</option>
+                    <option value="@Guid.Empty">(none)</option>
                     @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
                     {
                         <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)@(workflow.ProjectId is not null ? " (custom)" : "")</option>
@@ -186,7 +179,7 @@ else
                 <select id="derive-repository" class="af-input" style="max-width: 28rem;" @bind="_deriveRepositoryId">
                     @if (_localGitRepositories.Count == 0)
                     {
-                        <option value="">(no localGit repository)</option>
+                        <option value="@Guid.Empty">(no localGit repository)</option>
                     }
                     @foreach (var repository in _localGitRepositories)
                     {
@@ -245,7 +238,72 @@ else
     </div>
 
     <div class="card">
+        <div class="card-head">
         <div class="section-label">Product backlogs</div>
+        <SectionDisclosure Open="_backlogFormOpen" OpenChanged="value => { CloseForms(); _backlogFormOpen = value; }"
+            OpenLabel="New backlog" Title="@(_backlogEditingId is null ? "New backlog" : $"Edit {_backlogName}")" Errors="_errors">
+            <ChildContent>
+                <div>
+                    <div>
+                        <label class="af-label" for="backlog-name">Name</label>
+                        <input id="backlog-name" class="af-input" @bind="_backlogName" />
+                        <label class="af-label" for="backlog-type">Source type</label>
+                        <select id="backlog-type" class="af-input" @bind="_backlogSourceType">
+                            <option value="local">local</option>
+                            <option value="jira">jira</option>
+                            <option value="github">github</option>
+                            <option value="gitlab">gitlab</option>
+                            <option value="azureDevOps">azureDevOps</option>
+                        </select>
+                        @if (SourceHint is { } hint)
+                        {
+                            <div class="hint">@hint</div>
+                        }
+                    </div>
+                    <div>
+                        <label class="af-label" for="backlog-url">Base URL (Jira always; the others for an own server)</label>
+                        <input id="backlog-url" class="af-input" @bind="_backlogBaseUrl" />
+                        <label class="af-label" for="backlog-key">Project key</label>
+                        <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" />
+                        <label class="af-label" for="backlog-token">Token env var (name only)</label>
+                        <input id="backlog-token" class="af-input mono" @bind="_backlogToken" placeholder="(remote sources only)" />
+                        @if (_backlogSourceType != "local")
+                        {
+                            <label class="af-check">
+                                <input id="backlog-writes" type="checkbox" @bind="_backlogWritesBack" /> Write plan, state and comments into the tracker
+                            </label>
+                            <div class="hint">Needs a token that may write. Only the system writes, never an agent.</div>
+                        }
+                    </div>
+                    <div>
+                        <label class="af-label" for="backlog-default-workflow">Default workflow (fallback, ADR 0013)</label>
+                        <select id="backlog-default-workflow" class="af-input" @bind="_backlogDefaultWorkflowId">
+                            <option value="@Guid.Empty">(none)</option>
+                            @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
+                            {
+                                <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                            }
+                        </select>
+                        <div class="af-label">Relates to repositories</div>
+                        @foreach (var repository in _project.Repositories)
+                        {
+                            var repositoryId = repository.Id;
+                            <label class="af-check">
+                                <input type="checkbox" checked="@_backlogLinkedRepositoryIds.Contains(repositoryId)"
+                                    @onchange="args => ToggleBacklogRepository(repositoryId, args.Value)" /> @repository.Name
+                            </label>
+                        }
+                    </div>
+                </div>
+                <div class="side-actions">
+                    <button class="btn btn-primary" @onclick="SaveBacklogFormAsync" disabled="@_savingBacklog">
+                        @(_savingBacklog ? "Saving..." : (_backlogEditingId is null ? "Add backlog" : "Save backlog"))
+                    </button>
+                    <button class="btn" @onclick="CancelBacklogForm">Cancel</button>
+                </div>
+            </ChildContent>
+        </SectionDisclosure>
+        </div>
         <table class="af-table">
             <thead>
             <tr>
@@ -289,70 +347,6 @@ else
             }
             </tbody>
         </table>
-        <SectionDisclosure Open="_backlogFormOpen" OpenChanged="value => _backlogFormOpen = value"
-            OpenLabel="New backlog" CloseLabel="Close">
-            <ChildContent>
-                <div class="section-label">@(_backlogEditingId is null ? "Add backlog" : $"Edit backlog: {_backlogName}")</div>
-                <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-                    <div>
-                        <label class="af-label" for="backlog-name">Name</label>
-                        <input id="backlog-name" class="af-input" @bind="_backlogName" />
-                        <label class="af-label" for="backlog-type">Source type</label>
-                        <select id="backlog-type" class="af-input" @bind="_backlogSourceType">
-                            <option value="local">local</option>
-                            <option value="jira">jira</option>
-                            <option value="github">github</option>
-                            <option value="gitlab">gitlab</option>
-                            <option value="azureDevOps">azureDevOps</option>
-                        </select>
-                        @if (SourceHint is { } hint)
-                        {
-                            <div class="hint">@hint</div>
-                        }
-                    </div>
-                    <div>
-                        <label class="af-label" for="backlog-url">Base URL (Jira always; the others for an own server)</label>
-                        <input id="backlog-url" class="af-input" @bind="_backlogBaseUrl" />
-                        <label class="af-label" for="backlog-key">Project key</label>
-                        <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" />
-                        <label class="af-label" for="backlog-token">Token env var (name only)</label>
-                        <input id="backlog-token" class="af-input mono" @bind="_backlogToken" placeholder="(remote sources only)" />
-                        @if (_backlogSourceType != "local")
-                        {
-                            <label class="af-check">
-                                <input id="backlog-writes" type="checkbox" @bind="_backlogWritesBack" /> Write plan, state and comments into the tracker
-                            </label>
-                            <div class="hint">Needs a token that may write. Only the system writes, never an agent.</div>
-                        }
-                    </div>
-                    <div>
-                        <label class="af-label" for="backlog-default-workflow">Default workflow (fallback, ADR 0013)</label>
-                        <select id="backlog-default-workflow" class="af-input" @bind="_backlogDefaultWorkflowId">
-                            <option value="">(none)</option>
-                            @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
-                            {
-                                <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
-                            }
-                        </select>
-                        <div class="af-label">Relates to repositories</div>
-                        @foreach (var repository in _project.Repositories)
-                        {
-                            var repositoryId = repository.Id;
-                            <label class="af-check">
-                                <input type="checkbox" checked="@_backlogLinkedRepositoryIds.Contains(repositoryId)"
-                                    @onchange="args => ToggleBacklogRepository(repositoryId, args.Value)" /> @repository.Name
-                            </label>
-                        }
-                    </div>
-                </div>
-                <div style="margin-top: var(--space-3); display:flex; gap: var(--space-2);">
-                    <button class="btn btn-primary" @onclick="SaveBacklogFormAsync" disabled="@_savingBacklog">
-                        @(_savingBacklog ? "Saving..." : (_backlogEditingId is null ? "Add backlog" : "Save backlog"))
-                    </button>
-                    <button class="btn" @onclick="CancelBacklogForm">Cancel</button>
-                </div>
-            </ChildContent>
-        </SectionDisclosure>
 
         @* Connected backlogs list their imported items directly on the page
            (issue #7): no extra click, the items load on page init and the
@@ -365,6 +359,21 @@ else
                 <div style="display:flex; gap: var(--space-3); align-items:center;">
                     <div class="subsection-label">Backlog items: @backlog.Name</div>
                     <ConnectionDot State="@(itemsResponse?.State)" />
+                    @if (backlog.SourceType == "Local" && itemsResponse?.Connected == true)
+                    {
+                        <SectionDisclosure Open="@(_itemFormOpen == backlogId)" OpenLabel="New item" Title="@($"New item in {backlog.Name}")" Errors="_errors"
+                            OpenChanged="value => { CloseForms(); _itemFormOpen = value ? backlogId : null; }">
+                            <form @onsubmit="() => AddItemAsync(backlog)">
+                                <label for="item-title">Title</label>
+                                <input id="item-title" class="af-input" @bind="_itemTitle" />
+                                <label for="item-description">Description</label>
+                                <textarea id="item-description" class="af-input" rows="7" @bind="_itemDescription" placeholder="What should change, and how do you see that it is done?"></textarea>
+                                <label for="item-type">Type</label>
+                                <input id="item-type" class="af-input" @bind="_itemType" placeholder="Story" />
+                                <div class="side-actions"><button type="submit" class="btn btn-primary">Add item</button></div>
+                            </form>
+                        </SectionDisclosure>
+                    }
                 </div>
                 @if (itemsResponse is null)
                 {
@@ -440,22 +449,6 @@ else
                             </tbody>
                         </table>
                     }
-                    @if (backlog.SourceType == "Local")
-                    {
-                        <SectionDisclosure Open="@(_itemFormOpen.GetValueOrDefault(backlogId))"
-                            OpenChanged="value => _itemFormOpen[backlogId] = value"
-                            OpenLabel="New item" CloseLabel="Close">
-                            <ChildContent>
-                                <div class="section-label">Add item to @backlog.Name</div>
-                                <div style="display:flex; gap: var(--space-3); align-items:center; flex-wrap: wrap;">
-                                    <input class="af-input" style="max-width: 24rem;" @bind="_itemTitle" placeholder="New item title" />
-                                    <input class="af-input" style="max-width: 24rem;" @bind="_itemDescription" placeholder="Description (optional)" />
-                                    <input class="af-input" style="max-width: 10rem;" @bind="_itemType" placeholder="Type (Story)" />
-                                    <button class="btn btn-primary" @onclick="() => AddItemAsync(backlog)">Add item</button>
-                                </div>
-                            </ChildContent>
-                        </SectionDisclosure>
-                    }
                 }
             </div>
         }
@@ -492,27 +485,26 @@ else
                     </tbody>
                 </table>
             }
-            <SectionDisclosure Open="_mappingFormOpen" OpenChanged="value => _mappingFormOpen = value"
-                OpenLabel="New wiring" CloseLabel="Close">
+            <SectionDisclosure Open="_mappingFormOpen" OpenChanged="value => { CloseForms(); _mappingFormOpen = value; }"
+                OpenLabel="New wiring" Title="@($"New wiring in {_selectedBacklog.Name}")" Errors="_errors">
                 <ChildContent>
-                    <div class="section-label">Wire an item type of @_selectedBacklog.Name</div>
-                    <div style="display:flex; gap: var(--space-3); align-items:center; flex-wrap: wrap;">
-                        <input class="af-input" style="max-width: 12rem;" @bind="_mappingItemType" placeholder="Item type (Story)" />
-                        <select class="af-input" style="max-width: 24rem;" @bind="_mappingWorkflowId">
-                            <option value="">(select a workflow)</option>
-                            @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
-                            {
-                                <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
-                            }
-                        </select>
-                        <button class="btn" @onclick="AddMappingAsync">Wire item type</button>
-                    </div>
+                    <label class="af-label" for="mapping-type">Item type</label>
+                    <input id="mapping-type" class="af-input" @bind="_mappingItemType" placeholder="Story" />
+                    <label class="af-label" for="mapping-workflow">Workflow</label>
+                    <select id="mapping-workflow" class="af-input" @bind="_mappingWorkflowId">
+                        <option value="@Guid.Empty">(select a workflow)</option>
+                        @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
+                        {
+                            <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                        }
+                    </select>
+                    <div class="side-actions"><button class="btn btn-primary" @onclick="AddMappingAsync">Wire item type</button></div>
                 </ChildContent>
             </SectionDisclosure>
             <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3);">
                 <label class="af-label" for="selected-default-workflow">Default workflow</label>
                 <select id="selected-default-workflow" class="af-input" style="max-width: 24rem;" @bind="_selectedDefaultWorkflowId" @bind:after="SaveDefaultWorkflowAsync">
-                    <option value="">(none)</option>
+                    <option value="@Guid.Empty">(none)</option>
                     @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
                     {
                         <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
@@ -575,7 +567,7 @@ else
     private string _itemTitle = string.Empty;
     private string _itemDescription = string.Empty;
     private string _itemType = string.Empty;
-    private Dictionary<Guid, bool> _itemFormOpen = [];
+    private Guid? _itemFormOpen;
 
     private string _mappingItemType = string.Empty;
     private Guid _mappingWorkflowId;
@@ -862,12 +854,21 @@ else
 
     private void StartEditing()
     {
+        CloseForms();
         _editing = true;
         _editName = _project?.Name ?? string.Empty;
         _editDescription = _project?.Description ?? string.Empty;
     }
 
     private void CancelEditing() => _editing = false;
+
+    /// <summary>One form at a time, and none with what an earlier one left behind.</summary>
+    private void CloseForms()
+    {
+        CancelRepositoryForm();
+        CancelBacklogForm();
+        (_editing, _mappingFormOpen, _itemFormOpen, _errors) = (false, false, null, []);
+    }
 
     private async Task SaveProjectAsync()
     {
@@ -939,6 +940,7 @@ else
 
     private void EditRepository(ProjectRepositoryDto repository)
     {
+        CloseForms();
         _repoEditingId = repository.Id;
         _repoName = repository.Name;
         _repoSourceType = NormalizeRepositorySourceType(repository.SourceType);
@@ -1040,6 +1042,7 @@ else
 
     private void EditBacklog(ProjectBacklogDto backlog)
     {
+        CloseForms();
         _backlogEditingId = backlog.Id;
         _backlogName = backlog.Name;
         _backlogSourceType = NormalizeBacklogSourceType(backlog.SourceType);
@@ -1170,7 +1173,7 @@ else
                 _itemDescription,
                 string.IsNullOrWhiteSpace(_itemType) ? null : _itemType.Trim()));
             _itemTitle = _itemDescription = _itemType = string.Empty;
-            _itemFormOpen[backlog.Id] = false;
+            _itemFormOpen = null;
             await ReloadConnectionsAsync();
         }
         catch (WorkflowValidationException ex)

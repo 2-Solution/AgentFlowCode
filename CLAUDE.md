@@ -10,7 +10,7 @@ the principles of the UI, `docs/OPERATIONS.md` before a deploy and
 ## Commands
 
 - Build: `dotnet build ./AgentFlowCode.slnx`
-- Tests (all three use xUnit v3 on the Microsoft.Testing.Platform runner,
+- Tests (all four use xUnit v3 on the Microsoft.Testing.Platform runner,
   selected in `global.json`):
   - `dotnet test --project tests/AgentFlowCode.UnitTests` — parser,
     orchestration (real MAF engine, stub agents), ArchUnitNET layer rules
@@ -18,6 +18,9 @@ the principles of the UI, `docs/OPERATIONS.md` before a deploy and
     host over the TestHost with a throwaway SQLite file
   - `dotnet test --project tests/AgentFlowCode.Web.Tests` — bUnit component
     tests
+  - `dotnet test --project tests/AgentFlowCode.E2ETests` — API, web and a
+    browser together (Playwright)
+  - Which level a case belongs to and what makes a good one: skill `test`
 - All tests at once: `tools/test.sh`
 - Warning scan: `tools/warnings.sh` (informational, never fails on
   findings; see ADR 0010)

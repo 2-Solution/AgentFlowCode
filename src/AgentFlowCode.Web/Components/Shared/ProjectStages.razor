@@ -4,51 +4,12 @@
 
 @* Stages of a project: where its work runs and by which rules (ADR 0043). *@
 <div class="card">
-    <div class="section-label">Stages</div>
-    @if (_data is null)
-    {
-        <div class="hint">@(_errors.Count > 0 ? "The stages could not be loaded." : "Loading stages...")</div>
-    }
-    else
-    {
-        <div class="hint">From the first test stage to production. Steps of a workflow name a stage by its name.</div>
-        @if (_data.Stages.Count > 0)
+    <div class="card-head">
+        <div class="section-label">Stages</div>
+        @if (_data?.MayChange == true)
         {
-            <table class="af-table">
-                <thead><tr><th>Name</th><th>Kind</th><th>Reached by</th><th>State</th><th>Runs there</th><th>Rules</th><th></th></tr></thead>
-                <tbody>
-                @foreach (var stage in _data.Stages)
-                {
-                    var state = _states.GetValueOrDefault(stage.Id);
-                    var last = _data.Records.FirstOrDefault(r => r.StageId == stage.Id && r.Succeeded && r.Action is "Deploy" or "Rollback" && r.StageId == stage.Id);
-                    <tr>
-                        <td>@if (stage.Address is not null) { <a href="@stage.Address" target="_blank" rel="noopener">@stage.Name</a> } else { @stage.Name }</td>
-                        <td>@stage.Kind</td>
-                        <td>@stage.ReachedBy<br /><span class="mono">@stage.Target</span></td>
-                        <td><ConnectionDot State="@(state is null ? null : state.IsHealthy switch { true => "connected", false => "unreachable", _ => "not_checked" })" /> <span class="hint">@state?.Details</span></td>
-                        <td class="mono">@(Short(state?.Version) ?? Short(last?.Commit) ?? "-")</td>
-                        <td>@Rules(stage)</td>
-                        <td style="white-space: nowrap;">
-                            @if (_data.MayChange)
-                            {
-                                <button class="btn btn-small" @onclick="() => Edit(stage)">Edit</button>
-                                <button class="btn btn-small" @onclick="() => RunAsync(() => Api.DeleteStageAsync(ProjectId, stage.Id))">Delete</button>
-                            }
-                        </td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-        }
-        @foreach (var error in _errors)
-        {
-            <div class="validation-errors">@error</div>
-        }
-        @if (_data.MayChange)
-        {
-            <SectionDisclosure Open="_open" OpenChanged="Toggle" OpenLabel="New stage" CloseLabel="Close">
+            <SectionDisclosure Open="_open" OpenChanged="Toggle" OpenLabel="New stage" Title="@(_edit.Id == Guid.Empty ? "New stage" : $"Edit {_edit.Name}")" Errors="_errors">
                 <ChildContent>
-                    <div class="section-label">@(_edit.Id == Guid.Empty ? "Add stage" : $"Edit stage: {_edit.Name}")</div>
                     <div class="wf-fields">
                         <div>
                             <label class="af-label" for="stage-name">Name</label>
@@ -107,9 +68,49 @@
                             }
                         </div>
                     </div>
-                    <button class="btn btn-primary" @onclick="SaveAsync">@(_edit.Id == Guid.Empty ? "Add stage" : "Save stage")</button>
+                    <div class="side-actions"><button class="btn btn-primary" @onclick="SaveAsync">@(_edit.Id == Guid.Empty ? "Add stage" : "Save stage")</button></div>
                 </ChildContent>
             </SectionDisclosure>
+        }
+    </div>
+    @if (_data is null)
+    {
+        <div class="hint">@(_errors.Count > 0 ? "The stages could not be loaded." : "Loading stages...")</div>
+    }
+    else
+    {
+        <div class="hint">From the first test stage to production. Steps of a workflow name a stage by its name.</div>
+        @if (_data.Stages.Count > 0)
+        {
+            <table class="af-table">
+                <thead><tr><th>Name</th><th>Kind</th><th>Reached by</th><th>State</th><th>Runs there</th><th>Rules</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var stage in _data.Stages)
+                {
+                    var state = _states.GetValueOrDefault(stage.Id);
+                    var last = _data.Records.FirstOrDefault(r => r.StageId == stage.Id && r.Succeeded && r.Action is "Deploy" or "Rollback" && r.StageId == stage.Id);
+                    <tr>
+                        <td>@if (stage.Address is not null) { <a href="@stage.Address" target="_blank" rel="noopener">@stage.Name</a> } else { @stage.Name }</td>
+                        <td>@stage.Kind</td>
+                        <td>@stage.ReachedBy<br /><span class="mono">@stage.Target</span></td>
+                        <td><ConnectionDot State="@(state is null ? null : state.IsHealthy switch { true => "connected", false => "unreachable", _ => "not_checked" })" /> <span class="hint">@state?.Details</span></td>
+                        <td class="mono">@(Short(state?.Version) ?? Short(last?.Commit) ?? "-")</td>
+                        <td>@Rules(stage)</td>
+                        <td style="white-space: nowrap;">
+                            @if (_data.MayChange)
+                            {
+                                <button class="btn btn-small" @onclick="() => Edit(stage)">Edit</button>
+                                <button class="btn btn-small" @onclick="() => RunAsync(() => Api.DeleteStageAsync(ProjectId, stage.Id))">Delete</button>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+        @foreach (var error in _errors)
+        {
+            <div class="validation-errors">@error</div>
         }
         @if (_data.Records.Count > 0)
         {

@@ -25,7 +25,7 @@ else
             </svg>
             @foreach (var (source, top, height, count, href) in _sources)
             {
-                <a class="flow-node flow-source" style="top:@(top)px;height:@(height)px" href="@(href ?? "/")" @key="source"><strong>@source</strong><span>@(count == 0 ? "" : count == 1 ? "1 step" : $"{count} steps")</span></a>
+                <a class="flow-node flow-source" style="top:@(top)px;height:@(height)px" href="@(href ?? "/")" @key="(source, href)"><strong>@source</strong><span>@(count == 0 ? "" : count == 1 ? "1 step" : $"{count} steps")</span></a>
             }
             @foreach (var (executor, top, height, count) in _boxes)
             {
@@ -39,7 +39,7 @@ else
             }
             @foreach (var (place, top, height, isLocal) in _places)
             {
-                <div class="flow-node flow-place @(isLocal ? "is-local" : "is-provider")" style="top:@(top)px;height:@(height)px" @key="place"><strong>@place</strong><span>@(isLocal ? "private address" : "provider sees it")</span></div>
+                <div class="flow-node flow-place @(isLocal ? "is-local" : "is-provider")" style="top:@(top)px;height:@(height)px" @key="(place, isLocal)"><strong>@place</strong><span>@(isLocal ? "private address" : "provider sees it")</span></div>
             }
         </div>
     </div>

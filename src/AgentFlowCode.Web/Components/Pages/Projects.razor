@@ -9,9 +9,9 @@
 
 <div class="card">
     <SectionDisclosure Open="_formOpen" OpenChanged="value => _formOpen = value"
-        OpenLabel="New project" CloseLabel="Close">
+        OpenLabel="New project">
         <ChildContent>
-            <div class="section-label">New project (creates one repository and one linked backlog)</div>
+            <p class="hint">It starts with one repository and one linked backlog.</p>
             <label class="af-label" for="proj-name">Name</label>
             <input id="proj-name" class="af-input" @bind="_name" placeholder="AgentFlowCode" />
             <label class="af-label" for="proj-description">Description</label>

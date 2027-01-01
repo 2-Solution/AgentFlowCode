@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [UnitTests, Web.Tests, IntegrationTests]
+        project: [UnitTests, Web.Tests, IntegrationTests, E2ETests]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,3 +37,10 @@ jobs:
           # Ubuntu 24.04 forbids user namespaces, which bubblewrap needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: dotnet test --project tests/AgentFlowCode.${{ matrix.project }}
+      - name: Keep pictures, traces and logs of failed browser tests
+        if: failure() && matrix.project == 'E2ETests'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failures
+          path: tests/AgentFlowCode.E2ETests/bin/Debug/net10.0/TestResults/e2e
+          retention-days: 7

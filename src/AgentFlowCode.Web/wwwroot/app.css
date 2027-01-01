@@ -719,7 +719,9 @@ textarea.af-input {
 
 /* Click-revealed form sections: the toggle button row sits below the
    table, the form renders only while open. */
-.section-disclosure { margin-top: var(--space-3); }
+.section-disclosure { display: flex; justify-content: flex-end; margin-left: auto; }
+.card-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.card-head .section-label { margin: 0; border: 0; }
 
 /* Sub-section header inside a card (e.g. the per-backlog item lists). */
 .subsection-label {
@@ -836,7 +838,7 @@ tr.is-clickable {
 }
 
 /* The closed form of a list page is just its button, next to the heading. */
-h1 + .card:has(> .section-disclosure:only-child > :only-child) {
+h1 + .card:has(> .section-disclosure:only-child) {
     margin-top: calc(-1 * var(--space-6) - var(--space-4));
     padding: 0;
     border-color: transparent;
@@ -1266,3 +1268,8 @@ h1 + .card:has(> .section-disclosure:only-child > :only-child) {
 .af-table th .sort { all: unset; cursor: pointer; white-space: nowrap; }
 .af-table th .sort:hover { color: var(--accent-text); }
 .af-table th .sort:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* A wide table scrolls by itself; the page keeps the width of the window. */
+@media (max-width: 900px) {
+    table.af-table { display: block; overflow-x: auto; }
+}

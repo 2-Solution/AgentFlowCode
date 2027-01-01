@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Application.Backlogs;
 
+using System.Collections.Concurrent;
 using AgentFlowCode.Application.Orchestration;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.Stores;
@@ -48,15 +49,28 @@ public sealed class BacklogTaskAutomation(
         BacklogItemsResult result,
         CancellationToken cancellationToken = default)
     {
-        var items = await mirror.TakeAsync(backlog.Id, result, cancellationToken);
-        var outcomes = new List<BacklogItemAutomationOutcome>(items.Count);
-        foreach (var item in items)
+        // Reading a backlog attaches tasks. Two people who open it at the same
+        // moment must not both attach one, so a backlog is taken in turns.
+        var turn = Turns.GetOrAdd(backlog.Id, _ => new SemaphoreSlim(1, 1));
+        await turn.WaitAsync(cancellationToken);
+        try
         {
-            outcomes.Add(await this.ProcessItemAsync(project, item, cancellationToken));
-        }
+            var items = await mirror.TakeAsync(backlog.Id, result, cancellationToken);
+            var outcomes = new List<BacklogItemAutomationOutcome>(items.Count);
+            foreach (var item in items)
+            {
+                outcomes.Add(await this.ProcessItemAsync(project, item, cancellationToken));
+            }
 
-        return outcomes;
+            return outcomes;
+        }
+        finally
+        {
+            turn.Release();
+        }
     }
+
+    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Turns = [];
 
     private async Task<BacklogItemAutomationOutcome> ProcessItemAsync(
         Project project, BacklogItem item, CancellationToken cancellationToken)

@@ -35,7 +35,7 @@ src/AgentFlowCode.Infrastructure  EF Core persistence (SQLite / PostgreSQL)
 src/AgentFlowCode.Api             REST + SignalR hub, Swagger, health
 src/AgentFlowCode.AgentHost       starts programs in the container of the agents
 src/AgentFlowCode.Web             Blazor Server UI
-tests/…                           unit, integration, web (bUnit) tests
+tests/…                           unit, integration, web (bUnit), browser (Playwright) tests
 samples/                          ready-to-use workflow YAMLs
 docs/adr/                         architecture decision records
 ```
@@ -96,11 +96,14 @@ docker compose down       # stop (data stays in the postgres-data volume)
 ## Tests
 
 ```sh
-tools/test.sh                                                # all three, side by side
+tools/test.sh                                                # all four, side by side
 dotnet test --project tests/AgentFlowCode.UnitTests          # parser, orchestration, architecture rules
 dotnet test --project tests/AgentFlowCode.IntegrationTests   # API end-to-end (TestHost + SQLite file)
 dotnet test --project tests/AgentFlowCode.Web.Tests          # bUnit component tests
+dotnet test --project tests/AgentFlowCode.E2ETests           # the whole product in a browser
 ```
+
+How to choose the level and write a good case: `.claude/skills/test/SKILL.md`.
 
 `dotnet test` runs on the Microsoft.Testing.Platform runner (selected via
 `global.json`), which xUnit v3 requires on the .NET 10 SDK.
