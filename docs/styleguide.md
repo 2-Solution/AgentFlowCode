@@ -124,14 +124,22 @@ stripped) and the footer renders `v<AppVersion.Value>`.
   pending gets a dashed muted border without elevation, running and waiting
   get a rotating conic-gradient border sweep (`@keyframes flow-sweep`,
   2.4 s linear, `--sweep-1..3` / `--sweep-wait`).
-- During a live run: the active node carries `is-active` and the lime glow;
-  running nodes glow (`--pulse-run`), waiting/paused and failed nodes pulse
+- During a live run: the active node carries `is-active` — a pulsing accent
+  ring plus elevation (`@keyframes flow-active`, 1.6 s, `--accent-glow` /
+  `--accent-soft`) layered over the state animation, so the currently active
+  card is always visibly alive (ADR 0026); running nodes glow
+  (`--pulse-run`), waiting/paused and failed nodes pulse
   (`@keyframes flow-pulse`, 1.6 s, `--pulse-wait` / `--pulse-fail`); edges
   whose source is completed or running carry `flow-live` — an animated dash
   (`@keyframes flow-dash`, 7/11 dash, 0.85 s linear, offset −36 px) with a
   soft glow (`--flow-mid`, `--flow-light`). The camera follows the active
   node (0.6 s eased transition); drag/wheel cancels it. All motion is gated
   by `prefers-reduced-motion`.
+- Interaction (ADR 0026): node cards are individually draggable (grab
+  cursor, no text selection); the viewport pans only from background
+  presses; a drag suppresses the click that follows it; "Reset layout"
+  (shown while any node was moved) restores the shared layout; wheel zoom
+  is anchored at the cursor and its step follows the scroll delta.
 - Status is never color-only: every node carries the state as a text badge.
 
 ## Token list

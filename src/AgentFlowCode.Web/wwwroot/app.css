@@ -398,6 +398,7 @@ label.af-label {
     cursor: grab;
     outline: none;
     touch-action: none;
+    user-select: none;
 }
 
 .flow-viewport:active {
@@ -465,7 +466,8 @@ label.af-label {
     white-space: nowrap;
 }
 
-/* Node cards: fixed 180x74 geometry, matching GraphLayout. */
+/* Node cards: fixed 180x74 geometry, matching GraphLayout. Cards are
+   draggable (issue #13): grab cursor, no text selection while dragging. */
 .flow-node {
     position: absolute;
     height: 74px;
@@ -476,6 +478,12 @@ label.af-label {
     padding: var(--space-2) var(--space-3);
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
     overflow: hidden;
+    cursor: grab;
+    user-select: none;
+}
+
+.flow-node:active {
+    cursor: grabbing;
 }
 
 .flow-node-head {
@@ -595,8 +603,25 @@ label.af-label {
     animation: flow-pulse 1.6s ease-in-out infinite;
 }
 
+/* The active element: an animated marker independent of the state sweep —
+   a pulsing accent ring plus elevation, so the currently active card is
+   always visibly alive (issue #13; the conic sweep alone was tied to the
+   node's state and could render without motion). */
+.flow-node.is-active {
+    border-color: var(--accent);
+    /* State animations first, then the active pulse: the last one in the
+       list wins the box-shadow, so the active marker is never masked by a
+       state sweep (issue #13). */
+    animation: flow-sweep 2.4s linear infinite, flow-active 1.6s ease-in-out infinite;
+}
+
+@keyframes flow-active {
+    0%, 100% { box-shadow: var(--accent-glow), 0 2px 6px rgba(0, 0, 0, 0.25); }
+    50%      { box-shadow: var(--accent-glow), 0 0 0 3px var(--accent-soft), 0 10px 26px rgba(0, 0, 0, 0.3); }
+}
+
 .flow-live-run .flow-node.is-active {
-    box-shadow: var(--accent-glow), 0 10px 26px rgba(0, 0, 0, 0.3);
+    border-color: var(--accent);
 }
 
 @keyframes flow-pulse {
@@ -606,6 +631,7 @@ label.af-label {
 
 @media (prefers-reduced-motion: reduce) {
     .flow-live,
+    .flow-node.is-active,
     .flow-node.state-running,
     .flow-node.state-waitingforuser,
     .flow-node.state-paused {

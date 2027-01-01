@@ -4,11 +4,12 @@
 @inject IJSRuntime JS
 
 @* The run canvas (ADR 0025): the one graph of the run view — HTML node
-   cards positioned by the shared GraphLayout, edges as SVG behind them, all
-   inside a camera-transformed content layer. During a run the camera
-   follows the active node (centerOn); statuses and edge motion update live
-   through the run's SignalR events. Without JavaScript the camera keeps its
-   identity transform and the graph still renders. *@
+   cards positioned by the shared GraphLayout (plus per-node drag offsets,
+   issue #13), edges as SVG behind them, all inside a camera-transformed
+   content layer. During a run the camera follows the active node
+   (centerOn); statuses and edge motion update live through the run's
+   SignalR events. Without JavaScript the camera keeps its identity
+   transform and the graph still renders. *@
 <div class="flow-view @(IsLive ? "flow-live-run" : "")">
     <div class="flow-controls" role="group" aria-label="Canvas view controls">
         <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
@@ -18,13 +19,19 @@
         {
             <button type="button" class="btn btn-small" @onclick="FocusActiveAsync" title="Center the active node (A)" aria-label="Focus active node">Follow</button>
         }
+        @if (_pointer.HasMovedNodes)
+        {
+            <button type="button" class="btn btn-small" @onclick="ResetLayout" title="Undo the manual node positions" aria-label="Reset layout">Reset layout</button>
+        }
     </div>
 
     <div class="flow-viewport" @ref="_viewport" tabindex="0" role="application"
-         aria-label="Workflow graph. Plus and minus zoom, arrow keys pan, 0 fits the view, A focuses the active node."
-         @onkeydown="OnKeyDown" @onwheel="OnWheel" @onmousedown="OnMouseDown" @onmousemove="OnMouseMove"
-         @onmouseup="EndDrag" @onmouseleave="EndDrag">
-        <div class="flow-content @(_cameraAnimating ? "is-animating" : "")" style="@_camera.TransformStyle">            <svg class="flow-edges" width="@_layout.Width" height="@_layout.Height" viewBox="0 0 @_layout.Width @_layout.Height" aria-hidden="true">
+         aria-label="Workflow graph. Plus and minus zoom, arrow keys pan, 0 fits the view, A focuses the active node. Drag a card to move it."
+         @onkeydown="OnKeyDown" @onwheel="OnWheel"
+         @onmousedown="OnSurfaceMouseDown" @onmousemove="OnSurfaceMouseMove"
+         @onmouseup="EndGesture" @onmouseleave="EndGesture">
+        <div class="flow-content @(_cameraAnimating ? "is-animating" : "")" style="@_camera.TransformStyle">
+            <svg class="flow-edges" width="@_layout.Width" height="@_layout.Height" viewBox="0 0 @_layout.Width @_layout.Height" aria-hidden="true">
                 <defs>
                     <marker id="flow-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
                         <path d="M0,0 L7,3 L0,6 z" fill="var(--text-muted)" />
@@ -73,10 +80,14 @@
 
                 var state = NodeState(node.Id);
                 var isRunning = IsLive && state == "running";
+                var isWaiting = IsLive && state is "waitingforuser" or "paused";
                 var isActive = node.Id == ActiveNodeId;
-                <div class="flow-node state-@state @(isActive && IsLive ? "is-active" : "") @(node.IsParallel ? "is-fork" : "")"
-                     style="@($"left:{position.Left}px; top:{position.Top}px; width:{GraphLayout.NodeWidth}px;")"
-                     title="@($"{node.Title} — {node.State}")">
+                var (left, top) = _pointer.PositionOf(node.Id, position);
+                <div class="flow-node state-@state @(isActive ? "is-active" : "") @(isRunning ? "is-running" : "") @(isWaiting ? "is-waiting" : "") @(node.IsParallel ? "is-fork" : "")"
+                     style="@($"left:{left}px; top:{top}px; width:{GraphLayout.NodeWidth}px;")"
+                     title="@($"{node.Title} — {node.State}")"
+                     @onmousedown="e => OnNodeMouseDown(e, node.Id)"
+                     @onclick="OnNodeClick" @onclick:stopPropagation="true">
                     <div class="flow-node-head">
                         <span class="flow-node-title">@node.Title</span>
                         <span class="badge @BadgeClass(state)">@StateLabel(state)</span>
@@ -128,18 +139,15 @@
     [Parameter] public string? RunState { get; set; }
 
     private const double KeyboardPan = 60;
-    private const double WheelStep = 1.15;
 
     private readonly Dictionary<string, List<NodeRunDto>> _runsByNode = [];
+    private readonly CanvasPointerState _pointer = new();
     private GraphLayout.Result _layout = EmptyLayout();
     private string _lastActiveId = "";
     private FlowCamera _camera = FlowCamera.Identity;
     private bool _cameraAnimating;
     private double _viewportWidth;
     private double _viewportHeight;
-    private bool _dragging;
-    private double _dragX;
-    private double _dragY;
     private IJSObjectReference? _jsModule;
     private DotNetObjectReference<RunGraph>? _jsHelper;
     private ElementReference _viewport;
@@ -182,12 +190,12 @@
 
         // Auto-follow: a new active node (the camera target, stage to stage)
         // re-centers the view with a smooth transition unless the operator is
-        // dragging the canvas.
+        // dragging the canvas or a node.
         var active = ActiveNodeId;
         if (active is not null && _layout.Positions.ContainsKey(active) && active != _lastActiveId)
         {
             _lastActiveId = active;
-            if (!_dragging && _viewportWidth > 0)
+            if (!_pointer.IsGesture)
             {
                 CenterOnActive(animated: IsLive);
             }
@@ -211,7 +219,7 @@
             _pendingFit = false;
             if (_viewportWidth > 0)
             {
-                _camera = FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height);
+                SetCamera(FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height), animated: false);
                 StateHasChanged();
             }
         }
@@ -273,7 +281,14 @@
 
     private FlowCamera CenteredCamera(string nodeId, double scale)
     {
-        var (left, top) = _layout.Positions[nodeId];
+        if (_viewportWidth <= 0)
+        {
+            // No measurement yet: keep the identity camera; the measurement
+            // (OnViewport) or the Fit/Follow buttons frame the node.
+            return FlowCamera.Identity;
+        }
+
+        var (left, top) = _pointer.PositionOf(nodeId, _layout.Positions[nodeId]);
         return FlowCamera.CenterOn(
             left + GraphLayout.NodeWidth / 2.0,
             top + GraphLayout.NodeHeight / 2.0,
@@ -292,65 +307,165 @@
         _camera = camera;
     }
 
-    private async Task FitAsync()
+    /// <summary>
+    /// Fallback viewport size when no measurement arrived (no JavaScript, or
+    /// the module has not reported yet): the Fit/Follow buttons still work —
+    /// they frame the graph at this default size instead of doing nothing
+    /// (issue #13: the buttons were silent when the measurement never came).
+    /// </summary>
+    private const double FallbackViewportWidth = 960;
+    private const double FallbackViewportHeight = 540;
+
+    private double ViewportWidth => _viewportWidth > 0 ? _viewportWidth : FallbackViewportWidth;
+
+    private double ViewportHeight => _viewportHeight > 0 ? _viewportHeight : FallbackViewportHeight;
+
+    private void FitAsync()
     {
         if (_viewportWidth <= 0)
         {
-            // The viewport has not reported yet (no JS): fit on the next render pass.
-            _pendingFit = true;
-            return;
+            if (_jsModule is not null)
+            {
+                // The measurement has not arrived yet: fit on the next render pass.
+                _pendingFit = true;
+                return;
+            }
+
+            // No JavaScript at all: adopt the fallback size so the camera
+            // operations have a viewport to work with.
+            _viewportWidth = FallbackViewportWidth;
+            _viewportHeight = FallbackViewportHeight;
         }
 
         SetCamera(FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height), animated: true);
     }
 
-    private async Task FocusActiveAsync()
+    private void FocusActiveAsync()
     {
         if (ActiveNodeId is { } active && _layout.Positions.ContainsKey(active))
         {
-            SetCamera(CenteredCamera(active, FlowCamera.FollowScale), animated: true);
+            if (_viewportWidth <= 0)
+            {
+                _viewportWidth = FallbackViewportWidth;
+                _viewportHeight = FallbackViewportHeight;
+            }
+
+            CenterOnActive(animated: true);
         }
     }
 
-    private async Task ZoomIn() => SetCamera(_camera.ZoomBy(WheelStep, _viewportWidth / 2, _viewportHeight / 2), animated: true);
+    private void ResetLayout()
+    {
+        _pointer.ResetLayout();
+        StateHasChanged();
+    }
 
-    private async Task ZoomOut() => SetCamera(_camera.ZoomBy(1 / WheelStep, _viewportWidth / 2, _viewportHeight / 2), animated: true);
+    private void ZoomIn() => SetCamera(_camera.ZoomBy(CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: true);
+
+    private void ZoomOut() => SetCamera(_camera.ZoomBy(1 / CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: true);
 
     private void OnWheel(WheelEventArgs args)
     {
-        var factor = args.DeltaY < 0 ? WheelStep : 1 / WheelStep;
-        var x = args.OffsetX >= 0 ? args.OffsetX : _viewportWidth / 2;
-        var y = args.OffsetY >= 0 ? args.OffsetY : _viewportHeight / 2;
-        SetCamera(_camera.ZoomBy(factor, x, y), animated: false);
+        // Issue #13: wheel zoom anchors at the real cursor position and the
+        // scroll delta drives the step. Blazor's WheelEventArgs reports
+        // offsetX/offsetY as −1 on real wheel events (the attribute is not
+        // filled by the browser event pipeline), so the anchor is the cursor
+        // position measured from mouse moves; before the first move it is the
+        // viewport center.
+        var anchorX = _lastCursorX >= 0 ? _lastCursorX : ViewportWidth / 2;
+        var anchorY = _lastCursorY >= 0 ? _lastCursorY : ViewportHeight / 2;
+        _pointer.Camera = _camera;
+        var camera = _pointer.ZoomAt(args.DeltaY, anchorX, anchorY);
+        _cameraAnimating = false;
+        SetCamera(camera, animated: false);
     }
 
-    private void OnMouseDown(MouseEventArgs args)
+    private void OnNodeMouseDown(MouseEventArgs args, string nodeId)
+    {
+        // Issue #13: a press on a node card drags THAT node; the viewport pan
+        // only starts on the background. The press position anchors the drag
+        // (ClientX/Y are viewport-relative; bUnit does not populate them for
+        // synthetic events, so fall back to the tracked position).
+        _pointer.BeginNodeDrag(nodeId, args.ClientX > 0 ? args.ClientX : _pointerLastX, args.ClientY > 0 ? args.ClientY : _pointerLastY);
+        _pointerLastX = args.ClientX > 0 ? args.ClientX : _pointerLastX;
+        _pointerLastY = args.ClientY > 0 ? args.ClientY : _pointerLastY;
+        _cameraAnimating = false;
+        StateHasChanged();
+    }
+
+    private void OnSurfaceMouseDown(MouseEventArgs args)
     {
         if (args.Button != 0)
         {
             return;
         }
 
-        _dragging = true;
-        _dragX = args.ClientX;
-        _dragY = args.ClientY;
+        _pointer.BeginPan(args.ClientX, args.ClientY);
         _cameraAnimating = false;
     }
 
-    private void OnMouseMove(MouseEventArgs args)
+    private double _pointerLastX = -1;
+    private double _pointerLastY = -1;
+
+    // Last measured cursor position relative to the viewport (issue #13: the
+    // wheel-zoom anchor; −1 until the first mouse move).
+    private double _lastCursorX = -1;
+    private double _lastCursorY = -1;
+
+    private void OnSurfaceMouseMove(MouseEventArgs args)
     {
-        if (!_dragging)
+        var dx = args.ClientX - _pointerLastX;
+        var dy = args.ClientY - _pointerLastY;
+        var hasPrevious = _pointerLastX >= 0 || _pointerLastY >= 0;
+        _pointerLastX = args.ClientX;
+        _pointerLastY = args.ClientY;
+
+        // The cursor anchor for the wheel zoom (issue #13): the raw position,
+        // clamped into the measured viewport when there is one.
+        _lastCursorX = _viewportWidth > 0 && _viewportHeight > 0
+            ? Math.Clamp(_pointerLastX, 0, _viewportWidth)
+            : _pointerLastX;
+        _lastCursorY = _viewportWidth > 0 && _viewportHeight > 0
+            ? Math.Clamp(_pointerLastY, 0, _viewportHeight)
+            : _pointerLastY;
+
+        if (!_pointer.IsGesture)
         {
             return;
         }
 
-        // Mouse move coordinates are viewport-relative; the delta is the same in page space.
-        _camera = _camera.PanBy(args.MovementX, args.MovementY);
-        _dragX = args.ClientX;
-        _dragY = args.ClientY;
+        // Only a move with a previous position carries a delta; the first
+        // move after a press only anchors (no jump).
+        if (!hasPrevious)
+        {
+            return;
+        }
+
+        // Node drags move the card's own offset; a node press (even one whose
+        // click gets suppressed) never pans — the bubbled background move
+        // belongs to the node gesture (bUnit's synthetic events bubble like
+        // real ones, and so does the browser).
+        _pointer.Move(_pointerLastX, _pointerLastY, _camera.Scale);
+        if (_pointer.DraggingNodeId is null && !_pointer.IsNodePressed)
+        {
+            _camera = _camera.PanBy(dx, dy);
+        }
     }
 
-    private void EndDrag() => _dragging = false;
+    private void EndGesture() => _pointer.End();
+
+    /// <summary>
+    /// A click on a node card: a drag that just traveled farther than the
+    /// click threshold suppresses it (moving a node must not also fire the
+    /// node's click behavior).
+    /// </summary>
+    private void OnNodeClick()
+    {
+        if (_pointer.ConsumeClickSuppression())
+        {
+            _pointer.End();
+        }
+    }
 
     private void OnKeyDown(KeyboardEventArgs args)
     {
@@ -358,11 +473,11 @@
         {
             case "+":
             case "=":
-                SetCamera(_camera.ZoomBy(WheelStep, _viewportWidth / 2, _viewportHeight / 2), animated: false);
+                SetCamera(_camera.ZoomBy(CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: false);
                 break;
             case "-":
             case "_":
-                SetCamera(_camera.ZoomBy(1 / WheelStep, _viewportWidth / 2, _viewportHeight / 2), animated: false);
+                SetCamera(_camera.ZoomBy(1 / CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: false);
                 break;
             case "ArrowLeft":
                 _camera = _camera.PanBy(KeyboardPan, 0);
@@ -377,7 +492,7 @@
                 _camera = _camera.PanBy(0, -KeyboardPan);
                 break;
             case "0":
-                SetCamera(FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height), animated: true);
+                SetCamera(FlowCamera.Fit(ViewportWidth, ViewportHeight, _layout.Width, _layout.Height), animated: true);
                 break;
             case "a":
             case "A":
@@ -441,12 +556,14 @@
             return null;
         }
 
+        var pa = _pointer.PositionOf(from, a);
+        var pb = _pointer.PositionOf(to, b);
         const int w = GraphLayout.NodeWidth;
         const int h = GraphLayout.NodeHeight;
         if (from == to)
         {
-            var mx = a.Left + w / 2;
-            var cy = a.Top;
+            var mx = pa.Left + w / 2;
+            var cy = pa.Top;
             return new EdgePoints(
                 $"M{mx - 30},{cy} C{mx - 30},{cy - 40} {mx + 30},{cy - 40} {mx + 30},{cy}",
                 mx - 40,
@@ -458,10 +575,10 @@
         if (rankTo < rankFrom)
         {
             // Loop or back edge: arc over the top, same anchors as the SVG export.
-            var x1 = a.Left + w / 2;
-            var y1 = a.Top;
-            var x2 = b.Left + w / 2;
-            var y2 = b.Top;
+            var x1 = pa.Left + w / 2;
+            var y1 = pa.Top;
+            var x2 = pb.Left + w / 2;
+            var y2 = pb.Top;
             var midY = Math.Min(y1, y2) - 36;
             return new EdgePoints($"M{x1},{y1} C{x1},{midY} {x2},{midY} {x2},{y2}", (x1 + x2) / 2 - 40, midY + 4);
         }
@@ -469,9 +586,9 @@
         if (rankFrom == rankTo)
         {
             // Same column (parallel branches): straight vertical spine.
-            var x = a.Left + w / 2;
-            var y1 = a.Top + h;
-            var y2 = b.Top;
+            var x = pa.Left + w / 2;
+            var y1 = pa.Top + h;
+            var y2 = pb.Top;
             if (y2 < y1)
             {
                 (y1, y2) = (y2, y1);
@@ -481,10 +598,10 @@
         }
 
         // Forward edge: horizontal cubic from the source's right side to the target's left side.
-        var sx = a.Left + w;
-        var sy = a.Top + h / 2;
-        var tx = b.Left;
-        var ty = b.Top + h / 2;
+        var sx = pa.Left + w;
+        var sy = pa.Top + h / 2;
+        var tx = pb.Left;
+        var ty = pb.Top + h / 2;
         var cx = (sx + tx) / 2;
         return new EdgePoints($"M{sx},{sy} C{cx},{sy} {cx},{ty} {tx},{ty}", cx, (sy + ty) / 2 - 6);
     }
