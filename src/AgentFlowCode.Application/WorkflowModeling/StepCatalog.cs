@@ -38,6 +38,8 @@ public static class StepCatalog
     public const string Deploy = "deploy";
     public const string VerifyStage = "verify-stage";
     public const string Rollback = "rollback";
+    public const string AwaitReview = "await-review";
+    public const string Notify = "notify";
     public const string Done = "done";
     public const string Decision = "decision";
     public const string OwnAgent = "own-agent";
@@ -63,8 +65,9 @@ public static class StepCatalog
         new(Consolidate, "Consolidate findings", "Sends blocking findings back to the implementer, else goes on.", "Review",
             [Verification, Checks, Approval, OpenPullRequest, Done]),
         new(Verification, "Final verification", "The architect compares the result with the plan.", "Review", [Approval, OpenPullRequest, Merge, Done]),
-        new(OpenPullRequest, "Open pull request", "The system pushes the branch and opens a pull request.", "Deliver", [AwaitChecks, Approval, Merge, Deploy, Done, UpdateTicket]),
-        new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [Approval, Merge, Deploy, Done, UpdateTicket]),
+        new(OpenPullRequest, "Open pull request", "The system pushes the branch and opens a pull request.", "Deliver", [AwaitChecks, AwaitReview, Approval, Merge, Deploy, Done, UpdateTicket]),
+        new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [AwaitReview, Approval, Merge, Deploy, Done, UpdateTicket]),
+        new(AwaitReview, "Wait for review", "A person reviews the pull request; what they ask for goes back to the implementer.", "People", [AwaitChecks, Merge, Deploy, Done, UpdateTicket]),
         new(Merge, "Merge pull request", "The system merges what passed its checks.", "Deliver", [Deploy, Done, UpdateTicket]),
         new(Deploy, "Deploy", "The system brings the commit to a stage of the project.", "Deliver", [VerifyStage, Done]),
         new(VerifyStage, "Verify stage", "The system waits until the stage answers and runs the commit.", "Deliver", [EndToEnd, LoadTest, Approval, Deploy, Merge, Rollback, Done, UpdateTicket]),
@@ -78,6 +81,7 @@ public static class StepCatalog
         new(StartWaves, "Work off waves", "The system starts the items of a wave, waits for them, and goes on with the next wave.", "Backlog", [Approval, Done]),
         new(UpdateTicket, "Update ticket", "The system sets the state of the ticket and comments plan, result and pull request.", "Deliver",
             [Orchestrator, Implementer, Checks, AwaitChecks, Approval, Merge, Deploy, Done]),
+        new(Notify, "Notify", "The system tells people something, for example in a chat.", "People", [Approval, Merge, Deploy, Done]),
         new(Done, "Done", "A person confirms the result; the run ends.", "People", []),
     ];
 
@@ -107,6 +111,8 @@ public static class StepCatalog
             SystemOperation.OpenPullRequest => OpenPullRequest,
             SystemOperation.AwaitChecks => AwaitChecks,
             SystemOperation.MergePullRequest => Merge,
+            SystemOperation.AwaitReview => AwaitReview,
+            SystemOperation.Notify => Notify,
             SystemOperation.EndToEndTests => EndToEnd,
             SystemOperation.LoadTest => LoadTest,
             SystemOperation.ApplyPlan => ApplyPlan,
@@ -151,7 +157,7 @@ public static class StepCatalog
         var current = index < 0 ? null : TypeOf(spec.Nodes[index]);
         var allowed = afterId is null ? [.. First.Select(Get)]
             : current is null ? All.ToList()
-            : [.. current.Next.Select(Get), .. current.Key is Done or Decision ? [] : new[] { Get(Decision) }];
+            : [.. current.Next.Select(Get), .. current.Key is Done or Decision ? [] : new[] { Get(Notify), Get(Decision) }.Where(t => !current.Next.Contains(t.Key) && t.Key != current.Key)];
         allowed.RemoveAll(t => !Possible(spec, index, t));
         var following = index + 1 < spec.Nodes.Count ? TypeOf(spec.Nodes[index + 1]) : null;
         return following is null
@@ -165,7 +171,7 @@ public static class StepCatalog
         var found = new List<string>();
         for (var i = 1; i < spec.Nodes.Count; i++)
         {
-            if (TypeOf(spec.Nodes[i - 1]) is { } before && TypeOf(spec.Nodes[i]) is { } after && !before.Next.Contains(after.Key) && after.Key is not (Decision or UpdateTicket) && spec.Nodes[i - 1].Flow.Next is null)
+            if (TypeOf(spec.Nodes[i - 1]) is { } before && TypeOf(spec.Nodes[i]) is { } after && !before.Next.Contains(after.Key) && after.Key is not (Decision or UpdateTicket or Notify) && before.Key != Notify && spec.Nodes[i - 1].Flow.Next is null)
             {
                 found.Add($"{after.Title} ({spec.Nodes[i].Id}) usually does not follow {before.Title} ({spec.Nodes[i - 1].Id}).");
             }
@@ -208,7 +214,7 @@ public static class StepCatalog
     {
         var before = spec.Nodes.Take(index + 1).Select(n => TypeOf(n)?.Key).ToList();
         var forBacklog = type.Group == "Backlog";
-        if (type.Key is not (Approval or Decision or Done) && forBacklog != (spec.TriggerKind == WorkflowSpec.OnBacklog))
+        if (type.Key is not (Approval or Decision or Notify or Done) && forBacklog != (spec.TriggerKind == WorkflowSpec.OnBacklog))
         {
             return false;
         }
@@ -217,7 +223,7 @@ public static class StepCatalog
         {
             ApplyPlan => before.Contains(Triage) && !before.Contains(ApplyPlan),
             StartWaves => !before.Contains(StartWaves),
-            AwaitChecks or Merge => before.Contains(OpenPullRequest),
+            AwaitChecks or AwaitReview or Merge => before.Contains(OpenPullRequest),
             VerifyStage or Rollback or LoadTest => before.Contains(Deploy),
             OpenPullRequest => !before.Contains(OpenPullRequest) && before.Contains(Implementer),
             Consolidate => before.Contains(Implementer),
@@ -277,6 +283,8 @@ public static class StepCatalog
             },
             OwnAgent => Agent(id, type.Title, "assistant") with { Instructions = "Describe here what this agent has to do and what it must not do." },
             Merge => System(SystemOperation.MergePullRequest),
+            AwaitReview => System(SystemOperation.AwaitReview, Earlier(Implementer)),
+            Notify => Tests(new SystemSpec(SystemOperation.Notify, [], null, 3) { Channel = "team", Message = "This run needs you." }),
             EndToEnd => Tests(new SystemSpec(SystemOperation.EndToEndTests, [DefaultBrowserTests], Earlier(Implementer), 3)
             {
                 Stage = stage, Start = stage is null ? "npm start" : null, Address = stage is null ? "http://127.0.0.1:3000" : null,

@@ -35,7 +35,7 @@ public interface IMafWorkflowFactory
 /// registry default, in that order.
 /// </summary>
 public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null, ICodingAgents? codingAgents = null,
-    IPullRequests? pullRequests = null, SystemStepOptions? systemSteps = null, Stages.StageTools? stages = null) : IMafWorkflowFactory
+    IPullRequests? pullRequests = null, SystemStepOptions? systemSteps = null, Stages.StageTools? stages = null, INotifier? notifier = null) : IMafWorkflowFactory
 {
     public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null)
     {
@@ -273,10 +273,10 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
 
         if (action.System is { } system)
         {
-            if (SystemOperation.IsOnBacklog(system.Operation))
+            if (!SystemOperation.NeedsRepository(system.Operation))
             {
                 return new SystemStepExecutor(
-                    action.Id, system, action.Flow, dossier ?? new RunDossier(model.Title, string.Empty), codingAgents!, pullRequests!, stages, systemSteps ?? SystemStepOptions.Default);
+                    action.Id, system, action.Flow, dossier ?? new RunDossier(model.Title, string.Empty), codingAgents!, pullRequests!, stages, systemSteps ?? SystemStepOptions.Default, notifier);
             }
 
             return codingAgents is null || pullRequests is null || dossier is null

@@ -25,6 +25,9 @@ public interface IPullRequests
 
     Task<CheckReport> ChecksAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken);
 
+    /// <summary>What people with write access say about this commit; comments of others are left out.</summary>
+    Task<ReviewReport> ReviewAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken);
+
     /// <summary>Merges only when the pull request still stands at <paramref name="commit"/>.</summary>
     Task MergeAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken);
 }
@@ -41,3 +44,18 @@ public interface IPipelines
 
     Task<CheckState> StateAsync(RunRepository repository, PipelineRun run, CancellationToken cancellationToken);
 }
+
+public enum ReviewState
+{
+    Waiting,
+    Approved,
+    ChangesRequested,
+    Merged,
+    Closed,
+}
+
+/// <param name="Id">The same comment has the same id later.</param>
+/// <param name="Place">File and line, if it has one.</param>
+public sealed record ReviewComment(string Id, string Author, string? Place, string Text);
+
+public sealed record ReviewReport(ReviewState State, IReadOnlyList<string> People, IReadOnlyList<ReviewComment> Comments);
