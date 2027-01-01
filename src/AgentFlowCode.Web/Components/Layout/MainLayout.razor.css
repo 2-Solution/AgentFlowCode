@@ -259,9 +259,6 @@
         background: var(--overlay);
     }
 
-    .af-main {
-        padding: var(--space-4);
-    }
 }
 
 /* -------------------------------------------------------- main content */
