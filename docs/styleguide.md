@@ -86,8 +86,18 @@ as well.
   the first choice button is the primary one. A free-text question (ADR
   0024, `RunQuestionPanel`) renders an `af-input` answer field plus a
   primary submit button in `.question-answer` (input flexes, submit stays
-  a control).
-- `.event-log` — monospace, muted timestamps, one line per run event.
+  a control). In the run view the panel additionally carries
+  `.run-question-overlay` (issue #15): it anchors bottom-right
+  (absolute, `--space-4` insets, max-width 380 px, `max-height` 70 % with
+  internal scroll, compact typography) over the canvas container
+  (`.run-canvas-overlay`, `position: relative`) instead of pushing the
+  graph down; below 900 px it falls back to the stacked flow under the
+  canvas. No entrance animation, so `prefers-reduced-motion` is not
+  engaged.
+- `.event-log` — monospace, muted timestamps, one line per run event. In
+  the run view the log sits in a secondary, collapsible `.events-card`
+  (issue #15): a header row with a small toggle, the list closed by
+  default and capped at 240 px.
 - **Sidebar navigation** (ADR 0017, styled in `MainLayout.razor.css`) — a
   left `af-sidebar` (surface background, border, 240 px) with the logo +
   "AgentFlowCode" wordmark, one inline-SVG icon per `NavLink`

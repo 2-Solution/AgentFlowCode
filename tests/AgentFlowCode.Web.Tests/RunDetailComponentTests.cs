@@ -46,7 +46,67 @@ public sealed class RunDetailComponentTests
         cut.Markup.ShouldContain("Events");
     }
 
-    private static string RunJson() => $$"""
+    [Fact]
+    public void Render_WithOpenQuestion_QuestionIsOverlayInsideCanvasContainer()
+    {
+        // Issue #15 regression: the question panel sat below the canvas as a
+        // full-width block and pushed the graph out of the viewport; it must
+        // render inside the canvas container as the bottom-right overlay.
+        var handler = new StubRunHttpHandler();
+        handler.Responses[$"api/tasks/{TaskId}/runs/latest"] = RunJson(withOpenQuestion: true);
+
+        using var context = new BunitContext();
+        context.Services.AddSingleton(new ApiClient(new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://localhost/"),
+        }));
+        context.Services.AddSingleton<RunEventClient>(new NoopRunEventClient());
+
+        var cut = context.Render<RunDetail>(parameters => parameters
+            .Add(p => p.TaskId, TaskId));
+
+        var overlay = cut.Find(".run-canvas-overlay");
+        overlay.QuerySelector(".flow-view").ShouldNotBeNull();
+        var panel = overlay.QuerySelector(".run-question-overlay");
+        panel.ShouldNotBeNull();
+        panel!.ClassList.Contains("question-modal").ShouldBeTrue();
+        // The question is no longer a sibling block after the canvas.
+        cut.FindAll(".run-canvas-overlay ~ .question-modal").Count.ShouldBe(0);
+        cut.FindAll(".question-modal").Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Render_EventsCard_StartsCollapsedAndTogglesOpen()
+    {
+        // Issue #15: the events card is a secondary, collapsible surface —
+        // closed by default, the log renders after the toggle.
+        var handler = new StubRunHttpHandler();
+        handler.Responses[$"api/tasks/{TaskId}/runs/latest"] = RunJson();
+
+        using var context = new BunitContext();
+        context.Services.AddSingleton(new ApiClient(new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://localhost/"),
+        }));
+        context.Services.AddSingleton<RunEventClient>(new NoopRunEventClient());
+
+        var cut = context.Render<RunDetail>(parameters => parameters
+            .Add(p => p.TaskId, TaskId));
+
+        cut.Find(".events-card").ShouldNotBeNull();
+        cut.FindAll(".event-log").Count.ShouldBe(0);
+        cut.FindAll(".events-card .btn").Count.ShouldBe(1);
+
+        cut.Find(".events-card .btn").Click();
+
+        cut.FindAll(".event-log .event-row").Count.ShouldBe(2);
+        cut.FindAll(".events-card .btn").Single().TextContent.Trim().ShouldBe("Hide");
+    }
+
+    private const string OpenQuestionJson =
+        """{"id": "00000000-0000-0000-0000-000000000040", "nodeId": "implementer", "prompt": "Proceed with the plan?", "choices": ["yes", "no"], "mode": "Ask", "answer": null, "askedAt": "2027-01-01T10:02:00Z", "answeredAt": null, "autoAnswered": false}""";
+
+    private static string RunJson(bool withOpenQuestion = false) => $$"""
         {
             "id": "{{RunId}}",
             "taskId": "{{TaskId}}",
@@ -75,8 +135,13 @@ public sealed class RunDetailComponentTests
                 {"id": "00000000-0000-0000-0000-000000000030", "nodeId": "architect", "title": "Architect", "role": "architect", "state": "Completed", "iteration": 0, "startedAt": "2027-01-01T10:00:00Z", "completedAt": "2027-01-01T10:01:00Z", "output": "plan", "errorMessage": null},
                 {"id": "00000000-0000-0000-0000-000000000031", "nodeId": "implementer", "title": "Implementer", "role": "implementer", "state": "Running", "iteration": 0, "startedAt": "2027-01-01T10:01:00Z", "completedAt": null, "output": null, "errorMessage": null}
             ],
-            "questions": [],
-            "events": []
+            "questions": [
+                {{(withOpenQuestion ? OpenQuestionJson : "")}}
+            ],
+            "events": [
+                {"id": "00000000-0000-0000-0000-000000000050", "nodeId": "architect", "type": "NodeCompleted", "message": "plan written", "timestamp": "2027-01-01T10:01:00Z"},
+                {"id": "00000000-0000-0000-0000-000000000051", "nodeId": "implementer", "type": "NodeStarted", "message": "implementer working", "timestamp": "2027-01-01T10:01:30Z"}
+            ]
         }
         """;
 

@@ -27,25 +27,42 @@ else
         </div>
     </div>
 
-    <RunGraph Graph="_run.Graph" ActiveNodeId="_run.CurrentNodeId" NodeRuns="_run.Nodes" RunState="_run.State" />
+    @* Issue #15: the open question is an overlay card anchored bottom-right
+       INSIDE the canvas container (.run-canvas-overlay, position absolute),
+       so it no longer pushes the graph down. Below 900 px the same card
+       falls back to the stacked flow under the canvas (media query). *@
+    <div class="run-canvas-overlay">
+        <RunGraph Graph="_run.Graph" ActiveNodeId="_run.CurrentNodeId" NodeRuns="_run.Nodes" RunState="_run.State" />
 
-    @if (_openQuestion is not null)
-    {
-        <RunQuestionPanel Question="_openQuestion" Error="AnswerError" OnAnswer="AnswerAsync" />
-    }
+        @if (_openQuestion is not null)
+        {
+            <RunQuestionPanel Question="_openQuestion" Error="AnswerError" OnAnswer="AnswerAsync" />
+        }
+    </div>
 
-    <div class="card">
-        <div class="section-label">Events</div>
-        <div class="event-log">
-            @foreach (var evt in _run.Events.AsEnumerable().Reverse())
-            {
-                <div class="event-row">
-                    <span class="event-time">@evt.Timestamp.ToLocalTime().ToString("HH:mm:ss")</span>
-                    <span class="event-type">@evt.Type</span>
-                    <span>@evt.Message</span>
-                </div>
-            }
+    @* Secondary in flow (issue #15): compact collapsible event log, closed
+       by default so it never competes with the graph. *@
+    <div class="card events-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div class="section-label" style="margin:0; border-bottom:none; padding-bottom:0;">Events</div>
+            <button type="button" class="btn btn-small" @onclick="() => _eventsOpen = !_eventsOpen"
+                    aria-expanded="@_eventsOpen.ToString().ToLowerInvariant()">
+                @(_eventsOpen ? "Hide" : "Show")
+            </button>
         </div>
+        @if (_eventsOpen)
+        {
+            <div class="event-log">
+                @foreach (var evt in _run.Events.AsEnumerable().Reverse())
+                {
+                    <div class="event-row">
+                        <span class="event-time">@evt.Timestamp.ToLocalTime().ToString("HH:mm:ss")</span>
+                        <span class="event-type">@evt.Type</span>
+                        <span>@evt.Message</span>
+                    </div>
+                }
+            </div>
+        }
     </div>
 }
 
@@ -58,6 +75,10 @@ else
     private string? AnswerError { get; set; }
 
     private QuestionDto? _openQuestion;
+
+    // Issue #15: the event log is a secondary, collapsible card; closed by
+    // default so the graph keeps the page.
+    private bool _eventsOpen;
 
     protected override async Task OnInitializedAsync()
     {
