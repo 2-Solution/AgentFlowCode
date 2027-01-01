@@ -13,12 +13,10 @@ using Microsoft.Extensions.Options;
 /// done here; the programs run where <see cref="IAgentProcesses"/> puts them
 /// (ADR 0038). Prompts and answers are never logged.
 /// </summary>
-public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger, IAgentAccessStore? access = null, IGitRemotes? remotes = null) : ICodingAgents
+public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger, IAgentAccessStore? access = null, IGitRemotes? remotes = null, IAgentProcesses? distributor = null) : ICodingAgents
 {
     private readonly CodingAgentOptions options = options.Value;
-    private readonly IAgentProcesses processes = options.Value.Socket.Length > 0
-        ? new RemoteAgentProcesses(options.Value.Socket)
-        : new LocalAgentProcesses(options.Value);
+    private readonly IAgentProcesses processes = distributor ?? LocalAgentProcesses.BuiltIn(options.Value);
     private readonly SemaphoreSlim gitLock = new(1, 1);
     private readonly ConcurrentDictionary<Guid, RunWorktree> worktrees = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> sources = new();

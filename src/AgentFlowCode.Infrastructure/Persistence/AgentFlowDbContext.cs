@@ -37,6 +37,8 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
 
     public DbSet<RunStep> RunSteps => this.Set<RunStep>();
 
+    public DbSet<Runner> Runners => this.Set<Runner>();
+
     public DbSet<RunEvent> RunEvents => this.Set<RunEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -376,6 +378,20 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(s => s.NodeId).HasMaxLength(200).IsRequired();
             entity.HasOne<WorkflowRun>().WithMany().HasForeignKey(s => s.RunId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(s => new { s.RunId, s.NodeId, s.Number }).IsUnique();
+        });
+
+        modelBuilder.Entity<Runner>(entity =>
+        {
+            entity.ToTable("runners");
+            entity.Property(r => r.Name).HasMaxLength(100).IsRequired();
+            entity.Property(r => r.KeyHash).HasMaxLength(64);
+            entity.Property(r => r.System).HasMaxLength(16);
+            entity.Property(r => r.Version).HasMaxLength(40);
+            entity.Property(r => r.Labels).HasMaxLength(1000).HasConversion(
+                v => string.Join('\n', v),
+                v => v.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList());
+            entity.HasIndex(r => r.KeyHash).IsUnique();
+            entity.HasIndex(r => r.Name).IsUnique();
         });
 
         modelBuilder.Entity<RunEvent>(entity =>

@@ -8,7 +8,9 @@ using AgentFlowCode.Infrastructure.Backlogs;
 using AgentFlowCode.Infrastructure.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using AgentFlowCode.Api.Controllers;
 using AgentFlowCode.Infrastructure.Agents;
+using AgentFlowCode.Infrastructure.Distribution;
 using AgentFlowCode.Api.Filesystem;
 using AgentFlowCode.Api.Hubs;
 using AgentFlowCode.Api.Services;
@@ -79,6 +81,11 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IGitRemotes>(p => p.GetRequiredService<PullRequests>());
         services.AddSingleton<IRepositoryReader, RepositoryReader>();
         services.AddSingleton<IAgentAccessStore, EfAgentAccessStore>();
+        // Who does the work, and where: the built-in runner or one that registered (ADR 0060).
+        services.AddSingleton<IRunnerStore, EfRunnerStore>();
+        services.AddSingleton<RunnerCodes>();
+        services.AddSingleton<Distributor>();
+        services.AddSingleton<IAgentProcesses>(p => p.GetRequiredService<Distributor>());
         services.AddSingleton<ICodingAgents, CodingAgents>();
         services.Configure<PullRequestOptions>(this.Configuration.GetSection(PullRequestOptions.SectionName));
         services.Configure<ResultOptions>(this.Configuration.GetSection(ResultOptions.SectionName));

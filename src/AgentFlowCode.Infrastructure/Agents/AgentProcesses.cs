@@ -9,7 +9,11 @@ using AgentFlowCode.Domain;
 /// <param name="GitDirectory">Git directory of the repository, readable for the program.</param>
 /// <param name="Harness">The coding agent; null for a command.</param>
 /// <param name="Text">The briefing of the agent, or the command line for the shell.</param>
-public sealed record AgentRequest(string Worktree, string GitDirectory, string? Harness, string Text, bool MayWrite, bool MayUseShell, AgentConnection? Connection = null);
+public sealed record AgentRequest(string Worktree, string GitDirectory, string? Harness, string Text, bool MayWrite, bool MayUseShell, AgentConnection? Connection = null)
+{
+    /// <summary>Labels the runner must have.</summary>
+    public IReadOnlyList<string> Needs { get; init; } = [];
+}
 
 /// <summary>The access a person chose (ADR 0053); null leaves it to the settings of the server.</summary>
 /// <param name="BaseUrl">Address of the endpoint, for <see cref="AccessBy.Endpoint"/>.</param>
@@ -42,6 +46,10 @@ public interface IAgentProcesses
 public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IAgentProcesses
 {
     private const int NoGroup = 65534;
+
+    /// <summary>The runner that came with the control: the container next to it, or this process.</summary>
+    public static IAgentProcesses BuiltIn(CodingAgentOptions options) =>
+        options.Socket.Length > 0 ? new RemoteAgentProcesses(options.Socket) : new LocalAgentProcesses(options);
 
     /// <summary>Everything else of our environment, such as connection strings, stays out.</summary>
     internal static readonly string[] BasicEnvironment =
