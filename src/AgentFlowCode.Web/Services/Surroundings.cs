@@ -58,7 +58,7 @@ public static class Surroundings
                 bad is not null ? NodeState.Bad : states.Count > 0 ? NodeState.Good : NodeState.Unknown,
                 bad is { IsReachable: false } ? "down" : bad is not null ? "error" : states.Count > 0 ? $"{states.Max(s => s.Milliseconds)} ms" : "not checked",
                 host.Key, "api", LinkOf(host.First().BaseUrl),
-                host.Any(s => s.IsDefault) ? [("Default for steps without an endpoint, and for the conversation", "workflows")] : [],
+                host.Any(s => s.IsDefault) ? [("Default for steps that name no inference server, and for the conversation", "workflows")] : [],
                 [.. host.SelectMany(s => new[] { ("Base URL", s.BaseUrl), ("Default model", s.DefaultModel), ("Key variable", s.ApiKeyEnvVar ?? "none") }).Distinct(),
                     .. states.Count > 0 ? new[] { ("Models served", states.Sum(s => s.Models.Count).ToString(System.Globalization.CultureInfo.InvariantCulture)) } : []],
                 bad?.Problem, ("Configure", "ai")));

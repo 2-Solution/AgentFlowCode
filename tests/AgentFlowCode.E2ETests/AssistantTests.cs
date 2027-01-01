@@ -50,7 +50,7 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await page.Keyboard.PressAsync("Escape");
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Add", Exact = true }).ClickAsync();
-        await side.GetByText("Model endpoint").ClickAsync();
+        await side.GetByText("Inference server").ClickAsync();
         await Expect(side.Locator("input").First).ToBeVisibleAsync();
         await LooksRightAsync(page);
         await page.Keyboard.PressAsync("Escape");

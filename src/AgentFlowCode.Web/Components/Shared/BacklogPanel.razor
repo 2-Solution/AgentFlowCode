@@ -69,6 +69,9 @@
 
     [Parameter] public IReadOnlyList<WorkflowSummaryDto> Workflows { get; set; } = [];
 
+    /// <summary>What a new one starts with: kind and id of the connection, and the key.</summary>
+    [Parameter] public (string Kind, Guid Connection, string Key)? Proposed { get; set; }
+
     private static readonly string[] Sources =
         ["local", "github", "gitlab", "azureDevOps", "gitea", "jira", "linear", "youTrack", "openProject", "redmine", "serviceNow", "webhook"];
 
@@ -95,6 +98,10 @@
         {
             (_name, _source, _key, _connection, _workflow, _writes, _linked) =
                 (b.Name, Spelled(b.SourceType), b.ProjectKey ?? "", b.ConnectionId ?? Guid.Empty, b.DefaultWorkflowId ?? Guid.Empty, b.WritesBack, [.. b.RepositoryIds]);
+        }
+        else if (Proposed is { } proposed)
+        {
+            (_source, _connection, _key, _name) = (Spelled(proposed.Kind), proposed.Connection, proposed.Key, proposed.Key);
         }
     }
 

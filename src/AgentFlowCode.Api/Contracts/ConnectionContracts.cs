@@ -48,3 +48,13 @@ public sealed record ResponsibilitiesResponse(
 public sealed record InboxTicket(string? Id, string? Title = null, string? Description = null, string? Type = null, IReadOnlyList<string>? Labels = null, string? State = null);
 
 public sealed record InboxAnswer(string Id, bool IsNew, Guid? TaskId);
+
+/// <param name="Name">What a backlog takes as its key.</param>
+/// <param name="Address">Address of a repository; null for a project of a tracker.</param>
+/// <param name="HasTickets">A backlog can read it.</param>
+/// <param name="IsReadOnly">The account may surely not write.</param>
+public sealed record ConnectionPlaceDto(string Name, string? Title, string? Address, bool HasTickets, bool IsReadOnly);
+
+/// <param name="IsListed">False when this kind of connection has nothing to list.</param>
+/// <param name="IsComplete">False when the account reaches more.</param>
+public sealed record ConnectionContentDto(bool IsListed, string? Account, IReadOnlyList<ConnectionPlaceDto> Places, bool IsComplete, string? Problem);

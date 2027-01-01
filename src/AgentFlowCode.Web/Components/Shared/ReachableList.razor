@@ -1,0 +1,58 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@* What the account of a connection reaches, and who uses it already (ADR 0055). *@
+<h3>What this account reaches</h3>
+@if (Content is null)
+{
+    <p class="hint" role="status">Asking ...</p>
+}
+else if (Content.Problem is not null)
+{
+    <p class="hint">@Content.Problem</p>
+}
+else
+{
+    <p class="hint">@(Content.Account is null ? "" : $"Signed in as {Content.Account}. ")@Content.Places.Count @(Content.Places.Count == 1 ? "entry" : "entries")@(Content.IsComplete ? "" : ", and more that are not listed").</p>
+    @if (Content.Places.Count > Shown)
+    {
+        <input class="af-input" aria-label="Search" placeholder="Search" @bind="_search" @bind:event="oninput" />
+    }
+    @if (MayAdd && Projects.Count > 1)
+    {
+        <label for="reach-project">Use it in</label>
+        <select id="reach-project" class="af-input" value="@Project" @onchange="e => _project = Guid.Parse((string)e.Value!)">@foreach (var project in Projects) { <option value="@project.Id">@project.Name</option> }</select>
+    }
+    <ul class="net-items">
+        @foreach (var place in Found.Take(Shown))
+        {
+            var used = UsedBy(place);
+            <li @key="@(place.Name + place.Address)">
+                <span><strong>@place.Name</strong>@if (place.Title is not null && place.Title != place.Name) { <text> @place.Title</text> }
+                    <br /><span class="hint">@(place.Address is null ? "Tickets" : place.HasTickets ? "Code and tickets" : "Code")@(place.IsReadOnly ? ", read only" : "")@(used.Count > 0 ? $", used by {string.Join(", ", used)}" : "")</span></span>
+                @if (MayAdd && Projects.Count > 0) { <button type="button" class="btn btn-small" aria-label="Use @place.Name" @onclick="() => OnUse.InvokeAsync((place, Project))">Use</button> }
+            </li>
+        }
+    </ul>
+    @if (Found.Count() > Shown) { <p class="hint">@(Found.Count() - Shown) more; search for them.</p> }
+}
+
+@code {
+    private const int Shown = 12;
+    private string _search = "";
+    private Guid _project;
+
+    [Parameter] public ConnectionContentDto? Content { get; set; }
+
+    /// <summary>The projects that may use the connection.</summary>
+    [Parameter] public IReadOnlyList<PersonDto> Projects { get; set; } = [];
+
+    [Parameter] public Func<ConnectionPlaceDto, IReadOnlyList<string>> UsedBy { get; set; } = _ => [];
+
+    [Parameter] public EventCallback<(ConnectionPlaceDto Place, Guid Project)> OnUse { get; set; }
+
+    private bool MayAdd => OnUse.HasDelegate;
+
+    private Guid Project => Projects.Any(p => p.Id == _project) ? _project : Projects[0].Id;
+
+    private IEnumerable<ConnectionPlaceDto> Found => Content!.Places.Where(p => $"{p.Name} {p.Title}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+}

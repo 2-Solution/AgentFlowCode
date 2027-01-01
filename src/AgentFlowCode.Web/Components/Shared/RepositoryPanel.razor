@@ -33,6 +33,9 @@
     /// <summary>Null makes a new one.</summary>
     [Parameter] public ProjectRepositoryDto? Repository { get; set; }
 
+    /// <summary>What a new one starts with: kind and id of the connection, and the address.</summary>
+    [Parameter] public (string Kind, Guid Connection, string Address)? Proposed { get; set; }
+
     private bool IsPath => _source == "git" && _location.Trim().Length > 0 && !_location.Contains(':');
 
     private string AddressForm => _source switch
@@ -50,6 +53,11 @@
         if (Repository is { } r)
         {
             (_name, _source, _location, _branch, _connection, _named) = (r.Name, r.SourceType == "LocalGit" ? "git" : Spelled(r.SourceType), r.Location, r.DefaultBranch ?? "", r.ConnectionId ?? Guid.Empty, true);
+        }
+        else if (Proposed is { } proposed)
+        {
+            (_source, _connection, _location) = (Spelled(proposed.Kind), proposed.Connection, proposed.Address);
+            NameIt();
         }
     }
 

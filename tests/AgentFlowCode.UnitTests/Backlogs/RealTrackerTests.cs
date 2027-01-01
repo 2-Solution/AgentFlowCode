@@ -72,6 +72,21 @@ public sealed class RealTrackerTests
     }
 
     [Theory]
+    [InlineData(ConnectionKind.Gitea, "GITEA", "ada/web", "ada")]
+    [InlineData(ConnectionKind.Gitea, "FORGEJO", "ada/web", "ada")]
+    [InlineData(ConnectionKind.Redmine, "REDMINE", "shop", "admin")]
+    [InlineData(ConnectionKind.OpenProject, "OPENPROJECT", "shop", null)]
+    [InlineData(ConnectionKind.YouTrack, "YOUTRACK", "SHOP", null)]
+    public async Task AnAccount_TellsWhatItReaches(ConnectionKind kind, string server, string name, string? account)
+    {
+        var connection = new Connection { Kind = kind, Address = Address(server), CredentialEnvVar = $"AFC_TEST_{server}_TOKEN" };
+        var content = (await new ConnectionContents(this.clients).ReadAsync(connection, this.token))!;
+        (content.Problem, content.IsComplete).ShouldBe((null, true));
+        content.Account.ShouldBe(account ?? content.Account.ShouldNotBeNull());
+        content.Places.Single(p => p.Name == name).HasTickets.ShouldBeTrue();
+    }
+
+    [Theory]
     [InlineData("GITEA")]
     [InlineData("FORGEJO")]
     public async Task APullRequest_IsOpenedReviewedAndMerged(string server)

@@ -32,7 +32,7 @@ public sealed partial class ConversationService(
 
     private static readonly JsonElement ShowSchema = AppTool.SchemaOf(
     [
-        new("kind", "string", "What to show. ai: which work runs on which agent or model. resources: hosts, endpoints, code hosts and stages.", OneOf: Kinds),
+        new("kind", "string", "What to show. ai: which work runs on which agent or model. resources: hosts, inference servers, code hosts and stages.", OneOf: Kinds),
         new("id", "id", "Id of the task, project or workflow; not for ai and resources.", true),
     ]);
 

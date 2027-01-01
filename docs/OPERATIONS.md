@@ -21,12 +21,12 @@ How to set up, update, go back and look for faults. Settings are explained in
    lives only in a running container is lost with the next deploy.
 2. `docker compose up -d --wait`, then open the UI. The first administrator is created with
    the setup code from the log of `api`. Do that at once: until then the code is enough.
-3. Register a model endpoint on the page "AI" ("Add"). The default one also answers in the conversation,
+3. Register an inference server on the page "AI" ("Add"). The default one also answers in the conversation,
    so it has to support tools.
-4. Add the agents there and choose how each reaches a model: one of the endpoints (no account
+4. Add the agents there and choose how each reaches a model: one of these servers (no account
    needed), an API key, or the account of its provider, signed in once with
    `docker compose exec agents agent-login claude|codex|copilot|gemini|opencode`.
-   The agents reach only what their proxy allows; for an endpoint on another host add it to
+   The agents reach only what their proxy allows; for one on another host add it to
    `docker/agents/squid.conf`. The page tells when it is blocked (ADR 0053).
 5. Connect the code host under "Resources" with a token that may write, and choose it at the
    repository of the project. Runs fetch, push and merge with it (ADR 0058).

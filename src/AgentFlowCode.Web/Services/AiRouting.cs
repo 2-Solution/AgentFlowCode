@@ -86,5 +86,5 @@ public static class AiRouting
 
     private static string KeyOf(WorkflowNodeSpec node, string? endpoint) =>
         CodingHarness.IsKnown(node.Harness) ? "agent:" + node.Harness.ToLowerInvariant()
-        : node.Harness == "inference" ? "model:" + (node.Inference ?? endpoint ?? "default endpoint") : Stub;
+        : node.Harness == "inference" ? "model:" + (node.Inference ?? endpoint ?? "default inference server") : Stub;
 }
