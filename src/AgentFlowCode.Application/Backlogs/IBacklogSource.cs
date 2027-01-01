@@ -15,10 +15,8 @@ public interface IBacklogSource
 }
 
 /// <summary>Outcome of reading a backlog: items plus the connection state.</summary>
-public sealed record BacklogItemsResult(bool Connected, string State, IReadOnlyList<BacklogItem> Items);
-
-/// <summary>
-/// Thrown by the connector stubs that are not implemented yet; the API maps
-/// it to the "not connected yet" state instead of an error.
-/// </summary>
-public sealed class ConnectorNotConnectedException(string message) : Exception(message);
+public sealed record BacklogItemsResult(bool Connected, string State, IReadOnlyList<BacklogItem> Items)
+{
+    /// <summary>True when these are all open items, so a missing one is closed at the source.</summary>
+    public bool IsComplete { get; init; }
+}

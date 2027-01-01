@@ -44,13 +44,19 @@
                         <pre>@Description</pre>
                     }
                     break;
+                case "Context":
+                    <RunContextView Run="Run" />
+                    break;
+                case "Results":
+                    <RunResultsView Run="Run" />
+                    break;
                 case "Questions":
                     @foreach (var question in Run.Questions.OrderByDescending(q => q.AskedAt))
                     {
                         <div class="details-question">
                             <span class="muted">@Run.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId)?.Title</span>
                             <strong>@question.Prompt</strong>
-                            <span>@(question.Answer ?? "Not answered yet")@(question.AutoAnswered ? " (by default)" : "")</span>
+                            <span>@(question.Answer ?? "Not answered yet")@(question.AutoAnswered ? " (by default)" : question.AnsweredBy is null ? "" : $" ({question.AnsweredBy})")</span>
                         </div>
                     }
                     @if (Run.Questions.Count == 0)
@@ -76,7 +82,7 @@
 </div>
 
 @code {
-    private static readonly string[] Tabs = ["Step", "Questions", "Events"];
+    private static readonly string[] Tabs = ["Step", "Results", "Context", "Questions", "Events"];
 
     [Parameter, EditorRequired] public RunDto Run { get; set; } = null!;
 

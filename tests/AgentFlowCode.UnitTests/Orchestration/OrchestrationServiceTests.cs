@@ -34,6 +34,79 @@ public sealed class OrchestrationServiceTests
             NullLogger<OrchestrationService>.Instance);
     }
 
+    /// <summary>Issue #30: a restart at every question, and the run still ends the same way.</summary>
+    [Fact]
+    public async Task Restart_KeepsFinishedSteps_AndTheOpenQuestionCanBeAnswered()
+    {
+        var run = await this.StartRunAsync(AgentFlowCode.Application.SampleWorkflows.AgentFlowDefault);
+        var answered = 0;
+        while (run.State != RunState.Completed)
+        {
+            await WaitForAsync(() => run.State is RunState.WaitingForUser or RunState.Completed or RunState.Failed);
+            run.State.ShouldNotBe(RunState.Failed, run.ErrorMessage);
+            if (run.Questions.FirstOrDefault(q => q.Answer is null) is not { } question)
+            {
+                continue;
+            }
+
+            var steps = (await this.persistence.ListStepsAsync(run.Id)).Count;
+            var iterations = run.NodeRuns.Select(n => (n.NodeId, n.State, n.Iteration)).ToList();
+            var restarted = this.NewService();
+            await restarted.ResumeOpenRunsAsync();
+
+            // The first approval is sent back once, so a loop is played again, too.
+            var choice = question.NodeId == "requirements-approval" && answered++ == 0 ? "Keep the old API" :
+                System.Text.Json.JsonSerializer.Deserialize<string[]>(question.ChoicesJson)![0];
+            await AnswerWhenReadyAsync(restarted, run.Id, question.Id, choice);
+
+            (await this.persistence.ListStepsAsync(run.Id)).Take(steps).Count().ShouldBe(steps);
+            iterations.Count(n => n.State == NodeRunState.WaitingForUser).ShouldBe(1);
+            await WaitForAsync(() => run.State == RunState.Completed || run.Questions.Any(q => q.Answer is null));
+        }
+
+        var journal = await this.persistence.ListStepsAsync(run.Id);
+        journal.Select(s => (s.NodeId, s.Number)).ShouldBeUnique();
+        journal.Count(s => s.NodeId == "implementer").ShouldBe(1);
+        run.Questions.Select(q => q.Id).ShouldBeUnique();
+        run.NodeRuns.ShouldAllBe(n => n.State == NodeRunState.Completed);
+        journal.Single(s => s.NodeId == "implementer").Briefing.ShouldContain("Keep the old API");
+        answered.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Resume_OfARunWithoutJournal_IsRefusedWithAReason()
+    {
+        var run = await this.StartRunAsync(AgentFlowCode.Application.SampleWorkflows.ArchitectImplementerReviewer);
+        await WaitForAsync(() => run.State == RunState.WaitingForUser);
+        run.WorkflowYaml = string.Empty;
+
+        await this.NewService().ResumeOpenRunsAsync();
+
+        run.State.ShouldBe(RunState.Failed);
+        run.ErrorMessage.ShouldNotBeNull().ShouldContain("start a new one");
+    }
+
+    private OrchestrationService NewService() => new(
+        new MafWorkflowFactory(new StubInferenceClientFactory()), new EmptyInferenceRegistry(), this.persistence, this.broadcaster,
+        NullLogger<OrchestrationService>.Instance);
+
+    /// <summary>The replay needs a moment to reach the question.</summary>
+    private static async Task AnswerWhenReadyAsync(OrchestrationService service, Guid runId, Guid questionId, string answer)
+    {
+        for (var i = 0; ; i++)
+        {
+            try
+            {
+                await service.AnswerQuestionAsync(runId, questionId, answer);
+                return;
+            }
+            catch (InvalidOperationException) when (i < 100)
+            {
+                await Task.Delay(20);
+            }
+        }
+    }
+
     [Fact]
     public async Task StartRun_AutoMode_CompletesAllNodesWithoutInteraction()
     {
@@ -488,6 +561,89 @@ public sealed class OrchestrationServiceTests
             using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             this.Prompts.Enqueue(body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
             var json = System.Text.Json.JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = answers[this.Prompts.Count - 1] } } } });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }
+    }
+
+    [Fact]
+    public async Task RealAgents_GetTheTask_TheApprovedPlan_AndTheHandOvers()
+    {
+        // Issue #24 / ADR 0033: the run started with the title only and each
+        // step saw nothing but the answer before it.
+        var handler = new RoleHandler();
+        var system = new InferenceSystem { Name = "s", Type = "openai-compatible", BaseUrl = "http://inference.local/v1", DefaultModel = "m" };
+        var service = new OrchestrationService(
+            new MafWorkflowFactory(new FixedClientFactory(handler)), new FixedInferenceRegistry(system),
+            this.persistence, this.broadcaster, NullLogger<OrchestrationService>.Instance);
+        var run = await this.StartRunAsync(service, SampleWorkflows.AgentFlowDefault.Replace("harness: stub", "harness: openai-compatible", StringComparison.Ordinal));
+
+        await service.AnswerQuestionAsync(run.Id, (await WaitForQuestionAsync(run, "architect")).Id, "Per user");
+        await service.AnswerQuestionAsync(run.Id, (await WaitForQuestionAsync(run, "requirements-approval")).Id, "Cover refunds too");
+        await WaitUntilAsync(() => run.Questions.Count(q => q.NodeId == "requirements-approval") == 2);
+        await service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "approve");
+        await WaitForQuestionAsync(run, "ready-for-pr");
+
+        var calls = handler.Calls.ToList();
+        calls.ShouldAllBe(c => c.Brief.Contains("Unit test task", StringComparison.Ordinal));
+        calls.Skip(1).ShouldAllBe(c => c.Brief.Contains("Lock per what? -> Per user", StringComparison.Ordinal));
+
+        var revision = calls.Last(c => c.Role == "Architect");
+        revision.Brief.ShouldContain("Cover refunds too");
+        revision.Brief.ShouldNotContain("# Approved plan");
+
+        var fix = calls.Last(c => c.Role == "Implementer").Brief;
+        calls.Count(c => c.Role == "Implementer").ShouldBe(2);
+        fix.ShouldContain("# Approved plan\n\nPLAN 3");
+        fix.ShouldContain("# Your own last result\n\nCODE 1");
+        fix.ShouldContain("[blocking] Broken");
+        fix.ShouldContain("steps in order");
+        fix.ShouldNotContain("PLAN 2");
+
+        var verification = calls.Last();
+        verification.Role.ShouldBe("Architect and verify");
+        verification.Brief.ShouldContain("# Latest result of implementer\n\nCODE 2");
+        verification.Brief.ShouldNotContain("CODE 1");
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++)
+        {
+            await Task.Delay(25);
+        }
+
+        condition().ShouldBeTrue();
+    }
+
+    private sealed class RoleHandler : HttpMessageHandler
+    {
+        private int plans;
+        private int codes;
+        private int reviews;
+
+        public System.Collections.Concurrent.ConcurrentQueue<(string Role, string Brief)> Calls { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var messages = body.RootElement.GetProperty("messages");
+            var system = messages[0].GetProperty("content").GetString()!;
+            var role = new[] { "Architect and verify", "Architect", "Orchestrator", "Implementer", "Code Reviewer", "Security Reviewer" }
+                .First(r => system.StartsWith($"You are the {r}", StringComparison.Ordinal));
+            this.Calls.Enqueue((role, messages[1].GetProperty("content").GetString()!));
+            var answer = role switch
+            {
+                "Architect" when Interlocked.Increment(ref this.plans) == 1 =>
+                    "DRAFT\n```agent-question\n{\"question\":\"Lock per what?\",\"choices\":[{\"label\":\"Per user\"},{\"label\":\"Per address\"}]}\n```",
+                "Architect" => $"PLAN {this.plans}",
+                "Orchestrator" => "LONG TEXT\n```handoff\nResult: steps in order\n```",
+                "Implementer" => $"CODE {Interlocked.Increment(ref this.codes)}",
+                "Code Reviewer" when Interlocked.Increment(ref this.reviews) == 1 =>
+                    "R\n```review-findings\n{\"findings\":[{\"title\":\"Broken\",\"blocking\":true}]}\n```",
+                "Code Reviewer" or "Security Reviewer" => "R\n```review-findings\n{\"findings\":[]}\n```",
+                _ => "VERIFIED",
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = answer } } } });
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }
     }

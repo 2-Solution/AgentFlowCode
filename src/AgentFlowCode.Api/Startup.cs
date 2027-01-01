@@ -1,5 +1,12 @@
 namespace AgentFlowCode.Api;
 
+using AgentFlowCode.Api.Security;
+using AgentFlowCode.Application.Users;
+using AgentFlowCode.Infrastructure.Backlogs;
+using AgentFlowCode.Infrastructure.Users;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using AgentFlowCode.Infrastructure.Agents;
 using AgentFlowCode.Api.Filesystem;
 using AgentFlowCode.Api.Hubs;
 using AgentFlowCode.Api.Services;
@@ -8,7 +15,9 @@ using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.Orchestration;
+using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Application.Stores;
+using AgentFlowCode.Infrastructure.Stages;
 using AgentFlowCode.Application.WorkflowDerivation;
 using AgentFlowCode.Domain;
 using AgentFlowCode.Application.WorkflowModeling;
@@ -31,23 +40,53 @@ public sealed class Startup(IConfiguration configuration)
     {
         services.AddControllers()
             .AddJsonOptions(options => options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
+        // Everything needs a sign-in; what does not says so itself (ADR 0040).
+        services.Configure<SignInOptions>(this.Configuration.GetSection(SignInOptions.SectionName));
+        services.Configure<LdapOptions>(this.Configuration.GetSection(LdapOptions.SectionName));
+        services.AddSingleton<IUserStore, EfUserStore>();
+        services.AddSingleton<ILdapDirectory, LdapDirectory>();
+        services.AddSingleton<SignInService>();
+        services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
+        services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
         services.AddSignalR();
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen();
         services.AddHealthChecks();
 
-        services.AddCors(options => options.AddDefaultPolicy(policy => policy
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials()));
-
         // Application services.
         services.AddSingleton(new StubAgentOptions(
             TimeSpan.FromSeconds(this.Configuration.GetValue("StubAgents:DelaySeconds", 0.0)),
             this.Configuration.GetValue("StubAgents:BlockingReviewRounds", 0)));
+        services.Configure<CodingAgentOptions>(this.Configuration.GetSection(CodingAgentOptions.SectionName));
+        services.AddSingleton<ICodingAgents, CodingAgents>();
+        services.Configure<PullRequestOptions>(this.Configuration.GetSection(PullRequestOptions.SectionName));
+        services.Configure<ResultOptions>(this.Configuration.GetSection(ResultOptions.SectionName));
+        services.AddSingleton<IRunResults, RunResults>();
+        services.AddSingleton<PullRequests>();
+        services.AddSingleton<IPullRequests>(p => p.GetRequiredService<PullRequests>());
+        services.AddSingleton<IPipelines>(p => p.GetRequiredService<PullRequests>());
+
+        // Stages (ADR 0043).
+        services.Configure<StageOptions>(this.Configuration.GetSection(StageOptions.SectionName));
+        services.AddSingleton<IStageStore, EfStageStore>();
+        services.AddSingleton<IStageAccess, StageAccess>();
+        services.AddSingleton<StageTools>();
+        var stageOptions = this.Configuration.GetSection(StageOptions.SectionName).Get<StageOptions>() ?? new StageOptions();
+        services.AddSingleton(SystemStepOptions.Default with { HealthTimeout = TimeSpan.FromMinutes(stageOptions.HealthMinutes) });
+        services.AddHttpClient(StageAccess.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+            client.MaxResponseContentBufferSize = 5_000_000;
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }); // A test stage must not lead to production.
+        services.AddHttpClient(PullRequests.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<IMafWorkflowFactory, MafWorkflowFactory>();
         services.AddSingleton<WorkflowLoader>();
-        services.AddSingleton<IOrchestrationService, OrchestrationService>();
+        services.AddSingleton<OrchestrationService>();
+        services.AddSingleton<IOrchestrationService>(provider => provider.GetRequiredService<OrchestrationService>());
+        services.AddHostedService<RunRecovery>();
         services.AddSingleton<IRunEventBroadcaster, SignalRunEventBroadcaster>();
 
         // Catalog stores (EF Core, ADR 0011).
@@ -78,6 +117,19 @@ public sealed class Startup(IConfiguration configuration)
         // Project task automation (ADR 0023): mirrors fetched backlog items
         // and attaches one task per qualifying item.
         services.AddSingleton<BacklogTaskAutomation>();
+        services.AddSingleton<BacklogMirror>();
+        services.AddSingleton<IBacklogPlanStore, EfBacklogPlanStore>();
+        services.AddSingleton<BacklogDesk>();
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<BacklogServices>(provider) with
+        {
+            PollInterval = TimeSpan.FromSeconds(this.Configuration.GetValue("Backlogs:PollSeconds", 5.0)),
+        });
+        services.AddSingleton<ITrackers, Trackers>();
+        services.AddHttpClient(TrackerToken.HttpClientName, client =>
+        {
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("AgentFlowCode");
+            client.Timeout = TimeSpan.FromSeconds(20);
+        });
 
         // Repo-derived workflow preview (ADR 0020): heuristic scanner, the
         // optional LLM refinement pass over the configured default inference
@@ -116,6 +168,8 @@ public sealed class Startup(IConfiguration configuration)
         // SQLite and PostgreSQL stay on one definition.
         this.MigrateDatabase(app);
 
+        app.ApplicationServices.GetRequiredService<SignInService>().AnnounceSetupAsync(CancellationToken.None).GetAwaiter().GetResult();
+
         // Seed the workflow catalog with the built-in samples when empty
         // (the AgentFlow default workflow among them).
         this.SeedSampleWorkflows(app);
@@ -126,15 +180,15 @@ public sealed class Startup(IConfiguration configuration)
             app.UseSwaggerUI();
         }
 
-        app.UseCors();
         app.UseRouting();
+        app.UseAuthentication();
         app.UseAuthorization();
 
         app.UseEndpoints(endpoints =>
         {
             endpoints.MapControllers();
             endpoints.MapHub<RunsHub>("/hubs/runs");
-            endpoints.MapHealthChecks("/health");
+            endpoints.MapHealthChecks("/health").AllowAnonymous();
         });
     }
 

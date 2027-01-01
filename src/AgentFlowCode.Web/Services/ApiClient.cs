@@ -13,8 +13,45 @@ public sealed class WorkflowValidationException(IReadOnlyList<string> errors)
 /// <summary>
 /// Typed HTTP client for the AgentFlowCode API.
 /// </summary>
-public sealed class ApiClient(HttpClient http)
+public sealed class ApiClient
 {
+    private readonly HttpClient http;
+
+    public ApiClient(HttpClient http, SessionToken? session = null)
+    {
+        this.http = http;
+
+        // The sign-in of a page is known before its services are created, so this does not wait.
+        if (session?.GetAsync().GetAwaiter().GetResult() is { } token)
+        {
+            http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        }
+    }
+
+    // ------------------------------------------------------------ users
+
+    public async Task<UserDto> GetMeAsync(CancellationToken cancellationToken = default) =>
+        (await http.GetFromJsonAsync<UserDto>("api/auth/me", cancellationToken))!;
+
+    public async Task<IReadOnlyList<UserDto>> ListUsersAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<UserDto>>("api/users", cancellationToken) ?? [];
+
+    public Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync("api/auth/password", request, cancellationToken));
+
+    public Task CreateUserAsync(CreateUserRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync("api/users", request, cancellationToken));
+
+    public Task UpdateUserAsync(Guid id, UpdateUserRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PutAsJsonAsync($"api/users/{id}", request, cancellationToken));
+
+    private static async Task SendAsync(Task<HttpResponseMessage> sending)
+    {
+        using var response = await sending;
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
     // ------------------------------------------------------------ catalog
 
     public async Task<IReadOnlyList<WorkflowSummaryDto>> ListWorkflowsAsync(CancellationToken cancellationToken = default)
@@ -44,13 +81,27 @@ public sealed class ApiClient(HttpClient http)
             ?? throw new InvalidOperationException("Empty response while creating a workflow.");
     }
 
-    public async Task<WorkflowDetailDto> UpdateWorkflowAsync(Guid id, SaveWorkflowRequest request, CancellationToken cancellationToken = default)
+    public async Task<WorkflowDetailDto> UpdateWorkflowAsync(Guid id, SaveWorkflowRequest request, int basedOn, CancellationToken cancellationToken = default)
     {
-        var response = await http.PutAsJsonAsync($"api/workflows/{id}", request, cancellationToken);
+        var response = await http.PutAsJsonAsync($"api/workflows/{id}?basedOn={basedOn}", request, cancellationToken);
         await EnsureNotValidationProblemAsync(response);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken)
             ?? throw new InvalidOperationException("Empty response while updating a workflow.");
+    }
+
+    public async Task<IReadOnlyList<WorkflowRevisionDto>> ListWorkflowRevisionsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<WorkflowRevisionDto>>($"api/workflows/{id}/revisions", cancellationToken) ?? [];
+
+    public async Task<WorkflowRevisionDto> GetWorkflowRevisionAsync(Guid id, int number, CancellationToken cancellationToken = default) =>
+        (await http.GetFromJsonAsync<WorkflowRevisionDto>($"api/workflows/{id}/revisions/{number}", cancellationToken))!;
+
+    public async Task<WorkflowDetailDto> RestoreWorkflowRevisionAsync(Guid id, int number, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsync($"api/workflows/{id}/revisions/{number}/restore", null, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken))!;
     }
 
     /// <summary>Saves the moved cards of a workflow (ADR 0032).</summary>
@@ -95,9 +146,9 @@ public sealed class ApiClient(HttpClient http)
         return await response.Content.ReadFromJsonAsync<WorkflowSpec>(cancellationToken);
     }
 
-    public async Task<WorkflowDetailDto> UpdateWorkflowSpecAsync(Guid id, WorkflowSpec spec, CancellationToken cancellationToken = default)
+    public async Task<WorkflowDetailDto> UpdateWorkflowSpecAsync(Guid id, WorkflowSpec spec, int basedOn, CancellationToken cancellationToken = default)
     {
-        var response = await http.PutAsJsonAsync($"api/workflows/{id}/spec", spec, cancellationToken);
+        var response = await http.PutAsJsonAsync($"api/workflows/{id}/spec?basedOn={basedOn}", spec, cancellationToken);
         await EnsureNotValidationProblemAsync(response);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken)
@@ -204,6 +255,27 @@ public sealed class ApiClient(HttpClient http)
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<Application.Execution.RunResultFile>> ListResultsAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<Application.Execution.RunResultFile>>($"api/tasks/{taskId}/runs/{runId}/results", cancellationToken) ?? [];
+
+    public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
+
+    public async Task<StageStateDto?> GetStageStateAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<StageStateDto>($"api/projects/{projectId}/stages/{stageId}/state", cancellationToken);
+
+    public async Task SaveStageAsync(Guid projectId, StageDto stage, CancellationToken cancellationToken = default)
+    {
+        var response = stage.Id == Guid.Empty
+            ? await http.PostAsJsonAsync($"api/projects/{projectId}/stages", stage, cancellationToken)
+            : await http.PutAsJsonAsync($"api/projects/{projectId}/stages/{stage.Id}", stage, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task DeleteStageAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
+        (await http.DeleteAsync($"api/projects/{projectId}/stages/{stageId}", cancellationToken)).EnsureSuccessStatusCode();
 
     public async Task<ProjectRepositoryDto> AddRepositoryAsync(Guid projectId, SaveRepositoryRequest request, CancellationToken cancellationToken = default)
     {
@@ -406,6 +478,38 @@ public sealed class ApiClient(HttpClient http)
         return await response.Content.ReadFromJsonAsync<BacklogItemDto>(cancellationToken);
     }
 
+    public Task<TaskCreatedResponse> StartBacklogRunAsync(Guid projectId, Guid backlogId, Guid workflowId, CancellationToken cancellationToken = default) =>
+        ReadAsync<TaskCreatedResponse>(http.PostAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}/runs", new StartBacklogRunRequest(workflowId, null), cancellationToken));
+
+    public Task<BacklogItemDto> PlanItemAsync(Guid projectId, Guid backlogId, Guid itemId, PlanItemRequest request, CancellationToken cancellationToken = default) =>
+        ReadAsync<BacklogItemDto>(http.PutAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/plan", request, cancellationToken));
+
+    public Task<BacklogItemDto> SetItemStateAsync(Guid projectId, Guid backlogId, Guid itemId, string state, CancellationToken cancellationToken = default) =>
+        ReadAsync<BacklogItemDto>(http.PutAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/state", new SetItemStateRequest(state), cancellationToken));
+
+    public async Task<IReadOnlyList<BacklogChangeDto>> ListBacklogChangesAsync(Guid projectId, Guid backlogId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<BacklogChangeDto>>($"api/projects/{projectId}/backlogs/{backlogId}/changes", cancellationToken) ?? [];
+
+    public async Task<IReadOnlyList<BacklogProgressDto>> GetBacklogProgressAsync(Guid taskId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<BacklogProgressDto>>($"api/tasks/{taskId}/backlog", cancellationToken) ?? [];
+
+    public async Task<BacklogPlanDto?> GetPlanAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.GetAsync($"api/tasks/{taskId}/runs/{runId}/plan", cancellationToken);
+        return response.StatusCode == System.Net.HttpStatusCode.NotFound ? null : await ReadAsync<BacklogPlanDto>(Task.FromResult(response));
+    }
+
+    public Task<BacklogPlanDto> SavePlanAsync(Guid taskId, Guid runId, IReadOnlyList<Application.Backlogs.PlanEntry> entries, CancellationToken cancellationToken = default) =>
+        ReadAsync<BacklogPlanDto>(http.PutAsJsonAsync($"api/tasks/{taskId}/runs/{runId}/plan", new SavePlanRequest(entries), cancellationToken));
+
+    private static async Task<T> ReadAsync<T>(Task<HttpResponseMessage> sending)
+    {
+        var response = await sending;
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<T>() ?? throw new HttpRequestException("The server sent an empty answer.");
+    }
+
     public async Task<TaskCreatedResponse> CreateTaskAsync(CreateTaskRequest request, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync("api/tasks", request, cancellationToken);
@@ -430,6 +534,23 @@ public sealed class ApiClient(HttpClient http)
 
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<RunDto>(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RunStepDto>> ListRunStepsAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<RunStepDto>>($"api/tasks/{taskId}/runs/{runId}/steps", cancellationToken) ?? [];
+
+    /// <summary>Repeats the failed step; returns the reason when that is not possible.</summary>
+    public async Task<string?> ResumeRunAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsync($"api/tasks/{taskId}/runs/{runId}/resume", content: null, cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>(cancellationToken);
+            return problem?.Errors.FirstOrDefault() ?? "The run cannot go on.";
+        }
+
+        response.EnsureSuccessStatusCode();
+        return null;
     }
 
     public async Task<RunStartedResponse> StartRunAsync(Guid taskId, CancellationToken cancellationToken = default)
@@ -464,7 +585,7 @@ public sealed class ApiClient(HttpClient http)
 
     private static async Task EnsureNotValidationProblemAsync(HttpResponseMessage response)
     {
-        if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+        if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
         {
             var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>();
             throw new WorkflowValidationException(problem?.Errors ?? ["The request was rejected."]);

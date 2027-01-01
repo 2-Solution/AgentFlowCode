@@ -142,7 +142,49 @@ public static class SampleWorkflows
         ["Architect-Implementer-Reviewer (auto)"] = ArchitectImplementerReviewerAuto,
         ["Architect-Implementer-Reviewer (pause)"] = ArchitectImplementerReviewerPause,
         ["AgentFlow default workflow"] = AgentFlowDefault,
+        ["Plan backlog"] = PlanBacklog,
     };
+
+    /// <summary>Triage of a backlog, approval of the plan, then wave by wave (ADR 0046).</summary>
+    public const string PlanBacklog = """
+        kind: Workflow
+        id: plan-backlog
+        title: Plan backlog
+        trigger:
+          kind: OnBacklog
+        actions:
+          - kind: InvokeAgent
+            id: triage
+            title: Triage
+            agent:
+              name: triage
+              role: triage
+              harness: stub
+          - kind: InvokeAgent
+            id: approval
+            title: Approve plan
+            agent:
+              name: approval
+              role: approval
+              harness: stub
+            question:
+              prompt: Work off the backlog like this?
+              choices: [approve, revise]
+              default: approve
+              mode: ask
+              loopOn: revise
+              loopTarget: triage
+              maxLoops: 3
+          - kind: System
+            id: apply-plan
+            title: Apply plan
+            run: applyPlan
+          - kind: System
+            id: waves
+            title: Work off waves
+            run: startWaves
+            limit: 2
+        """;
 
     /// <summary>
     /// AgentFlow's fixed workflow (<c>default_workflow.py</c>), steps and

@@ -3,7 +3,8 @@ namespace AgentFlowCode.Application.WorkflowModeling;
 /// <summary>
 /// Parsed agent declaration of a workflow action.
 /// </summary>
-public sealed record AgentSpec(string Name, string Role, string Harness, string? InferenceSystem = null);
+public sealed record AgentSpec(string Name, string Role, string Harness, string? InferenceSystem = null,
+    IReadOnlyList<string>? Tools = null, string? Instructions = null);
 
 /// <summary>
 /// Parsed question declaration attached to a workflow action.
@@ -65,6 +66,14 @@ public sealed record WorkflowAction(
 {
     /// <summary>True when this action is a parallel fork block.</summary>
     public bool IsParallel => this.Branches is not null;
+
+    /// <summary>Set for a step the system does itself, without an agent (ADR 0035).</summary>
+    public SystemSpec? System { get; init; }
+
+    /// <summary>Where the run goes after this step (ADR 0042).</summary>
+    public StepFlow Flow { get; init; } = new();
+
+    public bool IsDecision => this.Agent?.Role == WorkflowNodeSpec.DecisionRole;
 }
 
 /// <summary>

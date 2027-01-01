@@ -134,7 +134,8 @@ code, .mono {
    MainLayout.razor.css; only the content container lives here. */
 
 .af-container {
-    max-width: 1100px;
+    /* Lists use wide windows; running text keeps a readable line. */
+    max-width: 1600px;
     margin: 0 auto;
     padding: var(--space-6);
 }
@@ -736,3 +737,532 @@ textarea.af-input {
     margin-top: var(--space-4);
     padding-top: var(--space-2);
 }
+
+/* Selecting steps in the workflow designer (issue #31). */
+.canvas-frame {
+    position: absolute;
+    border: 1px dashed var(--accent);
+    background: var(--accent-soft);
+    pointer-events: none;
+}
+
+.flow-viewport.is-selecting,
+.flow-viewport.is-selecting:active {
+    cursor: crosshair;
+}
+
+tr.is-clickable {
+    cursor: pointer;
+}
+
+.af-container p {
+    max-width: 90ch;
+}
+
+.card > .section-label:first-child,
+.wf-panel .section-label:first-child {
+    margin-top: 0;
+}
+
+/* Workflow designer (issue #33): one bar on top, the rest of the window is
+   for the work; only the panels scroll. */
+.af-container:has(> .wf-designer) {
+    max-width: none;
+    padding: var(--space-4);
+}
+
+.wf-designer {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    height: calc(100dvh - 2 * var(--space-4));
+    min-height: 480px;
+}
+
+.wf-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+}
+
+.wf-title {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+}
+
+.wf-title h1 {
+    margin: 0;
+    font-size: 18px;
+    white-space: nowrap;
+}
+
+.wf-description {
+    color: var(--text-muted);
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wf-tabs,
+.wf-actions {
+    display: flex;
+    gap: var(--space-1);
+}
+
+.wf-tabs .is-active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+}
+
+.wf-body-forms > .wf-panel {
+    align-self: start;
+    max-height: 100%;
+    box-sizing: border-box;
+}
+
+.canvas-view-controls {
+    flex-wrap: wrap;
+}
+
+.canvas-toolbar .btn {
+    white-space: nowrap;
+}
+
+/* The closed form of a list page is just its button, next to the heading. */
+h1 + .card:has(> .section-disclosure:only-child > :only-child) {
+    margin-top: calc(-1 * var(--space-6) - var(--space-4));
+    padding: 0;
+    border-color: transparent;
+    background: none;
+}
+
+.wf-head .btn-small {
+    padding: 6px var(--space-3);
+}
+
+.wf-designer .validation-errors,
+.wf-designer .validation-ok {
+    margin: 0;
+}
+
+.wf-body {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    gap: var(--space-3);
+}
+
+.wf-body-canvas {
+    grid-template-columns: minmax(0, 1fr) 340px;
+}
+
+.wf-body-forms {
+    grid-template-columns: minmax(220px, 300px) minmax(380px, 1fr) minmax(360px, 1.2fr);
+}
+
+.wf-body-yaml {
+    grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.wf-body-yaml textarea.af-input {
+    resize: none;
+    line-height: 1.55;
+}
+
+.wf-canvas {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.wf-canvas .canvas-toolbar {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.wf-canvas .canvas-surface {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+}
+
+.wf-panel {
+    min-width: 0;
+    overflow: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+}
+
+.wf-panel .af-table td {
+    padding: 6px var(--space-2);
+}
+
+.wf-panel .af-table td:last-child {
+    white-space: nowrap;
+    text-align: right;
+}
+
+/* Two columns where the panel is wide enough, one in the side panel. */
+.wf-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0 var(--space-4);
+}
+
+.wf-edges {
+    margin-top: var(--space-4);
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.wf-edges summary {
+    cursor: pointer;
+}
+
+@media (max-width: 1099.98px) {
+    .wf-designer {
+        height: auto;
+    }
+
+    .wf-body-canvas,
+    .wf-body-forms {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wf-body-yaml textarea.af-input {
+        min-height: 60vh;
+    }
+
+    .wf-canvas .canvas-surface {
+        flex: none;
+        height: clamp(320px, 60vh, 640px);
+    }
+
+    .wf-title {
+        flex-wrap: wrap;
+    }
+}
+
+/* Steps to add: palette beside the canvas, suggestions at the chosen step (issue #34). */
+.step-icon {
+    flex-shrink: 0;
+    vertical-align: -2px;
+}
+
+.canvas-with-palette {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    gap: var(--space-2);
+}
+
+.canvas-with-palette .canvas-surface {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.step-palette {
+    width: 164px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.step-palette-group {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: var(--space-2) var(--space-2) 2px;
+}
+
+.step-palette-group:first-child {
+    padding-top: 0;
+}
+
+.step-palette button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 5px var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: grab;
+}
+
+.step-palette button:hover,
+.step-palette button:focus-visible {
+    background: var(--surface-raised);
+    border-color: var(--border);
+}
+
+.step-palette .step-icon,
+.canvas-node-title .step-icon {
+    color: var(--accent-text);
+}
+
+/* A hint never pushes the view buttons around. */
+.canvas-toolbar .hint {
+    order: -1;
+}
+
+.canvas-node.is-dimmed {
+    opacity: 0.35;
+}
+
+/* Above the cards that follow. */
+.diagram-node:has(> .canvas-node.is-selected) {
+    z-index: 5;
+}
+
+.canvas-next {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-control);
+    cursor: default;
+}
+
+.canvas-next button {
+    display: flex;
+    padding: 5px;
+    border: none;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.canvas-next button:hover,
+.canvas-next button:focus-visible {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+}
+
+@media (max-width: 1099.98px) {
+    .canvas-with-palette {
+        flex: none;
+        flex-direction: column;
+    }
+
+    .step-palette {
+        width: auto;
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
+    .step-palette-group {
+        display: none;
+    }
+}
+
+/* Context of a run (issue #38). */
+.context-step {
+    border-top: 1px solid var(--border);
+    padding: var(--space-2) 0;
+}
+
+.context-step summary > * {
+    margin-right: var(--space-2);
+}
+
+.context-step summary {
+    cursor: pointer;
+}
+
+.context-step pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Sign-in and account (issue #36). */
+.sign-in-page {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+}
+
+.sign-in-card {
+    width: min(400px, 100%);
+}
+
+.sign-in-card h1 {
+    font-size: 20px;
+}
+
+.sign-in-card form,
+.account-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-width: 400px;
+}
+
+.sign-in-card .btn {
+    margin-top: var(--space-2);
+    text-align: center;
+}
+
+.account-form .btn {
+    align-self: flex-start;
+}
+
+.card > h3 {
+    margin-top: var(--space-5);
+}
+
+/* History of a workflow (issue #37). */
+.wf-body-history {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: var(--space-4);
+}
+
+.history-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.history-entry strong {
+    color: var(--text);
+    font-size: 13px;
+}
+
+.history-entry:hover,
+.history-entry.is-active {
+    border-color: var(--border);
+    background: var(--surface-raised);
+}
+
+.history-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.history-diff {
+    overflow: auto;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.history-diff span {
+    display: block;
+}
+
+.history-diff .is-added {
+    background: var(--accent-soft);
+}
+
+.history-diff .is-removed {
+    background: var(--danger-soft);
+}
+
+@media (max-width: 900px) {
+    .wf-body-history {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Choosing an edge, and the ways of a decision (issues #35, #39). */
+.is-choosable {
+    cursor: pointer;
+}
+
+.is-chosen path {
+    stroke: var(--accent);
+    stroke-width: 3;
+}
+
+.flow-case {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.flow-case .btn {
+    justify-self: start;
+}
+
+.result-files {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+}
+
+.result-files img {
+    display: block;
+    max-width: 100%;
+    max-height: 16rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm, 4px);
+}
+
+/* Planning a backlog (ADR 0046). */
+.plan-bar, .item-plan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.plan-bar { margin: var(--space-2) 0; }
+.plan-bar .af-input, .item-plan .af-input, .plan-editor .af-input { width: auto; max-width: 13rem; margin: 0; }
+.plan-bar .af-input.plan-wave, .item-plan .af-input.plan-wave, .plan-editor .af-input.plan-wave { width: 5rem; }
+.plan-editor { overflow: auto; max-height: 50vh; flex-shrink: 0; }
+.plan-editor td { vertical-align: top; }
+.item-plan { flex-wrap: nowrap; }
+.item-plan .af-input { padding: 4px 8px; max-width: 10rem; min-height: 0; height: auto; }
+.item-plan .af-input.plan-wave { width: 4.2rem; }
+/* The dialog is narrow: an item takes two lines, its name and its settings. */
+.plan-editor { max-height: 38vh; }
+.plan-editor thead { display: none; }
+.plan-editor table, .plan-editor tbody { display: block; }
+.plan-editor tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.plan-editor .af-table td { display: flex; align-items: center; gap: 4px; padding: 0; border: 0; white-space: nowrap; }
+.plan-editor .af-table td:nth-child(2) { flex: 1 1 calc(100% - 90px); flex-wrap: wrap; white-space: normal; }
+.plan-editor td:nth-child(2) .hint { flex-basis: 100%; }
+.plan-editor td:nth-child(3)::before { content: "Wave"; }
+.plan-editor td:nth-child(6)::before { content: "waits for"; }
+.plan-editor .af-input { padding: 4px 8px; max-width: 9.5rem; min-height: 0; height: auto; }
+.plan-editor .af-input.plan-wave { width: 3.8rem; }
+
+.task-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.task-state .hint { margin: 0; }
+
+.list-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.list-filter .af-input { width: auto; max-width: 14rem; margin: 0; }
+.list-filter .hint { margin: 0 0 0 auto; }
+.af-table th .sort { all: unset; cursor: pointer; white-space: nowrap; }
+.af-table th .sort:hover { color: var(--accent-text); }
+.af-table th .sort:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }

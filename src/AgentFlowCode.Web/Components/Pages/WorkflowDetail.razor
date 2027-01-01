@@ -12,288 +12,519 @@
 }
 else
 {
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--space-4);">
-        <h1 style="margin:0;">@(_workflow.Title ?? _workflow.Name)</h1>
-        <button class="btn" @onclick="DeleteAsync" disabled="@_deleting">Delete</button>
-    </div>
-    <p>@_workflow.Description <span class="mono">v@_workflow.Version</span></p>
-
-    @if (_errors.Count > 0)
-    {
-        <div class="validation-errors">
-            @foreach (var error in _errors)
-            {
-                <div>@error</div>
-            }
-        </div>
-    }
-    @if (_notice is not null)
-    {
-        <div class="validation-ok">@_notice</div>
-    }
-
-    <div style="display:flex; gap: var(--space-2); margin-bottom: var(--space-3);">
-        <button class="btn @(_mode == EditorMode.Yaml ? "btn-primary" : "")" @onclick="SwitchToYaml">YAML editor</button>
-        <button class="btn @(_mode == EditorMode.Canvas ? "btn-primary" : "")" @onclick="SwitchToCanvas">Canvas</button>
-        <button class="btn @(_mode == EditorMode.Forms ? "btn-primary" : "")" @onclick="SwitchToForms">Structured forms</button>
-    </div>
-
-    @if (_mode == EditorMode.Yaml)
-    {
-        <div class="card">
-            <div class="section-label">YAML editor (live validation)</div>
-            <textarea class="af-input mono" rows="22" @oninput="OnYamlInput">@_yaml</textarea>
-            @if (_validation is not null)
-            {
-                @if (_validation.IsValid)
-                {
-                    <div class="validation-ok">Valid: @_validation.Title (@_validation.WorkflowId)</div>
-                }
-                else
-                {
-                    <div class="validation-errors">
-                        @foreach (var error in _validation.Errors)
-                        {
-                            <div>@error</div>
-                        }
-                    </div>
-                }
-            }
-            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-                <button class="btn" @onclick="ValidateAsync">Validate</button>
-                <button class="btn btn-primary" @onclick="SaveYamlAsync" disabled="@_savingYaml">
-                    @(_savingYaml ? "Saving..." : "Save YAML")
-                </button>
+    <div class="wf-designer">
+        <header class="wf-head">
+            <div class="wf-title">
+                <h1>@(_workflow.Title ?? _workflow.Name)</h1>
+                <span class="mono">v@_workflow.Version</span>
+                <span class="wf-description" title="@_workflow.Description">@_workflow.Description</span>
             </div>
-        </div>
-    }
-
-    @if (_mode == EditorMode.Canvas && _spec is not null)
-    {
-        <div class="card">
-            <div class="section-label">Canvas (edits the same structured model the forms and the YAML use)</div>
-            <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
-                            Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" />
-            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-                <button class="btn" @onclick="RenderPreviewAsync" disabled="@_rendering">
-                    @(_rendering ? "Rendering..." : "Preview YAML + graph")
-                </button>
-                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">
-                    @(_savingSpec ? "Saving..." : "Save via canvas")
-                </button>
+            <div class="wf-tabs" role="group" aria-label="Editor">
+                <button class="btn btn-small @(_mode == EditorMode.Canvas ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Canvas)" @onclick="SwitchToCanvas">Canvas</button>
+                <button class="btn btn-small @(_mode == EditorMode.Forms ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Forms)" @onclick="SwitchToForms">Structured forms</button>
+                <button class="btn btn-small @(_mode == EditorMode.Yaml ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Yaml)" @onclick="SwitchToYaml">YAML editor</button>
+                <button class="btn btn-small @(_mode == EditorMode.History ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.History)" @onclick="() => LeaveYaml(EditorMode.History)">History</button>
             </div>
-        </div>
-    }
-    else if (_mode == EditorMode.Canvas)
-    {
-        <div class="card">
-            <div class="section-label">Canvas</div>
-            <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor first.</p>
-        </div>
-    }
+            <div class="wf-actions">
+                @if (_mode == EditorMode.Yaml)
+                {
+                    <button class="btn btn-small" @onclick="ValidateAsync">Validate</button>
+                    <button class="btn btn-small btn-primary" @onclick="SaveYamlAsync" disabled="@_savingYaml">@(_savingYaml ? "Saving..." : "Save YAML")</button>
+                }
+                else if (_spec is not null && _mode != EditorMode.History)
+                {
+                    <button class="btn btn-small btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">@(_savingSpec ? "Saving..." : "Save")</button>
+                }
+                @if (_mode is EditorMode.Canvas or EditorMode.Forms)
+                {
+                    <button class="btn btn-small" @onclick="Undo" disabled="@(_undo.Count == 0)" title="Take back the last change (Ctrl+Z on the canvas)">Undo</button>
+                }
+                <button class="btn btn-small" @onclick="DeleteAsync" disabled="@_deleting">Delete</button>
+            </div>
+        </header>
 
-    @if (_spec is null && _workflow.Graph is null && _errors.Count == 0)
-    {
-        <div class="card">
-            <div class="section-label">Graph</div>
-            <p>The stored YAML could not be converted to the graph model; fix it in the YAML editor first.</p>
-        </div>
-    }
-
-    @if (_mode == EditorMode.Forms)
-    {
-        <div class="card">
-            <div class="section-label">Structured editor (declarative forms, round-trips the YAML)</div>
-        @if (_spec is null)
+        @if (_errors.Count > 0)
         {
-            <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor above.</p>
+            <div class="validation-errors">
+                @foreach (var error in _errors)
+                {
+                    <div>@error</div>
+                }
+            </div>
+        }
+        @if (_notice is not null)
+        {
+            <div class="validation-ok">@_notice</div>
+        }
+
+        @if (_mode == EditorMode.Yaml)
+        {
+            <div class="wf-body wf-body-yaml">
+                <textarea class="af-input mono" aria-label="Workflow YAML" spellcheck="false" @oninput="OnYamlInput">@_yaml</textarea>
+            @if (_validation is not null)
+                {
+                    @if (_validation.IsValid)
+                    {
+                        <div class="validation-ok">Valid: @_validation.Title (@_validation.WorkflowId)</div>
+                    }
+                    else
+                    {
+                        <div class="validation-errors">
+                            @foreach (var error in _validation.Errors)
+                            {
+                                <div>@error</div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+        else if (_mode == EditorMode.History)
+        {
+            <WorkflowHistory WorkflowId="Id" HasUnsavedChanges="@(_spec is not null && SpecText() != _savedSpec)" OnRestored="OnRestoredAsync" />
+        }
+        else if (_spec is null)
+        {
+            <div class="card">
+                <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor first.</p>
+            </div>
+        }
+        else if (_mode == EditorMode.Canvas)
+        {
+            <div class="wf-body wf-body-canvas">
+                <div class="wf-canvas">
+                    <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
+                                    Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" OnUndo="Undo" />
+                </div>
+                <aside class="wf-panel" aria-label="Details">
+                    @if (_canvasSelectedNode is null)
+                    {
+                        <p class="hint">Choose a step to edit it here.</p>
+                        @WorkflowFields(_spec)
+                        @Order
+                    }
+                    else if (_selectedNode is null || _selectedNode.Id != _canvasSelectedNode)
+                    {
+                        <div class="section-label">Node: @_canvasSelectedNode</div>
+                        <p>This step is part of a parallel block. Edit it in the YAML editor.</p>
+                    }
+                    else
+                    {
+                        @NodeFields(_selectedNode)
+                    }
+                </aside>
+            </div>
         }
         else
         {
-            <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-                <div>
-                    <label class="af-label" for="spec-id">Workflow id</label>
-                    <input id="spec-id" class="af-input" @bind="_spec.Id" />
-                    <label class="af-label" for="spec-title">Title</label>
-                    <input id="spec-title" class="af-input" @bind="_spec.Title" />
-                    <label class="af-label" for="spec-description">Description</label>
-                    <input id="spec-description" class="af-input" @bind="_spec.Description" />
-                    <label class="af-label" for="spec-trigger">Trigger</label>
-                    <select id="spec-trigger" class="af-input" @bind="_spec.TriggerKind">
-                        <option>OnTaskCreated</option>
-                    </select>
-                    <label class="af-label" for="spec-inference">Default inference system</label>
-                    <input id="spec-inference" class="af-input" @bind="_spec.InferenceDefault"
-                        placeholder="(registry default)" />
+            <div class="wf-body wf-body-forms">
+                <div class="wf-panel">
+                    @WorkflowFields(_spec)
                 </div>
-                <div>
-                    <div class="af-label">Nodes (sequence = execution order, loops come from questions)</div>
+                <div class="wf-panel">
+                    <div class="section-label">Nodes (in the order they run)</div>
                     <table class="af-table">
                         <tbody>
                         @for (var i = 0; i < _spec.Nodes.Count; i++)
                         {
                             var index = i;
                             var node = _spec.Nodes[i];
-                            <tr class="@(index == _selectedNodeIndex ? "is-active" : "")">
+                            <tr class="is-clickable @(index == _selectedNodeIndex ? "is-active" : "")" @onclick="() => SelectNode(index)">
                                 <td>
-                                    <button class="btn btn-small" @onclick="() => SelectNode(index)">@node.Id</button>
+                                    @* For the keyboard; its click reaches the row. *@
+                                    <button class="btn btn-small" aria-pressed="@(index == _selectedNodeIndex ? "true" : "false")">@node.Id</button>
                                 </td>
-                                <td>@node.Role / <span class="mono">@node.Harness</span></td>
-                                <td>
-                                    <button class="btn btn-small" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">Up</button>
-                                    <button class="btn btn-small" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">Down</button>
-                                    <button class="btn btn-small" @onclick="() => RemoveNode(index)">Remove</button>
+                                <td><StepIcon Type="@StepCatalog.TypeOf(node)?.Key" Size="14" /> @node.Role / <span class="mono">@node.Harness</span></td>
+                                <td @onclick:stopPropagation="true">
+                                    <button class="btn btn-small" title="Move up" aria-label="Move up" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">↑</button>
+                                    <button class="btn btn-small" title="Move down" aria-label="Move down" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">↓</button>
+                                    <button class="btn btn-small" title="Remove" aria-label="Remove" @onclick="() => RemoveNode(index)">×</button>
                                 </td>
                             </tr>
                         }
                         </tbody>
                     </table>
-                    <button class="btn" @onclick="AddNode">Add node</button>
-                    @if (_edges.Count > 0)
-                    {
-                        <div class="af-label" style="margin-top: var(--space-3);">Edges</div>
+                    <select class="af-input" aria-label="Add a step behind the chosen one" value="" @onchange="e => AddStep((string)e.Value!)">
+                        <option value="">Add a step behind the chosen one…</option>
+                        @foreach (var type in StepCatalog.All)
+                        {
+                            <option value="@type.Key">@type.Title</option>
+                        }
+                    </select>
+                    <details class="wf-edges">
+                        <summary>Connections (@_edges.Count)</summary>
                         <ul class="mono">
                             @foreach (var edge in _edges)
                             {
-                                <li>@edge.From -> @edge.To @(edge.IsLoop ? $"(loop: {edge.Label})" : string.Empty)</li>
+                                <li>@edge.From -> @edge.To @(edge.IsLoop ? $"(loop: {edge.Label})" : edge.Label is null ? string.Empty : $"({edge.Label})")
+                                    @if (edge.Kind != WorkflowEdgeKind.Branch)
+                                    {
+                                        <button class="btn btn-small" aria-label="@($"Remove the connection from {edge.From} to {edge.To}")" title="Remove" @onclick="() => RemoveEdge(edge)">×</button>
+                                    }
+                                </li>
                             }
                         </ul>
-                    }
+                    </details>
                 </div>
-            </div>
-
-            @if (_selectedNode is not null)
-            {
-                var node = _selectedNode;
-                <div style="border-top: 1px solid var(--border); margin-top: var(--space-4); padding-top: var(--space-4);">
-                    <div class="section-label">Node: @node.Id</div>
-                    <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-                        <div>
-                            <label class="af-label" for="node-id">Node id</label>
-                            <input id="node-id" class="af-input" @bind="node.Id" />
-                            <label class="af-label" for="node-title">Title</label>
-                            <input id="node-title" class="af-input" @bind="node.Title" />
-                            <label class="af-label" for="node-agent">Agent name</label>
-                            <input id="node-agent" class="af-input" @bind="node.AgentName" />
-                        </div>
-                        <div>
-                            <label class="af-label" for="node-role">Role</label>
-                            <input id="node-role" class="af-input" @bind="node.Role" />
-                            <label class="af-label" for="node-harness">Harness</label>
-                            <select id="node-harness" class="af-input" @bind="node.Harness">
-                                <option>stub</option>
-                                <option>openai-compatible</option>
-                            </select>
-                            <label class="af-label" for="node-inference">Inference system (overrides the default)</label>
-                            <input id="node-inference" class="af-input" @bind="node.Inference"
-                                placeholder="(workflow or registry default)" />
-                        </div>
-                    </div>
-
-                    <div style="margin-top: var(--space-4);">
-                        <label class="af-check">
-                            <input type="checkbox" @bind="_hasQuestion" /> This node asks a question (human-in-the-loop)
-                        </label>
-                    </div>
-                    @if (_hasQuestion)
+                <div class="wf-panel">
+                    @if (_selectedNode is not null)
                     {
-                        var question = node.Question ??= new QuestionNodeSpec(
-                            string.Empty, [], string.Empty, "ask", null, null, 1);
-                        <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-                            <div>
-                                <label class="af-label" for="q-prompt">Prompt</label>
-                                <input id="q-prompt" class="af-input" @bind="question.Prompt" />
-                                <label class="af-label" for="q-choices">Choices (comma separated)</label>
-                                <input id="q-choices" class="af-input" @bind="_questionChoicesText" @bind:after="OnChoicesChanged" />
-                                <label class="af-label" for="q-default">Default choice</label>
-                                <input id="q-default" class="af-input" @bind="question.Default" />
-                                <label class="af-label" for="q-recommended">Recommended choice</label>
-                                <input id="q-recommended" class="af-input" @bind="question.Recommended" placeholder="(none)" />
-                                <label class="af-check">
-                                    <input type="checkbox" @bind="question.AgentChoices" /> The agent asks its own questions, only if something is unclear
-                                </label>
-                                <label class="af-check">
-                                    <input type="checkbox" @bind="question.AllowFreeText" /> Also accept a typed answer
-                                </label>
-                            </div>
-                            <div>
-                                <label class="af-label" for="q-mode">Mode</label>
-                                <select id="q-mode" class="af-input" @bind="question.Mode">
-                                    <option value="ask">ask (pauses the run)</option>
-                                    <option value="pause">pause (parks the run)</option>
-                                    <option value="auto">auto (answers with the default)</option>
-                                </select>
-                                <label class="af-label" for="q-loop-choice">Loop on choice (review loop)</label>
-                                <input id="q-loop-choice" class="af-input" @bind="question.LoopChoice" placeholder="(no loop)" />
-                                <label class="af-label" for="q-loop-target">Loop back to node</label>
-                                <input id="q-loop-target" class="af-input" @bind="question.LoopTarget" placeholder="(no loop)" />
-                                <label class="af-label" for="q-loop-max">Max loops</label>
-                                <input id="q-loop-max" class="af-input" @bind="question.MaxLoops" />
-                                <label class="af-check">
-                                    <input type="checkbox" @bind="question.LoopFeedback" /> The loop needs typed feedback
-                                </label>
-                                <label class="af-check">
-                                    <input type="checkbox" @bind="question.ByFindings" /> Decide by the review findings; ask only when the loops are used up
-                                </label>
-                            </div>
-                        </div>
+                        @NodeFields(_selectedNode)
                     }
                 </div>
-            }
-
-            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-4); align-items: center;">
-                <button class="btn" @onclick="RenderPreviewAsync" disabled="@_rendering">
-                    @(_rendering ? "Rendering..." : "Preview YAML + graph")
-                </button>
-                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">
-                    @(_savingSpec ? "Saving..." : "Save via structured editor")
-                </button>
             </div>
-            @if (_render is not null)
-            {
-                <div class="section-label" style="margin-top: var(--space-4);">Rendered YAML (preview)</div>
-                <pre class="mono">@_render.Yaml</pre>
-                @if (!_render.IsValid)
-                {
-                    <div class="validation-errors">
-                        @foreach (var error in _render.Errors)
-                        {
-                            <div>@error</div>
-                        }
-                    </div>
-                }
-            }
         }
-        </div>
-    }
+    </div>
 }
 
 @code {
+    private static string Pressed(bool on) => on ? "true" : "false";
+
+    private string Pressed(EditorMode mode) => Pressed(_mode == mode);
+
+    private RenderFragment WorkflowFields(WorkflowSpec _spec) => @<div>
+        <div class="section-label">Workflow</div>
+        <label class="af-label" for="spec-id">Workflow id</label>
+        <input id="spec-id" class="af-input" @bind="_spec.Id" />
+        <label class="af-label" for="spec-title">Title</label>
+        <input id="spec-title" class="af-input" @bind="_spec.Title" />
+        <label class="af-label" for="spec-description">Description</label>
+        <input id="spec-description" class="af-input" @bind="_spec.Description" />
+        <label class="af-label" for="spec-trigger">Works on</label>
+        <select id="spec-trigger" class="af-input" @bind="_spec.TriggerKind">
+            <option value="OnTaskCreated">A ticket</option>
+            <option value="@WorkflowSpec.OnBacklog">A whole backlog</option>
+        </select>
+        <label class="af-label" for="spec-inference">Default inference system</label>
+        <input id="spec-inference" class="af-input" @bind="_spec.InferenceDefault"
+            placeholder="(registry default)" />
+    </div>;
+
+    /// <summary>Advice only; the order of a workflow is free (ADR 0037).</summary>
+    private RenderFragment Order => @<div>
+        @foreach (var note in StepCatalog.Unusual(_spec!))
+        {
+            <p class="hint">@note</p>
+        }
+    </div>;
+
+    private static SystemSpec WithOperation(SystemSpec system, string operation) =>
+        WithStage(system with { Operation = operation, State = operation == SystemOperation.UpdateTicket ? system.State : null, Limit = operation == SystemOperation.StartWaves ? system.Limit ?? SystemSpec.DefaultLimit : null, Load = operation == SystemOperation.LoadTest ? system.Load ?? LoadSpec.Default : null },
+            SystemOperation.NeedsStage(operation) ? system.Stage ?? "staging" : null);
+
+    /// <summary>Tests without a stage start the application themselves.</summary>
+    private static SystemSpec WithStage(SystemSpec system, string? stage)
+    {
+        var starts = system.Operation == SystemOperation.EndToEndTests && stage is null;
+        return system with
+        {
+            Stage = stage,
+            Start = starts ? system.Start ?? "npm start" : null,
+            Address = starts ? system.Address ?? "http://127.0.0.1:3000" : null,
+        };
+    }
+
+    private RenderFragment Number(string id, string label, int value, Action<int> set) => @<div>
+        <label class="af-label" for="@id">@label</label>
+        <input id="@id" class="af-input" type="number" min="0" value="@value" @onchange="e => set(int.TryParse((string?)e.Value, out var n) ? n : value)" />
+    </div>;
+
+    private RenderFragment NodeFields(WorkflowNodeSpec node) => @<div @key="node">
+        <div class="section-label">Node: @node.Id</div>
+        <div class="wf-fields">
+            <div>
+                <label class="af-label" for="node-id">Node id</label>
+                <input id="node-id" class="af-input" @bind="node.Id" @bind:after="() => _canvasSelectedNode = node.Id" />
+                <label class="af-label" for="node-title">Title</label>
+                <input id="node-title" class="af-input" @bind="node.Title" />
+                @FlowFields(node)
+                @if (node.System is null && node.Branches is null && !node.IsDecision)
+                {
+                    <label class="af-label" for="node-agent">Agent name</label>
+                    <input id="node-agent" class="af-input" @bind="node.AgentName" />
+                }
+            </div>
+            @if (node.System is { } system)
+            {
+            <div>
+                <label class="af-label" for="system-run">System step</label>
+                <select id="system-run" class="af-input" value="@system.Operation" @onchange="e => node.System = WithOperation(system, (string)e.Value!)">
+                    <option value="@SystemOperation.Checks">Run checks in the worktree</option>
+                    <option value="@SystemOperation.OpenPullRequest">Open a pull request</option>
+                    <option value="@SystemOperation.AwaitChecks">Wait for the checks of the code host</option>
+                    <option value="@SystemOperation.MergePullRequest">Merge the pull request</option>
+                    <option value="@SystemOperation.EndToEndTests">Run end-to-end tests</option>
+                    <option value="@SystemOperation.LoadTest">Run a load test</option>
+                    <option value="@SystemOperation.Deploy">Deploy to a stage</option>
+                    <option value="@SystemOperation.VerifyStage">Verify a stage</option>
+                    <option value="@SystemOperation.Rollback">Roll back a stage</option>
+                    <option value="@SystemOperation.UpdateTicket">Update the ticket</option>
+                    <option value="@SystemOperation.ApplyPlan">Write the plan into the backlog</option>
+                    <option value="@SystemOperation.StartWaves">Work off the waves</option>
+                </select>
+                @if (SystemOperation.NeedsStage(system.Operation) || system.Operation == SystemOperation.EndToEndTests)
+                {
+                    <label class="af-label" for="system-stage">Stage (its name in the project@(system.Operation == SystemOperation.EndToEndTests ? "; empty: start the application here" : ""))</label>
+                    <input id="system-stage" class="af-input" value="@system.Stage" @onchange="e => node.System = WithStage(system, Text(e))" />
+                }
+                @if (system.Operation == SystemOperation.EndToEndTests && system.Stage is null)
+                {
+                    <label class="af-label" for="system-start">Command that starts the application</label>
+                    <input id="system-start" class="af-input mono" value="@system.Start" @onchange="e => node.System = system with { Start = Text(e) }" />
+                    <label class="af-label" for="system-address">Address it answers at</label>
+                    <input id="system-address" class="af-input mono" value="@system.Address" @onchange="e => node.System = system with { Address = Text(e) }" />
+                }
+                @if (system.Operation == SystemOperation.UpdateTicket)
+                {
+                    <label class="af-label" for="system-state">New state of the ticket</label>
+                    <select id="system-state" class="af-input" value="@(system.State?.ToString() ?? "")" @onchange="e => node.System = system with { State = Enum.TryParse<AgentFlowCode.Domain.BacklogItemState>((string?)e.Value, out var state) ? state : null }">
+                        <option value="">Leave it, only comment</option>
+                        <option value="Open">Open</option>
+                        <option value="InProgress">In progress</option>
+                        <option value="Done">Done</option>
+                    </select>
+                }
+                @if (system.Operation == SystemOperation.StartWaves)
+                {
+                    @Number("system-limit", "Items at the same time", system.Limit ?? SystemSpec.DefaultLimit, n => node.System = system with { Limit = Math.Clamp(n, 1, SystemSpec.MaxLimit) })
+                }
+                @if (system.Load is { } load)
+                {
+                    <label class="af-label" for="load-path">Path</label>
+                    <input id="load-path" class="af-input mono" value="@load.Path" @onchange="e => node.System = system with { Load = load with { Path = Text(e) ?? string.Empty } }" />
+                    @Number("load-users", "Requests at the same time", load.Users, n => node.System = system with { Load = load with { Users = n } })
+                    @Number("load-seconds", "Seconds", load.Seconds, n => node.System = system with { Load = load with { Seconds = n } })
+                    @Number("load-p95", "95 of 100 answered within (ms)", load.P95Ms, n => node.System = system with { Load = load with { P95Ms = n } })
+                    @Number("load-errors", "Errors at most (%)", (int)load.ErrorPercent, n => node.System = system with { Load = load with { ErrorPercent = n } })
+                }
+                @if (SystemOperation.HasCommands(system.Operation))
+                {
+                    <label class="af-label" for="system-commands">Commands (one per line)</label>
+                    <textarea id="system-commands" class="af-input mono" rows="4" value="@string.Join('\n', system.Commands)"
+                        @onchange="e => node.System = system with { Commands = Lines(e.Value) }"></textarea>
+                }
+                @StepChoice(node, "system-failure", "On failure go to", system.OnFailure, "(the run fails)", to => node.System = system with { OnFailure = to }, earlier: true)
+                <label class="af-label" for="system-loops">Rounds at most</label>
+                <input id="system-loops" class="af-input" type="number" min="1" value="@system.MaxLoops" @onchange="e => node.System = system with { MaxLoops = int.TryParse((string?)e.Value, out var n) && n > 0 ? n : 3 }" />
+            </div>
+            }
+            else if (node.Branches is null && !node.IsDecision)
+            {
+            <div>
+                <label class="af-label" for="node-role">Role</label>
+                <input id="node-role" class="af-input" @bind="node.Role" />
+                <label class="af-label" for="node-harness">Harness</label>
+                <select id="node-harness" class="af-input" @bind="node.Harness">
+                    <option>stub</option>
+                    <option>openai-compatible</option>
+                    <option>claude</option>
+                    <option>codex</option>
+                    <option>copilot</option>
+                </select>
+                <label class="af-label" for="node-inference">Inference system (overrides the default)</label>
+                <input id="node-inference" class="af-input" @bind="node.Inference"
+                    placeholder="(workflow or registry default)" />
+                <label class="af-label" for="node-instructions">Duties of the agent (empty: those of its role)</label>
+                <textarea id="node-instructions" class="af-input" rows="5" value="@node.Instructions" @onchange="e => node.Instructions = Text(e)"></textarea>
+                <div class="af-label">Tools of the agent</div>
+                @foreach (var tool in new[] { AgentTool.Write, AgentTool.Shell })
+                {
+                    <label class="af-check">
+                        <input type="checkbox" checked="@ToolsOf(node).Contains(tool)" @onchange="e => SetTool(node, tool, (bool)e.Value!)" />
+                        @(tool == AgentTool.Write ? "Change files" : "Run commands")
+                    </label>
+                }
+            </div>
+            }
+        </div>
+
+        @if (node.System is null && node.Branches is null && !node.IsDecision)
+        {
+        <div style="margin-top: var(--space-4);">
+            <label class="af-check">
+                <input type="checkbox" @bind="_hasQuestion" /> This node asks a question (human-in-the-loop)
+            </label>
+        </div>
+        }
+        @if (_hasQuestion && node.System is null)
+        {
+            var question = node.Question ??= new QuestionNodeSpec(
+                string.Empty, [], string.Empty, "ask", null, null, 1);
+            <div class="wf-fields">
+                <div>
+                    <label class="af-label" for="q-prompt">Prompt</label>
+                    <input id="q-prompt" class="af-input" @bind="question.Prompt" />
+                    <label class="af-label" for="q-choices">Choices (comma separated)</label>
+                    <input id="q-choices" class="af-input" @bind="_questionChoicesText" @bind:after="OnChoicesChanged" />
+                    <label class="af-label" for="q-default">Default choice</label>
+                    <input id="q-default" class="af-input" @bind="question.Default" />
+                    <label class="af-label" for="q-recommended">Recommended choice</label>
+                    <input id="q-recommended" class="af-input" @bind="question.Recommended" placeholder="(none)" />
+                    <label class="af-check">
+                        <input type="checkbox" @bind="question.AgentChoices" /> The agent asks its own questions, only if something is unclear
+                    </label>
+                    <label class="af-check">
+                        <input type="checkbox" @bind="question.AllowFreeText" /> Also accept a typed answer
+                    </label>
+                </div>
+                <div>
+                    <label class="af-label" for="q-mode">Mode</label>
+                    <select id="q-mode" class="af-input" @bind="question.Mode">
+                        <option value="ask">ask (pauses the run)</option>
+                        <option value="pause">pause (parks the run)</option>
+                        <option value="auto">auto (answers with the default)</option>
+                    </select>
+                    <label class="af-label" for="q-loop-choice">Loop on choice (review loop)</label>
+                    <input id="q-loop-choice" class="af-input" @bind="question.LoopChoice" placeholder="(no loop)" />
+                    <label class="af-label" for="q-loop-target">Loop back to node</label>
+                    <input id="q-loop-target" class="af-input" @bind="question.LoopTarget" placeholder="(no loop)" />
+                    <label class="af-label" for="q-loop-max">Max loops</label>
+                    <input id="q-loop-max" class="af-input" @bind="question.MaxLoops" />
+                    <label class="af-check">
+                        <input type="checkbox" @bind="question.LoopFeedback" /> The loop needs typed feedback
+                    </label>
+                    <label class="af-check">
+                        <input type="checkbox" @bind="question.ByFindings" /> Decide by the review findings; ask only when the loops are used up
+                    </label>
+                </div>
+            </div>
+        }
+    </div>;
+
     [Parameter] public Guid Id { get; set; }
+
+    private static string? Text(ChangeEventArgs e) => string.IsNullOrWhiteSpace((string?)e.Value) ? null : ((string)e.Value).Trim();
+
+    /// <summary>A choice of steps further down, and the end of the run.</summary>
+    private RenderFragment StepChoice(WorkflowNodeSpec node, string id, string label, string? value, string none, Action<string?> set, bool earlier = false) => @<div>
+        <label class="af-label" for="@id">@label</label>
+        <select id="@id" class="af-input" value="@(value ?? "")" @onchange="e => set(Text(e))">
+            <option value="">@none</option>
+            @{ var at = _spec!.Nodes.ToList().IndexOf(node); }
+            @foreach (var step in _spec.Nodes.Where((n, i) => earlier ? i != at : i > at))
+            {
+                <option value="@step.Id">@step.Title (@step.Id)</option>
+            }
+            @if (!earlier)
+            {
+                <option value="@StepFlow.End">End of the run</option>
+            }
+        </select>
+    </div>;
+
+    private RenderFragment FlowFields(WorkflowNodeSpec node) => @<div>
+        @if (node.IsDecision)
+        {
+            <div class="section-label">Ways on (the first that fits is taken)</div>
+            @for (var i = 0; i < node.Flow.Cases.Count; i++)
+            {
+                var index = i;
+                var way = node.Flow.Cases[i];
+                void Set(FlowCase changed) => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases.Select((c, n) => n == index ? changed : c)] };
+                <div class="flow-case" @key="index">
+                    <select class="af-input" aria-label="What to look at" value="@way.When" @onchange="e => Set(way with { When = (string)e.Value! })">
+                        <option value="@DecisionSubject.Type">Type of the ticket is</option>
+                        <option value="@DecisionSubject.Label">Ticket has the label</option>
+                        <option value="@DecisionSubject.Answer">Last answer of a person is</option>
+                        <option value="@DecisionSubject.Findings">Review findings are (blocking, none)</option>
+                        <option value="@DecisionSubject.Files">A changed file fits</option>
+                        <option value="@DecisionSubject.OnlyFiles">All changed files fit</option>
+                        <option value="@DecisionSubject.Size">Changed lines, at least</option>
+                    </select>
+                    <input class="af-input" aria-label="Value" value="@way.Is" @onchange="e => Set(way with { Is = Text(e) ?? string.Empty })" />
+                    @StepChoice(node, $"case-{index}", "Go on with", way.To, "(choose)", to => Set(way with { To = to ?? string.Empty }))
+                    <button type="button" class="btn btn-small" @onclick="() => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases.Where((_, n) => n != index)] }">Remove this way</button>
+                </div>
+            }
+            <button type="button" class="btn btn-small" @onclick="() => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases, new FlowCase(DecisionSubject.Label, string.Empty, StepFlow.End)] }">Add a way</button>
+        }
+        @StepChoice(node, "flow-next", node.IsDecision ? "Otherwise go on with" : "Then go on with", node.Flow.Next, "Next step of the list", to => node.Flow = node.Flow with { Next = to })
+        @if (node.System is { OnFailure: not null })
+        {
+            @StepChoice(node, "flow-giveup", "When the rounds are used up, go on with", node.Flow.OnGiveUp, "(the run fails)", to => node.Flow = node.Flow with { OnGiveUp = to })
+        }
+        @if (node is { System: null, Branches: null, Question: null, IsDecision: false })
+        {
+            @StepChoice(node, "flow-failure", "If this step fails, go on with", node.Flow.OnFailure, "(the run fails)", to => node.Flow = node.Flow with { OnFailure = to })
+            <label class="af-label" for="flow-timeout">Time limit in minutes</label>
+            <input id="flow-timeout" class="af-input" type="number" min="1" value="@node.Flow.TimeoutMinutes" placeholder="(none)"
+                @onchange="e => node.Flow = node.Flow with { TimeoutMinutes = int.TryParse((string?)e.Value, out var m) && m > 0 ? m : null }" />
+        }
+    </div>;
+
+    private void RemoveEdge(WorkflowEdgeSpec edge)
+    {
+        _notice = WorkflowCanvasOps.RemoveEdge(_spec!, edge).Message;
+        SyncSelectedNode();
+    }
+
+    // Every state the spec had while it was edited, for Undo.
+    private readonly Stack<string> _undo = [];
+    private string? _known;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_spec is null)
+        {
+            return;
+        }
+
+        var now = SpecText();
+        if (_known is not null && now != _known)
+        {
+            _undo.Push(_known);
+            _known = now;
+            StateHasChanged(); // The button may have been off.
+        }
+
+        _known = now;
+    }
+
+    private void Undo()
+    {
+        if (!_undo.TryPop(out var before))
+        {
+            return;
+        }
+
+        _known = before;
+        _spec = System.Text.Json.JsonSerializer.Deserialize<WorkflowSpec>(before);
+        _notice = null;
+        _errors = [];
+        SyncSelectedNode();
+        _canvasSelectedNode = _canvasSelectedNode is null ? null : _selectedNode?.Id;
+    }
+
+    private static string[] Lines(object? text) =>
+        ((string?)text ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static IReadOnlyList<string> ToolsOf(WorkflowNodeSpec node) => node.Tools ?? AgentTool.DefaultFor(node.Role);
+
+    private static void SetTool(WorkflowNodeSpec node, string tool, bool allowed) =>
+        node.Tools = [.. AgentTool.All.Where(t => t == tool ? allowed : ToolsOf(node).Contains(t))];
 
     private enum EditorMode
     {
         Yaml,
         Canvas,
         Forms,
+        History,
     }
 
     private WorkflowDetailDto? _workflow;
     private WorkflowSpec? _spec;
     private WorkflowValidationDto? _validation;
-    private WorkflowRenderDto? _render;
     private List<string> _errors = [];
     private string? _notice;
     private string _yaml = string.Empty;
     private string _questionChoicesText = string.Empty;
-    private EditorMode _mode = EditorMode.Yaml;
+    private EditorMode _mode = EditorMode.Canvas;
     private string? _canvasSelectedNode;
 
     private int _selectedNodeIndex = -1;
     private bool _hasQuestion;
     private bool _savingYaml;
     private bool _savingSpec;
-    private bool _rendering;
     private bool _deleting;
     private bool _notFound;
 
@@ -314,11 +545,13 @@ else
         try
         {
             _spec = await Api.GetWorkflowSpecAsync(Id);
+            _savedSpec = SpecText();
             SyncSelectedNode();
         }
         catch (WorkflowValidationException ex)
         {
             _errors = [.. ex.Errors];
+            _mode = EditorMode.Yaml; // The only place to repair it.
         }
     }
 
@@ -338,13 +571,53 @@ else
         }
     }
 
-    private void SwitchToYaml() => _mode = EditorMode.Yaml;
+    /// <summary>The spec as it was loaded or saved; tells whether canvas and forms hold unsaved changes.</summary>
+    private string _savedSpec = string.Empty;
 
-    private void SwitchToForms() => _mode = EditorMode.Forms;
+    private string SpecText() => System.Text.Json.JsonSerializer.Serialize(_spec);
 
-    private void SwitchToCanvas() => _mode = EditorMode.Canvas;
+    /// <summary>The YAML editor shows what canvas and forms hold, saved or not.</summary>
+    private async Task SwitchToYaml()
+    {
+        if (_spec is not null && _mode != EditorMode.Yaml && SpecText() != _savedSpec)
+        {
+            try
+            {
+                var render = await Api.RenderWorkflowSpecAsync(_spec);
+                _yaml = render.Yaml;
+                _errors = [.. render.Errors];
+                _notice = "This YAML contains changes that are not saved yet.";
+            }
+            catch (WorkflowValidationException ex)
+            {
+                _errors = [.. ex.Errors];
+                return;
+            }
+        }
 
-    private async Task OnCanvasNodeSelected(string nodeId)
+        _mode = EditorMode.Yaml;
+    }
+
+    private void SwitchToForms() => LeaveYaml(EditorMode.Forms);
+
+    private void SwitchToCanvas() => LeaveYaml(EditorMode.Canvas);
+
+    /// <summary>Canvas and forms work on the saved YAML; typed text must not get lost unnoticed.</summary>
+    private void LeaveYaml(EditorMode mode)
+    {
+        if (_mode == EditorMode.Yaml && _yamlTyped)
+        {
+            _notice = null;
+            _errors = ["Save the YAML first: canvas and forms do not show your typed changes yet."];
+            return;
+        }
+
+        _mode = mode;
+    }
+
+    private bool _yamlTyped;
+
+    private void OnCanvasNodeSelected(string? nodeId)
     {
         _canvasSelectedNode = nodeId;
         var nodes = _spec?.Nodes;
@@ -370,6 +643,7 @@ else
     private async Task OnCanvasChanged()
     {
         SyncSelectedNode();
+        OnCanvasNodeSelected(_canvasSelectedNode); // Its place may have changed.
         await InvokeAsync(StateHasChanged);
     }
 
@@ -396,6 +670,7 @@ else
     private async Task OnYamlInput(ChangeEventArgs args)
     {
         _yaml = args.Value?.ToString() ?? string.Empty;
+        _yamlTyped = true;
         if (_yaml.Trim().Length == 0)
         {
             _validation = null;
@@ -417,10 +692,12 @@ else
         try
         {
             _workflow = await Api.UpdateWorkflowAsync(
-                Id, new SaveWorkflowRequest(_workflow!.Name, _workflow.Description, _workflow.Version, _yaml));
+                Id, new SaveWorkflowRequest(_workflow!.Name, _workflow.Description, _workflow.Version, _yaml), _workflow.Revision);
             _spec = await Api.GetWorkflowSpecAsync(Id);
+            _savedSpec = SpecText();
             _selectedNodeIndex = -1;
             SyncSelectedNode();
+            _yamlTyped = false;
             _notice = "YAML saved.";
         }
         catch (WorkflowValidationException ex)
@@ -433,10 +710,25 @@ else
         }
     }
 
+    private async Task OnRestoredAsync(WorkflowDetailDto workflow)
+    {
+        _workflow = workflow;
+        _yaml = workflow.Yaml;
+        _validation = null;
+        _spec = await Api.GetWorkflowSpecAsync(Id);
+        _savedSpec = SpecText();
+        _canvasSelectedNode = null;
+        _selectedNodeIndex = -1;
+        SyncSelectedNode();
+        _errors = [];
+        _notice = $"Restored as revision {workflow.Revision}.";
+    }
+
     private void SelectNode(int index)
     {
         _selectedNodeIndex = index;
         SyncSelectedNode();
+        _canvasSelectedNode = _selectedNode?.Id;
     }
 
     private void OnChoicesChanged()
@@ -454,16 +746,15 @@ else
         };
     }
 
-    private void AddNode()
+    private void AddStep(string key)
     {
-        if (_spec is null)
+        if (_spec is null || key.Length == 0)
         {
             return;
         }
 
-        var id = $"node-{_spec.Nodes.Count + 1}";
-        _spec.Nodes = [.. _spec.Nodes, new WorkflowNodeSpec(id, id, id, "implementer", "stub", null, null)];
-        SelectNode(_spec.Nodes.Count - 1);
+        var node = StepCatalog.Insert(_spec, key, _selectedNode?.Id);
+        SelectNode(_spec.Nodes.ToList().IndexOf(node));
     }
 
     private void RemoveNode(int index)
@@ -473,11 +764,8 @@ else
             return;
         }
 
-        var nodes = new List<WorkflowNodeSpec>(_spec.Nodes);
-        nodes.RemoveAt(index);
-        _spec.Nodes = nodes;
-        _selectedNodeIndex = -1;
-        SyncSelectedNode();
+        WorkflowCanvasOps.RemoveNode(_spec, _spec.Nodes[index].Id);
+        SelectNode(-1);
     }
 
     private void MoveNode(int index, int delta)
@@ -499,29 +787,6 @@ else
         SelectNode(target);
     }
 
-    private async Task RenderPreviewAsync()
-    {
-        if (_spec is null)
-        {
-            return;
-        }
-
-        _rendering = true;
-        _errors = [];
-        try
-        {
-            _render = await Api.RenderWorkflowSpecAsync(_spec);
-        }
-        catch (WorkflowValidationException ex)
-        {
-            _errors = [.. ex.Errors];
-        }
-        finally
-        {
-            _rendering = false;
-        }
-    }
-
     private async Task SaveSpecAsync()
     {
         if (_spec is null)
@@ -533,12 +798,12 @@ else
         _savingSpec = true;
         try
         {
-            _workflow = await Api.UpdateWorkflowSpecAsync(Id, _spec);
+            _workflow = await Api.UpdateWorkflowSpecAsync(Id, _spec, _workflow!.Revision);
             _yaml = _workflow.Yaml;
             _spec = await Api.GetWorkflowSpecAsync(Id);
+            _savedSpec = SpecText();
             SyncSelectedNode();
-            _render = null;
-            _notice = "Workflow saved from the structured editor.";
+            _notice = "Workflow saved.";
         }
         catch (WorkflowValidationException ex)
         {

@@ -7,7 +7,8 @@ namespace AgentFlowCode.Web.Services.Graph;
 /// </summary>
 /// <param name="Kind">Which button was clicked.</param>
 /// <param name="NodeId">The node whose card carried the button.</param>
-public readonly record struct CanvasNodeAction(CanvasNodeActionKind Kind, string NodeId);
+/// <param name="StepType">The type to add, for <see cref="CanvasNodeActionKind.AddNext"/>.</param>
+public readonly record struct CanvasNodeAction(CanvasNodeActionKind Kind, string NodeId, string? StepType = null);
 
 /// <summary>The node-card buttons (editor canvas only).</summary>
 public enum CanvasNodeActionKind
@@ -15,11 +16,17 @@ public enum CanvasNodeActionKind
     /// <summary>Start a connection from this node.</summary>
     Connect,
 
+    /// <summary>Add a step of a type behind this node.</summary>
+    AddNext,
+
     /// <summary>Remove this node from the spec.</summary>
     Remove,
 
     /// <summary>Remove the loop edge that starts at this node.</summary>
     ClearLoop,
+
+    /// <summary>Choose an edge; the id is its key.</summary>
+    ChooseEdge,
 }
 
 /// <summary>

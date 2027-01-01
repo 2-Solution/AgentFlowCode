@@ -41,6 +41,12 @@ public sealed class AgentQuestion
     /// <summary>The given answer (a choice or typed text), once answered.</summary>
     public string? Answer { get; set; }
 
+    /// <summary>Name of the person who answered (ADR 0040).</summary>
+    public string? AnsweredBy { get; set; }
+
+    /// <summary>The user behind <see cref="AnsweredBy"/>; two people can have the same name.</summary>
+    public Guid? AnsweredById { get; set; }
+
     public DateTimeOffset AskedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public DateTimeOffset? AnsweredAt { get; set; }

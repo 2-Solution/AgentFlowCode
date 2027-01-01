@@ -15,6 +15,7 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
     private readonly bool proposesChoices;
     private readonly bool reviews;
     private readonly StubAgentOptions options;
+    private readonly RunDossier? dossier;
     private int round;
 
     /// <param name="id">Executor id, equal to the workflow node id.</param>
@@ -23,25 +24,23 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
     /// <param name="proposesChoices">True when the node's question takes the agent's own options (ADR 0029).</param>
     /// <param name="reviews">True when the next step consolidates the agent's findings (ADR 0031).</param>
     /// <param name="options">Delay and review behaviour; none by default.</param>
+    /// <param name="dossier">What the run knows (ADR 0033).</param>
     public StubAgentExecutor(
-        string id, string role, string harness, bool proposesChoices = false, bool reviews = false, StubAgentOptions? options = null)
+        string id, string role, string harness, bool proposesChoices = false, bool reviews = false, StubAgentOptions? options = null,
+        RunDossier? dossier = null)
         : base(id)
     {
         this.role = role;
         this.harness = harness;
         this.proposesChoices = proposesChoices;
         this.reviews = reviews;
+        this.dossier = dossier;
         this.options = options ?? new StubAgentOptions(TimeSpan.Zero);
     }
 
     public override async ValueTask<FlowMessage> HandleAsync(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        if (this.options.Delay > TimeSpan.Zero)
-        {
-            await Task.Delay(this.options.Delay, cancellationToken);
-        }
-
         // The end of the input holds the latest answer; a stub quotes what it
         // got, so an uncapped quote would grow with every step of the run.
         var quoted = message.Content.Length <= MaxQuote ? message.Content : "…" + message.Content[^MaxQuote..];
@@ -55,13 +54,30 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
             content += $"\n\n{StubProposal.ToBlock()}";
         }
 
+        if (this.dossier?.Backlog is { } backlog && string.Equals(this.role, WorkflowModeling.StepCatalog.Triage, StringComparison.OrdinalIgnoreCase))
+        {
+            content += "\n\n" + Backlogs.BacklogPlan.StubPlan(backlog.Briefing);
+        }
+
+        if (string.Equals(this.role, "designer", StringComparison.OrdinalIgnoreCase))
+        {
+            content += "\n\n```design screen.html\n<!doctype html><title>Screen</title><h1>Example screen</h1><p>Written by the stand-in, not by an agent.</p>\n```";
+        }
+
         if (this.reviews)
         {
             this.round++;
             content += $"\n\n{new ReviewVerdict(this.round <= this.options.BlockingReviewRounds ? [StubFinding] : []).ToBlock()}";
         }
 
-        return AgentAnswer.Read(NodeId, content, message, this.proposesChoices, this.reviews);
+        async Task<string> Work()
+        {
+            await Task.Delay(this.options.Delay, cancellationToken);
+            return content;
+        }
+
+        content = this.dossier is null ? await Work() : await this.dossier.RunStepAsync(NodeId, this.dossier.BriefFor(NodeId, message), Work);
+        return await AgentAnswer.ReadAsync(NodeId, content, message, this.proposesChoices, this.reviews, this.role, this.dossier, cancellationToken);
     }
 
     private const int MaxQuote = 1000;

@@ -44,8 +44,12 @@ public sealed class WorkflowPathGenerator : PathGenerator
         // The library draws the arrow from the given point on, so the path
         // ends where the arrow begins and its tip touches the card.
         var end = new Point(target.X - (link.TargetMarker?.Width ?? 0), target.Y);
+        var blocked = diagram.Nodes.Where(n => n.Size is not null && n.Position.X > source.X && n.Position.X + n.Size.Width < target.X
+            && RunEdgePath.Passes(source.X, source.Y, target.X, target.Y, n.Position.X, n.Position.Y, n.Size.Width, n.Size.Height)).ToList();
         var path = link is CanvasLinkModel { IsLoop: true }
             ? RunEdgePath.Loop(source.X, source.Y, end.X, end.Y, LoopTop(diagram, link, source, target))
+            : blocked.Count > 0
+            ? RunEdgePath.Below(source.X, source.Y, end.X, end.Y, blocked.Max(n => n.Position.Y + n.Size!.Height) + RunEdgePath.Clearance)
             : RunEdgePath.Forward(source.X, source.Y, end.X, end.Y);
         return new PathGeneratorResult(new SvgPath(path), [], null, source, 0, end);
     }

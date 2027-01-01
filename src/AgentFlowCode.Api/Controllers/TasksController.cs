@@ -2,6 +2,7 @@ namespace AgentFlowCode.Api.Controllers;
 
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Application;
+using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.Orchestration;
 using AgentFlowCode.Application.Stores;
@@ -22,6 +23,7 @@ public sealed class TasksController(
     IWorkflowStore workflowStore,
     IProjectStore projectStore,
     WorkflowLoader loader,
+    IRunResults results,
     ILogger<TasksController> logger) : ControllerBase
 {
     /// <summary>
@@ -107,7 +109,7 @@ public sealed class TasksController(
         {
             run = await orchestration.StartRunAsync(task.Id, cancellationToken);
         }
-        catch (WorkflowInferenceException ex)
+        catch (Exception ex) when (ex is WorkflowInferenceException or InvalidOperationException)
         {
             // The task stays; the run did not start until the inference binding is fixed.
             return this.BadRequest(new ValidationProblemDto([ex.Message]));
@@ -132,7 +134,8 @@ public sealed class TasksController(
     public async Task<IActionResult> ListTasks(CancellationToken cancellationToken)
     {
         var tasks = await persistence.ListTasksAsync(cancellationToken);
-        return this.Ok(tasks.Select(RunMapper.ToTaskDto).ToList());
+        var progress = await persistence.ListProgressAsync(cancellationToken);
+        return this.Ok(tasks.Select(t => RunMapper.ToTaskDto(t) with { Run = RunMapper.ToDto(progress.GetValueOrDefault(t.Id)) }).ToList());
     }
 
     /// <summary>Get a task.</summary>
@@ -162,7 +165,7 @@ public sealed class TasksController(
         {
             run = await orchestration.StartRunAsync(taskId, cancellationToken);
         }
-        catch (WorkflowInferenceException ex)
+        catch (Exception ex) when (ex is WorkflowInferenceException or InvalidOperationException)
         {
             return this.BadRequest(new ValidationProblemDto([ex.Message]));
         }
@@ -191,9 +194,60 @@ public sealed class TasksController(
             return this.NotFound();
         }
 
-        var graph = new WorkflowLoader(loader.WorkflowFactory).Load(task.Workflow!.Yaml).Graph;
+        // The workflow the run began with; it may have been edited since.
+        var graph = loader.Validate(run.WorkflowYaml.Length > 0 ? run.WorkflowYaml : task.Workflow!.Yaml).Graph;
 
         return this.Ok(RunMapper.ToRunDto(run, graph));
+    }
+
+    /// <summary>What every finished step of a run was given and answered (ADR 0039).</summary>
+    [HttpGet("{taskId:guid}/runs/{runId:guid}/steps")]
+    [ProducesResponseType(typeof(IReadOnlyList<RunStepDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ListSteps(Guid taskId, Guid runId, CancellationToken cancellationToken)
+    {
+        if (await persistence.GetRunAsync(runId, cancellationToken) is not { } run || run.TaskId != taskId)
+        {
+            return this.NotFound();
+        }
+
+        var steps = await persistence.ListStepsAsync(runId, cancellationToken);
+        return this.Ok(steps.Select(s => new RunStepDto(
+            s.Id, s.NodeId, s.Number, s.Briefing, s.Answer, Handoff.Extract(s.Answer).Summary, s.StartedAt, s.CompletedAt)).ToList());
+    }
+
+    /// <summary>Screenshots, reports and designs the run left (ADR 0044).</summary>
+    [HttpGet("{taskId:guid}/runs/{runId:guid}/results")]
+    public async Task<IActionResult> ListResults(Guid taskId, Guid runId, CancellationToken cancellationToken) =>
+        await persistence.GetRunAsync(runId, cancellationToken) is { } run && run.TaskId == taskId
+            ? this.Ok(results.List(runId)) : this.NotFound();
+
+    [HttpGet("{taskId:guid}/runs/{runId:guid}/results/{**path}")]
+    public async Task<IActionResult> GetResult(Guid taskId, Guid runId, string path, CancellationToken cancellationToken) =>
+        await persistence.GetRunAsync(runId, cancellationToken) is { } run && run.TaskId == taskId && results.Find(runId, path) is { } file
+            ? this.PhysicalFile(file, "application/octet-stream") : this.NotFound();
+
+    /// <summary>Repeat the failed step of a run; finished steps are not done again.</summary>
+    [HttpPost("{taskId:guid}/runs/{runId:guid}/resume")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Resume(Guid taskId, Guid runId, CancellationToken cancellationToken)
+    {
+        if (await persistence.GetRunAsync(runId, cancellationToken) is not { } run || run.TaskId != taskId)
+        {
+            return this.NotFound();
+        }
+
+        try
+        {
+            await orchestration.ResumeRunAsync(runId, cancellationToken);
+            return this.Accepted();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or WorkflowInferenceException)
+        {
+            return this.Conflict(new ValidationProblemDto([ex.Message]));
+        }
     }
 
     /// <summary>Answer an open question of a run.</summary>
@@ -235,7 +289,8 @@ public sealed class TasksController(
 
         try
         {
-            var answered = await orchestration.AnswerQuestionAsync(runId, questionId, answer, cancellationToken);
+            var answered = await orchestration.AnswerQuestionAsync(runId, questionId, answer, this.User.Identity?.Name,
+                Guid.TryParse(this.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId) ? userId : null, cancellationToken);
             return this.Ok(RunMapper.ToQuestionDto(answered));
         }
         catch (InvalidQuestionChoiceException ex)

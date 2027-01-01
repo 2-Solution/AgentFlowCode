@@ -32,10 +32,34 @@ services:
       # env-var NAME; the value comes from the host environment and never
       # enters the repository.
       LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
+      # Sign-in (ADR 0040): own users always; LDAP and OIDC once they are set.
+      # The code for the first administrator stands in the log of this service.
+      Authentication__Ldap__Host: ${LDAP_HOST:-}
+      Authentication__Ldap__SearchBase: ${LDAP_SEARCH_BASE:-}
+      Authentication__Ldap__BindDn: ${LDAP_BIND_DN:-}
+      Authentication__Ldap__BindPasswordEnvVar: LDAP_BIND_PASSWORD
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-}
+      Authentication__Oidc__Authority: ${OIDC_AUTHORITY:-}
+      Authentication__Oidc__ClientId: ${OIDC_CLIENT_ID:-}
+      # Coding agents run in the service "agents" (ADR 0038).
+      CodingAgents__Enabled: "true"
+      CodingAgents__Socket: /work/socket/agents.sock
+      CodingAgents__WorktreeRoot: /work/trees
+      CodingAgents__CloneRoot: /work/repos
+      # Commands on stages run in the service "stages" (ADR 0043).
+      Stages__Socket: /work/stages/stages.sock
+      Results__Root: /work/results
     volumes:
       # Host repositories, read-only: the directory picker (ADR 0015) lists
       # LocalGit repository locations below this root.
       - ${REPOS_ROOT:-/home/np/github}:/workspace/repos:ro
+      - agent-trees:/work/trees
+      - agent-repos:/work/repos
+      - agent-socket:/work/socket
+      - stage-socket:/work/stages
+      - run-results:/work/results
+    group_add:
+      - "1700" # Group of the worktrees.
     ports:
       - "5100:8080"
     networks:
@@ -59,6 +83,10 @@ services:
     environment:
       # The UI reaches the API through the compose service name.
       Api__BaseUrl: "http://api:8080"
+      Authentication__Oidc__Authority: ${OIDC_AUTHORITY:-}
+      Authentication__Oidc__ClientId: ${OIDC_CLIENT_ID:-}
+      Authentication__Oidc__ClientSecretEnvVar: OIDC_CLIENT_SECRET
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       # The UI shows times in the zone of its host process.
       TZ: ${TZ:-Europe/Berlin}
       # Data Protection keys survive container restarts (antiforgery).
@@ -72,17 +100,105 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/sign-in"]
       interval: 10s
       timeout: 3s
       retries: 6
       start_period: 15s
 
+  # Claude, Codex and Copilot, and the commands of check steps. The container
+  # is their sandbox: no way to API or database, internet through the proxy.
+  # Sign in: docker compose exec agents agent-login claude|codex|copilot
+  agents:
+    build:
+      context: .
+      dockerfile: docker/agents/Dockerfile
+    environment:
+      HTTP_PROXY: http://agent-proxy:3128
+      HTTPS_PROXY: http://agent-proxy:3128
+      http_proxy: http://agent-proxy:3128 # curl reads only this one for http
+      https_proxy: http://agent-proxy:3128
+      NO_PROXY: localhost,127.0.0.1
+      NODE_USE_ENV_PROXY: "1"
+      # API keys instead of a sign-in; each reaches its own agent only.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      CODEX_API_KEY: ${CODEX_API_KEY:-}
+      COPILOT_GITHUB_TOKEN: ${COPILOT_GITHUB_TOKEN:-}
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
+    volumes:
+      - agent-trees:/work/trees
+      - agent-repos:/work/repos:ro
+      - agent-socket:/work/socket
+      - agent-homes:/homes
+    networks:
+      - agents
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL] # Change into the user of an agent, and end it.
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 2048
+    mem_limit: 12g
+    init: true
+    depends_on:
+      - agent-proxy
+
+  # Deploys by ssh, docker and kubernetes. It alone has the credentials of the
+  # stages, from the file stages.env next to this one; no agent runs here.
+  stages:
+    build:
+      context: .
+      dockerfile: docker/stages/Dockerfile
+    env_file:
+      - path: stages.env
+        required: false
+    volumes:
+      - agent-trees:/work/trees:ro
+      - agent-repos:/work/repos:ro
+      - stage-socket:/work/stages
+      - stage-state:/state
+    networks:
+      - stages
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+
+  agent-proxy:
+    build:
+      context: .
+      dockerfile: docker/agents/proxy.Dockerfile
+    networks:
+      - agents
+      - agent-egress
+      - aipc_internal
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
 volumes:
+  agent-trees:
+  agent-repos:
+  agent-socket:
+  agent-homes:
+  stage-socket:
+  stage-state:
+  run-results:
   postgres-data:
   web-keys:
 
 networks:
+  # No way out except through the proxy.
+  agents:
+    internal: true
+  agent-egress:
+  stages:
   # External: the AI Platform's internal network that exposes the LocalAI
   # engine as "aipc-localai-engine". Present on the platform host; set
   # COMPOSE_SKIP_EXTERNAL_NETWORK_CHECK or run without this override where

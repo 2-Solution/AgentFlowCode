@@ -25,8 +25,14 @@ RUN dotnet publish src/AgentFlowCode.Api/AgentFlowCode.Api.csproj \
 # Runtime stage: ASP.NET runtime image (LTS), non-root user.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends curl git \
+    && rm -rf /var/lib/apt/lists/* \
+    && git config --system --add safe.directory '*' \
+    && mkdir -p /work/trees /work/repos /work/socket /work/stages /work/results \
+    && chown app:1700 /work/trees && chmod 2775 /work/trees \
+    && chown app:app /work/repos \
+    && chown 0:app /work/socket && chmod 2750 /work/socket \
+    && chown app:app /work/stages /work/results && chmod 750 /work/stages /work/results
 # No user step: the aspnet image already ships a non-root 'app' user (uid 1654).
 WORKDIR /app
 COPY --from=build --chown=app:app /app/publish .
@@ -34,4 +40,5 @@ USER app
 ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_EnableDiagnostics=0
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "AgentFlowCode.Api.dll"]
+# The agents in their own container write the same worktrees through a group (ADR 0038).
+ENTRYPOINT ["/bin/sh", "-c", "umask 002 && exec dotnet AgentFlowCode.Api.dll"]

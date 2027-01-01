@@ -1,0 +1,77 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.Backlogs
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* Wave, worker and workflow of one item, as a person decides them (ADR 0045). *@
+
+<div class="item-plan">
+    <input class="af-input plan-wave" type="number" min="1" max="@BacklogPlan.MaxWave" placeholder="wave" aria-label="@($"Wave of {Item.Title}")"
+           value="@Item.Wave" disabled="@_saving" @onchange="e => SaveAsync(Request with { Wave = int.TryParse((string?)e.Value, out var n) ? n : null })" />
+    <select class="af-input" aria-label="@($"Who does {Item.Title}")" value="@Item.WorkedBy" disabled="@_saving"
+            @onchange="e => SaveAsync(Request with { WorkedBy = (string)e.Value! })">
+        <option value="Agents">Agents</option>
+        <option value="Person">A person</option>
+    </select>
+    @if (Item.WorkedBy == "Person")
+    {
+        <input class="af-input" placeholder="Name" aria-label="@($"Name of the person for {Item.Title}")" value="@Item.AssignedTo" disabled="@_saving"
+               @onchange="e => SaveAsync(Request with { AssignedTo = (string?)e.Value })" />
+        @if (Item.State is "Open" or "InProgress")
+        {
+            <button type="button" class="btn btn-small" disabled="@_saving" @onclick="DoneAsync">Done</button>
+        }
+    }
+    else
+    {
+        <select class="af-input" aria-label="@($"Workflow of {Item.Title}")" value="@(Item.WorkflowId?.ToString() ?? "")" disabled="@_saving"
+                @onchange="e => SaveAsync(Request with { WorkflowId = Guid.TryParse((string?)e.Value, out var id) ? id : null })">
+            <option value="">The usual workflow</option>
+            @foreach (var workflow in Workflows) { <option value="@workflow.Id">@workflow.Name</option> }
+        </select>
+    }
+    @if (_error is not null)
+    {
+        <div class="error-text" role="alert">@_error</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+
+    [Parameter, EditorRequired] public Guid BacklogId { get; set; }
+
+    [Parameter, EditorRequired] public BacklogItemDto Item { get; set; } = null!;
+
+    /// <summary>The workflows for tickets.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<WorkflowSummaryDto> Workflows { get; set; } = [];
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _saving;
+    private string? _error;
+
+    private PlanItemRequest Request => new(Item.Wave, Item.WorkedBy, Item.AssignedTo, Item.WorkflowId);
+
+    private Task SaveAsync(PlanItemRequest request) => RunAsync(() => Api.PlanItemAsync(ProjectId, BacklogId, Item.Id, request));
+
+    private Task DoneAsync() => RunAsync(() => Api.SetItemStateAsync(ProjectId, BacklogId, Item.Id, "done"));
+
+    private async Task RunAsync(Func<Task> work)
+    {
+        _saving = true;
+        _error = null;
+        try
+        {
+            await work();
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or WorkflowValidationException)
+        {
+            _error = e.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

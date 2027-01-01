@@ -31,7 +31,7 @@ else
     var cards = Cards();
     var shown = cards.FirstOrDefault(c => c.Id == (_selected ?? RunCanvasGraph.Focus(cards).FirstOrDefault()));
     var dialog = IsOver ? null : RunCardMapper.DialogQuestion(_run.Graph, _run.Questions)
-        ?? _run.Questions.FirstOrDefault(q => q.Id == _writing && q.Answer is null);
+        ?? _run.Questions.FirstOrDefault(q => (q.Id == _writing || _task?.BacklogId is not null) && q.Answer is null); // A plan is approved where it can be seen and changed.
     var approval = IsOver ? null : cards.FirstOrDefault(c => c.State == RunCardState.WaitingForApproval);
 
     <div class="run-page af-look">
@@ -61,7 +61,12 @@ else
                     {
                         <button type="button" class="primary" @onclick="() => ShowDetails(approval.Id)">Review @approval.Title</button>
                     }
-                    <button type="button" class="@(IsOver ? "primary" : "")" @onclick="StartNewRunAsync" disabled="@_starting">Start new run</button>
+                    @if (_run.State == "Failed")
+                    {
+                        <button type="button" class="primary" @onclick="ResumeAsync" disabled="@_starting"
+                                title="Repeats the failed step; finished steps are kept">Repeat failed step</button>
+                    }
+                    <button type="button" class="@(_run.State == "Completed" ? "primary" : "")" @onclick="StartNewRunAsync" disabled="@_starting">Start new run</button>
                 </div>
             </header>
 
@@ -97,7 +102,12 @@ else
                         <RunQuestionPanel @key="dialog.Id" Question="dialog" Error="@_answerError"
                                           Title="@cards.FirstOrDefault(c => c.Id == dialog.NodeId)?.Title"
                                           IsFeedback="@(dialog.Id == _writing)" OnClose="() => _writing = null"
-                                          OnAnswer="answer => AnswerAsync(dialog, answer)" />
+                                          OnAnswer="answer => AnswerAsync(dialog, answer)">
+                            @if (_task?.BacklogId is not null)
+                            {
+                                <BacklogPlanEditor TaskId="TaskId" RunId="_run.Id" />
+                            }
+                        </RunQuestionPanel>
                     }
                 </RunGraph>
                 <aside class="side">
@@ -113,6 +123,11 @@ else
                 </aside>
             </div>
         </div>
+
+        @if (_task?.BacklogId is not null)
+        {
+            <BacklogProgress TaskId="TaskId" IsLive="!IsOver" />
+        }
 
         <section class="panel activity" aria-label="Live activity">
             <h2>Live activity</h2>
@@ -381,6 +396,24 @@ else
 
         _selected = null;
         await RefreshAsync();
+    }
+
+    private async Task ResumeAsync()
+    {
+        _starting = true;
+        try
+        {
+            _answerError = await Api.ResumeRunAsync(TaskId, _run!.Id);
+            await RefreshAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _answerError = "The run could not go on; the API did not answer.";
+        }
+        finally
+        {
+            _starting = false;
+        }
     }
 
     private async Task StartNewRunAsync()

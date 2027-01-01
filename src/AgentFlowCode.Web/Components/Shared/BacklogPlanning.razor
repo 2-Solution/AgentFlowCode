@@ -1,0 +1,88 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@* Starts a workflow over the backlog and shows who changed what (ADR 0045, 0046). *@
+
+<div class="plan-bar">
+    @if (Workflows.Count == 0)
+    {
+        <span class="hint">No workflow for a whole backlog yet: create one that works on "A backlog" in the workflow designer.</span>
+    }
+    else
+    {
+        <select class="af-input" aria-label="Workflow for this backlog" @bind="_workflow">
+            @foreach (var workflow in Workflows) { <option value="@workflow.Id">@workflow.Name</option> }
+        </select>
+        <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="StartAsync">Plan this backlog</button>
+    }
+    <button type="button" class="btn" aria-expanded="@(_changes is null ? "false" : "true")" @onclick="ToggleAsync">What changed</button>
+</div>
+@if (_error is not null)
+{
+    <div class="validation-errors" role="alert">@_error</div>
+}
+@if (_changes is { Count: 0 })
+{
+    <div class="hint">Nothing was changed yet.</div>
+}
+else if (_changes is not null)
+{
+    <table class="af-table">
+        <thead><tr><th>When</th><th>Item</th><th>What</th><th>Before</th><th>After</th><th>By</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var change in _changes)
+        {
+            <tr>
+                <td style="white-space: nowrap;">@change.At.ToLocalTime().ToString("g")</td>
+                <td>@change.Item</td>
+                <td>@change.What</td>
+                <td>@(change.Before ?? "-")</td>
+                <td>@(change.After ?? "-")</td>
+                <td>@(change.IsRun ? $"step {change.By}" : change.By)</td>
+                <td>@if (change.Problem is not null) { <span class="error-text">@change.Problem</span> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+
+    [Parameter, EditorRequired] public Guid BacklogId { get; set; }
+
+    /// <summary>The workflows that work on a backlog.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<WorkflowSummaryDto> Workflows { get; set; } = [];
+
+    private Guid _workflow;
+    private bool _busy;
+    private string? _error;
+    private IReadOnlyList<BacklogChangeDto>? _changes;
+
+    protected override void OnParametersSet() =>
+        _workflow = Workflows.Any(w => w.Id == _workflow) ? _workflow : Workflows.FirstOrDefault()?.Id ?? default;
+
+    private Task StartAsync() => RunAsync(async () =>
+        Navigation.NavigateTo($"/tasks/{(await Api.StartBacklogRunAsync(ProjectId, BacklogId, _workflow)).Task.Id}"));
+
+    private Task ToggleAsync() => RunAsync(async () => _changes = _changes is null ? await Api.ListBacklogChangesAsync(ProjectId, BacklogId) : null);
+
+    private async Task RunAsync(Func<Task> work)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await work();
+        }
+        catch (Exception e) when (e is HttpRequestException or WorkflowValidationException)
+        {
+            _error = e.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

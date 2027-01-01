@@ -52,7 +52,7 @@ public sealed class WorkflowCanvasComponentTests
     }
 
     [Fact]
-    public void Connect_ForwardSkip_ReordersTargetBehindSource()
+    public void Connect_Forward_IsTheWayOn()
     {
         var spec = Spec();
         spec.Nodes = [.. spec.Nodes, new WorkflowNodeSpec("third", "third", "third", "implementer", "stub", null, null)];
@@ -66,25 +66,62 @@ public sealed class WorkflowCanvasComponentTests
         cut.Render();
         ClickNode(cut, "third");
 
-        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "third", "implementer"]);
+        spec.Nodes[0].Flow.Next.ShouldBe("third");
         Flush(cut);
         cut.Markup.ShouldContain("now follows");
     }
 
     [Fact]
-    public void AddNode_AppendsNodeToTheSpec()
+    public void Palette_AddsBehindTheChosenStep_WithASpeakingUniqueId()
+    {
+        // Issue #34.
+        var spec = Spec();
+        using var context = NewContext();
+        string? chosen = null;
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, spec).Add(p => p.SelectedNodeId, "implementer").Add(p => p.SelectedNodeIdChanged, id => chosen = id));
+
+        cut.FindAll(".step-palette button").Count.ShouldBe(StepCatalog.All.Count);
+        cut.FindAll(".step-palette button").Single(b => b.TextContent.Trim() == "Implementer").Click();
+        cut.FindAll(".step-palette button").Single(b => b.TextContent.Trim() == "Checks").Click();
+
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "implementer-2", "checks"]);
+        chosen.ShouldBe("checks");
+        cut.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Count.ShouldBe(4);
+        cut.FindAll(".canvas-node").Count.ShouldBe(4);
+        cut.Find(".canvas-node.is-selected").TextContent.ShouldContain("Checks");
+    }
+
+    [Fact]
+    public void ChosenStep_OffersWhatCanFollow_AndAddsItThere()
     {
         var spec = Spec();
         using var context = NewContext();
-        var cut = context.Render<WorkflowCanvas>(parameters => parameters
-            .Add(p => p.Spec, spec)
-            .Add(p => p.SpecChanged, () => { })
-            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec).Add(p => p.SelectedNodeId, "architect"));
 
-        cut.Find(".canvas-toolbar button").Click();
+        cut.FindAll(".canvas-next").Count.ShouldBe(1);
+        cut.FindAll(".canvas-next button").Select(b => b.GetAttribute("aria-label")).ShouldBe(["Add Approval", "Add Design", "Add Orchestrator", "Add Implementer", "Add Decision"]);
+        cut.Find(".canvas-next button[aria-label='Add Approval']").Click();
 
-        spec.Nodes.Count.ShouldBe(3);
-        spec.Nodes[2].Id.ShouldBe("node-3");
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "approval", "implementer"]);
+        spec.Nodes[1].Question!.LoopTarget.ShouldBe("architect");
+    }
+
+    [Fact]
+    public async Task Drop_InsertsWhereTheCardLands()
+    {
+        var spec = Spec();
+        using var context = NewContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec));
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        var second = host.Diagram.Nodes.Last();
+        var x = host.Pan.X + ((second.Position.X + 20) * host.Scale);
+        var y = host.Pan.Y + ((second.Position.Y + 20) * host.Scale);
+
+        cut.FindAll(".step-palette button").Single(b => b.TextContent.Trim() == "Orchestrator").DragStart();
+        await cut.Find(".canvas-surface").DropAsync(new DragEventArgs { ClientX = x, ClientY = y });
+
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "orchestrator", "implementer"]);
     }
 
     [Fact]
@@ -104,6 +141,22 @@ public sealed class WorkflowCanvasComponentTests
         // The diagram holds the new node set; the DOM refreshes on the next
         // render pass (the library's node renderers re-render themselves).
         cut.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void ChosenEdge_IsRemovedWithDelete()
+    {
+        var spec = Spec(); // Issue #35.
+        using var context = NewContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec));
+
+        cut.InvokeAsync(() => cut.FindComponent<FlowCanvasHost>().Instance.NodeActions!.Raise(
+            new AgentFlowCode.Web.Services.Graph.CanvasNodeAction(AgentFlowCode.Web.Services.Graph.CanvasNodeActionKind.ChooseEdge, "architect→implementer")));
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("Remove connection architect"));
+        cut.Find(".canvas-surface").KeyDown("Delete");
+
+        spec.Edges.ShouldBeEmpty();
+        cut.Markup.ShouldContain("Nothing leads to implementer");
     }
 
     [Fact]
@@ -259,6 +312,76 @@ public sealed class WorkflowCanvasInteractionTests
         saved.ShouldNotBeNull().ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Opens_AtTheStandardZoom_WhetherOrNotAllIsVisible(bool wide)
+    {
+        // Issue #31.
+        using var context = NewContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, wide ? WideSpec() : Spec()));
+
+        cut.FindComponent<FlowCanvasHost>().Instance.Scale.ShouldBe(CanvasCamera.StandardScale);
+    }
+
+    [Fact]
+    public void Selection_TakesSeveralSteps_AndTheViewZoomsToThem()
+    {
+        // Issue #31: Ctrl or Shift adds and removes, a plain click picks one.
+        using var context = NewContext();
+        string? shown = null;
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, WideSpec()).Add(p => p.SelectedNodeIdChanged, id => shown = id));
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        var nodes = host.Diagram.Nodes.ToList();
+        string[] Selected() => [.. host.Diagram.Nodes.Where(n => n.Selected).Select(n => n.Id)];
+        void Press(int index, bool ctrl = false) => cut.InvokeAsync(() =>
+        {
+            var e = Pointer(10, 10, ctrl);
+            host.Diagram.TriggerPointerDown(nodes[index], e);
+            host.Diagram.TriggerPointerUp(nodes[index], e);
+            host.Diagram.TriggerPointerClick(nodes[index], e);
+        });
+
+        cut.FindAll("button").Single(b => b.TextContent == "Zoom to selection").HasAttribute("disabled").ShouldBeTrue();
+        Press(0);
+        Press(1, ctrl: true);
+        Selected().ShouldBe(["n1", "n2"]);
+        shown.ShouldBe("n2");
+        cut.FindAll("button").Single(b => b.TextContent == "Zoom to selection").Click();
+        host.Scale.ShouldBeGreaterThan(CanvasCamera.StandardScale);
+
+        Press(1, ctrl: true);
+        Selected().ShouldBe(["n1"]);
+        Press(2);
+        Selected().ShouldBe(["n3"]);
+    }
+
+    [Fact]
+    public void SelectArea_SelectsTheStepsTheFrameTouches_WithoutPanning()
+    {
+        using var context = NewContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, WideSpec()));
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        cut.FindAll("button").Single(b => b.TextContent == "Select area").Click();
+        var (pan, second) = (host.Pan, host.Diagram.Nodes[1]);
+        var right = pan.X + ((second.Position.X + 20) * host.Scale);
+
+        cut.InvokeAsync(() =>
+        {
+            host.Diagram.TriggerPointerDown(null, Pointer(1, 1));
+            host.Diagram.TriggerPointerMove(null, Pointer(right, 530));
+            host.Diagram.TriggerPointerUp(null, Pointer(right, 530));
+            host.Diagram.TriggerPointerClick(null, Pointer(right, 530));
+        });
+
+        host.Diagram.Nodes.Where(n => n.Selected).Select(n => n.Id).ShouldBe(["n1", "n2"]);
+        host.Pan.ShouldBe(pan);
+    }
+
+    private static Blazor.Diagrams.Core.Events.PointerEventArgs Pointer(double x, double y, bool ctrl = false) =>
+        new(x, y, 0, 1, ctrl, false, false, 1, 1, 1, 0.5f, 0, 0, "mouse", true);
+
     [Fact]
     public void FitButton_WithoutViewportMeasurement_FitsTheGraph()
     {
@@ -271,7 +394,7 @@ public sealed class WorkflowCanvasInteractionTests
         // The camera math is pure; the host's Fit runs the same function
         // through the library's SetPan/SetZoom. Without a viewport
         // measurement it frames the graph at the fallback viewport size.
-        cut.FindAll("button").Single(b => b.TextContent == "Fit").Click();
+        cut.FindAll("button").Single(b => b.TextContent == "Show all").Click();
 
         cut.FindAll(".diagram-node").Count.ShouldBe(5);
     }

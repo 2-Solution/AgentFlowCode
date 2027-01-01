@@ -1,0 +1,83 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.Execution
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* Screenshots, reports and designs of a run (ADR 0044). *@
+
+@if (_error is not null)
+{
+    <div class="alert error" role="alert">@_error</div>
+}
+else if (_files is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_files.Count == 0)
+{
+    <p class="muted">This run has left no files. Design steps do, and tests that write to $RESULTS_DIR.</p>
+}
+else
+{
+    @foreach (var group in _files.GroupBy(f => (f.NodeId, f.Number)).Reverse())
+    {
+        <section class="context-step" @key="group.Key">
+            <h4>@(Run.Graph.Nodes.FirstOrDefault(n => n.Id == group.Key.NodeId)?.Title ?? group.Key.NodeId) @(group.Key.Number > 1 ? $"(round {group.Key.Number})" : "")</h4>
+            <ul class="result-files">
+                @foreach (var file in group)
+                {
+                    <li>
+                        <a href="@Address(file)" target="_blank" rel="noopener">
+                            @if (TypeOf(file.Path).StartsWith("image/", StringComparison.Ordinal) && file.Size < 5_000_000)
+                            {
+                                <img src="@Address(file)" alt="" loading="lazy" />
+                            }
+                            @string.Join('/', file.Path.Split('/').Skip(2))</a>
+                        <span class="muted">@(file.Size < 1000 ? $"{file.Size} B" : $"{file.Size / 1000} kB")</span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public RunDto Run { get; set; } = null!;
+
+    private IReadOnlyList<RunResultFile>? _files;
+    private string? _error;
+    private (Guid, int) _shown;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var now = (Run.Id, Run.Events.Count);
+        if (now == _shown)
+        {
+            return;
+        }
+
+        _shown = now;
+        try
+        {
+            _files = await Api.ListResultsAsync(Run.TaskId, Run.Id);
+            _error = null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _error = "The results could not be loaded; the API did not answer.";
+        }
+    }
+
+    private string Address(RunResultFile file) => $"/results/{Run.TaskId}/{Run.Id}/{string.Join('/', file.Path.Split('/').Select(Uri.EscapeDataString))}";
+
+    public static string TypeOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".html" or ".htm" => "text/html; charset=utf-8",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".webp" => "image/webp",
+        ".svg" => "image/svg+xml",
+        ".webm" => "video/webm",
+        ".txt" or ".log" or ".md" or ".json" or ".xml" or ".csv" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    };
+}

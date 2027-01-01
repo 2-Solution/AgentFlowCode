@@ -29,6 +29,14 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
 
     public DbSet<AgentQuestion> AgentQuestions => this.Set<AgentQuestion>();
 
+    public DbSet<WorkflowRevision> WorkflowRevisions => this.Set<WorkflowRevision>();
+
+    public DbSet<User> Users => this.Set<User>();
+
+    public DbSet<UserSession> UserSessions => this.Set<UserSession>();
+
+    public DbSet<RunStep> RunSteps => this.Set<RunStep>();
+
     public DbSet<RunEvent> RunEvents => this.Set<RunEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -40,6 +48,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(d => d.Name).HasMaxLength(200).IsRequired();
             entity.Property(d => d.Description).HasMaxLength(2000);
             entity.Property(d => d.Version).HasMaxLength(40);
+            entity.Property(d => d.Revision).IsConcurrencyToken();
             entity.Property(d => d.Yaml).IsRequired();
             entity.Property(d => d.WorkflowId).HasMaxLength(200);
             entity.Property(d => d.Title).HasMaxLength(200);
@@ -135,10 +144,30 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             // Internal item state, mapped from the source-specific state
             // (ADR 0023).
             entity.Property(i => i.State).HasConversion<string>().HasMaxLength(16);
+            entity.Property(i => i.WorkedBy).HasConversion<string>().HasMaxLength(16).HasDefaultValue(BacklogWorker.Agents);
+            entity.Property(i => i.AssignedTo).HasMaxLength(200);
             // Stable item identity for remote sources: one mirrored row per
             // (backlog, external id); NULL external ids (local items) are
             // distinct in both providers.
             entity.HasIndex(i => new { i.BacklogId, i.ExternalId }).IsUnique();
+        });
+
+        modelBuilder.Entity<BacklogProposal>(entity =>
+        {
+            entity.ToTable("backlog_proposals");
+            entity.HasIndex(p => p.RunId).IsUnique();
+            entity.HasOne<WorkflowRun>().WithMany().HasForeignKey(p => p.RunId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BacklogChange>(entity =>
+        {
+            entity.ToTable("backlog_changes");
+            entity.Property(c => c.ItemTitle).HasMaxLength(300);
+            entity.Property(c => c.By).HasMaxLength(200);
+            entity.Property(c => c.What).HasMaxLength(50);
+            entity.Property(c => c.Problem).HasMaxLength(1000);
+            entity.HasIndex(c => new { c.BacklogId, c.At });
+            entity.HasOne<ProjectBacklog>().WithMany().HasForeignKey(c => c.BacklogId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<BacklogWorkflowMapping>(entity =>
@@ -176,6 +205,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
                 .WithMany()
                 .HasForeignKey(t => t.BacklogItemId)
                 .OnDelete(DeleteBehavior.SetNull);
+            task.HasOne<ProjectBacklog>().WithMany().HasForeignKey(t => t.BacklogId).OnDelete(DeleteBehavior.SetNull);
             task.HasMany(t => t.Runs)
                 .WithOne()
                 .HasForeignKey(r => r.TaskId)
@@ -227,7 +257,68 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(q => q.ChoiceDetailsJson);
             entity.Property(q => q.Mode).HasConversion<string>().HasMaxLength(16);
             entity.Property(q => q.Answer).HasMaxLength(4000);
+            entity.Property(q => q.AnsweredBy).HasMaxLength(200);
             entity.Property(q => q.RecommendedChoice).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<WorkflowRevision>(entity =>
+        {
+            entity.ToTable("workflow_revisions");
+            entity.HasKey(r => new { r.WorkflowId, r.Number });
+            entity.Property(r => r.Name).HasMaxLength(200).IsRequired();
+            entity.Property(r => r.Description).HasMaxLength(2000);
+            entity.Property(r => r.Version).HasMaxLength(40);
+            entity.Property(r => r.Yaml).IsRequired();
+            entity.Property(r => r.ChangedBy).HasMaxLength(200);
+            entity.HasOne<WorkflowDefinition>().WithMany().HasForeignKey(r => r.WorkflowId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.ToTable("users");
+            entity.HasKey(u => u.Id);
+            entity.Property(u => u.Source).HasMaxLength(16).IsRequired();
+            entity.Property(u => u.Subject).HasMaxLength(500).IsRequired();
+            entity.Property(u => u.UserName).HasMaxLength(200).IsRequired();
+            entity.Property(u => u.DisplayName).HasMaxLength(200);
+            entity.HasIndex(u => new { u.Source, u.Subject }).IsUnique();
+        });
+
+        modelBuilder.Entity<UserSession>(entity =>
+        {
+            entity.ToTable("user_sessions");
+            entity.HasKey(s => s.TokenHash);
+            entity.Property(s => s.TokenHash).HasMaxLength(64);
+            entity.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProjectStage>(entity =>
+        {
+            entity.ToTable("project_stages");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Name).HasMaxLength(100).IsRequired();
+            entity.Property(s => s.Kind).HasConversion<string>().HasMaxLength(16);
+            entity.Property(s => s.ReachedBy).HasConversion<string>().HasMaxLength(16);
+            entity.HasOne<Project>().WithMany().HasForeignKey(s => s.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => new { s.ProjectId, s.Name }).IsUnique();
+        });
+
+        modelBuilder.Entity<StageRecord>(entity =>
+        {
+            entity.ToTable("stage_records");
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Action).HasConversion<string>().HasMaxLength(16);
+            entity.Property(r => r.Commit).HasMaxLength(64);
+            entity.HasOne<ProjectStage>().WithMany().HasForeignKey(r => r.StageId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RunStep>(entity =>
+        {
+            entity.ToTable("run_steps");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.NodeId).HasMaxLength(200).IsRequired();
+            entity.HasOne<WorkflowRun>().WithMany().HasForeignKey(s => s.RunId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => new { s.RunId, s.NodeId, s.Number }).IsUnique();
         });
 
         modelBuilder.Entity<RunEvent>(entity =>

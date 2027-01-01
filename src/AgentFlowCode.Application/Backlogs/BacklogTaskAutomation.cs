@@ -33,13 +33,11 @@ public sealed record BacklogItemAutomationOutcome(
 /// state, Automatic starts processing immediately through the existing
 /// orchestration start path.
 ///
-/// The automation only READS from the external source and creates local
-/// tasks; nothing is ever written back to GitHub or Azure DevOps
-/// (ADR 0016/0019).
+/// The automation only reads from the source; <see cref="BacklogDesk"/> writes.
 /// </summary>
 public sealed class BacklogTaskAutomation(
     IProjectStore projectStore,
-    IBacklogItemStore itemStore,
+    BacklogMirror mirror,
     IRunPersistence persistence,
     IOrchestrationService orchestration,
     ILogger<BacklogTaskAutomation> logger)
@@ -47,29 +45,33 @@ public sealed class BacklogTaskAutomation(
     public async Task<IReadOnlyList<BacklogItemAutomationOutcome>> SyncAsync(
         Project project,
         ProjectBacklog backlog,
-        IReadOnlyList<BacklogItem> fetchedItems,
+        BacklogItemsResult result,
         CancellationToken cancellationToken = default)
     {
-        var outcomes = new List<BacklogItemAutomationOutcome>(fetchedItems.Count);
-        foreach (var fetched in fetchedItems)
+        var items = await mirror.TakeAsync(backlog.Id, result, cancellationToken);
+        var outcomes = new List<BacklogItemAutomationOutcome>(items.Count);
+        foreach (var item in items)
         {
-            outcomes.Add(await this.ProcessItemAsync(project, backlog.Id, fetched, cancellationToken));
+            outcomes.Add(await this.ProcessItemAsync(project, item, cancellationToken));
         }
 
         return outcomes;
     }
 
     private async Task<BacklogItemAutomationOutcome> ProcessItemAsync(
-        Project project, Guid backlogId, BacklogItem fetched, CancellationToken cancellationToken)
+        Project project, BacklogItem item, CancellationToken cancellationToken)
     {
-        var item = await this.MirrorItemAsync(backlogId, fetched, cancellationToken);
-
         var existingTask = await persistence.GetTaskForBacklogItemAsync(item.Id, cancellationToken);
         if (existingTask is not null)
         {
             // Idempotency: an item already having a task is skipped, a
             // refetch never creates a duplicate.
             return new BacklogItemAutomationOutcome(item, existingTask.Id, existingTask.State, false, null);
+        }
+
+        if (item.WorkedBy == BacklogWorker.Person)
+        {
+            return new BacklogItemAutomationOutcome(item, null, null, false, "done_by_a_person");
         }
 
         if (!project.AutoCreateTasks)
@@ -90,15 +92,7 @@ public sealed class BacklogTaskAutomation(
             return new BacklogItemAutomationOutcome(item, null, null, false, "no_workflow_wired");
         }
 
-        var task = new TaskItem
-        {
-            Title = Truncate(item.Title, MaxTaskTitleLength),
-            Description = Truncate(item.Description, MaxTaskDescriptionLength) ?? string.Empty,
-            ProjectId = project.Id,
-            WorkflowId = catalogWorkflowId,
-            BacklogItemId = item.Id,
-            State = TaskItemState.Created,
-        };
+        var task = NewTask(project.Id, item, catalogWorkflowId);
         await persistence.AddTaskAsync(task, cancellationToken);
         logger.LogInformation(
             "Attached task {TaskId} to backlog item {BacklogItemId} (project {ProjectId}, start mode {StartMode})",
@@ -106,7 +100,7 @@ public sealed class BacklogTaskAutomation(
 
         string? note = null;
         var taskState = task.State;
-        if (project.StartMode == TaskStartMode.Automatic)
+        if (project.StartMode == TaskStartMode.Automatic && item.Wave is null) // A wave starts its items itself (ADR 0046).
         {
             try
             {
@@ -129,55 +123,19 @@ public sealed class BacklogTaskAutomation(
         return new BacklogItemAutomationOutcome(item, task.Id, taskState, true, note);
     }
 
-    /// <summary>
-    /// Persists the fetched item keyed on (backlogId, externalId): a first
-    /// fetch inserts it, later fetches update title/description/type/state
-    /// in place so the item id — and with it the task link — stays stable.
-    /// Items without an external id (local items) are already persisted and
-    /// returned unchanged.
-    /// </summary>
-    private async Task<BacklogItem> MirrorItemAsync(
-        Guid backlogId, BacklogItem fetched, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(fetched.ExternalId))
-        {
-            return fetched;
-        }
-
-        // Remote bodies are unlimited (GitHub issue bodies reach tens of
-        // thousands of characters); the mirrored row and the attached task
-        // have finite columns, so clamp both here — the single place where
-        // remote content enters the local store.
-        fetched.Title = Truncate(fetched.Title, MaxItemTitleLength)!;
-        fetched.Description = Truncate(fetched.Description, MaxItemDescriptionLength);
-
-        var existing = await itemStore.FindAsync(backlogId, fetched.ExternalId, cancellationToken);
-        if (existing is null)
-        {
-            await itemStore.AddAsync(fetched, cancellationToken);
-            return fetched;
-        }
-
-        existing.Title = fetched.Title;
-        existing.Description = fetched.Description;
-        existing.ItemTypeName = fetched.ItemTypeName;
-        existing.State = fetched.State;
-        await itemStore.UpdateAsync(existing, cancellationToken);
-        return existing;
-    }
-
-    /// <summary>Persistence limit of <c>backlog_items.title</c>.</summary>
-    internal const int MaxItemTitleLength = 300;
-
-    /// <summary>Persistence limit of <c>backlog_items.description</c>.</summary>
-    internal const int MaxItemDescriptionLength = 4000;
-
     /// <summary>Persistence limit of <c>tasks.title</c>.</summary>
     internal const int MaxTaskTitleLength = 300;
 
     /// <summary>Persistence limit of <c>tasks.description</c>.</summary>
     internal const int MaxTaskDescriptionLength = 2000;
 
-    private static string? Truncate(string? value, int maxLength) =>
-        string.IsNullOrEmpty(value) || value.Length <= maxLength ? value : value[..maxLength];
+    internal static TaskItem NewTask(Guid projectId, BacklogItem item, Guid workflowId) => new()
+    {
+        Title = BacklogMirror.Truncate(item.Title, MaxTaskTitleLength)!,
+        Description = BacklogMirror.Truncate(item.Description, MaxTaskDescriptionLength) ?? string.Empty,
+        ProjectId = projectId,
+        WorkflowId = workflowId,
+        BacklogItemId = item.Id,
+        State = TaskItemState.Created,
+    };
 }

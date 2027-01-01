@@ -5,6 +5,7 @@ using Blazor.Diagrams.Core.Geometry;
 using Blazor.Diagrams.Core.Models;
 using Blazor.Diagrams.Core.Models.Base;
 using Blazor.Diagrams.Components;
+using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Web.Services;
 using AgentFlowCode.Web.Components.Shared;
 
@@ -42,6 +43,15 @@ public class CanvasNodeModel : NodeModel
     /// </summary>
     public string? LoopFrom { get; set; }
 
+    /// <summary>Key of the step type, for the icon (ADR 0037).</summary>
+    public string? StepType { get; set; }
+
+    /// <summary>Editor canvas: types to offer behind this step while it is the chosen one.</summary>
+    public IReadOnlyList<StepType> Next { get; set; } = [];
+
+    /// <summary>Editor canvas: the step type being dragged does not belong behind this step.</summary>
+    public bool Dimmed { get; set; }
+
     /// <summary>The browser measured another height; <paramref name="before"/> is the old one.</summary>
     public virtual void OnHeightChanged(double before)
     {
@@ -69,8 +79,11 @@ public sealed class CanvasLinkModel : LinkModel
     /// <summary>True while work visibly flows through the edge (live run).</summary>
     public bool IsLive { get; set; }
 
-    /// <summary>True when clicking the edge asks the canvas to remove it (editor loop edges).</summary>
+    /// <summary>True when a click chooses the edge (editor canvas).</summary>
     public bool ClearOnClick { get; set; }
+
+    /// <summary>The edge is the chosen one.</summary>
+    public bool IsChosen { get; set; }
 
     /// <summary>Node id the edge starts at (set by the factory).</summary>
     public string? From { get; set; }
@@ -157,7 +170,7 @@ public static class CanvasDiagramFactory
 
             var link = new CanvasLinkModel(new WorkflowAnchor(source, isSource: true), new WorkflowAnchor(target, isSource: false))
             {
-                EdgeKey = EdgeKey(edge.From, edge.To, edge.IsLoop),
+                EdgeKey = edge.Key ?? EdgeKey(edge.From, edge.To, edge.IsLoop),
                 IsLoop = edge.IsLoop,
                 IsLive = edge.Live,
                 ClearOnClick = edge.ClearOnClick,
@@ -167,7 +180,7 @@ public static class CanvasDiagramFactory
                 Color = LinkColor(edge),
             };
             link.TargetMarker = LinkMarker.Arrow;
-            if (edge.IsLoop && !string.IsNullOrWhiteSpace(edge.Label))
+            if (!string.IsNullOrWhiteSpace(edge.Label))
             {
                 link.AddLabel(edge.Label, 0.5);
             }

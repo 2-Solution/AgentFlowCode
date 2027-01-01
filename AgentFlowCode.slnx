@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/AgentFlowCode.AgentHost/AgentFlowCode.AgentHost.csproj" />
     <Project Path="src/AgentFlowCode.Api/AgentFlowCode.Api.csproj" />
     <Project Path="src/AgentFlowCode.Application/AgentFlowCode.Application.csproj" />
     <Project Path="src/AgentFlowCode.Domain/AgentFlowCode.Domain.csproj" />

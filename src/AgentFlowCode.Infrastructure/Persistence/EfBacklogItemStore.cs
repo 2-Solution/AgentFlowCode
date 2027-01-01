@@ -16,7 +16,7 @@ public sealed class EfBacklogItemStore(IDbContextFactory<AgentFlowDbContext> con
         var items = await db.Set<BacklogItem>()
             .Where(i => i.BacklogId == backlogId)
             .ToListAsync(cancellationToken);
-        return items.OrderBy(i => i.CreatedAt).ToList();
+        return [.. items.OrderBy(i => i.Wave ?? int.MaxValue).ThenBy(i => i.Rank ?? int.MaxValue).ThenBy(i => i.CreatedAt)];
     }
 
     public async Task<BacklogItem?> GetAsync(Guid itemId, CancellationToken cancellationToken = default)
@@ -53,6 +53,13 @@ public sealed class EfBacklogItemStore(IDbContextFactory<AgentFlowDbContext> con
         tracked.Description = item.Description;
         tracked.ItemTypeName = item.ItemTypeName;
         tracked.State = item.State;
+        tracked.Labels = [.. item.Labels];
+        tracked.Rank = item.Rank;
+        tracked.Wave = item.Wave;
+        tracked.DependsOn = [.. item.DependsOn];
+        tracked.WorkedBy = item.WorkedBy;
+        tracked.AssignedTo = item.AssignedTo;
+        tracked.WorkflowId = item.WorkflowId;
         await db.SaveChangesAsync(cancellationToken);
     }
 

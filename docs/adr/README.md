@@ -37,6 +37,20 @@ gets one; cross-reference them instead of repeating.
 | [0030](0030-run-view-look.md) | The run page takes the look of AgentFlow on Blazor and Z.Blazor.Diagrams (issue #17) |
 | [0031](0031-default-workflow-behaves-like-agentflow.md) | The default workflow decides and asks like AgentFlow's fixed workflow (issue #18) |
 | [0032](0032-automatic-positions-and-saved-moves.md) | Cards are placed automatically in every workflow; moves are saved with the workflow (issue #22) |
+| [0033](0033-run-dossier-and-hand-overs.md) | Every agent gets the facts of the run and a hand-over of each specialist (issue #24) |
+| [0034](0034-coding-agents-in-a-worktree.md) | Coding agents run as command line programs in a git worktree (issue #25) |
+| [0035](0035-system-steps-and-limited-tools.md) | The system runs checks, opens and merges pull requests; a step gets only its tools (issue #26) |
+| [0036](0036-designer-selection-and-space.md) | Workflow designer: selection, standard zoom and use of the window (issues #31, #32, #33) |
+| [0037](0037-step-catalog.md) | One catalog of step types: palette, icons, sensible next steps (issue #34) |
+| [0038](0038-agent-container.md) | Coding agents run in a container of their own, sign-in by command (issue #29) |
+| [0039](0039-run-journal.md) | A journal of steps: runs survive a restart, their context can be read (issues #30, #38) |
+| [0040](0040-sign-in.md) | Everyone signs in: own users, LDAP and OIDC (issue #36) |
+| [0041](0041-workflow-history.md) | Every saved state of a workflow is kept (issue #37) |
+| [0042](0042-workflow-graph.md) | A workflow is a graph: decisions, failure edges, removable connections (issues #35, #39) |
+| [0043](0043-stages.md) | Stages of a project, their rules, and the container that reaches them (issue #42) |
+| [0044](0044-tests-and-design.md) | End-to-end tests, load tests, design, and the files a run leaves (issue #41) |
+| [0045](0045-trackers-write.md) | Reading and writing trackers, and who may change a backlog (issue #27) |
+| [0046](0046-backlog-workflows.md) | Workflows that work on a backlog (issue #40) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

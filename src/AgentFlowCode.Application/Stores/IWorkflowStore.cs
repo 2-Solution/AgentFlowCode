@@ -11,9 +11,21 @@ public interface IWorkflowStore
 
     Task<WorkflowDefinition?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
-    Task AddAsync(WorkflowDefinition workflow, CancellationToken cancellationToken = default);
+    /// <summary>Adds the workflow and its first revision (ADR 0041).</summary>
+    Task AddAsync(WorkflowDefinition workflow, string? changedBy = null, CancellationToken cancellationToken = default);
 
-    Task UpdateAsync(WorkflowDefinition workflow, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Saves the workflow and, when something changed, a new revision. The
+    /// revision in <paramref name="workflow"/> is the one the change is based
+    /// on; false when there is a newer one by now, and nothing is saved.
+    /// </summary>
+    Task<bool> UpdateAsync(
+        WorkflowDefinition workflow, string? changedBy = null, int? restoredFrom = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Revisions of a workflow, newest first, without their YAML.</summary>
+    Task<IReadOnlyList<WorkflowRevision>> ListRevisionsAsync(Guid workflowId, CancellationToken cancellationToken = default);
+
+    Task<WorkflowRevision?> GetRevisionAsync(Guid workflowId, int number, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Stores which cards were moved (ADR 0032); null places all automatically.

@@ -1,0 +1,65 @@
+namespace AgentFlowCode.Infrastructure.Agents;
+
+/// <summary>Configuration section "CodingAgents" (ADR 0034). Off unless switched on.</summary>
+public sealed class CodingAgentOptions
+{
+    public const string SectionName = "CodingAgents";
+
+    public bool Enabled { get; set; }
+
+    /// <summary>Directory for the worktrees, one per run.</summary>
+    public string WorktreeRoot { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Home directories of the agents, one per harness. They hold the sign-in
+    /// of the agent and nothing of the user's: no tracker or git credentials.
+    /// </summary>
+    public string HomeRoot { get; set; } = string.Empty;
+
+    /// <summary>
+    /// False only where a container that sees nothing but the worktree already
+    /// is the sandbox.
+    /// </summary>
+    public bool UseBubblewrap { get; set; } = true;
+
+    /// <summary>Directories below /home that programs and checks need, read-only.</summary>
+    public List<string> ReadOnlyPaths { get; set; } = [];
+
+    /// <summary>
+    /// Socket of the container of the agents (ADR 0038). When set, programs
+    /// run there and their settings are the ones of that container.
+    /// </summary>
+    public string Socket { get; set; } = string.Empty;
+
+    /// <summary>Directory for copies of the repositories; empty puts the worktrees into the repository itself.</summary>
+    public string CloneRoot { get; set; } = string.Empty;
+
+    /// <summary>Without bubblewrap: system user of the commands of check steps.</summary>
+    public int? CheckUserId { get; set; }
+
+    /// <summary>Without bubblewrap: group that may write the worktrees.</summary>
+    public int? WriteGroupId { get; set; }
+
+    /// <summary>A step that runs longer is stopped.</summary>
+    public int StepTimeoutMinutes { get; set; } = 60;
+
+    /// <summary>Program per harness; a harness without an entry is not available.</summary>
+    public Dictionary<string, HarnessOptions> Harnesses { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class HarnessOptions
+{
+    /// <summary>Full path of the program.</summary>
+    public string Command { get; set; } = string.Empty;
+
+    public string? Model { get; set; }
+
+    /// <summary>Further arguments, such as the provider of the model.</summary>
+    public List<string> Arguments { get; set; } = [];
+
+    /// <summary>Without bubblewrap: system user of this agent; no other one can read its sign-in.</summary>
+    public int? UserId { get; set; }
+
+    /// <summary>NAMES of environment variables the program gets besides the basic ones (ADR 0012).</summary>
+    public List<string> PassEnvironment { get; set; } = [];
+}

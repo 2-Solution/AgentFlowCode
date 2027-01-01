@@ -32,6 +32,9 @@ public sealed record WorkflowSpec
 
     public string Description { get; set; } = string.Empty;
 
+    /// <summary>Trigger of a workflow for a whole backlog; every other one works on one ticket (ADR 0046).</summary>
+    public const string OnBacklog = "OnBacklog";
+
     public string TriggerKind { get; set; } = "OnTaskCreated";
 
     /// <summary>Workflow-level <c>inference.default</c> binding, if any.</summary>
@@ -50,39 +53,26 @@ public sealed record WorkflowSpec
     private static List<WorkflowEdgeSpec> BuildEdges(IReadOnlyList<WorkflowNodeSpec> nodes)
     {
         var edges = new List<WorkflowEdgeSpec>();
-        var outgoing = new List<string>();
-
-        for (var i = 0; i < nodes.Count; i++)
+        var links = FlowLinks.Of([.. nodes.Select(n => new FlowLinks.Step(n.Id, n.Flow, n.System?.OnFailure, n.IsDecision, n.Question?.LoopTarget))]);
+        foreach (var node in nodes)
         {
-            var node = nodes[i];
-            foreach (var from in outgoing)
+            foreach (var branch in node.Branches ?? [])
             {
-                edges.Add(new WorkflowEdgeSpec(from, node.Id, Label: null, IsLoop: false));
+                edges.Add(new WorkflowEdgeSpec(node.Id, branch[0].Id, null, false, WorkflowEdgeKind.Branch));
+                edges.AddRange(branch.Zip(branch.Skip(1), (a, b) => new WorkflowEdgeSpec(a.Id, b.Id, null, false, WorkflowEdgeKind.Branch)));
             }
 
-            if (node.Branches is null)
+            // A parallel block goes on from the end of every branch.
+            var ends = node.Branches?.Select(b => b[^1].Id).ToList() ?? [node.Id];
+            foreach (var link in links.Where(l => l.From == node.Id && l.To is not null))
             {
-                outgoing = [node.Id];
-                continue;
-            }
-
-            outgoing = [];
-            var hasSuccessor = i < nodes.Count - 1;
-            foreach (var branch in node.Branches)
-            {
-                for (var m = 0; m < branch.Count; m++)
+                edges.AddRange(ends.Select(end => new WorkflowEdgeSpec(end, link.To!, link.Label, link.IsLoop, link.Kind switch
                 {
-                    if (m > 0)
-                    {
-                        edges.Add(new WorkflowEdgeSpec(branch[m - 1].Id, branch[m].Id, Label: null, IsLoop: false));
-                    }
-                }
-
-                edges.Add(new WorkflowEdgeSpec(node.Id, branch[0].Id, Label: null, IsLoop: false));
-                if (hasSuccessor && branch.Count > 0)
-                {
-                    outgoing.Add(branch[^1].Id);
-                }
+                    FlowLinkKind.Case => WorkflowEdgeKind.Case,
+                    FlowLinkKind.Failure => WorkflowEdgeKind.Failure,
+                    FlowLinkKind.GiveUp => WorkflowEdgeKind.GiveUp,
+                    _ => WorkflowEdgeKind.Next,
+                }, node.Id, link.CaseIndex)));
             }
         }
 
@@ -137,6 +127,23 @@ public sealed record WorkflowNodeSpec
     public string? Inference { get; set; }
 
     public QuestionNodeSpec? Question { get; set; }
+
+    /// <summary>What the agent may use; null for the default of its role (ADR 0035).</summary>
+    public IReadOnlyList<string>? Tools { get; set; }
+
+    /// <summary>Set for a step of the system (ADR 0035).</summary>
+    public SystemSpec? System { get; set; }
+
+    /// <summary>Duties the workflow gives the agent, instead of those of its role (ADR 0042).</summary>
+    public string? Instructions { get; set; }
+
+    /// <summary>Where the run goes after this step (ADR 0042).</summary>
+    public StepFlow Flow { get; set; } = new();
+
+    /// <summary>Role of a step that picks the way on by facts.</summary>
+    public const string DecisionRole = "decision";
+
+    public bool IsDecision => this.Role == DecisionRole;
 
     /// <summary>
     /// Branches of a parallel fork node (ADR 0017): when set, this node is a
@@ -208,5 +215,22 @@ public sealed record QuestionNodeSpec
     public bool IsFreeText => this.Choices.Count == 0;
 }
 
+public enum WorkflowEdgeKind
+{
+    Next,
+    Case,
+    Failure,
+    GiveUp,
+
+    /// <summary>The review loop of a question.</summary>
+    Loop,
+
+    /// <summary>Inside a parallel block; it goes with its steps.</summary>
+    Branch,
+}
+
 /// <summary>An edge of the structured workflow (sequence edge or loop back edge).</summary>
-public sealed record WorkflowEdgeSpec(string From, string To, string? Label, bool IsLoop);
+/// <param name="Owner">The top-level step that holds the connection; differs from From behind a parallel block.</param>
+/// <param name="CaseIndex">Which case of a decision.</param>
+public sealed record WorkflowEdgeSpec(
+    string From, string To, string? Label, bool IsLoop, WorkflowEdgeKind Kind = WorkflowEdgeKind.Loop, string? Owner = null, int CaseIndex = -1);

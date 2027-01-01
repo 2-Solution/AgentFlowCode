@@ -45,7 +45,12 @@ public sealed record TaskDto(
     string? WorkflowName,
     string? WorkflowId,
     string? WorkflowTitle,
-    string State = "Created");
+    string State = "Created",
+    Guid? BacklogId = null,
+    TaskRunDto? Run = null);
+
+/// <summary>Where the latest run of a task stands.</summary>
+public sealed record TaskRunDto(string State, string? Step, DateTimeOffset Since);
 
 public sealed record GraphNodeDto(
     string Id,
@@ -104,11 +109,24 @@ public sealed record QuestionDto(
     string? RecommendedChoice = null,
     bool AllowsFreeText = false,
     /// <summary>The agent's reasoning per choice, when it proposed the choices (ADR 0029).</summary>
-    IReadOnlyDictionary<string, string>? ChoiceDetails = null)
+    IReadOnlyDictionary<string, string>? ChoiceDetails = null,
+    string? AnsweredBy = null)
 {
     /// <summary>True when the user may answer with typed text (ADR 0024/0029).</summary>
     public bool AcceptsFreeText => this.Choices.Count == 0 || this.AllowsFreeText;
 }
+
+/// <summary>What a step was given and what it answered (ADR 0039).</summary>
+/// <param name="HandOver">The part of the answer meant for the next steps.</param>
+public sealed record RunStepDto(
+    Guid Id,
+    string NodeId,
+    int Number,
+    string Briefing,
+    string Answer,
+    string HandOver,
+    DateTimeOffset StartedAt,
+    DateTimeOffset CompletedAt);
 
 public sealed record RunEventDto(
     Guid Id,
@@ -129,7 +147,8 @@ public sealed record RunDto(
     GraphDto Graph,
     IReadOnlyList<NodeRunDto> Nodes,
     IReadOnlyList<QuestionDto> Questions,
-    IReadOnlyList<RunEventDto> Events);
+    IReadOnlyList<RunEventDto> Events,
+    int WorkflowRevision = 0);
 
 public sealed record ValidationProblemDto(IReadOnlyList<string> Errors);
 
@@ -146,6 +165,8 @@ public sealed record RunStartedResponse(Guid RunId, string RunState);
 /// <summary>Maps domain aggregates to API DTOs (graph model included).</summary>
 public static class RunMapper
 {
+    public static TaskRunDto? ToDto(Application.TaskProgress? run) => run is null ? null : new(run.State.ToString(), run.Step, run.Since);
+
     public static TaskDto ToTaskDto(TaskItem task) => new(
         task.Id,
         task.Title,
@@ -158,7 +179,8 @@ public static class RunMapper
         task.Workflow?.Name,
         task.Workflow?.WorkflowId,
         task.Workflow?.Title,
-        task.State.ToString());
+        task.State.ToString(),
+        task.BacklogId);
 
     public static RunDto ToRunDto(WorkflowRun run, WorkflowGraph graph)
     {
@@ -188,7 +210,8 @@ public static class RunMapper
             run.Events
                 .OrderBy(e => e.Timestamp)
                 .Select(e => new RunEventDto(e.Id, e.NodeId, e.Type, e.Message, e.Timestamp))
-                .ToList());
+                .ToList(),
+            run.WorkflowRevision);
     }
 
     public static QuestionDto ToQuestionDto(AgentQuestion question) => new(
@@ -198,7 +221,8 @@ public static class RunMapper
         question.AutoAnswered, question.RecommendedChoice, question.AllowFreeText,
         question.ChoiceDetailsJson is null
             ? null
-            : JsonSerializer.Deserialize<IReadOnlyDictionary<string, string>>(question.ChoiceDetailsJson));
+            : JsonSerializer.Deserialize<IReadOnlyDictionary<string, string>>(question.ChoiceDetailsJson),
+        question.AnsweredBy);
 
     /// <summary>Maps the renderable graph model to its DTO (without run state).</summary>
     public static GraphDto ToGraphDto(WorkflowGraph graph) => ToGraphDto(graph, null, null);

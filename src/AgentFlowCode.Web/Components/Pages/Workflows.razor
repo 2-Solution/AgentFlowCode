@@ -79,7 +79,7 @@
             @foreach (var workflow in _workflows)
             {
                 <tr>
-                    <td class="mono">@workflow.Name</td>
+                    <td><a href="workflows/@workflow.Id">@workflow.Name</a></td>
                     <td>@(workflow.Title ?? "-")</td>
                     <td>@workflow.Version</td>
                     <td>@_nodeCounts.GetValueOrDefault(workflow.Id, 0)</td>

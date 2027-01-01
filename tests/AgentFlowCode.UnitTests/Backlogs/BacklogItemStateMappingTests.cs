@@ -35,10 +35,9 @@ public sealed class BacklogItemStateMappingTests
         BacklogItemStateMapping.FromAzureDevOps(systemState).ShouldBe(expected);
 
     [Fact]
-    public void LocalAndUnknownSources_MapToOpen()
+    public void LocalItems_StartOpen()
     {
         BacklogItemStateMapping.FromLocal().ShouldBe(BacklogItemState.Open);
-        BacklogItemStateMapping.FromUnknownSource().ShouldBe(BacklogItemState.Open);
     }
 
     [Fact]

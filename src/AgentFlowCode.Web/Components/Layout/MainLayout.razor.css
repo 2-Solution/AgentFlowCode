@@ -21,8 +21,11 @@
     flex-shrink: 0;
     position: sticky;
     top: 0;
+    /* The padding counts into the height, or the footer ends up below the window. */
+    box-sizing: border-box;
     height: 100vh;
-    overflow-y: auto;
+    height: 100dvh;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
@@ -76,7 +79,10 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    flex-grow: 1;
+    flex: 1 1 0;
+    /* A long menu scrolls by itself; header and footer stay. */
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .af-nav ::deep a {
@@ -120,6 +126,7 @@
 }
 
 .af-sidebar-footer {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -159,24 +166,33 @@
 /* ------------------------------------------------- collapsed (desktop) */
 
 @media (min-width: 768px) {
-    .af-sidebar.is-collapsed {
+    html.af-nav-collapsed .af-sidebar {
         width: 72px;
         padding-inline: var(--space-2);
     }
 
-    .af-sidebar.is-collapsed .af-sidebar-header,
-    .af-sidebar.is-collapsed .af-sidebar-footer {
+    html.af-nav-collapsed .af-sidebar .af-sidebar-header,
+    html.af-nav-collapsed .af-sidebar .af-sidebar-footer {
         justify-content: center;
         flex-direction: column;
         gap: var(--space-2);
     }
 
-    .af-sidebar.is-collapsed ::deep a {
+    html.af-nav-collapsed .af-sidebar .af-wordmark,
+    html.af-nav-collapsed .af-sidebar ::deep .af-nav-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    html.af-nav-collapsed .af-sidebar ::deep a {
         justify-content: center;
         padding-inline: 0;
     }
 
-    .af-sidebar.is-collapsed .af-collapse-toggle .chevron {
+    html.af-nav-collapsed .af-sidebar .af-collapse-toggle .chevron {
         transform: rotate(180deg);
     }
 }
@@ -226,12 +242,12 @@
         box-shadow: none;
     }
 
-    .af-shell.af-nav-open .af-sidebar {
+    html.af-nav-open .af-sidebar {
         transform: translateX(0);
         box-shadow: 0 0 24px var(--overlay);
     }
 
-    .af-shell.af-nav-open .af-backdrop {
+    html.af-nav-open .af-backdrop {
         display: block;
         position: fixed;
         inset: 0;
@@ -255,4 +271,65 @@
 .af-shell a:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+}
+
+/* Who is signed in (issue #36). */
+.af-user {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-bottom: var(--space-2);
+}
+
+.af-user-name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    color: var(--text);
+    font-size: 13px;
+    text-decoration: none;
+}
+
+.af-user-name .af-nav-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.af-avatar {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.af-sign-out {
+    display: flex;
+    padding: 6px;
+    border: none;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.af-sign-out:hover,
+.af-sign-out:focus-visible {
+    color: var(--text);
+    background: var(--surface-raised);
+}
+
+@media (min-width: 901px) {
+    html.af-nav-collapsed .af-sidebar .af-user {
+        flex-direction: column;
+    }
 }

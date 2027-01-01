@@ -202,7 +202,7 @@ public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFacto
         {
             name = "Jira backlog",
             sourceType = "jira",
-            baseUrl = "https://jira.example.com",
+            baseUrl = "http://127.0.0.1:1",
             projectKey = "EX",
             tokenEnvVar = "JIRA_TOKEN",
             repositoryIds = new[] { secondRepoId },
@@ -215,7 +215,7 @@ public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFacto
         remoteItems.StatusCode.ShouldBe(HttpStatusCode.OK);
         var remoteItemsDto = await remoteItems.Content.ReadFromJsonAsync<JsonElement>();
         remoteItemsDto.GetProperty("connected").GetBoolean().ShouldBeFalse();
-        remoteItemsDto.GetProperty("state").GetString().ShouldBe("not_connected_yet");
+        remoteItemsDto.GetProperty("state").GetString().ShouldBe("unreachable");
 
         // Adding an item to a non-local backlog is rejected.
         var remoteAdd = await client.PostAsJsonAsync($"/api/projects/{projectId}/backlogs/{remoteBacklogId}/items", new { title = "x" });

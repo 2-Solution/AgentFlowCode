@@ -7,9 +7,9 @@ using System.Text.Json.Serialization;
 using AgentFlowCode.Domain;
 
 /// <summary>
-/// Read-only GitHub backlog source (ADR 0012 + ADR 0016): lists the OPEN
+/// GitHub backlog source (ADR 0012 + ADR 0016): lists the OPEN
 /// issues of the configured repository ("owner/repo") through the GitHub
-/// REST API. Nothing is ever written to the repository. The token is only
+/// REST API. It only reads; <see cref="ITracker"/> writes. The token is only
 /// referenced by environment-variable name (ADR 0012); a missing token is
 /// fine for public repositories.
 /// </summary>
@@ -29,40 +29,54 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
         }
 
         var http = httpClientFactory.CreateClient(HttpClientName);
-        var request = new HttpRequestMessage(HttpMethod.Get, $"repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repository)}/issues?state=open&per_page=100");
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         var token = string.IsNullOrWhiteSpace(backlog.TokenEnvVar)
             ? null
             : Environment.GetEnvironmentVariable(backlog.TokenEnvVar);
-        if (!string.IsNullOrWhiteSpace(token))
-        {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
-
+        var items = new List<BacklogItem>();
         try
         {
-            var response = await http.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            for (var page = 1; page <= MaxPages; page++)
             {
-                return new BacklogItemsResult(false, $"http_{(int)response.StatusCode}", []);
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    $"{ApiBase(backlog)}repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repository)}/issues?state=open&per_page={PageSize}&page={page}");
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                }
+
+                using var response = await http.SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return new BacklogItemsResult(false, $"http_{(int)response.StatusCode}", []);
+                }
+
+                var issues = await response.Content.ReadFromJsonAsync<List<GithubIssue>>(cancellationToken) ?? [];
+                items.AddRange(issues
+                    .Where(issue => issue.PullRequest is null)
+                    .Select(issue =>
+                    {
+                        List<string> labels = [.. (issue.Labels ?? []).Select(l => l.Name).OfType<string>()];
+                        return new BacklogItem
+                        {
+                            BacklogId = backlog.Id,
+                            ExternalId = $"#{issue.Number}",
+                            // GitHub has no item types; the wiring keys on "Issue" (ADR 0013).
+                            ItemTypeName = "Issue",
+                            Labels = labels,
+                            Title = issue.Title ?? string.Empty,
+                            Description = issue.Body,
+                            // Internal state vocabulary (ADR 0023), mapped in one place.
+                            State = BacklogItemStateMapping.FromGitHub(issue.State, labels),
+                        };
+                    }));
+                if (issues.Count < PageSize)
+                {
+                    return new BacklogItemsResult(true, "connected", items) { IsComplete = true };
+                }
             }
 
-            var issues = await response.Content
-                .ReadFromJsonAsync<List<GithubIssue>>(cancellationToken) ?? [];
-            var items = issues
-                .Where(issue => issue.PullRequest is null)
-                .Select(issue => new BacklogItem
-                {
-                    BacklogId = backlog.Id,
-                    ExternalId = $"#{issue.Number}",
-                    // GitHub has no item types; the wiring keys on "Issue" (ADR 0013).
-                    ItemTypeName = "Issue",
-                    Title = issue.Title ?? string.Empty,
-                    Description = issue.Body,
-                    // Internal state vocabulary (ADR 0023), mapped in one place.
-                    State = BacklogItemStateMapping.FromGitHub(issue.State),
-                })
-                .ToList();
             return new BacklogItemsResult(true, "connected", items);
         }
         catch (Exception exception) when (
@@ -74,6 +88,15 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
             return new BacklogItemsResult(false, "unreachable", []);
         }
     }
+
+    private const int PageSize = 100;
+    private const int MaxPages = 20;
+
+    /// <summary>The API of github.com, or the one of an own GitHub Enterprise Server.</summary>
+    public static string ApiBase(ProjectBacklog backlog) =>
+        Uri.TryCreate(backlog.BaseUrl?.Trim(), UriKind.Absolute, out var uri) && uri.Host is not ("github.com" or "www.github.com" or "api.github.com")
+            ? uri.GetLeftPart(UriPartial.Authority) + "/api/v3/"
+            : DefaultApiBase;
 
     private static bool TryParseRepository(string? projectKey, out string owner, out string repository)
     {
@@ -94,6 +117,11 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
         return true;
     }
 
+    private sealed class GithubLabel
+    {
+        public string? Name { get; set; }
+    }
+
     private sealed class GithubIssue
     {
         public int Number { get; set; }
@@ -101,6 +129,8 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
         public string? Title { get; set; }
 
         public string? Body { get; set; }
+
+        public List<GithubLabel>? Labels { get; set; }
 
         /// <summary>Issue lifecycle state ("open"/"closed"); mapped onto the internal vocabulary (ADR 0023).</summary>
         public string? State { get; set; }

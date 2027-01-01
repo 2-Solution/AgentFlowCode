@@ -1,0 +1,181 @@
+namespace AgentFlowCode.Infrastructure.Agents;
+
+using System.Runtime.InteropServices;
+using AgentFlowCode.Application.Execution;
+
+/// <summary>A program to run in a worktree: a coding agent, or a command of a check step.</summary>
+/// <param name="Worktree">Directory of the run.</param>
+/// <param name="GitDirectory">Git directory of the repository, readable for the program.</param>
+/// <param name="Harness">The coding agent; null for a command.</param>
+/// <param name="Text">The briefing of the agent, or the command line for the shell.</param>
+public sealed record AgentRequest(string Worktree, string GitDirectory, string? Harness, string Text, bool MayWrite, bool MayUseShell);
+
+public sealed record ProcessResult(int ExitCode, string Output, string Error);
+
+/// <summary>Where the programs run: on this machine, or in the container of the agents (ADR 0038).</summary>
+public interface IAgentProcesses
+{
+    string? WhyUnavailable(string? harness);
+
+    Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Runs the programs here, each in bubblewrap or, inside the container of the
+/// agents, as a system user of its own.
+/// </summary>
+public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IAgentProcesses
+{
+    private const int NoGroup = 65534;
+
+    /// <summary>Everything else of our environment, such as connection strings, stays out.</summary>
+    internal static readonly string[] BasicEnvironment =
+    [
+        "PATH", "HOME", "USER", "LANG", "LC_ALL", "TERM", "TMPDIR", "XDG_RUNTIME_DIR",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "PLAYWRIGHT_BROWSERS_PATH", "http_proxy", "https_proxy", "no_proxy", "NODE_USE_ENV_PROXY",
+    ];
+
+    public string? WhyUnavailable(string? harness) =>
+        !Path.IsPathFullyQualified(options.HomeRoot) ? "CodingAgents:HomeRoot must be a full path."
+        : options.UseBubblewrap && !File.Exists(Bubblewrap.Program) ? "the sandbox program bubblewrap is not installed."
+        : !options.UseBubblewrap && options.CheckUserId is null ? "without bubblewrap CodingAgents:CheckUserId must name a system user."
+        : harness is null ? null
+        : !options.Harnesses.TryGetValue(harness, out var entry) || entry.Command.Length == 0 ? $"CodingAgents:Harnesses:{harness}:Command is not set."
+        : !File.Exists(entry.Command) ? $"the program '{entry.Command}' does not exist."
+        : !options.UseBubblewrap && entry.UserId is null ? $"CodingAgents:Harnesses:{harness}:UserId is not set."
+        : null;
+
+    public async Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken)
+    {
+        if (this.WhyUnavailable(request.Harness) is { } reason)
+        {
+            throw new InvalidOperationException($"'{request.Harness ?? "checks"}' cannot run: {reason}");
+        }
+
+        var harness = request.Harness is null ? null : options.Harnesses[request.Harness];
+        var command = harness is null
+            ? new HarnessCommand(["-c", request.Text], null, output => output)
+            : HarnessCommand.For(
+                new CodingStep(request.Harness!, new RunWorktree(request.Worktree, string.Empty, string.Empty, string.Empty), request.Text, request.MayWrite, request.MayUseShell),
+                harness.Model, contained: !options.UseBubblewrap, harness.Arguments);
+        var program = harness?.Command ?? "/bin/sh";
+        string[] environment = [.. BasicEnvironment, .. harness?.PassEnvironment ?? []];
+        var home = Path.Combine(options.HomeRoot, request.Harness?.ToLowerInvariant() ?? "checks");
+
+        if (!options.UseBubblewrap)
+        {
+            // The system user decides what the program can touch: a step that
+            // only reads is not in the group that may write the worktree.
+            var user = harness?.UserId ?? options.CheckUserId!.Value;
+            var group = request.MayWrite ? options.WriteGroupId ?? NoGroup : NoGroup;
+            return await ProcessRunner.RunAsync(
+                "/usr/bin/setsid",
+                ["/usr/bin/setpriv", $"--reuid={user}", $"--regid={group}", "--clear-groups", "--no-new-privs", program, .. command.Arguments],
+                request.Worktree, command.StandardInput, environment, cancellationToken,
+                new Dictionary<string, string> { ["HOME"] = home, ["GIT_OPTIONAL_LOCKS"] = "0" }, killGroup: true);
+        }
+
+        if (harness is not null)
+        {
+            Directory.CreateDirectory(home, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var wrapped = Bubblewrap.Wrap(
+            program, command.Arguments, request.Worktree, request.MayWrite, request.GitDirectory, harness is null ? null : home,
+            [.. options.ReadOnlyPaths, .. ProgramDirectory(program)]);
+        return await ProcessRunner.RunAsync(Bubblewrap.Program, wrapped, request.Worktree, command.StandardInput, environment, cancellationToken);
+    }
+
+    /// <summary>A program below /home would be gone in the sandbox.</summary>
+    private static string[] ProgramDirectory(string program) =>
+        program.StartsWith("/home/", StringComparison.Ordinal) || program.StartsWith("/tmp/", StringComparison.Ordinal)
+            ? [Path.GetDirectoryName(program)!]
+            : [];
+}
+
+/// <summary>Starts a process with a chosen environment and collects what it prints.</summary>
+internal static partial class ProcessRunner
+{
+    private const int SigKill = 9;
+
+    /// <param name="variables">Extra variables, such as a token; never on the command line, where others could read it.</param>
+    /// <param name="killGroup">The program leads a process group; end what it left behind.</param>
+    public static async Task<ProcessResult> RunAsync(
+        string program, IEnumerable<string> arguments, string directory, string? input, IEnumerable<string> environment,
+        CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? variables = null, bool killGroup = false)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(program)
+        {
+            WorkingDirectory = directory,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        start.Environment.Clear();
+        foreach (var name in environment)
+        {
+            // An empty key would hide the sign-in of an agent.
+            if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } value)
+            {
+                start.Environment[name] = value;
+            }
+        }
+
+        foreach (var (name, value) in variables ?? new Dictionary<string, string>())
+        {
+            start.Environment[name] = value;
+        }
+
+        using var process = new System.Diagnostics.Process { StartInfo = start };
+        try
+        {
+            process.Start();
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            throw new InvalidOperationException($"'{program}' could not be started in '{directory}': {e.Message}", e);
+        }
+
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var error = process.StandardError.ReadToEndAsync(cancellationToken);
+            try
+            {
+                await process.StandardInput.WriteAsync((input ?? string.Empty).AsMemory(), cancellationToken);
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // The program ended without reading; its exit code tells why.
+            }
+
+            await process.WaitForExitAsync(cancellationToken);
+            if (killGroup)
+            {
+                _ = Kill(-process.Id, SigKill);
+            }
+
+            return new ProcessResult(process.ExitCode, await output, await error);
+        }
+        catch (OperationCanceledException)
+        {
+            if (killGroup)
+            {
+                _ = Kill(-process.Id, SigKill);
+            }
+
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+    }
+
+    [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
+    private static extern int Kill(int process, int signal);
+}

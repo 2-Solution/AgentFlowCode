@@ -161,6 +161,8 @@ else
         </SectionDisclosure>
     </div>
 
+    <ProjectStages ProjectId="Id" />
+
     <div class="card">
         <div class="section-label">Workflow assignment</div>
         <div class="hint">A project runs its tasks with a workflow of the catalog: a global one or its own custom workflow (ADR 0020). Backlog item-type mappings (ADR 0013) stay more specific.</div>
@@ -169,7 +171,7 @@ else
                 <label class="af-label" for="project-workflow">Assigned workflow</label>
                 <select id="project-workflow" class="af-input" style="max-width: 28rem;" @bind="_assignedWorkflowId" @bind:after="SaveAssignmentAsync">
                     <option value="">(none)</option>
-                    @foreach (var workflow in _workflows)
+                    @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
                     {
                         <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)@(workflow.ProjectId is not null ? " (custom)" : "")</option>
                     }
@@ -303,24 +305,31 @@ else
                             <option value="gitlab">gitlab</option>
                             <option value="azureDevOps">azureDevOps</option>
                         </select>
-                        @if (_backlogSourceType == "azureDevOps")
+                        @if (SourceHint is { } hint)
                         {
-                            <div class="hint">Cloud: no base URL, project key "org/project" or "org/project/team". Server: base URL to the instance, project key "project" or "project/team".</div>
+                            <div class="hint">@hint</div>
                         }
                     </div>
                     <div>
-                        <label class="af-label" for="backlog-url">Base URL (Jira/GitLab; Azure DevOps Server)</label>
+                        <label class="af-label" for="backlog-url">Base URL (Jira always; the others for an own server)</label>
                         <input id="backlog-url" class="af-input" @bind="_backlogBaseUrl" />
-                        <label class="af-label" for="backlog-key">Project key (owner/repo for GitHub, org/project for Azure DevOps cloud, project for Azure DevOps Server)</label>
-                        <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" placeholder="owner/repo for GitHub, org/project for Azure DevOps" />
+                        <label class="af-label" for="backlog-key">Project key</label>
+                        <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" />
                         <label class="af-label" for="backlog-token">Token env var (name only)</label>
                         <input id="backlog-token" class="af-input mono" @bind="_backlogToken" placeholder="(remote sources only)" />
+                        @if (_backlogSourceType != "local")
+                        {
+                            <label class="af-check">
+                                <input id="backlog-writes" type="checkbox" @bind="_backlogWritesBack" /> Write plan, state and comments into the tracker
+                            </label>
+                            <div class="hint">Needs a token that may write. Only the system writes, never an agent.</div>
+                        }
                     </div>
                     <div>
                         <label class="af-label" for="backlog-default-workflow">Default workflow (fallback, ADR 0013)</label>
                         <select id="backlog-default-workflow" class="af-input" @bind="_backlogDefaultWorkflowId">
                             <option value="">(none)</option>
-                            @foreach (var workflow in _workflows)
+                            @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
                             {
                                 <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
                             }
@@ -367,7 +376,8 @@ else
                 }
                 else
                 {
-                    <div class="hint">Creating a task from an item runs the workflow wired for its item type (ADR 0013) — configure it with the Wiring button above.</div>
+                    <BacklogPlanning ProjectId="Id" BacklogId="backlogId" Workflows="[.. _workflows.Where(w => w.IsForBacklog && IsUsable(w))]" />
+                    <div class="hint">Creating a task from an item runs its own workflow, or the one wired for its item type (Wiring button above).</div>
                     @if (itemsResponse.Items.Count == 0)
                     {
                         <p>No backlog items.</p>
@@ -381,6 +391,7 @@ else
                                 <th>Type</th>
                                 <th>Title</th>
                                 <th>Description</th>
+                                <th>Wave, done by, workflow</th>
                                 <th>State</th>
                                 <th>Task</th>
                                 <th></th>
@@ -395,17 +406,22 @@ else
                                     <td>@item.ItemTypeName</td>
                                     <td>@item.Title</td>
                                     <td>@(item.Description ?? "-")</td>
+                                    <td><BacklogItemPlan @key="item.Id" ProjectId="Id" BacklogId="backlogId" Item="item" Workflows="[.. _workflows.Where(w => !w.IsForBacklog && IsUsable(w))]" OnChanged="ReloadConnectionsAsync" /></td>
                                     <td>@item.State</td>
                                     <td>
                                         @if (item.TaskId is { } taskId)
                                         {
-                                            <span class="badge @(TaskBadgeClass(item.TaskState))">@TaskBadgeText(item.TaskState)</span>
+                                            <TaskStateBadge Run="item.Run" />
+                                            @if (item.Run is not null)
+                                            {
+                                                <a href="/tasks/@taskId">Open run</a>
+                                            }
                                             @if (item.TaskState == "Created")
                                             {
                                                 <button class="btn btn-small" @onclick="() => StartTaskAsync(taskId)">Start</button>
                                             }
                                         }
-                                        else
+                                        else if (item.WorkedBy != "Person")
                                         {
                                             <button class="btn btn-small" @onclick="() => CreateTaskFromItemAsync(backlog, currentItem)">Create task</button>
                                         }
@@ -484,7 +500,7 @@ else
                         <input class="af-input" style="max-width: 12rem;" @bind="_mappingItemType" placeholder="Item type (Story)" />
                         <select class="af-input" style="max-width: 24rem;" @bind="_mappingWorkflowId">
                             <option value="">(select a workflow)</option>
-                            @foreach (var workflow in _workflows)
+                            @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
                             {
                                 <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
                             }
@@ -497,7 +513,7 @@ else
                 <label class="af-label" for="selected-default-workflow">Default workflow</label>
                 <select id="selected-default-workflow" class="af-input" style="max-width: 24rem;" @bind="_selectedDefaultWorkflowId" @bind:after="SaveDefaultWorkflowAsync">
                     <option value="">(none)</option>
-                    @foreach (var workflow in _workflows)
+                    @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
                     {
                         <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
                     }
@@ -549,6 +565,7 @@ else
     private string _backlogBaseUrl = string.Empty;
     private string _backlogProjectKey = string.Empty;
     private string _backlogToken = string.Empty;
+    private bool _backlogWritesBack;
     private Guid _backlogDefaultWorkflowId;
     private List<Guid> _backlogLinkedRepositoryIds = [];
     private bool _backlogFormOpen;
@@ -670,19 +687,6 @@ else
     }
 
     /// <summary>Status badge for the attached task's state (never color-only).</summary>
-    private static string TaskBadgeClass(string? taskState) => taskState switch
-    {
-        "Started" => "badge-running",
-        _ => "badge-pending",
-    };
-
-    private static string TaskBadgeText(string? taskState) => taskState switch
-    {
-        "Started" => "task started",
-        "Created" => "task created",
-        _ => "task attached",
-    };
-
     /// <summary>
     /// Refreshes the connection states: the items of every backlog (the GET
     /// already reports the source state, so the dots cost nothing extra)
@@ -1026,6 +1030,7 @@ else
 
     private void ClearBacklogForm()
     {
+        _backlogWritesBack = false;
         _backlogName = _backlogBaseUrl = _backlogProjectKey = _backlogToken = string.Empty;
         _backlogSourceType = "local";
         _backlogDefaultWorkflowId = default;
@@ -1041,6 +1046,7 @@ else
         _backlogBaseUrl = backlog.BaseUrl ?? string.Empty;
         _backlogProjectKey = backlog.ProjectKey ?? string.Empty;
         _backlogToken = backlog.TokenEnvVar ?? string.Empty;
+        _backlogWritesBack = backlog.WritesBack;
         _backlogDefaultWorkflowId = backlog.DefaultWorkflowId ?? default;
         _backlogLinkedRepositoryIds = [.. backlog.RepositoryIds];
         _errors = [];
@@ -1064,6 +1070,17 @@ else
         _ => sourceType,
     };
 
+    private bool IsUsable(WorkflowSummaryDto workflow) => workflow.ProjectId is null || workflow.ProjectId == Id;
+
+    private string? SourceHint => _backlogSourceType switch
+    {
+        "jira" => "Base URL of the Jira site, project key such as SHOP. Token: e-mail:token for the cloud, a personal access token for an own server.",
+        "github" => "Project key owner/repo. Base URL only for GitHub Enterprise.",
+        "gitlab" => "Project key group/project. Base URL only for an own server.",
+        "azureDevOps" => "Cloud: no base URL, project key org/project or org/project/team. Server: base URL to the instance, project key project or project/team.",
+        _ => null,
+    };
+
     private async Task SaveBacklogFormAsync()
     {
         _errors = [];
@@ -1077,7 +1094,8 @@ else
                 string.IsNullOrWhiteSpace(_backlogProjectKey) ? null : _backlogProjectKey.Trim(),
                 string.IsNullOrWhiteSpace(_backlogToken) ? null : _backlogToken.Trim(),
                 [.. _backlogLinkedRepositoryIds],
-                _backlogDefaultWorkflowId == default ? null : _backlogDefaultWorkflowId);
+                _backlogDefaultWorkflowId == default ? null : _backlogDefaultWorkflowId,
+                _backlogWritesBack && _backlogSourceType != "local");
             if (_backlogEditingId is { } backlogId)
             {
                 // The update endpoint clears the default workflow on

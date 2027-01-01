@@ -1,0 +1,22 @@
+#!/bin/sh
+# Signs an agent in with a subscription; the sign-in stays in its home volume.
+#   docker compose exec agents agent-login claude|codex|copilot
+#   docker compose exec agents agent-login status
+as() {
+    name=$1; shift
+    env -i PATH="$PATH" TERM="${TERM:-xterm}" HOME="/homes/$name" NODE_USE_ENV_PROXY=1 \
+        HTTP_PROXY="$HTTP_PROXY" HTTPS_PROXY="$HTTPS_PROXY" NO_PROXY="$NO_PROXY" \
+        setpriv --reuid="agent-$name" --regid=1700 --clear-groups --no-new-privs "$@"
+}
+cd /work/trees || exit 1
+case "$1" in
+    claude) as claude claude auth login ;;
+    codex) as codex codex login --device-auth ;;
+    copilot) as copilot copilot login ;;
+    status)
+        as claude claude auth status >/dev/null 2>&1 && echo "claude: signed in" || echo "claude: not signed in"
+        as codex codex login status >/dev/null 2>&1 && echo "codex: signed in" || echo "codex: not signed in"
+        as copilot grep -qs -i 'logged_\?in_\?users' /homes/copilot/.copilot/config.json && echo "copilot: signed in" || echo "copilot: not signed in"
+        ;;
+    *) echo "usage: agent-login claude|codex|copilot|status" >&2; exit 2 ;;
+esac

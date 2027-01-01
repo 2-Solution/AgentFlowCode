@@ -7,23 +7,34 @@
    base as the run canvas — pan, wheel zoom, fit, node dragging, Reset
    layout — over the layered GraphLayout ranks. No run state exists here:
    every card is pending, selection drives the structured form. Connecting
-   still works through the port buttons; loop edges are removed by clicking
-   the edge (or the loop label on the card). The surface keeps the keyboard
+   still works through the port buttons; a click chooses an edge, Delete or
+   the button in the bar removes it. The surface keeps the keyboard
    handlers (Escape/Delete) around the library canvas; node clicks arrive
    through the diagram's pointer events, so a click on a card selects or
    completes a connection without any DOM event handler. *@
 
 <div class="canvas-toolbar">
-    <button class="btn btn-small" @onclick="AddNodeClicked">Add node</button>
     <div class="canvas-view-controls" role="group" aria-label="Canvas view controls">
         <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
         <button type="button" class="btn btn-small" @onclick="ZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
-        <button type="button" class="btn btn-small" @onclick="Fit" title="Fit the whole workflow to the view (0)" aria-label="Fit to view">Fit</button>
+        <button type="button" class="btn btn-small" @onclick="Fit" title="Show the whole workflow (0)" aria-label="Show the whole workflow">Show all</button>
+        <button type="button" class="btn btn-small" @onclick="() => _host?.Standard()" title="Back to the standard zoom">Standard zoom</button>
+        <button type="button" class="btn btn-small" @onclick="ZoomToSelection" disabled="@(_selection.Count == 0)" title="Zoom to the selected steps (Z)">Zoom to selection</button>
+        <button type="button" class="btn btn-small @(_selectArea ? "btn-primary" : "")" aria-pressed="@(_selectArea ? "true" : "false")" @onclick="() => _selectArea = !_selectArea"
+                title="Draw a frame around steps to select them. Without this tool: hold Shift and drag. Ctrl or Shift and click adds or removes one step.">Select area</button>
         <button type="button" class="btn btn-small" @onclick="AutoLayoutAsync" title="Place every card automatically and forget where cards were moved">Auto layout</button>
     </div>
+    @if (ChosenEdge is { } chosen)
+    {
+        <button type="button" class="btn btn-small" @onclick="RemoveChosenEdge" title="Remove the chosen connection (Delete)">Remove connection @chosen.From → @chosen.To</button>
+    }
     @if (_pendingFrom is not null)
     {
         <span class="hint">Connecting from "@_pendingFrom" — click the target node (Escape cancels).</span>
+    }
+    else if (_selection.Count > 1)
+    {
+        <span class="hint">@_selection.Count steps selected</span>
     }
     @if (_message is not null)
     {
@@ -31,10 +42,26 @@
     }
 </div>
 
-<div class="canvas-surface" tabindex="0" @onkeydown="OnSurfaceKeyDown">
+<div class="canvas-with-palette">
+<div class="step-palette" role="group" aria-label="Steps to add">
+    @foreach (var group in StepCatalog.All.GroupBy(t => t.Group))
+    {
+        <div class="step-palette-group">@group.Key</div>
+        @foreach (var type in group)
+        {
+            <button type="button" draggable="true" title="@($"{type.Hint} Drag it onto the canvas, or click to add it behind the chosen step.")"
+                    @key="type.Key" @ondragstart="() => StartDrag(type.Key)" @ondragend="EndDrag" @onclick="() => AddStep(type.Key, Primary ?? LastBeforeDone())">
+                <StepIcon Type="@type.Key" /> <span>@type.Title</span>
+            </button>
+        }
+    }
+</div>
+<div class="canvas-surface" tabindex="0" @onkeydown="OnSurfaceKeyDown" @ondragover:preventDefault="true" @ondrop="OnDrop" @ondrop:preventDefault="true">
     <FlowCanvasHost @ref="_host" Diagram="_diagram" NodeActions="_actions"
-                    OnNodeClicked="OnNodeClicked" OnNodeClickedDirect="OnNodeClickDirect" OnNodeDragged="OnNodeDragged"
-                    AriaLabel="Workflow canvas. Plus and minus zoom, arrow keys pan, 0 fits the view. Drag a card to move it." />
+                    Selection="_selection" SelectionChanged="OnSelectionChanged" SelectArea="_selectArea"
+                    OnNodeClicked="OnNodeClicked" OnNodeDragged="OnNodeDragged"
+                    AriaLabel="Workflow canvas. Plus and minus zoom, arrow keys pan, 0 shows the whole workflow, Z zooms to the selected steps. Drag a card to move it, hold Shift and drag to select several." />
+</div>
 </div>
 
 @code {
@@ -61,7 +88,19 @@
     private string _builtFor = "";
     private string? _pendingFrom;
     private string? _message;
-    private string? _selectedNode;
+    private IReadOnlyList<string> _selection = [];
+    private string? _seenSelected;
+    private bool _selectArea;
+    private string? _chosenEdge;
+    private WorkflowSpec? _seenSpec;
+
+    private WorkflowEdgeSpec? ChosenEdge => _chosenEdge is null ? null : Edges.FirstOrDefault(e => WorkflowCanvasMapper.KeyOf(e) == _chosenEdge);
+
+    /// <summary>Ctrl+Z on the canvas; the page knows the states before.</summary>
+    [Parameter] public EventCallback OnUndo { get; set; }
+
+    /// <summary>The step the form shows: the one picked last.</summary>
+    private string? Primary => _selection.Count > 0 ? _selection[^1] : null;
     private CanvasNodeActions _actions = null!;
 
     /// <summary>The saved moves of the cards (ADR 0032); null places all automatically.</summary>
@@ -84,6 +123,7 @@
         _actions = new CanvasNodeActions(OnNodeAction);
         _appliedLayout = Layout;
         _moved = Layout is null ? [] : new Dictionary<string, double[]>(Layout);
+        SyncSelection();
         Recompute();
         _diagram = BuildDiagram();
     }
@@ -96,9 +136,16 @@
             _moved = new Dictionary<string, double[]>(Layout);
         }
 
-        Recompute();
+        if (!ReferenceEquals(Spec, _seenSpec))
+        {
+            _message = _seenSpec is null ? _message : null; // Undone or saved: the last message is about another state.
+            _seenSpec = Spec;
+        }
+
         SyncSelection();
+        Recompute();
         PlaceCards();
+        OfferNext();
     }
 
     /// <summary>
@@ -132,9 +179,13 @@
         _diagram = BuildDiagram();
     }
 
-    private string Signature() => string.Join(";",
-        Spec.Nodes.Select(n => $"{n.Id}:{n.Title}:{n.AgentName}:{n.Role}:{n.Question?.LoopTarget}:{n.Branches?.Count ?? 0}"),
-        Edges.Select(e => $"{e.From}>{e.To}:{e.IsLoop}:{e.Label}"));
+    /// <summary>Everything a card or an edge shows; a change rebuilds the diagram.</summary>
+    private string Signature() => string.Join(';',
+    [
+        .. Spec.Nodes.Concat(WorkflowCanvasMapper.BranchMembers(Spec))
+            .Select(n => $"{n.Id}:{n.Title}:{n.AgentName}:{n.Role}:{n.Question is null}:{n.Question?.LoopTarget}:{n.Branches?.Count ?? 0}:{n.System?.Operation}:{n.Flow.Cases.Count}:{FlowLinks.IsEnd(n.Flow.Next) || n.Flow.Cases.Any(c => FlowLinks.IsEnd(c.To))}"),
+        .. Edges.Select(e => $"{e.From}>{e.To}:{e.IsLoop}:{e.Label}"),
+    ]);
 
     private Blazor.Diagrams.BlazorDiagram BuildDiagram()
     {
@@ -151,24 +202,13 @@
             new CanvasEdgeInput(WorkflowCanvasMapper.EdgesOf(Edges)),
             nodeOf: model =>
             {
-                model.Removable = nodesById.ContainsKey(model.Id);
+                model.Removable = true;
                 model.LoopFrom = loopSources.GetValueOrDefault(model.Id);
+                model.StepType = TypeOf(model.Id)?.Key;
             });
         PlaceCards(diagram);
 
         diagram.RegisterComponent<CanvasNodeModel, EditorNodeWidget>(replace: true);
-
-        // Selection goes through the library's API (Selected has an
-        // internal setter); applied once the diagram is complete.
-        var selectedId = SelectedNodeId ?? _selectedNode;
-        if (selectedId is not null)
-        {
-            var selected = diagram.Nodes.OfType<CanvasNodeModel>().FirstOrDefault(n => n.Id == selectedId);
-            if (selected is not null)
-            {
-                diagram.SelectModel(selected, unselectOthers: true);
-            }
-        }
 
         return diagram;
     }
@@ -202,30 +242,131 @@
         });
     }
 
+    /// <summary>Takes over a step the page selected; our own choice comes back as the same id.</summary>
     private void SyncSelection()
     {
-        var selected = SelectedNodeId ?? _selectedNode;
-        if (_diagram is not { } diagram)
+        if (SelectedNodeId == _seenSelected)
         {
             return;
         }
 
-        foreach (var node in diagram.Nodes.OfType<CanvasNodeModel>())
+        _seenSelected = SelectedNodeId;
+        if (SelectedNodeId is null)
         {
-            var shouldBeSelected = node.Id == selected;
-            if (node.Selected != shouldBeSelected)
+            _selection = [];
+        }
+        else if (!_selection.Contains(SelectedNodeId))
+        {
+            _selection = [SelectedNodeId];
+        }
+    }
+
+    private async Task OnSelectionChanged(IReadOnlyList<string> ids)
+    {
+        if (_pendingFrom is not null)
+        {
+            return; // This click names the target of a connection.
+        }
+
+        var before = Primary;
+        _selection = ids;
+        if (ids.Count > 0)
+        {
+            ChooseEdge(null);
+        }
+
+        OfferNext();
+        if (Primary != before)
+        {
+            await SelectedNodeIdChanged.InvokeAsync(Primary);
+        }
+    }
+
+    private StepType? TypeOf(string id) =>
+        (Spec.Nodes.FirstOrDefault(n => n.Id == id) ?? WorkflowCanvasMapper.BranchMembers(Spec).FirstOrDefault(n => n.Id == id)) is { } node
+            ? StepCatalog.TypeOf(node)
+            : null;
+
+    /// <summary>Only a single chosen step offers what can follow it.</summary>
+    private void OfferNext()
+    {
+        foreach (var node in _diagram?.Nodes.OfType<CanvasNodeModel>() ?? [])
+        {
+            var next = _selection.Count == 1 && node.Id == Primary ? StepCatalog.NextFor(Spec, node.Id) : [];
+            var dimmed = _dragged is not null && StepCatalog.NextFor(Spec, node.Id).All(t => t.Key != _dragged);
+            if (!node.Next.SequenceEqual(next) || node.Dimmed != dimmed)
             {
-                if (shouldBeSelected)
-                {
-                    diagram.SelectModel(node, unselectOthers: true);
-                }
-                else
-                {
-                    diagram.UnselectModel(node);
-                }
+                node.Next = next;
+                node.Dimmed = dimmed;
+                node.Refresh();
             }
         }
     }
+
+    private string? _dragged;
+
+    private void StartDrag(string key)
+    {
+        _dragged = key;
+        OfferNext();
+    }
+
+    private void EndDrag()
+    {
+        _dragged = null;
+        OfferNext();
+    }
+
+    private async Task OnDrop(DragEventArgs args)
+    {
+        if (_dragged is not { } key || _host is null)
+        {
+            return;
+        }
+
+        EndDrag();
+        var (x, y) = await _host.PointAt(args.ClientX, args.ClientY);
+        await AddStep(key, StepBefore(x, y));
+    }
+
+    /// <summary>
+    /// The step a card dropped here comes after: the nearest one, or the one
+    /// before it when the point lies left of its middle. Null is the start.
+    /// </summary>
+    private string? StepBefore(double x, double y)
+    {
+        var nearest = _diagram!.Nodes.OfType<CanvasNodeModel>()
+            .Select(n => (n.Id, X: n.Position.X + (GraphLayout.NodeWidth / 2.0), Y: n.Position.Y + (GraphLayout.NodeHeight / 2.0)))
+            .OrderBy(n => Math.Pow(n.X - x, 2) + Math.Pow(n.Y - y, 2)).FirstOrDefault();
+        var index = Spec.Nodes.ToList().FindIndex(n => n.Id == nearest.Id
+            || (n.Branches?.Any(b => b.Any(m => m.Id == nearest.Id)) ?? false));
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var inside = Spec.Nodes[index].Id != nearest.Id; // A card in a branch stands for its whole block.
+        return inside || x >= nearest.X ? Spec.Nodes[index].Id : index == 0 ? null : Spec.Nodes[index - 1].Id;
+    }
+
+    private string? LastBeforeDone() =>
+        Spec.Nodes.LastOrDefault(n => StepCatalog.TypeOf(n)?.Key != StepCatalog.Done)?.Id;
+
+    private async Task AddStep(string key, string? after)
+    {
+        // A card in a branch stands for its whole block here, too.
+        after = Spec.Nodes.FirstOrDefault(n => n.Id == after || (n.Branches?.Any(b => b.Any(m => m.Id == after)) ?? false))?.Id;
+        var fits = StepCatalog.NextFor(Spec, after).Any(t => t.Key == key);
+        var node = StepCatalog.Insert(Spec, key, after);
+        _message = $"{node.Title} added {(after is null ? "at the start" : $"behind {after}")}."
+            + (fits ? string.Empty : " This order is unusual.");
+        await Select(node.Id);
+        Recompute();
+        OfferNext();
+        await NotifyChanged();
+    }
+
+    private void ZoomToSelection() => _host?.ZoomTo(_selection);
 
     // --------------------------------------------------- pointer / clicks
 
@@ -233,19 +374,21 @@
     /// A click on a card (the library's click event: a press that did not
     /// move): complete a pending connection or select the node.
     /// </summary>
-    private void OnNodeClicked(CanvasNodeModel node) => _ = OnNodeClick(node.Id);
-
-    /// <summary>Test seam: the same handler, callable without pointer events.</summary>
-    public void OnNodeClickDirect(CanvasNodeModel node) => _ = OnNodeClick(node.Id);
+    private Task OnNodeClicked(CanvasNodeModel node) => OnNodeClick(node.Id);
 
     private async Task OnNodeDragged(CanvasNodeModel node)
     {
-        var at = _layout.Positions[node.Id];
-        _moved[node.Id] =
-        [
-            Math.Round((node.Position.X - at.Left) / GraphLayout.ColumnGap, 3),
-            Math.Round((node.Position.Y - at.Top) / GraphLayout.RowGap, 3),
-        ];
+        // The selected cards move together.
+        foreach (var moved in _diagram!.Nodes.OfType<CanvasNodeModel>().Where(n => n == node || _selection.Contains(n.Id)))
+        {
+            var at = _layout.Positions[moved.Id];
+            _moved[moved.Id] =
+            [
+                Math.Round((moved.Position.X - at.Left) / GraphLayout.ColumnGap, 3),
+                Math.Round((moved.Position.Y - at.Top) / GraphLayout.RowGap, 3),
+            ];
+        }
+
         await OnLayoutChanged.InvokeAsync(new Dictionary<string, double[]>(_moved));
     }
 
@@ -260,8 +403,16 @@
             case CanvasNodeActionKind.Connect:
                 StartConnection(action.NodeId);
                 break;
+            case CanvasNodeActionKind.AddNext:
+                await AddStep(action.StepType!, action.NodeId);
+                break;
             case CanvasNodeActionKind.Remove:
                 await RemoveNodeClicked(action.NodeId);
+                break;
+            case CanvasNodeActionKind.ChooseEdge:
+                ChooseEdge(action.NodeId);
+                await OnSelectionChanged([]);
+                StateHasChanged();
                 break;
             case CanvasNodeActionKind.ClearLoop:
                 await ClearLoop(action.NodeId);
@@ -279,16 +430,34 @@
     {
         _moved.Clear();
         PlaceCards();
-        _host?.Fit();
+        _host?.Standard();
         await OnLayoutChanged.InvokeAsync(new Dictionary<string, double[]>());
     }
 
     private async Task NotifyChanged() => await SpecChanged.InvokeAsync();
 
-    private async Task AddNodeClicked()
+    private void ChooseEdge(string? key)
     {
-        var node = WorkflowCanvasOps.AddNode(Spec);
-        await Select(node.Id);
+        _chosenEdge = key;
+        foreach (var link in _diagram?.Links.OfType<CanvasLinkModel>() ?? [])
+        {
+            if (link.IsChosen != (link.EdgeKey == key))
+            {
+                link.IsChosen = !link.IsChosen;
+                link.Refresh();
+            }
+        }
+    }
+
+    private async Task RemoveChosenEdge()
+    {
+        if (ChosenEdge is not { } edge)
+        {
+            return;
+        }
+
+        _message = WorkflowCanvasOps.RemoveEdge(Spec, edge).Message;
+        _chosenEdge = null;
         Recompute();
         await NotifyChanged();
     }
@@ -297,11 +466,7 @@
     {
         WorkflowCanvasOps.RemoveNode(Spec, nodeId);
         _moved.Remove(nodeId);
-        if (_selectedNode == nodeId)
-        {
-            _selectedNode = null;
-            await SelectedNodeIdChanged.InvokeAsync(_selectedNode);
-        }
+        await OnSelectionChanged([.. _selection.Where(id => id != nodeId)]);
 
         Recompute();
         await NotifyChanged();
@@ -328,8 +493,6 @@
 
             return;
         }
-
-        await Select(nodeId);
     }
 
     private async Task ClearLoop(string fromId)
@@ -342,7 +505,7 @@
 
     private async Task Select(string nodeId)
     {
-        _selectedNode = nodeId;
+        _selection = [nodeId];
         await SelectedNodeIdChanged.InvokeAsync(nodeId);
     }
 
@@ -353,9 +516,30 @@
             _pendingFrom = null;
             _message = "Connection cancelled.";
         }
-        else if (args.Key == "Delete" && _selectedNode is { } selected)
+        else if (args.Key == "Escape")
         {
-            await RemoveNodeClicked(selected);
+            _selectArea = false;
+            ChooseEdge(null);
+            await OnSelectionChanged([]);
+        }
+        else if (args.Key is "z" or "Z" && !args.CtrlKey && !args.MetaKey)
+        {
+            ZoomToSelection();
+        }
+        else if (args.Key is "z" or "Z")
+        {
+            await OnUndo.InvokeAsync();
+        }
+        else if (args.Key == "Delete" && ChosenEdge is not null)
+        {
+            await RemoveChosenEdge();
+        }
+        else if (args.Key == "Delete")
+        {
+            foreach (var selected in _selection.ToList())
+            {
+                await RemoveNodeClicked(selected);
+            }
         }
         // Zoom/pan keys are handled by the canvas host itself.
     }

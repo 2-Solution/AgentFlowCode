@@ -41,6 +41,9 @@ public sealed class WorkflowDefinition
     /// </summary>
     public string? LayoutJson { get; set; }
 
+    /// <summary>Number of the current revision (ADR 0041); 0 until the first change of a workflow older than the history.</summary>
+    public int Revision { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

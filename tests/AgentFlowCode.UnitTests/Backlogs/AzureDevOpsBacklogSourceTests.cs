@@ -88,7 +88,7 @@ public sealed class AzureDevOpsBacklogSourceTests
     }
 
     [Fact]
-    public async Task GetItems_WithTokenEnvVar_SendsBearerTokenByReference()
+    public async Task GetItems_WithTokenEnvVar_SendsTheTokenAsBasic()
     {
         var handler = new AzureDevOpsStubHandler(wiqlBody: """{"workItems": []}""");
         var source = new AzureDevOpsBacklogSource(new StubHttpClientFactory(handler));
@@ -111,8 +111,8 @@ public sealed class AzureDevOpsBacklogSourceTests
         }
 
         handler.WiqlRequest!.Headers.Authorization.ShouldNotBeNull();
-        handler.WiqlRequest.Headers.Authorization!.Scheme.ShouldBe("Bearer");
-        handler.WiqlRequest.Headers.Authorization.Parameter.ShouldBe("test-pat-value");
+        handler.WiqlRequest.Headers.Authorization!.Scheme.ShouldBe("Basic");
+        handler.WiqlRequest.Headers.Authorization.Parameter.ShouldBe(Convert.ToBase64String(":test-pat-value"u8));
     }
 
     [Fact]

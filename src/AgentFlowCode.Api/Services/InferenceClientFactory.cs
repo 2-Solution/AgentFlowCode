@@ -10,11 +10,14 @@ using AgentFlowCode.Domain;
 /// </summary>
 public sealed class InferenceClientFactory(IHttpClientFactory httpClientFactory) : IInferenceClientFactory
 {
+    /// <summary>A long answer of a local model takes minutes; 120 seconds ended whole runs (issue #25).</summary>
+    private static readonly TimeSpan StepTimeout = TimeSpan.FromMinutes(15);
+
     public HttpClient Create(InferenceSystem system)
     {
         var client = httpClientFactory.CreateClient("Inference");
         client.BaseAddress = new Uri(system.BaseUrl, UriKind.Absolute);
-        client.Timeout = TimeSpan.FromSeconds(120);
+        client.Timeout = StepTimeout;
         return client;
     }
 }

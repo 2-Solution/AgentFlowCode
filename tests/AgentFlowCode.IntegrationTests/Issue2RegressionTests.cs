@@ -120,6 +120,49 @@ public sealed class Issue2RegressionTests : IClassFixture<AgentFlowWebApplicatio
     }
 
     [Fact]
+    public async Task WorkflowWithARealAgent_CanBeSaved_AndItsRunPageLoads()
+    {
+        // Issue #23: both built the executable workflow without the inference
+        // systems and answered 500. The endpoint below refuses connections.
+        var client = this.factory.CreateClient();
+        async Task<JsonElement> Post(string url, object body)
+        {
+            var response = await client.PostAsJsonAsync("/api/" + url, body);
+            response.IsSuccessStatusCode.ShouldBeTrue($"{url}: {response.StatusCode}");
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        await Post("inference-systems", new { name = "real-23", type = "openai-compatible", baseUrl = "http://127.0.0.1:1/v1", defaultModel = "m", isDefault = true });
+        var yaml = """
+            kind: Workflow
+            id: real-agent
+            title: Real agent
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: implementer
+                title: Implementer
+                agent:
+                  name: implementer
+                  role: implementer
+                  harness: openai-compatible
+            """;
+        var body = new { name = "real agent", description = "d", version = "1.0", yaml };
+        var id = (await Post("workflows", body)).GetProperty("id").GetGuid();
+        (await client.PutAsJsonAsync($"/api/workflows/{id}", body)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var spec = await client.GetFromJsonAsync<JsonElement>($"/api/workflows/{id}/spec");
+        (await client.PutAsJsonAsync($"/api/workflows/{id}/spec", spec)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var project = (await Post("projects", new { name = "p23", description = "d" })).GetProperty("id").GetGuid();
+        var backlog = (await Post($"projects/{project}/backlogs", new { name = "b", sourceType = "local", defaultWorkflowId = id })).GetProperty("id").GetGuid();
+        var item = (await Post($"projects/{project}/backlogs/{backlog}/items", new { title = "t", description = "d" })).GetProperty("id").GetGuid();
+        var task = (await Post("tasks", new { projectId = project, backlogItemId = item, title = "t", description = "d" })).GetProperty("task").GetProperty("id").GetGuid();
+
+        (await client.GetAsync($"/api/tasks/{task}/runs/latest")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task SeededAgentFlowDefaultWorkflow_ConvertsToSpecAndGraph()
     {
         // Root cause of the broken workflow detail page (issue #2): the

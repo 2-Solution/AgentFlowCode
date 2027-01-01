@@ -47,6 +47,7 @@ public static class WorkflowYamlWriter
         {
             return new WorkflowNodeSpec(action.Id, action.Title, string.Empty, "parallel", "parallel", null, null)
             {
+                Flow = action.Flow,
                 Branches = [.. action.Branches!.Select(branch => (IReadOnlyList<WorkflowNodeSpec>)[.. branch.Select(ToNode)])],
             };
         }
@@ -74,7 +75,13 @@ public static class WorkflowYamlWriter
                     AgentChoices = action.Question.AgentChoices,
                     ByFindings = action.Question.ByFindings,
                     LoopFeedback = action.Question.LoopFeedback,
-                });
+                })
+        {
+            Tools = action.Agent.Tools,
+            System = action.System,
+            Flow = action.Flow,
+            Instructions = action.Agent.Instructions,
+        };
     }
 
     // YAML DTOs for the writer (serializer side only; the parser has its own).
@@ -106,7 +113,38 @@ public static class WorkflowYamlWriter
         public string? Title { get; set; }
         public AgentDto? Agent { get; set; }
         public QuestionDto? Question { get; set; }
+        public string? Run { get; set; }
+        public string? Stage { get; set; }
+        public string? State { get; set; }
+        public int? Limit { get; set; }
+        public string? Start { get; set; }
+        public string? Address { get; set; }
+        public LoadDto? Load { get; set; }
+        public List<string>? Commands { get; set; }
+        public string? OnFailure { get; set; }
+        public int? MaxLoops { get; set; }
+        public string? OnGiveUp { get; set; }
+        public int? TimeoutMinutes { get; set; }
+        public string? Next { get; set; }
+        public List<CaseDto>? Cases { get; set; }
+        public string? Else { get; set; }
         public List<List<ActionDto>>? Branches { get; set; }
+    }
+
+    public sealed class LoadDto
+    {
+        public string? Path { get; set; }
+        public int Users { get; set; }
+        public int Seconds { get; set; }
+        [YamlMember(Alias = "p95Ms")] public int P95Ms { get; set; }
+        [YamlMember(DefaultValuesHandling = DefaultValuesHandling.Preserve)] public double ErrorPercent { get; set; }
+    }
+
+    public sealed class CaseDto
+    {
+        public string? When { get; set; }
+        public string? Is { get; set; }
+        public string? To { get; set; }
     }
 
     public sealed class AgentDto
@@ -115,6 +153,8 @@ public static class WorkflowYamlWriter
         public string? Role { get; set; }
         public string? Harness { get; set; }
         public string? Inference { get; set; }
+        public List<string>? Tools { get; set; }
+        public string? Instructions { get; set; }
     }
 
     public sealed class QuestionDto
@@ -153,9 +193,45 @@ public static class WorkflowYamlWriter
                 Kind = "Parallel",
                 Id = node.Id,
                 Title = node.Title,
+                Next = node.Flow.Next,
                 Branches = branches
                     .Select(branch => branch.Select(member => ToAction(member)).ToList())
                     .ToList(),
+            };
+        }
+
+        if (node.IsDecision)
+        {
+            return new ActionDto
+            {
+                Kind = "Decision",
+                Id = node.Id,
+                Title = node.Title,
+                Cases = [.. node.Flow.Cases.Select(c => new CaseDto { When = c.When, Is = c.Is, To = c.To })],
+                Else = node.Flow.Next,
+            };
+        }
+
+        if (node.System is { } system)
+        {
+            return new ActionDto
+            {
+                Kind = "System",
+                Id = node.Id,
+                Title = node.Title,
+                Run = system.Operation,
+                Stage = system.Stage,
+                State = system.State is { } state ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(state.ToString()) : null,
+                Limit = system.Limit,
+                Start = system.Start,
+                Address = system.Address,
+                Load = system.Load is not { } load ? null
+                    : new LoadDto { Path = load.Path, Users = load.Users, Seconds = load.Seconds, P95Ms = load.P95Ms, ErrorPercent = load.ErrorPercent },
+                Commands = [.. system.Commands],
+                OnFailure = system.OnFailure,
+                MaxLoops = system.OnFailure is null ? null : system.MaxLoops,
+                OnGiveUp = node.Flow.OnGiveUp,
+                Next = node.Flow.Next,
             };
         }
 
@@ -163,12 +239,17 @@ public static class WorkflowYamlWriter
         {
             Id = node.Id,
             Title = node.Title,
+            Next = node.Flow.Next,
+            OnFailure = node.Flow.OnFailure,
+            TimeoutMinutes = node.Flow.TimeoutMinutes,
             Agent = new AgentDto
             {
                 Name = node.AgentName,
                 Role = node.Role,
                 Harness = node.Harness,
                 Inference = node.Inference,
+                Tools = node.Tools is null ? null : [.. node.Tools],
+                Instructions = string.IsNullOrWhiteSpace(node.Instructions) ? null : node.Instructions,
             },
             Question = node.Question is null
                 ? null

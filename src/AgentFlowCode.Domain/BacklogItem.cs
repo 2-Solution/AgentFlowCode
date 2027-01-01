@@ -21,6 +21,8 @@ public sealed class BacklogItem
     /// </summary>
     public string ItemTypeName { get; set; } = "Story";
 
+    public List<string> Labels { get; set; } = [];
+
     public string Title { get; set; } = string.Empty;
 
     public string? Description { get; set; }
@@ -28,6 +30,23 @@ public sealed class BacklogItem
     /// <summary>Internal state of the item (ADR 0023); mapped from the
     /// source-specific state by <see cref="BacklogItemStateMapping"/>.</summary>
     public BacklogItemState State { get; set; } = BacklogItemState.Open;
+
+    /// <summary>Place in the order of the backlog; null until somebody ordered it (ADR 0046).</summary>
+    public int? Rank { get; set; }
+
+    /// <summary>Wave or sprint, counted from 1.</summary>
+    public int? Wave { get; set; }
+
+    /// <summary>Items of the same backlog that come first.</summary>
+    public List<Guid> DependsOn { get; set; } = [];
+
+    public BacklogWorker WorkedBy { get; set; } = BacklogWorker.Agents;
+
+    /// <summary>The person who does it, as free text.</summary>
+    public string? AssignedTo { get; set; }
+
+    /// <summary>A workflow for this item alone; it comes before every other wiring.</summary>
+    public Guid? WorkflowId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

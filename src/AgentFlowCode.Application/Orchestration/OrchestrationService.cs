@@ -2,6 +2,7 @@ namespace AgentFlowCode.Application.Orchestration;
 
 using System.Collections.Concurrent;
 using System.Text.Json;
+using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.WorkflowModeling;
@@ -21,9 +22,13 @@ public sealed class OrchestrationService(
     IInferenceSystemRegistry inferenceRegistry,
     IRunPersistence persistence,
     IRunEventBroadcaster broadcaster,
-    ILogger<OrchestrationService> logger) : IOrchestrationService
+    ILogger<OrchestrationService> logger,
+    IRunResults? results = null,
+    BacklogServices? backlogs = null) : IOrchestrationService
 {
     private readonly ConcurrentDictionary<Guid, RunContext> _runs = new();
+    private readonly SemaphoreSlim resumeGate = new(1, 1);
+    private volatile bool stopping;
 
     // ------------------------------------------------------------------ start
 
@@ -37,15 +42,20 @@ public sealed class OrchestrationService(
             throw new InvalidOperationException($"Task '{taskId}' has no workflow assigned.");
         }
 
-        var resolution = new InferenceResolution(
-            await inferenceRegistry.LoadAllAsync(cancellationToken),
-            await inferenceRegistry.GetDefaultAsync(cancellationToken));
+        if (task.BacklogItem is { WorkedBy: BacklogWorker.Person })
+        {
+            throw new InvalidOperationException("A person does this item. Give it to the agents first.");
+        }
 
-        var load = new WorkflowLoader(workflowFactory).Load(task.Workflow.Yaml, resolution);
+        var runId = Guid.NewGuid();
+        var (load, dossier) = await this.LoadAsync(task, runId, task.Workflow.Yaml, [], cancellationToken);
 
         var run = new WorkflowRun
         {
+            Id = runId,
             TaskId = task.Id,
+            WorkflowYaml = task.Workflow.Yaml,
+            WorkflowRevision = task.Workflow.Revision,
             State = RunState.Running,
             CurrentNodeId = load.Graph.Nodes[0].Id,
         };
@@ -64,11 +74,149 @@ public sealed class OrchestrationService(
 
         await persistence.AddRunAsync(run, cancellationToken);
 
-        var context = new RunContext { RunId = run.Id, Graph = load.Graph, Run = run };
+        var context = new RunContext { RunId = run.Id, Graph = load.Graph, Run = run, Dossier = dossier };
         _runs[run.Id] = context;
 
         await this.AddEventAsync(context, null, RunEventTypes.RunStarted, $"Run started for workflow '{load.Graph.Title}'.");
 
+        await this.LaunchAsync(context, load.Workflow, task.Title);
+
+        logger.LogInformation("Started run {RunId} of task {TaskId} (workflow {WorkflowId})", run.Id, task.Id, load.Graph.Id);
+        return run;
+    }
+
+    /// <summary>
+    /// Goes on with a run this process does not hold: after a restart, or
+    /// after a step failed (ADR 0039). The workflow is played from the start;
+    /// finished steps and answered questions are taken from the store.
+    /// </summary>
+    public async Task ResumeRunAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        await this.resumeGate.WaitAsync(cancellationToken);
+        try
+        {
+            var run = await persistence.GetRunAsync(runId, cancellationToken)
+                ?? throw new InvalidOperationException($"Run '{runId}' does not exist.");
+            if (run.State == RunState.Completed || (_runs.ContainsKey(runId) && run.State != RunState.Failed))
+            {
+                throw new InvalidOperationException($"Run '{runId}' is not interrupted.");
+            }
+
+            if (run.WorkflowYaml.Length == 0)
+            {
+                throw new InvalidOperationException("This run is older than the journal of steps and cannot go on; start a new one.");
+            }
+
+            var task = await persistence.GetTaskAsync(run.TaskId, cancellationToken)
+                ?? throw new InvalidOperationException($"Task '{run.TaskId}' does not exist.");
+            var steps = await persistence.ListStepsAsync(runId, cancellationToken);
+            var (load, dossier) = await this.LoadAsync(task, runId, run.WorkflowYaml, steps, cancellationToken);
+
+            var context = new RunContext { RunId = runId, Graph = load.Graph, Run = run, Dossier = dossier };
+            foreach (var group in run.Events
+                .Where(e => e.NodeId is not null && e.Type is RunEventTypes.NodeStarted or RunEventTypes.NodeCompleted)
+                .GroupBy(e => (e.NodeId!, e.Type)))
+            {
+                context.Replayed[group.Key] = group.Count();
+            }
+
+            context.KnownQuestions = [.. run.Questions.OrderBy(q => q.AskedAt)];
+            foreach (var node in run.NodeRuns.Where(n => n.State == NodeRunState.Failed))
+            {
+                node.State = NodeRunState.Running;
+                node.ErrorMessage = null;
+            }
+
+            var open = run.Questions.FirstOrDefault(q => q.Answer is null);
+            run.State = open is null ? RunState.Running : open.Mode == QuestionMode.Pause ? RunState.Paused : RunState.WaitingForUser;
+            run.ErrorMessage = null;
+            run.CompletedAt = null;
+            _runs[runId] = context;
+            await this.AddEventAsync(context, null, RunEventTypes.RunResumed, "Run resumed; finished steps are not done again.");
+            await this.LaunchAsync(context, load.Workflow, task.Title);
+            logger.LogInformation("Resumed run {RunId} with {Steps} finished steps", runId, steps.Count);
+        }
+        finally
+        {
+            this.resumeGate.Release();
+        }
+    }
+
+    /// <summary>Goes on with every run a restart interrupted; one that cannot go on says why.</summary>
+    public async Task ResumeOpenRunsAsync(CancellationToken cancellationToken = default)
+    {
+        foreach (var runId in await persistence.ListOpenRunsAsync(cancellationToken))
+        {
+            if (_runs.ContainsKey(runId))
+            {
+                continue;
+            }
+
+            try
+            {
+                await this.ResumeRunAsync(runId, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogWarning(e, "Run {RunId} could not be resumed", runId);
+                if (await persistence.GetRunAsync(runId, cancellationToken) is { } run)
+                {
+                    run.State = RunState.Failed;
+                    run.ErrorMessage = $"The run was interrupted by a restart. {e.Message}";
+                    run.CompletedAt = DateTimeOffset.UtcNow;
+                    await persistence.SaveRunAsync(run, cancellationToken);
+                }
+            }
+        }
+    }
+
+    /// <summary>The process ends: what breaks now is no failure of the run.</summary>
+    public void Stop() => this.stopping = true;
+
+    private async Task<(WorkflowLoadResult Load, RunDossier Dossier)> LoadAsync(
+        TaskItem task, Guid runId, string yaml, IReadOnlyList<RunStep> steps, CancellationToken cancellationToken)
+    {
+        var resolution = new InferenceResolution(
+            await inferenceRegistry.LoadAllAsync(cancellationToken),
+            await inferenceRegistry.GetDefaultAsync(cancellationToken));
+        var repository = task.Project?.Repositories.FirstOrDefault(r => r.SourceType == RepositorySourceType.LocalGit && !string.IsNullOrWhiteSpace(r.Location));
+        var dossier = new RunDossier(task.Title, task.Description)
+        {
+            Repository = repository is null ? null : new RunRepository(runId, repository.Location, repository.DefaultBranch, repository.TokenEnvVar),
+            Item = task.BacklogItem is null ? null : new RunItem(task.BacklogItem.ItemTypeName, task.BacklogItem.Labels),
+            ProjectId = task.ProjectId,
+            TaskId = task.Id,
+            RunId = runId,
+            Results = results,
+            Backlog = await this.BacklogWorkAsync(task, runId, cancellationToken),
+            Journal = new RunJournal(runId, steps, step => this.stopping
+                ? throw new OperationCanceledException("The process ends; the step is done again after the restart.")
+                : persistence.AddStepAsync(step)),
+        };
+        return (new WorkflowLoader(workflowFactory).Load(yaml, resolution, dossier), dossier);
+    }
+
+    private async Task<BacklogWork?> BacklogWorkAsync(TaskItem task, Guid runId, CancellationToken cancellationToken)
+    {
+        if (backlogs is null || task.ProjectId is not { } projectId || (task.BacklogId ?? task.BacklogItem?.BacklogId) is not { } backlogId
+            || await backlogs.Projects.GetBacklogAsync(projectId, backlogId, cancellationToken) is not { } backlog)
+        {
+            return null;
+        }
+
+        var briefing = string.Empty;
+        IReadOnlyCollection<Guid> scope = task.BacklogItem is null ? task.BacklogItemIds : [task.BacklogItem.Id];
+        if (task.BacklogItem is null)
+        {
+            var items = (await backlogs.Items.ListAsync(backlogId, cancellationToken)).Where(i => scope.Contains(i.Id));
+            briefing = BacklogPlan.Describe(items, BacklogWork.TicketWorkflows(await backlogs.Workflows.ListAsync(cancellationToken), projectId));
+        }
+
+        return new BacklogWork(runId, backlog, scope, briefing, backlogs, (taskId, token) => this.StartRunAsync(taskId, token));
+    }
+
+    private async Task LaunchAsync(RunContext context, Workflow workflow, string title)
+    {
         // CA2016 (accepted finding): RunStreamingAsync has no CancellationToken
         // overload (only a session-id overload); the run is not bound to the
         // request token. The consume loop below subscribes the run's own
@@ -79,24 +227,27 @@ public sealed class OrchestrationService(
         // receivers), which is what the parallel grammar's branches rely on
         // (ADR 0017).
         var handle = await InProcessExecution.RunStreamingAsync(
-            load.Workflow, new FlowMessage("task", task.Title));
+            workflow, new FlowMessage("task", title));
         context.Handle = handle;
 
         context.Consuming = true;
         _ = Task.Run(() => this.ConsumeLoopAsync(context), CancellationToken.None);
-
-        logger.LogInformation("Started run {RunId} of task {TaskId} (workflow {WorkflowId})", run.Id, task.Id, load.Graph.Id);
-        return run;
     }
 
     // ----------------------------------------------------------------- answer
 
     public async Task<AgentQuestion> AnswerQuestionAsync(
-        Guid runId, Guid questionId, string answer, CancellationToken cancellationToken = default)
+        Guid runId, Guid questionId, string answer, string? answeredBy = null, Guid? answeredById = null, CancellationToken cancellationToken = default)
     {
         var context = _runs.TryGetValue(runId, out var live)
             ? live
             : throw new InvalidOperationException($"Run '{runId}' is not active.");
+
+        // A resumed run needs a moment to get to its open question again.
+        for (var i = 0; i < 100 && context.PendingQuestionId != questionId && context.KnownQuestions.Exists(q => q.Id == questionId); i++)
+        {
+            await Task.Delay(50, cancellationToken);
+        }
 
         await context.Lock.WaitAsync(cancellationToken);
         try
@@ -151,8 +302,12 @@ public sealed class OrchestrationService(
 
             var request = context.PendingRequest;
             question.Answer = answer;
+            question.AnsweredBy = answeredBy;
+            question.AnsweredById = answeredById;
             question.AnsweredAt = DateTimeOffset.UtcNow;
             context.Answered.Add(question);
+            context.Dossier.AddAnswer(question.NodeId, question.Prompt, answer);
+            NoteApproval(context, question);
             context.PendingQuestionId = null;
 
             if (context.OpenProposals.Count > 0)
@@ -161,7 +316,7 @@ public sealed class OrchestrationService(
                 await persistence.SaveRunAsync(run, cancellationToken);
                 await this.AddEventAsync(
                     context, question.NodeId, RunEventTypes.QuestionAnswered,
-                    $"Question '{question.Prompt}' answered.");
+                    $"Question '{question.Prompt}' answered{(answeredBy is null ? string.Empty : $" by {answeredBy}")}.");
                 await this.RaiseQuestionAsync(context, spec, context.OpenProposals.Dequeue());
                 return question;
             }
@@ -174,7 +329,7 @@ public sealed class OrchestrationService(
             await persistence.SaveRunAsync(run, cancellationToken);
             await this.AddEventAsync(
                 context, question.NodeId, RunEventTypes.QuestionAnswered,
-                $"Question '{question.Prompt}' answered.");
+                $"Question '{question.Prompt}' answered{(answeredBy is null ? string.Empty : $" by {answeredBy}")}.");
 
             // Revive the run outside the lock; restart the consume loop if the
             // previous enumeration ended while the question was open.
@@ -192,6 +347,19 @@ public sealed class OrchestrationService(
         finally
         {
             context.Lock.Release();
+        }
+    }
+
+    /// <summary>An approval step that a person let pass counts for the stages (ADR 0043).</summary>
+    private static void NoteApproval(RunContext context, AgentQuestion question)
+    {
+        if (question is { AutoAnswered: false, AnsweredById: { } userId }
+            && context.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId) is { Role: var role }
+            && string.Equals(role, "approval", StringComparison.OrdinalIgnoreCase))
+        {
+            // Sent back, or answered with words of one's own: no approval.
+            var approved = string.Equals(question.Answer, "approve", StringComparison.OrdinalIgnoreCase);
+            context.Dossier.Approval = approved ? new Stages.StageApproval(userId, question.AnsweredBy ?? userId.ToString()) : null;
         }
     }
 
@@ -251,11 +419,11 @@ public sealed class OrchestrationService(
                 break;
 
             case ExecutorFailedEvent failed when this.IsNode(context, failed.ExecutorId):
-                await this.OnNodeFailedAsync(context, failed.ExecutorId, failed.Data?.ToString() ?? "unknown failure");
+                await this.OnNodeFailedAsync(context, failed.ExecutorId, this.Describe(context, failed.Data) ?? "unknown failure");
                 break;
 
             case WorkflowErrorEvent error:
-                await this.MarkRunFailedAsync(context, error.Data?.ToString() ?? "unknown workflow error");
+                await this.MarkRunFailedAsync(context, this.Describe(context, error.Data) ?? "unknown workflow error");
                 break;
         }
     }
@@ -270,6 +438,11 @@ public sealed class OrchestrationService(
         await context.Lock.WaitAsync(context.Cts.Token);
         try
         {
+            if (context.TakeReplayed(nodeId, RunEventTypes.NodeStarted))
+            {
+                return;
+            }
+
             var node = RequireNode(context, nodeId);
             if (node.State == NodeRunState.Completed)
             {
@@ -296,6 +469,11 @@ public sealed class OrchestrationService(
         await context.Lock.WaitAsync(context.Cts.Token);
         try
         {
+            if (context.TakeReplayed(nodeId, RunEventTypes.NodeCompleted))
+            {
+                return;
+            }
+
             var node = RequireNode(context, nodeId);
             node.State = NodeRunState.Completed;
             node.CompletedAt = DateTimeOffset.UtcNow;
@@ -315,6 +493,11 @@ public sealed class OrchestrationService(
         await context.Lock.WaitAsync(context.Cts.Token);
         try
         {
+            if (this.stopping)
+            {
+                return;
+            }
+
             var node = RequireNode(context, nodeId);
             node.State = NodeRunState.Failed;
             node.ErrorMessage = error;
@@ -365,14 +548,21 @@ public sealed class OrchestrationService(
 
             if (automatic)
             {
-                RequireNode(context, nodeId).State = StateAfterAnswer(spec);
-                context.Run.State = RunState.Running;
+                // Known answers of a resumed run come back here, too; the
+                // state of a step that is already further stays.
+                var byPerson = context.Answered.Exists(q => !q.AutoAnswered);
+                if (!byPerson)
+                {
+                    RequireNode(context, nodeId).State = StateAfterAnswer(spec);
+                }
+
+                context.Run.State = context.KnownQuestions.Exists(q => q.Answer is null) ? context.Run.State : RunState.Running;
                 context.PendingRequest = null;
                 await persistence.SaveRunAsync(context.Run, context.Cts.Token);
                 if (context.Handle is not null)
                 {
                     await context.Handle.SendResponseAsync(
-                        request.Request.CreateResponse(ReplyOf(context, spec, isAutomatic: true)));
+                        request.Request.CreateResponse(ReplyOf(context, spec, isAutomatic: !byPerson)));
                 }
             }
         }
@@ -390,6 +580,22 @@ public sealed class OrchestrationService(
     private async Task<bool> RaiseQuestionAsync(RunContext context, WorkflowGraphQuestion spec, AgentQuestionProposal? proposal)
     {
         var nodeId = spec.NodeId;
+        if (context.KnownQuestions.FindIndex(q => q.NodeId == nodeId) is var known and >= 0)
+        {
+            // Asked before the restart: the person sees it once, and its answer counts.
+            var asked = context.KnownQuestions[known];
+            context.KnownQuestions = context.KnownQuestions.RemoveAt(known);
+            context.PendingQuestionId = asked.Answer is null ? asked.Id : null;
+            if (asked.Answer is not null)
+            {
+                context.Answered.Add(asked);
+                context.Dossier.AddAnswer(nodeId, asked.Prompt, asked.AutoAnswered ? $"{asked.Answer} (default, nobody was asked)" : asked.Answer);
+                NoteApproval(context, asked);
+            }
+
+            return asked.Answer is not null;
+        }
+
         var choices = proposal?.Choices.Select(c => c.Label).ToList() ?? spec.Choices;
         var allowFreeText = spec.AllowFreeText;
 
@@ -434,6 +640,7 @@ public sealed class OrchestrationService(
             question.AnsweredAt = DateTimeOffset.UtcNow;
             question.AutoAnswered = true;
             context.Answered.Add(question);
+            context.Dossier.AddAnswer(nodeId, question.Prompt, $"{question.Answer} (default, nobody was asked)");
             context.PendingQuestionId = null;
             var because = spec.Mode == QuestionMode.Auto ? string.Empty : $" (max loops of {spec.MaxLoops} reached, answered with default)";
 
@@ -509,7 +716,7 @@ public sealed class OrchestrationService(
         await context.Lock.WaitAsync();
         try
         {
-            if (context.Run.State == RunState.Completed)
+            if (this.stopping || context.Run.State == RunState.Completed)
             {
                 return;
             }
@@ -582,6 +789,23 @@ public sealed class OrchestrationService(
         }
 
         return answer;
+    }
+
+    /// <summary>The message a person can read; the stack trace goes to the log.</summary>
+    private string? Describe(RunContext context, object? failure)
+    {
+        if (failure is not Exception exception)
+        {
+            return failure?.ToString();
+        }
+
+        logger.LogError(exception, "A step of run {RunId} failed", context.RunId);
+        while (exception is System.Reflection.TargetInvocationException or AggregateException && exception.InnerException is { } inner)
+        {
+            exception = inner;
+        }
+
+        return exception.Message;
     }
 
     private static string QuestionNodeId(string portId) => portId.EndsWith("#q", StringComparison.Ordinal)

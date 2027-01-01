@@ -11,6 +11,8 @@
             <span class="badge WAITING_FOR_USER">Input required</span>
         </header>
 
+        @ChildContent
+
         <div class="dc-content @(_sending is null ? "" : "is-sending")" style="--rows:@Rows">
             <div class="dc-card">
                 <div class="dc-who">
@@ -114,6 +116,9 @@
 </div>
 
 @code {
+    /// <summary>What is decided, such as the plan of a triage.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
     [Parameter, EditorRequired] public QuestionDto Question { get; set; } = null!;
 
     /// <summary>Title of the step that asks; its id when not given.</summary>

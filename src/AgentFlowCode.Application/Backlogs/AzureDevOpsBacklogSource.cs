@@ -7,15 +7,13 @@ using System.Text.Json.Serialization;
 using AgentFlowCode.Domain;
 
 /// <summary>
-/// Read-only Azure DevOps backlog source (ADR 0012 + the ADR 0016 pattern,
+/// Azure DevOps backlog source (ADR 0012 + the ADR 0016 pattern,
 /// decided in ADR 0019): lists the OPEN backlog work items of an Azure
 /// Boards project through the Azure DevOps REST API (WiQL query + work
 /// items batch) — for Azure DevOps Services (cloud: no base URL, project
 /// key "org/project" or "org/project/team") and for Azure DevOps Server
 /// (self-hosted: base URL set, project key "project" or "project/team").
-/// Nothing is ever written: the connector only issues the read-only
-/// POST .../_apis/wit/wiql and GET .../_apis/wit/workitems requests — no
-/// work item update call exists anywhere in this codebase. The token is
+/// It only reads; <see cref="ITracker"/> writes (ADR 0045). The token is
 /// only referenced by environment-variable name (ADR 0012); a missing
 /// token works against the cloud only when the project is public, while an
 /// Azure DevOps Server always needs a personal access token.
@@ -81,21 +79,27 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
         var ids = wiql?.WorkItems?.Select(workItem => workItem.Id).Where(id => id > 0).ToList() ?? [];
         if (ids.Count == 0)
         {
-            return new BacklogItemsResult(true, "connected", []);
+            return new BacklogItemsResult(true, "connected", []) { IsComplete = true };
         }
 
-        var queryRequest = new HttpRequestMessage(HttpMethod.Get, address.RequestUrl(
-            "_apis/wit/workitems"
-            + $"?ids={string.Join(',', ids)}"
-            + "&fields=System.Id,System.Title,System.State,System.WorkItemType,System.Description"
-            + $"&api-version={ApiVersion}"));
-        var queryResult = await this.SendAsync<AzureDevOpsWorkItemsResult>(http, queryRequest, token, cancellationToken);
-        if (!queryResult.IsSuccess(out var batch, out var queryState))
+        var found = new List<AzureDevOpsWorkItem>();
+        foreach (var chunk in ids.Chunk(MaxIdsPerRequest))
         {
-            return new BacklogItemsResult(false, queryState, []);
+            var queryRequest = new HttpRequestMessage(HttpMethod.Get, address.RequestUrl(
+                "_apis/wit/workitems"
+                + $"?ids={string.Join(',', chunk)}"
+                + "&fields=System.Id,System.Title,System.State,System.WorkItemType,System.Description,System.Tags"
+                + $"&api-version={ApiVersion}"));
+            var queryResult = await this.SendAsync<AzureDevOpsWorkItemsResult>(http, queryRequest, token, cancellationToken);
+            if (!queryResult.IsSuccess(out var batch, out var queryState))
+            {
+                return new BacklogItemsResult(false, queryState, []);
+            }
+
+            found.AddRange(batch?.Value ?? []);
         }
 
-        var items = (batch?.Value ?? []).Select(workItem => new BacklogItem
+        var items = found.Select(workItem => new BacklogItem
         {
             BacklogId = backlog.Id,
             // Azure Boards convention: "AB#<id>" (the work item link format).
@@ -103,12 +107,13 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
             // The wiring keys on item types (ADR 0013); the work item type
             // maps onto that vocabulary (ADR 0019).
             ItemTypeName = MapItemTypeName(workItem.Fields?.WorkItemType),
+            Labels = [.. SplitTags(workItem.Fields?.Tags)],
             Title = workItem.Fields?.Title ?? string.Empty,
             Description = workItem.Fields?.Description,
             // Internal state vocabulary (ADR 0023), mapped in one place.
             State = BacklogItemStateMapping.FromAzureDevOps(workItem.Fields?.State),
         }).ToList();
-        return new BacklogItemsResult(true, "connected", items);
+        return new BacklogItemsResult(true, "connected", items) { IsComplete = true };
     }
 
     /// <summary>
@@ -137,9 +142,7 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         if (!string.IsNullOrWhiteSpace(token))
         {
-            // PAT as Bearer token: works against Azure DevOps Services and
-            // Azure DevOps Server alike (Server always needs one).
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Headers.Authorization = Authorization(token);
         }
 
         try
@@ -163,6 +166,26 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
             // failing the request.
             return AzureDevOpsResponse<T>.Failed("unreachable");
         }
+    }
+
+    private const int MaxIdsPerRequest = 200;
+
+    /// <summary>A personal access token goes as Basic; only tokens of Entra ID are Bearer tokens.</summary>
+    public static AuthenticationHeaderValue Authorization(string token) => token.StartsWith("eyJ", StringComparison.Ordinal)
+        ? new AuthenticationHeaderValue("Bearer", token)
+        : new AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(":" + token)));
+
+    public static IEnumerable<string> SplitTags(string? tags) =>
+        (tags ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>Address of the project without the team, or null when it is not complete.</summary>
+    public static string? ProjectUrl(ProjectBacklog backlog)
+    {
+        var isServer = !string.IsNullOrWhiteSpace(backlog.BaseUrl);
+        var parts = (backlog.ProjectKey ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length < (isServer ? 1 : 2) ? null
+            : (isServer ? backlog.BaseUrl!.Trim().TrimEnd('/') : CloudApiBase.TrimEnd('/') + "/" + Uri.EscapeDataString(parts[0]))
+                + "/" + Uri.EscapeDataString(parts[isServer ? 0 : 1]) + "/";
     }
 
     /// <summary>Cloud addressing: project key "org/project" or "org/project/team".</summary>
@@ -285,6 +308,9 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
 
         [JsonPropertyName("System.WorkItemType")]
         public string? WorkItemType { get; set; }
+
+        [JsonPropertyName("System.Tags")]
+        public string? Tags { get; set; }
 
         [JsonPropertyName("System.Description")]
         public string? Description { get; set; }

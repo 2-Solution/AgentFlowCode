@@ -17,7 +17,7 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         return await db.Tasks
             .Include(t => t.Workflow)
-            .Include(t => t.Project)
+            .Include(t => t.Project!).ThenInclude(p => p.Repositories)
             .Include(t => t.BacklogItem)
             .FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
     }
@@ -66,6 +66,43 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
 
         tracked.State = state;
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, TaskProgress>> ListProgressAsync(CancellationToken cancellationToken = default)
+    {
+        // Without outputs and events: this is read again every few seconds.
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var runs = await db.WorkflowRuns.AsNoTracking().Select(r => new WorkflowRun
+        {
+            Id = r.Id, TaskId = r.TaskId, State = r.State, CurrentNodeId = r.CurrentNodeId, StartedAt = r.StartedAt, CompletedAt = r.CompletedAt,
+        }).ToListAsync(cancellationToken);
+        var latest = runs.GroupBy(r => r.TaskId).Select(g => g.MaxBy(r => r.StartedAt)!).ToDictionary(r => r.Id);
+        var open = latest.Values.Where(r => r.State != RunState.Completed).Select(r => r.Id).ToList();
+        foreach (var node in await db.NodeRuns.AsNoTracking().Where(n => open.Contains(n.RunId)).Select(n => new NodeRun
+        {
+            RunId = n.RunId, NodeId = n.NodeId, Title = n.Title, State = n.State, StartedAt = n.StartedAt,
+        }).ToListAsync(cancellationToken))
+        {
+            latest[node.RunId].NodeRuns.Add(node);
+        }
+
+        return latest.Values.ToDictionary(r => r.TaskId, TaskProgress.Of);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(
+        IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tasks = await db.Tasks.Where(t => t.BacklogItemId != null && itemIds.Contains(t.BacklogItemId.Value))
+            .Select(t => new { ItemId = t.BacklogItemId!.Value, t.Id, Runs = t.Runs.Select(r => new { r.State, r.StartedAt }).ToList() })
+            .ToListAsync(cancellationToken);
+        return tasks.ToDictionary(t => t.ItemId, t => (t.Id, t.Runs.OrderByDescending(r => r.StartedAt).FirstOrDefault()?.State));
+    }
+
+    public async Task UpdateTaskWorkflowAsync(Guid taskId, Guid workflowId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await db.Tasks.Where(t => t.Id == taskId).ExecuteUpdateAsync(t => t.SetProperty(x => x.WorkflowId, workflowId), cancellationToken);
     }
 
     public async Task<WorkflowRun?> GetRunAsync(Guid runId, CancellationToken cancellationToken = default)
@@ -148,6 +185,8 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
             {
                 var trackedQuestion = tracked.Questions.First(q => q.Id == question.Id);
                 trackedQuestion.Answer = question.Answer;
+                trackedQuestion.AnsweredBy = question.AnsweredBy;
+                trackedQuestion.AnsweredById = question.AnsweredById;
                 trackedQuestion.AnsweredAt = question.AnsweredAt;
                 trackedQuestion.AutoAnswered = question.AutoAnswered;
             }
@@ -162,6 +201,30 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListOpenRunsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var open = await db.WorkflowRuns
+            .Where(r => r.State != RunState.Completed && r.State != RunState.Failed)
+            .Select(r => new { r.Id, r.StartedAt })
+            .ToListAsync(cancellationToken);
+        return [.. open.OrderBy(r => r.StartedAt).Select(r => r.Id)];
+    }
+
+    public async Task AddStepAsync(RunStep step, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.RunSteps.Add(step);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RunStep>> ListStepsAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var steps = await db.RunSteps.AsNoTracking().Where(s => s.RunId == runId).ToListAsync(cancellationToken);
+        return [.. steps.OrderBy(s => s.CompletedAt)];
     }
 
     private static IQueryable<WorkflowRun> IncludeChildren(IQueryable<WorkflowRun> query) =>

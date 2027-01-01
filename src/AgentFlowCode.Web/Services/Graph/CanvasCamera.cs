@@ -19,8 +19,20 @@ public static class CanvasCamera
 
     public const double MaxScale = 2.5;
 
-    /// <summary>Button/keyboard zoom step per notch (ADR 0028: 1.2).</summary>
-    public const double WheelStep = 1.2;
+    /// <summary>Button/keyboard zoom step per press (issue #31; 1.2 in ADR 0028 was too little).</summary>
+    public const double WheelStep = 1.4;
+
+    /// <summary>
+    /// Zoom every workflow opens with in the editor, whether or not all of it
+    /// is visible (issue #31): the text is easy to read and several steps fit.
+    /// </summary>
+    public const double StandardScale = 0.9;
+
+    /// <summary>Room before the first step, where its loop line runs.</summary>
+    public const double StandardPadding = 48;
+
+    /// <summary>A zoom to selected steps never magnifies further than this.</summary>
+    public const double MaxSelectionScale = 1.6;
 
     /// <summary>
     /// Wheel zoom step per 100 px of normalized wheel delta (ADR 0028): one
@@ -65,7 +77,7 @@ public static class CanvasCamera
     /// The camera that shows the whole graph with a margin of 15 %, never
     /// magnified, clamped to the zoom limits.
     /// </summary>
-    public static (double PanX, double PanY, double Zoom) FitAll(Rectangle all, double viewportWidth, double viewportHeight)
+    public static (double PanX, double PanY, double Zoom) FitAll(Rectangle all, double viewportWidth, double viewportHeight, double maxScale = FollowScale)
     {
         if (all.Width <= 0 || all.Height <= 0 || viewportWidth <= 0 || viewportHeight <= 0)
         {
@@ -73,8 +85,20 @@ public static class CanvasCamera
         }
 
         var zoom = Math.Min(viewportWidth / (all.Width * 1.15), viewportHeight / (all.Height * 1.15));
-        zoom = Math.Clamp(zoom, MinScale, FollowScale);
+        zoom = Math.Clamp(zoom, MinScale, maxScale);
         return CenterOn(all.Left + (all.Width / 2), all.Top + (all.Height / 2), viewportWidth, viewportHeight, zoom);
+    }
+
+    /// <summary>
+    /// The camera at <see cref="StandardScale"/>: a graph that fits is
+    /// centered, a larger one shows from its first step.
+    /// </summary>
+    public static (double PanX, double PanY, double Zoom) Standard(Rectangle all, double viewportWidth, double viewportHeight)
+    {
+        return (Axis(all.Left, all.Width, viewportWidth), Axis(all.Top, all.Height, viewportHeight), StandardScale);
+
+        static double Axis(double start, double length, double viewport) =>
+            Math.Max(StandardPadding, (viewport - (length * StandardScale)) / 2) - (start * StandardScale);
     }
 
     /// <summary>

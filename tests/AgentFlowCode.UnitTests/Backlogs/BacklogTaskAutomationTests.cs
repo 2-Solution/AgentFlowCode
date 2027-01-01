@@ -32,7 +32,7 @@ public sealed class BacklogTaskAutomationTests
     public BacklogTaskAutomationTests()
     {
         this.automation = new BacklogTaskAutomation(
-            this.projectStore, this.itemStore, this.persistence, this.orchestration, NullLogger<BacklogTaskAutomation>.Instance);
+            this.projectStore, new BacklogMirror(this.itemStore, Substitute.For<IBacklogSourceFactory>()), this.persistence, this.orchestration, NullLogger<BacklogTaskAutomation>.Instance);
         this.projectStore.ResolveWorkflowIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(WorkflowId);
     }
@@ -50,6 +50,8 @@ public sealed class BacklogTaskAutomationTests
         return project;
     }
 
+    private static BacklogItemsResult Fetched(IReadOnlyList<BacklogItem> items) => new(true, "connected", items);
+
     private static ProjectBacklog Backlog() => new() { Id = BacklogId, ProjectId = ProjectId, Name = "Demo backlog" };
 
     private static BacklogItem FetchedItem(string externalId = "#1", BacklogItemState state = BacklogItemState.Open, string? title = null) => new()
@@ -65,7 +67,7 @@ public sealed class BacklogTaskAutomationTests
     public async Task DefaultSettings_AttachOneTaskPerQualifyingItem_InCreatedState()
     {
         var outcomes = await this.automation.SyncAsync(
-            this.Project(), Backlog(), [FetchedItem("#1"), FetchedItem("#2")]);
+            this.Project(), Backlog(), Fetched([FetchedItem("#1"), FetchedItem("#2")]));
 
         outcomes.Count.ShouldBe(2);
         outcomes.ShouldAllBe(o => o.TaskId != null && o.TaskState == TaskItemState.Created && o.Note == null);
@@ -80,24 +82,24 @@ public sealed class BacklogTaskAutomationTests
         // attached task (2000) description columns; a real deployment
         // returned HTTP 500 (Npgsql 22001) before the clamp (2027-01-01).
         var item = FetchedItem("#long");
-        item.Description = new string('x', BacklogTaskAutomation.MaxItemDescriptionLength + 5000);
-        item.Title = new string('t', BacklogTaskAutomation.MaxItemTitleLength + 50);
+        item.Description = new string('x', BacklogMirror.MaxItemDescriptionLength + 5000);
+        item.Title = new string('t', BacklogMirror.MaxItemTitleLength + 50);
 
-        var outcomes = await this.automation.SyncAsync(this.Project(), Backlog(), [item]);
+        var outcomes = await this.automation.SyncAsync(this.Project(), Backlog(), Fetched([item]));
 
         var task = outcomes.Single().TaskId.ShouldNotBeNull();
         var stored = (await this.persistence.ListTasksAsync()).Single(t => t.Id == task);
         stored.Description.Length.ShouldBe(BacklogTaskAutomation.MaxTaskDescriptionLength);
         stored.Title.Length.ShouldBe(BacklogTaskAutomation.MaxTaskTitleLength);
-        this.itemStore.Items.ShouldContain(i => i.Description!.Length == BacklogTaskAutomation.MaxItemDescriptionLength);
+        this.itemStore.Items.ShouldContain(i => i.Description!.Length == BacklogMirror.MaxItemDescriptionLength);
     }
 
     [Fact]
     public async Task Refetch_NeverCreatesDuplicates()
     {
         var backlog = Backlog();
-        await this.automation.SyncAsync(this.Project(), backlog, [FetchedItem()]);
-        await this.automation.SyncAsync(this.Project(), backlog, [FetchedItem()]);
+        await this.automation.SyncAsync(this.Project(), backlog, Fetched([FetchedItem()]));
+        await this.automation.SyncAsync(this.Project(), backlog, Fetched([FetchedItem()]));
 
         (await this.persistence.ListTasksAsync()).ShouldHaveSingleItem();
         this.itemStore.Items.ShouldHaveSingleItem();
@@ -107,9 +109,9 @@ public sealed class BacklogTaskAutomationTests
     public async Task Refetch_KeepsTheStableItemLinkAndUpdatesInPlace()
     {
         var backlog = Backlog();
-        var first = await this.automation.SyncAsync(this.Project(), backlog, [FetchedItem()]);
+        var first = await this.automation.SyncAsync(this.Project(), backlog, Fetched([FetchedItem()]));
         var second = await this.automation.SyncAsync(
-            this.Project(), backlog, [FetchedItem(title: "Renamed")]);
+            this.Project(), backlog, Fetched([FetchedItem(title: "Renamed")]));
 
         second.Single().Item.Id.ShouldBe(first.Single().Item.Id);
         second.Single().Item.Title.ShouldBe("Renamed");
@@ -121,8 +123,8 @@ public sealed class BacklogTaskAutomationTests
     {
         var project = this.Project(new ProjectAutomationSettings(true, BacklogItemState.InProgress, TaskStartMode.Manual));
 
-        var open = (await this.automation.SyncAsync(project, Backlog(), [FetchedItem(state: BacklogItemState.Open)])).Single();
-        var inProgress = (await this.automation.SyncAsync(project, Backlog(), [FetchedItem("#2", BacklogItemState.InProgress)])).Single();
+        var open = (await this.automation.SyncAsync(project, Backlog(), Fetched([FetchedItem(state: BacklogItemState.Open)]))).Single();
+        var inProgress = (await this.automation.SyncAsync(project, Backlog(), Fetched([FetchedItem("#2", BacklogItemState.InProgress)]))).Single();
 
         open.TaskId.ShouldBeNull();
         open.Note.ShouldBe("state_not_qualifying");
@@ -134,7 +136,7 @@ public sealed class BacklogTaskAutomationTests
     {
         var project = this.Project(new ProjectAutomationSettings(false, BacklogItemState.Open, TaskStartMode.Manual));
 
-        var outcome = (await this.automation.SyncAsync(project, Backlog(), [FetchedItem()])).Single();
+        var outcome = (await this.automation.SyncAsync(project, Backlog(), Fetched([FetchedItem()]))).Single();
 
         outcome.TaskId.ShouldBeNull();
         outcome.Note.ShouldBe("auto_create_off");
@@ -147,12 +149,12 @@ public sealed class BacklogTaskAutomationTests
         this.projectStore.ResolveWorkflowIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((Guid?)null);
         var backlog = Backlog();
 
-        var first = (await this.automation.SyncAsync(this.Project(), backlog, [FetchedItem()])).Single();
+        var first = (await this.automation.SyncAsync(this.Project(), backlog, Fetched([FetchedItem()]))).Single();
         first.TaskId.ShouldBeNull();
         first.Note.ShouldBe("no_workflow_wired");
 
         this.projectStore.ResolveWorkflowIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(WorkflowId);
-        var second = (await this.automation.SyncAsync(this.Project(), backlog, [FetchedItem()])).Single();
+        var second = (await this.automation.SyncAsync(this.Project(), backlog, Fetched([FetchedItem()]))).Single();
         second.TaskId.ShouldNotBeNull();
     }
 
@@ -161,7 +163,7 @@ public sealed class BacklogTaskAutomationTests
     {
         var project = this.Project(new ProjectAutomationSettings(true, BacklogItemState.Open, TaskStartMode.Manual));
 
-        var outcome = (await this.automation.SyncAsync(project, Backlog(), [FetchedItem()])).Single();
+        var outcome = (await this.automation.SyncAsync(project, Backlog(), Fetched([FetchedItem()]))).Single();
 
         outcome.TaskState.ShouldBe(TaskItemState.Created);
         await this.orchestration.DidNotReceive().StartRunAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
@@ -174,7 +176,7 @@ public sealed class BacklogTaskAutomationTests
         this.orchestration.StartRunAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(new WorkflowRun());
 
-        var outcome = (await this.automation.SyncAsync(project, Backlog(), [FetchedItem()])).Single();
+        var outcome = (await this.automation.SyncAsync(project, Backlog(), Fetched([FetchedItem()]))).Single();
 
         outcome.TaskState.ShouldBe(TaskItemState.Started);
         await this.orchestration.Received(1).StartRunAsync(outcome.TaskId!.Value, Arg.Any<CancellationToken>());
@@ -187,7 +189,7 @@ public sealed class BacklogTaskAutomationTests
         this.orchestration.StartRunAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns<WorkflowRun>(_ => throw new WorkflowInferenceException("no inference binding"));
 
-        var outcome = (await this.automation.SyncAsync(project, Backlog(), [FetchedItem()])).Single();
+        var outcome = (await this.automation.SyncAsync(project, Backlog(), Fetched([FetchedItem()]))).Single();
 
         outcome.TaskId.ShouldNotBeNull();
         outcome.TaskState.ShouldBe(TaskItemState.Created);
@@ -199,7 +201,7 @@ public sealed class BacklogTaskAutomationTests
     {
         var local = new BacklogItem { BacklogId = BacklogId, ItemTypeName = "Story", Title = "Local item" };
 
-        var outcome = (await this.automation.SyncAsync(this.Project(), Backlog(), [local])).Single();
+        var outcome = (await this.automation.SyncAsync(this.Project(), Backlog(), Fetched([local]))).Single();
 
         outcome.TaskId.ShouldNotBeNull();
         this.itemStore.Items.ShouldBeEmpty();

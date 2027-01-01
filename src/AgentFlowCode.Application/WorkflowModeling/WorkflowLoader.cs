@@ -31,11 +31,11 @@ public sealed class WorkflowLoader
     public IMafWorkflowFactory WorkflowFactory { get; }
 
     /// <summary>Parses, validates and builds the executable workflow with the given inference bindings.</summary>
-    public WorkflowLoadResult Load(string yaml, InferenceResolution? inference = null)
+    public WorkflowLoadResult Load(string yaml, InferenceResolution? inference = null, RunDossier? dossier = null)
     {
         var model = new WorkflowYamlParser().Parse(yaml);
         var graph = WorkflowGraphBuilder.Build(model);
-        var workflow = this.WorkflowFactory.Build(model, inference);
+        var workflow = this.WorkflowFactory.Build(model, inference, dossier);
 
         return new WorkflowLoadResult(model, graph, workflow);
     }

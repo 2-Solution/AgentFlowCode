@@ -13,9 +13,10 @@ public interface IMafWorkflowFactory
     /// <summary>
     /// Builds the workflow. <paramref name="inference"/> resolves the
     /// inference-system bindings of real agent nodes (may be null for
-    /// stub-only workflows).
+    /// stub-only workflows). <paramref name="dossier"/> carries what every
+    /// agent of the run has to know (ADR 0033).
     /// </summary>
-    Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference);
+    Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null);
 }
 
 /// <summary>
@@ -33,9 +34,10 @@ public interface IMafWorkflowFactory
 /// <c>agent.inference</c>, the workflow's <c>inference.default</c> or the
 /// registry default, in that order.
 /// </summary>
-public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null) : IMafWorkflowFactory
+public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null, ICodingAgents? codingAgents = null,
+    IPullRequests? pullRequests = null, SystemStepOptions? systemSteps = null, Stages.StageTools? stages = null) : IMafWorkflowFactory
 {
-    public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference)
+    public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null)
     {
         var executors = new Dictionary<string, Executor>(StringComparer.OrdinalIgnoreCase);
         var reviewers = ReviewersOf(model);
@@ -46,93 +48,83 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
 
         foreach (var action in EnumerateActions(model))
         {
-            executors[action.Id] = this.CreateExecutor(action, model, inference, reviewers.Contains(action.Id));
+            var step = this.CreateExecutor(action, model, inference, reviewers.Contains(action.Id), dossier);
+            executors[action.Id] = action.Flow is { OnFailure: null, TimeoutMinutes: null } ? step : new GuardExecutor((Executor<FlowMessage, FlowMessage>)step, action.Flow, dossier?.Journal);
         }
 
         var builder = new WorkflowBuilder(executors[model.Actions[0].Id]);
         var end = new EndExecutor();
-        var lastAction = model.Actions[^1];
-        FanInExecutor? lastJoin = null;
 
-        // Ids of the executors whose messages flow into the next top-level
-        // element: the action itself, or — after a parallel block — its
-        // aggregate join executor.
-        var outgoing = new List<string>();
-
-        for (var i = 0; i < model.Actions.Count; i++)
+        // The executor a step is left by; the executor it is entered by has its id.
+        var exits = new Dictionary<string, Executor>(StringComparer.OrdinalIgnoreCase);
+        foreach (var action in model.Actions)
         {
-            var action = model.Actions[i];
-            var entryExecutors = outgoing.Select(id => executors[id]).ToList();
+            exits[action.Id] = action.IsParallel ? WireBranches(builder, action, executors)
+                : action.Question is not null ? WireQuestion(builder, action, executors[action.Id], executors)
+                : executors[action.Id];
+        }
 
-            if (action.IsParallel)
+        var links = FlowLinks.Of(FlowLinks.StepsOf(model));
+        var endings = links.Where(l => l.To is null).Select(l => l.From).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // With one ending its own step gives the output; a question or
+        // several endings meet in the end executor.
+        var usesEnd = endings.Count != 1 || links.Any(l => l is { To: null, Kind: not FlowLinkKind.Next })
+            || model.FindAction(endings[0]) is { IsDecision: true } or { Question: not null };
+        foreach (var action in model.Actions)
+        {
+            var exit = exits[action.Id];
+            Executor? TargetOf(FlowLink link) => link.To is null ? usesEnd ? end : null : executors[link.To];
+            var own = links.Where(l => string.Equals(l.From, action.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+            var next = TargetOf(own.Single(l => l.Kind == FlowLinkKind.Next));
+            var others = own.Where(l => l.Kind != FlowLinkKind.Next).ToList();
+            if (others.Count > 0)
             {
-                var fork = executors[action.Id];
-                foreach (var entry in entryExecutors)
+                // The output of the only ending comes from a pass behind the switch.
+                var otherwise = next ?? (exits[action.Id] = new PassExecutor(action.Id + "#done"));
+                builder.AddSwitch(exit, sb =>
                 {
-                    builder.AddEdge(entry, fork);
-                }
+                    foreach (var link in others)
+                    {
+                        sb = sb.AddCase((FlowMessage? m) => Takes(link, m), TargetOf(link)!);
+                    }
 
-                var branches = action.Branches!;
-                var join = new FanInExecutor(action.Id + "#join", action.Id, branches.Count);
-                executors[action.Id + "#join"] = join;
-                var barrierSources = new List<ExecutorBinding>();
-                builder.AddFanOutEdge(fork, branches.Select(b => (ExecutorBinding)executors[b[0].Id]).ToList());
-
-                foreach (var branch in branches)
-                {
-                    var scope = branch.ToDictionary(member => member.Id, member => executors[member.Id], StringComparer.OrdinalIgnoreCase);
-                    WireChain(builder, branch, scope, barrierSources);
-                }
-
-                builder.AddFanInBarrierEdge(barrierSources, (ExecutorBinding)join);
-                outgoing = [action.Id + "#join"];
-                if (ReferenceEquals(action, lastAction))
-                {
-                    lastJoin = join;
-                }
-
-                continue;
+                    sb.WithDefault(otherwise);
+                });
             }
-
-            var exec = executors[action.Id];
-            foreach (var entry in entryExecutors)
+            else if (next is not null)
             {
-                builder.AddEdge(entry, exec);
-            }
-
-            outgoing = [action.Id];
-            if (action.Question is not null)
-            {
-                var done = WireQuestion(builder, action, exec, executors);
-                executors[done.Id] = done;
-                outgoing = [done.Id];
-                if (ReferenceEquals(action, lastAction))
-                {
-                    builder.AddEdge(done, end);
-                }
+                builder.AddEdge(exit, next);
             }
         }
 
-        // Output: a final question flows through the end executor; otherwise
-        // the last element of the flow emits the output (the last agent node
-        // or, after a final parallel block, its aggregate join).
-        Executor outputSource;
-        if (lastAction.Question is not null)
-        {
-            outputSource = end;
-        }
-        else if (lastJoin is not null)
-        {
-            outputSource = lastJoin;
-        }
-        else
-        {
-            outputSource = executors[lastAction.Id];
-        }
-
-        builder.WithOutputFrom(outputSource);
-
+        builder.WithOutputFrom(usesEnd ? end : exits[endings[0]]);
         return builder.Build();
+    }
+
+    private static bool Takes(FlowLink link, FlowMessage? message) => link.Kind switch
+    {
+        FlowLinkKind.Case => message?.Route == link.CaseIndex,
+        // A system step asks for another round; a failed agent step has none.
+        FlowLinkKind.Failure => message?.Decision is FindingsDecision.Loop || (message?.Decision is FindingsDecision.GiveUp && !link.IsLoop),
+        _ => message?.Decision is FindingsDecision.GiveUp,
+    };
+
+    /// <summary>Wires the branches of a parallel block and returns the join behind them.</summary>
+    private static FanInExecutor WireBranches(WorkflowBuilder builder, WorkflowAction action, IReadOnlyDictionary<string, Executor> executors)
+    {
+        var branches = action.Branches!;
+        var join = new FanInExecutor(action.Id + "#join", action.Id, branches.Count);
+        var barrierSources = new List<ExecutorBinding>();
+        builder.AddFanOutEdge(executors[action.Id], branches.Select(b => (ExecutorBinding)executors[b[0].Id]).ToList());
+        foreach (var branch in branches)
+        {
+            var scope = branch.ToDictionary(member => member.Id, member => executors[member.Id], StringComparer.OrdinalIgnoreCase);
+            WireChain(builder, branch, scope, barrierSources);
+        }
+
+        builder.AddFanInBarrierEdge(barrierSources, (ExecutorBinding)join);
+        return join;
     }
 
     /// <summary>
@@ -189,7 +181,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
             return done;
         }
 
-        var loopIn = new LoopInExecutor(action.Id + "#loopin", action.Id, question.LoopTarget!, question.LoopChoice!);
+        var loopIn = new LoopInExecutor(action.Id + "#loopin", action.Id, question.LoopTarget!, question.LoopChoice!, (exec as PassExecutor) is { } approval ? approval.Withdraw : null);
         builder.AddEdge(loopIn, target);
         builder.AddSwitch(router, sb => sb
             .AddCase((QuestionReply? r) => r is { Loops: true }, loopIn)
@@ -206,7 +198,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
         {
             for (var i = 1; i < chain.Count; i++)
             {
-                if (chain[i].Question is { ByFindings: true })
+                if (chain[i].Question is { ByFindings: true } || chain[i].Flow.Cases.Any(c => c.When == DecisionSubject.Findings))
                 {
                     reviewers.UnionWith(chain[i - 1].IsParallel
                         ? chain[i - 1].Branches!.Select(branch => branch[^1].Id)
@@ -270,9 +262,30 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
         WorkflowAction action,
         WorkflowDefinitionModel model,
         InferenceResolution? inference,
-        bool reviews)
+        bool reviews,
+        RunDossier? dossier)
     {
         var agent = action.Agent!;
+        if (action.IsDecision)
+        {
+            return new DecisionExecutor(action.Id, action.Flow, dossier ?? new RunDossier(model.Title, string.Empty), codingAgents);
+        }
+
+        if (action.System is { } system)
+        {
+            if (SystemOperation.IsOnBacklog(system.Operation))
+            {
+                return new SystemStepExecutor(
+                    action.Id, system, action.Flow, dossier ?? new RunDossier(model.Title, string.Empty), codingAgents!, pullRequests!, stages, systemSteps ?? SystemStepOptions.Default);
+            }
+
+            return codingAgents is null || pullRequests is null || dossier is null
+                ? throw new WorkflowInferenceException($"Step '{action.Id}' needs a repository and git, which are not set up here.")
+                : codingAgents.WhyUnavailable(null) is { } missing
+                ? throw new WorkflowInferenceException($"Step '{action.Id}' cannot run: {missing}")
+                : new SystemStepExecutor(action.Id, system, action.Flow, dossier, codingAgents, pullRequests, stages, systemSteps ?? SystemStepOptions.Default);
+        }
+
         if (action.Question is { ByFindings: true } question)
         {
             return new ConsolidateExecutor(action.Id, question.MaxLoops);
@@ -281,18 +294,36 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
         // Steps of a person or of the workflow itself; no agent works on them.
         if (agent.Role.ToLowerInvariant() is "approval" or "terminal")
         {
-            return new PassExecutor(action.Id);
+            return new PassExecutor(action.Id, string.Equals(agent.Role, "approval", StringComparison.OrdinalIgnoreCase) ? dossier : null);
         }
 
         var proposesChoices = action.Question?.AgentChoices ?? false;
         if (IsStub(agent.Harness))
         {
-            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices, reviews, stubAgents);
+            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices, reviews, stubAgents, dossier);
         }
 
-        var system = ResolveSystem(action, model, inference);
+        if (CodingHarness.IsKnown(agent.Harness))
+        {
+            if (codingAgents is null || codingAgents.WhyUnavailable(agent.Harness) is { } reason && reason.Length > 0)
+            {
+                throw new WorkflowInferenceException(
+                    $"Node '{action.Id}' uses the coding agent '{agent.Harness}': {codingAgents?.WhyUnavailable(agent.Harness) ?? "coding agents are not set up here."}");
+            }
+
+            var tools = agent.Tools ?? AgentTool.DefaultFor(agent.Role);
+            if (!tools.Contains(AgentTool.Shell) && string.Equals(agent.Harness, CodingHarness.Codex, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new WorkflowInferenceException($"Node '{action.Id}': Codex reads files with its shell and cannot work without the tool 'shell'.");
+            }
+
+            return new CodingAgentExecutor(
+                action.Id, agent.Role, agent.Harness, tools, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents, agent.Instructions);
+        }
+
+        var inferenceSystem = ResolveSystem(action, model, inference);
         return new InferenceAgentExecutor(
-            action.Id, agent.Role, agent.Harness, system, inferenceClients.Create(system), proposesChoices, reviews);
+            action.Id, agent.Role, agent.Harness, inferenceSystem, inferenceClients.Create(inferenceSystem), proposesChoices, reviews, dossier, agent.Instructions);
     }
 
     private static bool IsStub(string harness) =>

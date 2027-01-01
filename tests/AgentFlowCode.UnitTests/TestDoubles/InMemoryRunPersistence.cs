@@ -22,6 +22,13 @@ public sealed class InMemoryRunPersistence : IRunPersistence
     public Task<TaskItem?> GetTaskForBacklogItemAsync(Guid backlogItemId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.tasks.Values.FirstOrDefault(t => t.BacklogItemId == backlogItemId));
 
+    public Task<IReadOnlyDictionary<Guid, TaskProgress>> ListProgressAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task UpdateTaskWorkflowAsync(Guid taskId, Guid workflowId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(
+        IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
     public Task UpdateTaskStateAsync(Guid taskId, TaskItemState state, CancellationToken cancellationToken = default)
     {
         if (this.tasks.TryGetValue(taskId, out var task))
@@ -52,6 +59,29 @@ public sealed class InMemoryRunPersistence : IRunPersistence
             .Where(r => r.TaskId == taskId)
             .OrderByDescending(r => r.StartedAt)
             .FirstOrDefault());
+
+    private readonly List<RunStep> steps = [];
+
+    public Task<IReadOnlyList<Guid>> ListOpenRunsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([.. this.runs.Values.Where(r => r.State is not (RunState.Completed or RunState.Failed)).Select(r => r.Id)]);
+
+    public Task AddStepAsync(RunStep step, CancellationToken cancellationToken = default)
+    {
+        lock (this.steps)
+        {
+            this.steps.Add(step);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<RunStep>> ListStepsAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        lock (this.steps)
+        {
+            return Task.FromResult<IReadOnlyList<RunStep>>([.. this.steps.Where(s => s.RunId == runId)]);
+        }
+    }
 
     public Task SaveRunAsync(WorkflowRun run, CancellationToken cancellationToken = default)
     {
