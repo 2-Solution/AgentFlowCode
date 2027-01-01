@@ -106,6 +106,19 @@ public sealed class BacklogTaskAutomationTests
     }
 
     [Fact]
+    public async Task Parents_AreFound_WhateverTheOrder_AndGoAgain()
+    {
+        var (part, whole) = (FetchedItem("#2"), FetchedItem("#1"));
+        part.ParentKey = "#1";
+        await this.automation.SyncAsync(this.Project(), Backlog(), Fetched([part, whole]));
+        BacklogItem Kept(string key) => this.itemStore.Items.Single(i => i.ExternalId == key);
+        Kept("#2").ParentId.ShouldBe(Kept("#1").Id);
+
+        await this.automation.SyncAsync(this.Project(), Backlog(), Fetched([FetchedItem("#2"), FetchedItem("#1")]));
+        Kept("#2").ParentId.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Refetch_KeepsTheStableItemLinkAndUpdatesInPlace()
     {
         var backlog = Backlog();

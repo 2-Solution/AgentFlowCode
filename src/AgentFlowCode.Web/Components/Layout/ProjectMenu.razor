@@ -65,7 +65,7 @@
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Split('/');
         var id = path is ["projects", var p, ..] && Guid.TryParse(p, out var inPath) ? inPath : (Guid?)null;
         _section = path is ["projects", _, var section] && Sections.Contains(section) ? "/" + section : string.Empty;
-        _settings = path is ["workflows" or "resources" or "ai" or "agents" or "inference-systems", ..] or ["projects", _, "settings" or "stages"];
+        _settings = path is ["workflows" or "resources" or "ai" or "agents" or "inference-systems", ..] or ["projects", _, "settings" or "stages", ..];
         Remember(id);
         try
         {

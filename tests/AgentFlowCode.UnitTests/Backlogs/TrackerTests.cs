@@ -27,13 +27,15 @@ public sealed class TrackerTests : IDisposable
     {
         this.server.Answers["GET /rest/api/2/search/jql"] = request => request.Contains("nextPageToken=n2", StringComparison.Ordinal)
             ? """{"issues":[{"key":"SHOP-2","fields":{"summary":"b","status":{"statusCategory":{"key":"indeterminate"}}}}]}"""
-            : """{"nextPageToken":"n2","issues":[{"key":"SHOP-1","fields":{"summary":"a","description":"text","issuetype":{"name":"Bug"},"labels":["ui"],"status":{"statusCategory":{"key":"new"}}}}]}""";
+            : """{"nextPageToken":"n2","issues":[{"key":"SHOP-1","fields":{"summary":"a","description":"text","issuetype":{"name":"Bug"},"labels":["ui"],"parent":{"key":"SHOP-9"},"issuelinks":[{"outwardIssue":{"key":"SHOP-2"}},{"inwardIssue":{"key":"SHOP-3"}}],"status":{"statusCategory":{"key":"new"}}}}]}""";
 
         var result = await new JiraBacklogSource(this.server).GetItemsAsync(Backlog(BacklogSourceType.Jira, "https://acme.atlassian.net", "SHOP"), this.token);
 
         result.IsComplete.ShouldBeTrue(result.State);
         result.Items.Select(i => (i.ExternalId, i.ItemTypeName, i.State)).ShouldBe([("SHOP-1", "Bug", BacklogItemState.Open), ("SHOP-2", "Task", BacklogItemState.InProgress)]);
         result.Items[0].Labels.ShouldBe(["ui"]);
+        result.Items[0].ParentKey.ShouldBe("SHOP-9");
+        result.Items[0].LinkKeys.ShouldBe(["SHOP-2", "SHOP-3"]);
         this.server.Authorization.ShouldStartWith("Basic ");
     }
 

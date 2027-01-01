@@ -1,7 +1,6 @@
 @page "/projects/{Id:guid}"
 @rendermode InteractiveServer
 @inherits ProjectPage
-@implements IDisposable
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 @* Where the project stands: what waits for a person first, then what runs, then what it is made of. *@
@@ -35,7 +34,6 @@
 </ProjectFrame>
 
 @code {
-    private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<Guid, BacklogItemsResponse?> _items = [];
     private readonly Dictionary<Guid, ConnectionStateResponse?> _states = [];
     private IReadOnlyList<TaskDto> _tasks = [];
@@ -57,7 +55,7 @@
     protected override async Task LoadAsync()
     {
         await Task.WhenAll(
-            QuietAsync(ReadTasksAsync),
+            QuietAsync(() => ReadTasksAsync(default)),
             QuietAsync(async () => _stages = (await Api.GetStagesAsync(Id))?.Stages ?? []),
             QuietAsync(async () => _workflow = (await Api.ListWorkflowsAsync()).FirstOrDefault(w => w.Id == Project!.DefaultWorkflowId) is { } workflow ? workflow.Title ?? workflow.Name : null));
         _loaded = true;
@@ -74,27 +72,9 @@
         StateHasChanged();
     }
 
-    private async Task ReadTasksAsync() => _tasks = [.. (await Api.ListTasksAsync(_stop.Token)).Where(t => t.ProjectId == Id).OrderByDescending(t => t.Run?.Since)];
+    private async Task ReadTasksAsync(CancellationToken cancellationToken) => _tasks = [.. (await Api.ListTasksAsync(cancellationToken)).Where(t => t.ProjectId == Id).OrderByDescending(t => t.Run?.Since)];
 
-    protected override void OnAfterRender(bool firstRender)
-    {
-        if (firstRender) { _ = FollowAsync(); }
-    }
+    protected override TimeSpan? Rhythm => TimeSpan.FromSeconds(5);
 
-    /// <summary>Keeps the runs up to date while the page is open.</summary>
-    private async Task FollowAsync()
-    {
-        try
-        {
-            while (true)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(5), _stop.Token);
-                try { await InvokeAsync(async () => { await ReadTasksAsync(); StateHasChanged(); }); }
-                catch (HttpRequestException) { } // The API restarts; the next round shows it again.
-            }
-        }
-        catch (OperationCanceledException) { } // The page was left.
-    }
-
-    public void Dispose() => _stop.Cancel();
+    protected override Task FollowAsync(CancellationToken cancellationToken) => ReadTasksAsync(cancellationToken);
 }

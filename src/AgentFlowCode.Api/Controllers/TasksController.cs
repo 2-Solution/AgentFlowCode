@@ -203,7 +203,18 @@ public sealed class TasksController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetLatestRun(Guid taskId, CancellationToken cancellationToken)
     {
-        var run = await persistence.GetLatestRunAsync(taskId, cancellationToken);
+        return await this.AnswerAsync(taskId, await persistence.GetLatestRunAsync(taskId, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Get one run of a task, also an older one.</summary>
+    [HttpGet("{taskId:guid}/runs/{runId:guid}")]
+    [ProducesResponseType(typeof(RunDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetRun(Guid taskId, Guid runId, CancellationToken cancellationToken) =>
+        await this.AnswerAsync(taskId, await persistence.GetRunAsync(runId, cancellationToken) is { } run && run.TaskId == taskId ? run : null, cancellationToken);
+
+    private async Task<IActionResult> AnswerAsync(Guid taskId, WorkflowRun? run, CancellationToken cancellationToken)
+    {
         if (run is null)
         {
             return this.NotFound();

@@ -9,6 +9,7 @@ public abstract class ProjectPage : ComponentBase, IDisposable
 {
     private readonly CancellationTokenSource stop = new();
     private Guid loaded;
+    private Func<Task>? later;
 
     [Parameter]
     public Guid Id { get; set; }
@@ -50,8 +51,33 @@ public abstract class ProjectPage : ComponentBase, IDisposable
     /// <summary>Reads again what may have changed.</summary>
     protected virtual Task FollowAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
+    /// <summary>
+    /// Reads from a server that is not ours once the page is shown. So a slow tracker or code
+    /// host holds up no page, and the rendering on the server before that does not ask it at all.
+    /// </summary>
+    protected void Later(Func<Task> read) => this.later = read;
+
+    private async Task ReadLaterAsync(Func<Task> read)
+    {
+        try
+        {
+            await read();
+            this.StateHasChanged();
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The next look comes by itself; or the page is closed.
+        }
+    }
+
     protected override void OnAfterRender(bool firstRender)
     {
+        if (this.later is { } read)
+        {
+            this.later = null;
+            _ = this.ReadLaterAsync(read);
+        }
+
         if (firstRender && this.Rhythm is { } rhythm)
         {
             _ = this.KeepFollowingAsync(rhythm, this.stop.Token);

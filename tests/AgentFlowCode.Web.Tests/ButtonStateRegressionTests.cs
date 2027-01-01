@@ -27,11 +27,11 @@ public sealed class ButtonStateRegressionTests
         context.Services.AddSingleton(new ApiClient(Client()));
         var cut = context.Render<Projects>();
 
-        // The create button lives inside the disclosure section (issue 7):
+        // The form opens at the side (issue 7):
         // reveal it first, then assert the button is enabled while idle.
-        cut.FindAll(".section-disclosure button.btn-small").First().Click();
+        cut.Find(".page-sub .btn-primary").Click();
         cut.WaitForAssertion(() =>
-            cut.Find("button.btn-primary").GetAttribute("disabled").ShouldBeNull());
+            cut.Find(".side button.btn-primary").GetAttribute("disabled").ShouldBeNull());
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class ButtonStateRegressionTests
 
         // The form opens at the side, only when asked for.
         cut.FindAll("#task-title").ShouldBeEmpty();
-        cut.Find(".page-head .btn-primary").Click();
+        cut.Find(".page-sub .btn-primary").Click();
         cut.Find(".side #task-title");
 
         cut.Find(".side button.btn-primary").GetAttribute("disabled").ShouldBeNull();
@@ -111,6 +111,7 @@ public sealed class ButtonStateRegressionTests
         // components idle so the create buttons render enabled.
         fake.Responses["api/projects"] = "[]";
         fake.Responses["api/tasks"] = "[]";
+        fake.Responses["api/runs"] = """{"runs":[],"found":0,"all":0,"states":{},"projects":[],"workflows":[]}""";
         return new HttpClient(fake) { BaseAddress = new Uri("http://localhost/") };
     }
 

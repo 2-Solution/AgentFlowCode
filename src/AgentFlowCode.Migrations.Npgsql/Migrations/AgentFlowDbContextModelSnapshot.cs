@@ -241,6 +241,13 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.PrimitiveCollection<List<string>>("LinkKeys")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
                     b.Property<int?>("Rank")
                         .HasColumnType("integer");
 

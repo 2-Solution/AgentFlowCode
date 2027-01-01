@@ -88,7 +88,7 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
             var queryRequest = new HttpRequestMessage(HttpMethod.Get, address.RequestUrl(
                 "_apis/wit/workitems"
                 + $"?ids={string.Join(',', chunk)}"
-                + "&fields=System.Id,System.Title,System.State,System.WorkItemType,System.Description,System.Tags"
+                + "&fields=System.Id,System.Title,System.State,System.WorkItemType,System.Description,System.Tags,System.Parent"
                 + $"&api-version={ApiVersion}"));
             var queryResult = await this.SendAsync<AzureDevOpsWorkItemsResult>(http, queryRequest, token, cancellationToken);
             if (!queryResult.IsSuccess(out var batch, out var queryState))
@@ -112,6 +112,7 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
             Description = workItem.Fields?.Description,
             // Internal state vocabulary (ADR 0023), mapped in one place.
             State = BacklogItemStateMapping.FromAzureDevOps(workItem.Fields?.State),
+            ParentKey = workItem.Fields?.Parent is { } parent ? $"AB#{parent}" : null,
         }).ToList();
         return new BacklogItemsResult(true, "connected", items) { IsComplete = true };
     }
@@ -129,6 +130,7 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
         "User Story" => "Story",
         "Product Backlog Item" => "Story",
         "Feature" => "Feature",
+        "Epic" => "Epic",
         "Issue" => "Issue",
         _ => "Task",
     };
@@ -306,6 +308,9 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
 
         [JsonPropertyName("System.Tags")]
         public string? Tags { get; set; }
+
+        [JsonPropertyName("System.Parent")]
+        public int? Parent { get; set; }
 
         [JsonPropertyName("System.Description")]
         public string? Description { get; set; }

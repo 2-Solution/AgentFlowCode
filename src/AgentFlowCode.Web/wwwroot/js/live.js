@@ -73,5 +73,26 @@ window.agentFlowLive = (() => {
             }
         }
     };
-    return { settle };
+
+    // The end of a list loads more a little before it is seen. Watched anew after each part, so a tall window is filled.
+    const watched = new WeakMap();
+    const more = end => {
+        if (!end?.isConnected) { return; }
+        watched.get(end)?.disconnect();
+        const watcher = new IntersectionObserver(entries => {
+            if (entries.some(e => e.isIntersecting)) {
+                watcher.disconnect();
+                end.querySelector('button')?.click();
+            }
+        }, { rootMargin: '500px' });
+        watched.set(end, watcher);
+        watcher.observe(end);
+    };
+
+    // Some browsers start no drag without data.
+    document.addEventListener('dragstart', e => {
+        const key = e.target.closest?.('[data-live][draggable=true]')?.dataset.live;
+        if (key) { e.dataTransfer.setData('text/plain', key); }
+    });
+    return { settle, more };
 })();

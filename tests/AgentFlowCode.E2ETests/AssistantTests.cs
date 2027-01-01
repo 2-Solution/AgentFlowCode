@@ -14,6 +14,13 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await OpenAsync(page, "/");
         var input = page.Locator(".talk-compose textarea");
         Task<double> Top() => page.Locator(".talk-compose").EvaluateAsync<double>("e => e.getBoundingClientRect().top");
+        var fresh = page.GetByText("New chat"); // Another test may have talked before.
+        if (await fresh.CountAsync() > 0)
+        {
+            await fresh.First.ClickAsync();
+            await Expect(fresh).ToHaveCountAsync(0);
+        }
+
         var rest = await RestAsync(Top);
         await input.PressSequentiallyAsync("Who reads");
         (await RestAsync(Top)).ShouldBeGreaterThan(rest);

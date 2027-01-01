@@ -263,6 +263,13 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.PrimitiveCollection<string>("LinkKeys")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("char(36)");
+
                     b.Property<int?>("Rank")
                         .HasColumnType("int");
 

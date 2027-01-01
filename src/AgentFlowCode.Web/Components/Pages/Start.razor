@@ -164,7 +164,7 @@
         {
             var tasks = (await Api.ListTasksAsync(_stop.Token)).Where(t => t.Run is not null).OrderByDescending(t => t.Run!.Since).ToList();
             var active = tasks.Where(t => t.Run!.State is "WaitingForUser" or "Running" or "Pending" or "Paused").Take(12).ToList();
-            var runs = await Task.WhenAll(active.Select(async t => (Task: t, Run: await Api.GetLatestRunAsync(t.Id, _stop.Token))));
+            var runs = await Task.WhenAll(active.Select(async t => (Task: t, Run: await Api.GetRunAsync(t.Id, null, _stop.Token))));
 
             // The longest waiting first, and in the same order on every look.
             _waiting = [.. runs.Where(r => r.Run is not null && r.Task.Run!.State == "WaitingForUser")

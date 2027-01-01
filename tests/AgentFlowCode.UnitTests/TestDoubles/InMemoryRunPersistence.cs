@@ -24,6 +24,10 @@ public sealed class InMemoryRunPersistence : IRunPersistence
 
     public Task<IReadOnlyList<ProjectRun>> ListProjectRunsAsync(Guid projectId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+    public Task<IReadOnlyList<RunListEntry>> ListRunsAsync(Guid? projectId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task<IReadOnlyDictionary<Guid, TaskProgress>> ListRunProgressAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
     public Task<IReadOnlyDictionary<Guid, TaskProgress>> ListProgressAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task UpdateTaskWorkflowAsync(Guid taskId, Guid workflowId, CancellationToken cancellationToken = default) => Task.CompletedTask;

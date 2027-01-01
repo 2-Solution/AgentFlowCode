@@ -57,6 +57,8 @@ public sealed class EfBacklogItemStore(IDbContextFactory<AgentFlowDbContext> con
         tracked.Rank = item.Rank;
         tracked.Wave = item.Wave;
         tracked.DependsOn = [.. item.DependsOn];
+        tracked.ParentId = item.ParentId;
+        tracked.LinkKeys = [.. item.LinkKeys];
         tracked.WorkedBy = item.WorkedBy;
         tracked.AssignedTo = item.AssignedTo;
         tracked.WorkflowId = item.WorkflowId;

@@ -19,8 +19,9 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
             ("/tasks", new[] { "New run" }),
             ("/projects", ["New project"]),
             ("/workflows", ["New workflow"]),
-            ($"/projects/{project}/backlog", ["New backlog", "New item", "Edit"]),
-            ($"/projects/{project}/repositories", ["New repository"]),
+            ($"/projects/{project}/backlog", ["New item"]),
+            ($"/projects/{project}/settings/backlogs", ["New backlog", "Edit"]),
+            ($"/projects/{project}/settings/repositories", ["New repository"]),
             ($"/projects/{project}/stages", ["New stage"]),
             ($"/projects/{project}/settings", ["Edit", "New wiring"]),
             ("/account", ["Change password", "Add user"]),
@@ -58,7 +59,7 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         await page.FillAsync("#item-description", "On the first page.");
         await page.ClickAsync(".side button[type=submit]");
         await Expect(page.Locator(".side")).ToHaveCountAsync(0);
-        await Expect(page.Locator(".backlog-items-block")).ToContainTextAsync("Show opening hours");
+        await Expect(page.Locator(".item-row")).ToContainTextAsync("Show opening hours");
 
         await page.ClickAsync(".af-nav a[title=Settings]");
         await page.Locator("#project-workflow").SelectOptionAsync(new SelectOptionValue { Label = "AgentFlow default workflow" });
@@ -83,7 +84,7 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         await page.FillAsync("#wf-name", name);
         await page.ClickAsync(".side button[type=submit]");
         await page.WaitForURLAsync("**/workflows/*");
-        await Expect(page.Locator(".wf-title")).ToContainTextAsync(name);
+        await Expect(page.Locator("h1")).ToContainTextAsync(name);
         await Expect(page.Locator(".canvas-node").Nth(5)).ToBeVisibleAsync();
     });
 

@@ -35,7 +35,7 @@ public sealed class LinearBacklogSource(IHttpClientFactory clients) : PagedBackl
 {
     private const string Query = """
         query($team: String!, $after: String) { issues(first: 100, after: $after, filter: { team: { key: { eq: $team } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } }) {
-          nodes { identifier title description labels { nodes { name } } state { type } } pageInfo { hasNextPage endCursor } } }
+          nodes { identifier title description labels { nodes { name } } state { type } parent { identifier } } pageInfo { hasNextPage endCursor } } }
         """;
 
     public static string Api(ProjectBacklog backlog) => (TrackerToken.Server(backlog) ?? "https://api.linear.app") + "/graphql";
@@ -58,6 +58,7 @@ public sealed class LinearBacklogSource(IHttpClientFactory clients) : PagedBackl
         {
             ExternalId = Text(issue!["identifier"]), ItemTypeName = "Issue", Labels = [.. List(issue["labels"]?["nodes"]).Select(l => Text(l!["name"])!)],
             Title = Text(issue["title"]) ?? string.Empty, Description = Text(issue["description"]), State = StateOf(Text(issue["state"]?["type"])),
+            ParentKey = Text(issue["parent"]?["identifier"]),
         });
 
     protected override (bool Known, string? Cursor) Next(JsonNode answer) =>
@@ -85,13 +86,15 @@ public sealed class YouTrackBacklogSource(IHttpClientFactory clients) : PagedBac
 
     protected override HttpRequestMessage Ask(string address, ProjectBacklog backlog, int page, string? cursor) =>
         new(HttpMethod.Get, $"{address}/issues?query={Uri.EscapeDataString($"project: {{{backlog.ProjectKey!.Trim()}}} #Unresolved sort by: created asc")}"
-            + $"&fields=idReadable,summary,description,tags(name),customFields(name,value(name,isResolved))&$top={this.PageSize}&$skip={(page - 1) * this.PageSize}");
+            + $"&fields=idReadable,summary,description,tags(name),customFields(name,value(name,isResolved)),parent(issues(idReadable)),links(issues(idReadable))&$top={this.PageSize}&$skip={(page - 1) * this.PageSize}");
 
     protected override IEnumerable<BacklogItem> Items(JsonNode answer, IReadOnlyList<TrackerStatus> statuses) => answer.AsArray().Select(issue =>
     {
         var fields = List(issue!["customFields"]).Where(f => f!["value"] is JsonObject).ToList();
+        var parent = List(issue["parent"]?["issues"]).Select(p => Text(p!["idReadable"])).FirstOrDefault();
         return new BacklogItem
         {
+            ParentKey = parent, LinkKeys = [.. List(issue["links"]).SelectMany(l => List(l!["issues"])).Select(l => Text(l!["idReadable"])).OfType<string>().Where(k => k != parent).Distinct()],
             ExternalId = Text(issue["idReadable"]), Title = Text(issue["summary"]) ?? string.Empty, Description = Text(issue["description"]),
             ItemTypeName = Text(fields.Find(f => Text(f!["name"]) == "Type")?["value"]!["name"]) ?? "Task",
             Labels = [.. List(issue["tags"]).Select(t => Text(t!["name"])!)],
@@ -122,6 +125,7 @@ public sealed class OpenProjectBacklogSource(IHttpClientFactory clients) : Paged
         {
             ExternalId = $"#{ticket!["id"]}", ItemTypeName = Text(ticket["_links"]?["type"]?["title"]) ?? "Task", Title = Text(ticket["subject"]) ?? string.Empty,
             Description = Text(ticket["description"]?["raw"]), State = statuses.StateOf(Text(ticket["_links"]?["status"]?["href"])),
+            ParentKey = Text(ticket["_links"]?["parent"]?["href"]) is { Length: > 0 } parent ? "#" + parent.Split('/')[^1] : null,
         });
 }
 
@@ -145,6 +149,7 @@ public sealed class RedmineBacklogSource(IHttpClientFactory clients) : PagedBack
         {
             ExternalId = $"#{issue!["id"]}", ItemTypeName = Text(issue["tracker"]?["name"]) ?? "Issue", Title = Text(issue["subject"]) ?? string.Empty,
             Description = Text(issue["description"]), State = statuses.StateOf(Text(issue["status"]?["id"])),
+            ParentKey = Text(issue["parent"]?["id"]) is { Length: > 0 } parent ? "#" + parent : null,
         });
 }
 

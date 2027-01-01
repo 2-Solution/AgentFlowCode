@@ -678,11 +678,7 @@ body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c
 @keyframes af-beat { 50% { opacity: 0.45; box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 22%, transparent); } }
 
 /* Header and canvas fill the window, less a strip where the list below peeks. */
-.task-fold { display: flex; flex-direction: column; min-height: calc(100dvh - var(--page-bar, var(--space-6)) - 4rem); }
-.task-head { display: flex; flex-wrap: wrap; gap: 1rem 1.25rem; align-items: flex-end; justify-content: space-between; margin-bottom: 1rem; }
-.task-head__text { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
-.task-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
-.task-head h1 { margin: 0; font-size: clamp(22px, 2.6vw, 30px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
+.task-fold { display: flex; flex-direction: column; min-height: calc(100dvh - var(--head) - var(--sub) - 5rem); }
 .task-head__meta { margin: 0; overflow-wrap: anywhere; }
 .task-head__meta .branch { color: var(--text); opacity: 0.85; }
 .task-head__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }

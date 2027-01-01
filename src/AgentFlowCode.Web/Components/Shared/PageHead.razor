@@ -1,0 +1,19 @@
+@* The header of a page with its title, and below it what can be done there (issue #80). Help and account stand beside the title, from the layout. *@
+<header class="page-head">
+    <h1 title="@Title">@Title</h1>
+    @Beside
+    @if (!string.IsNullOrWhiteSpace(Note)) { <p title="@Note">@Note</p> }
+</header>
+@if (ChildContent is not null) { <div class="page-sub" role="group" aria-label="On this page">@ChildContent</div> }
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    [Parameter] public string? Note { get; set; }
+
+    /// <summary>A state right beside the title.</summary>
+    [Parameter] public RenderFragment? Beside { get; set; }
+
+    /// <summary>The operations of the page; what has the class "page-sub-end" stands at the right.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

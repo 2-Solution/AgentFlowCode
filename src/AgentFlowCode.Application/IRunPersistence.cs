@@ -36,6 +36,12 @@ public interface IRunPersistence
     /// <summary>The runs of a project with their tasks, newest first.</summary>
     Task<IReadOnlyList<ProjectRun>> ListProjectRunsAsync(Guid projectId, CancellationToken cancellationToken = default);
 
+    /// <summary>Every run there was, newest first, or those of one project. Without what the runs did.</summary>
+    Task<IReadOnlyList<RunListEntry>> ListRunsAsync(Guid? projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>The steps of these runs that work, wait or failed.</summary>
+    Task<IReadOnlyDictionary<Guid, TaskProgress>> ListRunProgressAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken = default);
+
     /// <summary>Task and state of the latest run of each item that has a task.</summary>
     Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
 

@@ -73,7 +73,7 @@ public sealed class ResourceTests(RunningApp app) : BrowserTest(app)
     {
         var (project, _, _) = await this.App.ProjectAsync();
         var location = this.App.GitRepository("trunk");
-        await OpenAsync(page, $"/projects/{project}/repositories");
+        await OpenAsync(page, $"/projects/{project}/settings/repositories");
         await page.GetByRole(AriaRole.Button, new() { Name = "New repository" }).ClickAsync();
         var side = page.Locator(".side");
         await page.SelectOptionAsync("#repo-type", "git");
@@ -100,7 +100,7 @@ public sealed class ResourceTests(RunningApp app) : BrowserTest(app)
     public Task ARepositoryWithoutConnection_LeadsToTheRightForm_AndItsTokenIsNotShownAgain() => this.InBrowserAsync(async page =>
     {
         var (project, _, _) = await this.App.ProjectAsync();
-        await OpenAsync(page, $"/projects/{project}/repositories");
+        await OpenAsync(page, $"/projects/{project}/settings/repositories");
         await page.GetByRole(AriaRole.Button, new() { Name = "New repository" }).ClickAsync();
         await page.SelectOptionAsync("#repo-type", "gitlab");
         await page.GetByRole(AriaRole.Link, new() { Name = "Add one" }).ClickAsync();
@@ -121,7 +121,7 @@ public sealed class ResourceTests(RunningApp app) : BrowserTest(app)
         await Expect(side).ToContainTextAsync("It does not answer.");
         await Expect(side).ToContainTextAsync("stored encrypted");
         (await page.ContentAsync()).ShouldNotContain("very-secret");
-        await OpenAsync(page, $"/projects/{project}/repositories");
+        await OpenAsync(page, $"/projects/{project}/settings/repositories");
         await page.GetByRole(AriaRole.Button, new() { Name = "New repository" }).ClickAsync();
         await page.SelectOptionAsync("#repo-type", "gitlab");
         await Expect(page.Locator("#repo-connection")).ToContainTextAsync(name);
@@ -141,7 +141,7 @@ public sealed class ResourceTests(RunningApp app) : BrowserTest(app)
         await side.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
         await Expect(side).ToHaveCountAsync(0);
 
-        await OpenAsync(page, $"/projects/{project}/backlog");
+        await OpenAsync(page, $"/projects/{project}/settings/backlogs");
         await page.GetByRole(AriaRole.Button, new() { Name = "New backlog" }).ClickAsync();
         await page.FillAsync("#backlog-name", backlog);
         await page.SelectOptionAsync("#backlog-type", "webhook");
@@ -149,7 +149,7 @@ public sealed class ResourceTests(RunningApp app) : BrowserTest(app)
         await side.GetByRole(AriaRole.Button, new() { Name = "Add backlog" }).ClickAsync();
         await Expect(side).ToHaveCountAsync(0);
 
-        await page.Locator(".backlog-items-block").Filter(new() { HasText = backlog }).GetByRole(AriaRole.Button, new() { Name = "Edit" }).ClickAsync();
+        await page.Locator(".backlog-row").Filter(new() { HasText = backlog }).GetByRole(AriaRole.Button, new() { Name = "Edit" }).ClickAsync();
         await Expect(page.Locator("#backlog-inbox")).ToContainTextAsync($"/api/projects/{project}/backlogs/");
     });
 }

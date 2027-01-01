@@ -13,11 +13,11 @@
     @foreach (var repository in Project.Repositories)
     {
         var answer = _branches.GetValueOrDefault(repository.Id);
-        var shown = _all.Contains(repository.Id) ? answer?.Branches ?? [] : [.. (answer?.Branches ?? []).Take(Few)];
+        var shown = (answer?.Branches ?? []).Take(_shown.GetValueOrDefault(repository.Id, Few)).ToList();
         <section class="work-list" aria-label="@repository.Name" @key="repository.Id">
             <h2>@repository.Name <span class="hint">@PanelForm.KindName(repository.SourceType)</span></h2>
             @if (answer is null) { <p class="hint" role="status">Reading the branches ...</p> }
-            @if (answer?.Problem is { } problem) { <p class="work-problem" role="status">@problem</p> }
+            @if (answer?.Problem is { } problem) { <p class="work-problem" role="status">@repository.Name cannot be read. <a href="projects/@Id/settings/repositories">Look at its connection</a> <span class="hint">@problem</span></p> }
             <LiveArea Arrived="Arrived">
                 @foreach (var branch in shown)
                 {
@@ -40,27 +40,25 @@
                     </div>
                 }
             </LiveArea>
-            @if (answer?.Branches.Count > Few && !_all.Contains(repository.Id))
-            {
-                <button type="button" class="btn btn-small" @onclick="() => _all.Add(repository.Id)">Show all @answer.Branches.Count branches</button>
-            }
+            <MoreRows Shown="shown.Count" Total="@(answer?.Branches.Count ?? 0)" OnMore="() => _shown[repository.Id] = shown.Count + MoreRows.Step" />
         </section>
     }
 </ProjectFrame>
 
 @code {
-    private const int Few = 25;
+    private const int Few = 20;
     private readonly Dictionary<Guid, BranchesResponse> _branches = [];
-    private readonly HashSet<Guid> _all = [];
+    private readonly Dictionary<Guid, int> _shown = [];
     private IReadOnlyList<RepositoryPullRequestsDto> _pulls = [];
 
     protected override TimeSpan? Rhythm => TimeSpan.FromSeconds(5);
 
-    protected override async Task LoadAsync()
+    protected override Task LoadAsync()
     {
         _branches.Clear();
         _pulls = [];
-        await FollowAsync(CancellationToken.None);
+        Later(() => FollowAsync(CancellationToken.None));
+        return Task.CompletedTask;
     }
 
     protected override Task FollowAsync(CancellationToken cancellationToken) => Task.WhenAll([

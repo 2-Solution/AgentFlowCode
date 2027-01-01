@@ -13,19 +13,16 @@
 else
 {
     <div class="wf-designer">
-        <header class="wf-head">
-            <div class="wf-title">
-                <h1>@(_workflow.Title ?? _workflow.Name)</h1>
-                <span class="mono">v@_workflow.Version</span>
-                <span class="wf-description" title="@_workflow.Description">@_workflow.Description</span>
-            </div>
+        <PageHead Title="@(_workflow.Title ?? _workflow.Name)" Note="@_workflow.Description">
+            <Beside><span class="mono hint">v@(_workflow.Version)</span></Beside>
+            <ChildContent>
             <div class="wf-tabs" role="group" aria-label="Editor">
                 <button class="btn btn-small @(_mode == EditorMode.Canvas ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Canvas)" @onclick="SwitchToCanvas">Canvas</button>
                 <button class="btn btn-small @(_mode == EditorMode.Forms ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Forms)" @onclick="SwitchToForms">Structured forms</button>
                 <button class="btn btn-small @(_mode == EditorMode.Yaml ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Yaml)" @onclick="SwitchToYaml">YAML editor</button>
                 <button class="btn btn-small @(_mode == EditorMode.History ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.History)" @onclick="() => LeaveYaml(EditorMode.History)">History</button>
             </div>
-            <div class="wf-actions">
+            <div class="wf-actions page-sub-end">
                 @if (_mode == EditorMode.Yaml)
                 {
                     <button class="btn btn-small" @onclick="ValidateAsync">Validate</button>
@@ -41,7 +38,8 @@ else
                 }
                 <button class="btn btn-small" @onclick="DeleteAsync" disabled="@_deleting">Delete</button>
             </div>
-        </header>
+            </ChildContent>
+        </PageHead>
 
         @if (_errors.Count > 0)
         {

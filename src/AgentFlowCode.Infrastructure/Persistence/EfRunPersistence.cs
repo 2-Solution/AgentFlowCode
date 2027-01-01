@@ -83,6 +83,29 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         return [.. runs.OrderByDescending(r => r.StartedAt)];
     }
 
+    public async Task<IReadOnlyList<RunListEntry>> ListRunsAsync(Guid? projectId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var runs = await db.WorkflowRuns.AsNoTracking()
+            .Join(db.Tasks.Where(t => projectId == null || t.ProjectId == projectId), r => r.TaskId, t => t.Id, (r, t) => new RunListEntry(
+                r.Id, t.Id, t.Title, t.BacklogItem!.ExternalId, t.Project!.Name, t.Workflow!.Title ?? t.Workflow.Name, r.State, r.StartedAt, r.CompletedAt))
+            .ToListAsync(cancellationToken);
+
+        // SQLite orders no points in time.
+        return [.. runs.GroupBy(r => r.TaskId).SelectMany(g => g.OrderBy(r => r.StartedAt).Select((r, i) => r with { Number = i + 1, Of = g.Count() })).OrderByDescending(r => r.StartedAt)];
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, TaskProgress>> ListRunProgressAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var runs = await db.WorkflowRuns.AsNoTracking().Where(r => runIds.Contains(r.Id)).Select(r => new WorkflowRun
+        {
+            Id = r.Id, State = r.State, CurrentNodeId = r.CurrentNodeId, StartedAt = r.StartedAt, CompletedAt = r.CompletedAt,
+            NodeRuns = r.NodeRuns.Select(n => new NodeRun { NodeId = n.NodeId, Title = n.Title, State = n.State, StartedAt = n.StartedAt }).ToList(),
+        }).ToListAsync(cancellationToken);
+        return runs.ToDictionary(r => r.Id, TaskProgress.Of);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, TaskProgress>> ListProgressAsync(CancellationToken cancellationToken = default)
     {
         // Without outputs and events: this is read again every few seconds.

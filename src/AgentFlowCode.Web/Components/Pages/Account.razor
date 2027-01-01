@@ -9,18 +9,17 @@
 <div class="ops account">
     @if (_me is not null)
     {
-        <header class="page-head me">
-            @Face(_me.DisplayName)
-            <div><h1>@_me.DisplayName</h1><p>@_me.UserName · @SourceName(_me.Source) · @(_me.IsAdmin ? "Administrator" : "Member")</p></div>
+        <PageHead Title="@_me.DisplayName" Note="@($"{_me.UserName} · {SourceName(_me.Source)} · {(_me.IsAdmin ? "Administrator" : "Member")}")">
             @if (_me.Source == "local") { <button class="btn" type="button" @onclick="@(() => Open("password"))">Change password</button> }
-        </header>
+            @if (_users is not null) { <button class="btn btn-primary page-sub-end" type="button" @onclick="@(() => Open("new"))">Add user</button> }
+        </PageHead>
     }
     @if (_error is not null && _open is null) { <p class="error-text" role="alert">@_error</p> }
     @if (_done is not null) { <p class="hint" role="status">@_done</p> }
 
     @if (_users is not null)
     {
-        <header class="page-head people-head"><h2>Users</h2><button class="btn" type="button" @onclick="@(() => Open("new"))">Add user</button></header>
+        <h2 class="people-head">Users</h2>
         <div class="people">
             @foreach (var user in _users)
             {

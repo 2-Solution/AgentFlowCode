@@ -3,202 +3,238 @@
 @inherits ProjectPage
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
+@inject NavigationManager Navigation
+@* One backlog as a list with parts below the whole, or as a board (issue #74, ADR 0061). An item opens on a page of its own. *@
 
 <ProjectFrame Title="Backlog" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
-    <Actions><button type="button" class="btn" @onclick="() => { CloseForms(); _adding = true; }">New backlog</button></Actions>
-    <ChildContent>
-        @if (Project!.Backlogs.Count == 0) { <div class="card"><p>No backlog yet. Add one of its own, or connect the tracker the team uses.</p></div> }
-        @foreach (var backlog in Project!.Backlogs)
+    <Actions>
+        @if (_backlog is not null)
         {
-            var backlogId = backlog.Id;
-            var itemsResponse = _backlogItemsByBacklog.GetValueOrDefault(backlogId);
-            <div class="card backlog-items-block" @key="backlogId">
-                <div class="card-head">
-                    <h2>@backlog.Name</h2><span class="hint">@PanelForm.KindName(backlog.SourceType)@(backlog.ProjectKey is null ? "" : $", {backlog.ProjectKey}")</span>
-                    <ConnectionDot State="@(itemsResponse?.State)" />
-                    @if (backlog.SourceType == "Local" && itemsResponse?.Connected == true)
-                    {
-                        <SectionDisclosure Open="@(_itemFormOpen == backlogId)" OpenLabel="New item" Title="@($"New item in {backlog.Name}")" Errors="Errors"
-                            OpenChanged="value => { CloseForms(); _itemFormOpen = value ? backlogId : null; }">
-                            <form @onsubmit="() => AddItemAsync(backlog)">
-                                <label for="item-title">Title</label>
-                                <input id="item-title" class="af-input" @bind="_itemTitle" />
-                                <label for="item-description">Description</label>
-                                <textarea id="item-description" class="af-input" rows="7" @bind="_itemDescription" placeholder="What should change, and how do you see that it is done?"></textarea>
-                                <label for="item-type">Type</label>
-                                <input id="item-type" class="af-input" @bind="_itemType" placeholder="Story" />
-                                <div class="side-actions"><button type="submit" class="btn btn-primary">Add item</button></div>
-                            </form>
-                        </SectionDisclosure>
-                    }
-                    <button type="button" class="btn btn-small" @onclick="() => { CloseForms(); _edit = backlog; }">Edit</button>
-                    <button type="button" class="btn btn-small" @onclick="() => DeleteBacklogAsync(backlog)">Delete</button>
-                </div>
-                @if (itemsResponse is null)
-                {
-                    <div class="hint">Items have not been loaded yet.</div>
-                }
-                else if (!itemsResponse.Connected)
-                {
-                    <div class="hint">Backlog source "@itemsResponse.State": the backlog source is not connected. Look at it under Edit; items cannot be listed or created here.</div>
-                }
-                else
-                {
-                    <BacklogPlanning ProjectId="Id" BacklogId="backlogId" Workflows="[.. _workflows.Where(w => w.IsForBacklog && IsUsable(w))]" />
-                    <div class="hint">Creating a task from an item runs its own workflow, or the one wired for its item type (<a href="projects/@Id/settings">project settings</a>).</div>
-                    @if (itemsResponse.Items.Count == 0)
-                    {
-                        <p>No backlog items.</p>
-                    }
-                    else
-                    {
-                        <table class="af-table">
-                            <thead>
-                            <tr>
-                                <th>Item</th>
-                                <th>Type</th>
-                                <th>Title</th>
-                                <th>Description</th>
-                                <th>Wave, done by, workflow</th>
-                                <th>State</th>
-                                <th>Task</th>
-                                <th></th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            @foreach (var item in itemsResponse.Items)
-                            {
-                                var currentItem = item;
-                                <tr>
-                                    <td class="mono">@(item.ExternalId ?? "-")</td>
-                                    <td>@item.ItemTypeName</td>
-                                    <td>@item.Title</td>
-                                    <td>@(item.Description ?? "-")</td>
-                                    <td><BacklogItemPlan @key="item.Id" ProjectId="Id" BacklogId="backlogId" Item="item" Workflows="[.. _workflows.Where(w => !w.IsForBacklog && IsUsable(w))]" OnChanged="ReloadConnectionsAsync" /></td>
-                                    <td>@item.State</td>
-                                    <td>
-                                        @if (item.TaskId is { } taskId)
-                                        {
-                                            <TaskStateBadge Run="item.Run" />
-                                            @if (item.Run is not null)
-                                            {
-                                                <a href="/tasks/@taskId">Open run</a>
-                                            }
-                                            @if (item.TaskState == "Created")
-                                            {
-                                                <input class="af-input mono" style="max-width: 10rem;" aria-label="Start from branch" placeholder="default branch" @bind="_branches[taskId]" />
-                                                <button class="btn btn-small" @onclick="() => StartTaskAsync(taskId)">Start</button>
-                                            }
-                                        }
-                                        else if (item.WorkedBy != "Person")
-                                        {
-                                            <button class="btn btn-small" @onclick="() => CreateTaskFromItemAsync(backlog, currentItem)">Create task</button>
-                                        }
-                                    </td>
-                                    <td>
-                                        @if (item.TaskId is null)
-                                        {
-                                            @if (backlog.SourceType == "Local")
-                                            {
-                                                <button class="btn btn-small" @onclick="() => DeleteItemAsync(backlog, currentItem)">Delete</button>
-                                            }
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                            </tbody>
-                        </table>
-                    }
-                }
+            <div class="ops-switch" role="group" aria-label="View">
+                <button type="button" aria-pressed="@(IsBoard ? "false" : "true")" @onclick="@(() => Show(view: null))">List</button>
+                <button type="button" aria-pressed="@(IsBoard ? "true" : "false")" @onclick="@(() => Show(view: "board"))">Board</button>
             </div>
+            @if (Project!.Backlogs.Count > 1)
+            {
+                <select class="af-input" aria-label="Backlog" value="@_backlog.Id" @onchange="@(e => Show(backlog: (string)e.Value!))">
+                    @foreach (var backlog in Project.Backlogs.OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase)) { <option value="@backlog.Id">@backlog.Name</option> }
+                </select>
+            }
+            <input class="af-input" type="search" placeholder="Search" aria-label="Search the backlog" value="@Search" @oninput="@(e => Show(search: (string?)e.Value ?? ""))" />
+            @if (!IsBoard)
+            {
+                <select class="af-input" aria-label="State" value="@Filter.State" @onchange="@(e => Show(state: (string)e.Value!))">
+                    <option value="open">Not done</option>
+                    @foreach (var (key, text) in BacklogView.Lanes) { <option value="@key">@text</option> }
+                    <option value="all">All</option>
+                </select>
+            }
+            <button type="button" class="btn btn-small" aria-expanded="@(_planning ? "true" : "false")" @onclick="() => _planning = !_planning">Plan and history</button>
+            @if (_backlog.SourceType == "Local") { <button type="button" class="btn btn-primary page-sub-end" @onclick="() => _adding = true">New item</button> }
         }
-        @if (_adding || _edit is not null)
+    </Actions>
+    <ChildContent>
+        @if (_backlog is null) { <p>No backlog yet. <a href="projects/@Id/settings/backlogs">Add one</a> of its own, or connect the tracker the team uses.</p> }
+        else
         {
-            <BacklogPanel ProjectId="Id" Backlog="_edit" Repositories="Project.Repositories" Workflows="_workflows" OnClose="CloseForms" OnChanged="SavedAsync" @key="_edit" />
+            @if (_state is not (null or "connected")) { <p class="error-text" role="status">@_backlog.Name is not reached (@_state). <a href="projects/@Id/settings/backlogs">Look at its connection</a></p> }
+            else if (_reading) { <p class="hint" role="status">Reading @PanelForm.KindName(_backlog.SourceType) ...</p> }
+            @if (_planning) { <div class="card"><BacklogPlanning ProjectId="Id" BacklogId="_backlog.Id" Workflows="[.. _workflows.Where(w => w.IsForBacklog && (w.ProjectId is null || w.ProjectId == Id))]" @key="_backlog.Id" /></div> }
+
+            @if (_items.Count == 0) { @if (!_reading) { <p>The backlog is empty.@(_backlog.SourceType == "Local" ? " Add the first item: what should change?" : "")</p> } }
+            else if (IsBoard)
+            {
+                <LiveArea Arrived="Arrived" Class="board" @key="@("board" + _backlog.Id)">
+                    @foreach (var (lane, text) in BacklogView.Lanes)
+                    {
+                        var cards = _items.Where(i => BacklogView.LaneOf(i) == lane && (Filter with { State = "all" }).Matches(i)).ToList();
+                        <section class="board-lane @(_over == lane ? "is-over" : "")" aria-label="@text" @key="lane"
+                                 @ondragover:preventDefault @ondragover="() => _over = lane" @ondragleave="() => _over = null" @ondrop="() => DropAsync(lane)">
+                            <h2>@text <span class="hint">@cards.Count</span></h2>
+                            @foreach (var item in cards.Take(Count(lane)))
+                            {
+                                <article class="board-card" @key="item.Id" data-live="@item.Id" data-lane="@lane" data-mark="@Mark(item)" draggable="true" @ondragstart="() => _dragged = item" @ondragend="() => (_dragged, _over) = (null, null)">
+                                    <div class="board-head"><ItemType Type="@item.ItemTypeName" /><span class="mono">@BacklogView.KeyOf(item)</span>@if (Parent(item) is { } parent) { <span class="board-parent" title="Part of @parent.Title">@parent.Title</span> }</div>
+                                    <a href="@Address(item)" draggable="false" aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight" title="Shift and an arrow key moves it" @onkeydown="e => KeyAsync(e, item, lane)">@item.Title</a>
+                                    <div class="board-foot">@Who(item)@if (item.Run is not null) { <TaskStateBadge Run="item.Run" /> }</div>
+                                </article>
+                            }
+                            <MoreRows Shown="Math.Min(cards.Count, Count(lane))" Total="cards.Count" OnMore="() => _shown[lane] = Count(lane) + MoreRows.Step" />
+                        </section>
+                    }
+                </LiveArea>
+            }
+            else
+            {
+                var rows = Filter.Rows(_items, _folded);
+                @if (rows.Count == 0) { <p>Nothing fits. <button type="button" class="btn btn-small" @onclick="@(() => Show(search: "", state: "all"))">Show everything</button></p> }
+                <LiveArea Arrived="Arrived" Class="items" @key="@("list" + _backlog.Id)">
+                    @foreach (var row in rows.Take(Count("")))
+                    {
+                        var item = row.Item;
+                        <div class="item-row @(BacklogView.LaneOf(item) == "Done" ? "is-done" : "")" @key="item.Id" data-live="@item.Id" data-mark="@Mark(item)" style="--depth: @row.Depth">
+                            <div class="item-main">
+                                @if (row.Parts > 0)
+                                {
+                                    <button type="button" class="item-fold" aria-expanded="@(row.IsFolded ? "false" : "true")" aria-label="Parts of @item.Title" @onclick="() => Fold(item.Id)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg></button>
+                                }
+                                else { <span class="item-fold" aria-hidden="true"></span> }
+                                <ItemType Type="@item.ItemTypeName" />
+                                <span class="item-key mono">@BacklogView.KeyOf(item)</span>
+                                <span class="item-title"><a href="@Address(item)">@item.Title</a>
+                                    @if (row.Parts > 0) { <span class="work-tag" title="Parts that are done">@row.PartsDone of @row.Parts</span> }
+                                    @if (Waits(item) is > 0 and var waits) { <span class="work-tag">Waits for @waits</span> }
+                                    @if (item.Related?.Count > 0) { <span class="work-tag">@item.Related.Count linked</span> }
+                                </span>
+                            </div>
+                            <span class="item-wave">@(item.Wave is { } wave ? $"Wave {wave}" : "")</span>
+                            <span class="item-who">@Who(item)</span>
+                            <span class="item-state">@if (item.Run is not null) { <TaskStateBadge Run="item.Run" /> } else { <span class="hint">@BacklogView.Lanes.First(l => l.Key == BacklogView.LaneOf(item)).Text</span> }</span>
+                        </div>
+                    }
+                </LiveArea>
+                <MoreRows Shown="@Math.Min(rows.Count, Count(""))" Total="rows.Count" OnMore="@(() => _shown[""] = Count("") + MoreRows.Step)" />
+            }
+            @if (_adding) { <BacklogItemForm ProjectId="Id" BacklogId="_backlog.Id" Items="_items" OnClose="() => _adding = false" OnSaved="SavedAsync" /> }
         }
     </ChildContent>
 </ProjectFrame>
 
 @code {
-    private readonly Dictionary<Guid, BacklogItemsResponse?> _backlogItemsByBacklog = [];
+    private static readonly TimeSpan AskTracker = TimeSpan.FromMinutes(1);
+    private readonly HashSet<Guid> _folded = [];
+    private readonly Dictionary<string, int> _shown = [];
     private IReadOnlyList<WorkflowSummaryDto> _workflows = [];
-    private ProjectBacklogDto? _edit;
-    private bool _adding;
-    private Guid? _itemFormOpen;
-    private string _itemTitle = string.Empty, _itemDescription = string.Empty, _itemType = string.Empty;
+    private IReadOnlyList<BacklogItemDto> _items = [];
+    private ProjectBacklogDto? _backlog;
+    private BacklogItemDto? _dragged;
+    private DateTimeOffset _asked;
+    private string? _state, _over;
+    private bool _adding, _planning, _reading;
 
-    private readonly BranchChoices _branches = new();
+    [SupplyParameterFromQuery(Name = "view")] private string? ViewName { get; set; }
 
-    /// <summary>The branch each waiting task starts from; empty is the default one.</summary>
-    private sealed class BranchChoices
+    [SupplyParameterFromQuery(Name = "q")] private string? Search { get; set; }
+
+    [SupplyParameterFromQuery(Name = "state")] private string? StateName { get; set; }
+
+    [SupplyParameterFromQuery(Name = "backlog")] private Guid? BacklogId { get; set; }
+
+    protected override TimeSpan? Rhythm => TimeSpan.FromSeconds(3);
+
+    private bool IsBoard => ViewName == "board";
+
+    private BacklogView Filter => new(Search, StateName ?? BacklogView.Open);
+
+    private int Count(string list) => _shown.GetValueOrDefault(list, MoreRows.Step);
+
+    protected override async Task OnParametersSetAsync()
     {
-        private readonly Dictionary<Guid, string> chosen = [];
-
-        public string this[Guid taskId]
+        await base.OnParametersSetAsync();
+        if (Project is not null && Chosen()?.Id != _backlog?.Id)
         {
-            get => this.chosen.GetValueOrDefault(taskId, string.Empty);
-            set => this.chosen[taskId] = value;
+            await TryAsync(OpenAsync);
         }
     }
 
     protected override async Task LoadAsync()
     {
         _workflows = await Api.ListWorkflowsAsync();
-        await ReloadConnectionsAsync();
+        await OpenAsync();
     }
 
-    /// <summary>The items of every backlog; the answer also tells whether its source is reached.</summary>
-    private Task ReloadConnectionsAsync() => Task.WhenAll(Project!.Backlogs.Select(async backlog =>
+    private ProjectBacklogDto? Chosen() => Project!.Backlogs.FirstOrDefault(b => b.Id == BacklogId) ?? Project.Backlogs.OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase).FirstOrDefault();
+
+    /// <summary>What is kept is there at once; the tracker answers later.</summary>
+    private async Task OpenAsync()
     {
-        try { _backlogItemsByBacklog[backlog.Id] = await Api.ListBacklogItemsAsync(Id, backlog.Id); }
-        catch (HttpRequestException) { _backlogItemsByBacklog[backlog.Id] = new BacklogItemsResponse(false, "unreachable", []); }
-        StateHasChanged();
-    }));
+        (_backlog, _items, _state, _adding) = (Chosen(), [], null, false);
+        _shown.Clear();
+        if (_backlog is null) { return; }
+        _reading = true;
+        await ReadAsync(default);
+        Later(async () => { await AskAsync(); await ReadAsync(default); });
+    }
 
-    private bool IsUsable(WorkflowSummaryDto workflow) => workflow.ProjectId is null || workflow.ProjectId == Id;
+    private async Task ReadAsync(CancellationToken cancellationToken)
+    {
+        var backlog = _backlog!.Id;
+        var items = await Api.ListKeptItemsAsync(Id, backlog, cancellationToken);
+        if (_backlog?.Id == backlog) { _items = items; }
+    }
 
-    /// <summary>One form at a time, and none with what an earlier one left behind.</summary>
-    private void CloseForms() => (_adding, _edit, _itemFormOpen, Errors) = (false, null, null, []);
+    /// <summary>Takes over what is new at the tracker, with the tasks the rules of the project want for it.</summary>
+    private async Task AskAsync()
+    {
+        var backlog = _backlog!.Id;
+        (_asked, _reading) = (DateTimeOffset.UtcNow, true);
+        string? state;
+        try { state = (await Api.ListBacklogItemsAsync(Id, backlog))?.State; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { state = "unreachable"; }
+        if (_backlog?.Id == backlog) { (_state, _reading) = (state, false); }
+    }
+
+    protected override async Task FollowAsync(CancellationToken cancellationToken)
+    {
+        if (_backlog is null || _dragged is not null) { return; } // A card in the hand stays where it is.
+        if (!_reading && DateTimeOffset.UtcNow - _asked > AskTracker) { _ = AskAsync(); }
+        await ReadAsync(cancellationToken);
+    }
+
+    private void Show(string? view = "", string? search = null, string? state = null, string? backlog = null)
+    {
+        var changes = new Dictionary<string, object?>();
+        if (view != "") { changes["view"] = view; }
+        if (search is not null) { changes["q"] = search.Length == 0 ? null : search; }
+        if (state is not null) { changes["state"] = state == BacklogView.Open ? null : state; }
+        if (backlog is not null) { changes["backlog"] = backlog; }
+        _shown.Clear();
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(changes), replace: true);
+    }
+
+    private void Fold(Guid item)
+    {
+        if (!_folded.Remove(item)) { _folded.Add(item); }
+    }
 
     private async Task SavedAsync()
     {
-        CloseForms();
-        await ReloadAsync();
-        await ReloadConnectionsAsync();
+        _adding = false;
+        await TryAsync(async () => { await AskAsync(); await ReadAsync(default); });
     }
 
-    private Task DeleteBacklogAsync(ProjectBacklogDto backlog) => TryAsync(async () =>
+    private async Task DropAsync(string lane)
     {
-        await Api.DeleteBacklogAsync(Id, backlog.Id);
-        await SavedAsync();
-    });
+        var item = _dragged;
+        (_dragged, _over) = (null, null);
+        if (item is not null) { await MoveAsync(item, lane); }
+    }
 
-    private Task AddItemAsync(ProjectBacklogDto backlog) => TryAsync(async () =>
+    private Task KeyAsync(KeyboardEventArgs e, BacklogItemDto item, string lane)
     {
-        await Api.AddBacklogItemAsync(Id, backlog.Id, new CreateBacklogItemRequest(_itemTitle, _itemDescription, string.IsNullOrWhiteSpace(_itemType) ? null : _itemType.Trim()));
-        _itemTitle = _itemDescription = _itemType = string.Empty;
-        _itemFormOpen = null;
-        await ReloadConnectionsAsync();
-    });
+        var step = e is { ShiftKey: true, Key: "ArrowRight" } ? 1 : e is { ShiftKey: true, Key: "ArrowLeft" } ? -1 : 0;
+        var at = BacklogView.Lanes.ToList().FindIndex(l => l.Key == lane) + step;
+        return step == 0 || at < 0 || at >= BacklogView.Lanes.Count ? Task.CompletedTask : MoveAsync(item, BacklogView.Lanes[at].Key);
+    }
 
-    private Task DeleteItemAsync(ProjectBacklogDto backlog, BacklogItemDto item) => TryAsync(async () =>
+    private async Task MoveAsync(BacklogItemDto item, string lane)
     {
-        await Api.DeleteBacklogItemAsync(Id, backlog.Id, item.Id);
-        await ReloadConnectionsAsync();
-    });
+        if (BacklogView.LaneOf(item) == lane) { return; }
+        await TryAsync(async () =>
+        {
+            await Api.SetItemStateAsync(Id, _backlog!.Id, item.Id, lane);
+            await ReadAsync(default);
+        });
+        if (Errors.Count == 0 && lane == "Open" && item.Run is not null) { Notice = $"\"{item.Title}\" has been started, so it stays in progress until it is done."; }
+    }
 
-    /// <summary>The workflow comes from the settings of the backlog, never from this request (ADR 0013).</summary>
-    private Task CreateTaskFromItemAsync(ProjectBacklogDto backlog, BacklogItemDto item) => TryAsync(async () =>
-    {
-        var created = await Api.CreateTaskAsync(new CreateTaskRequest(Id, item.Id, item.Title, item.Description ?? string.Empty));
-        await ReloadConnectionsAsync();
-        Notice = $"Task \"{created.Task.Title}\" created and run started with {created.Task.WorkflowTitle ?? created.Task.WorkflowName}.";
-    });
+    private static string Mark(BacklogItemDto item) => $"{item.State} {item.Title} {item.Run?.State} {item.Run?.Step} {item.Wave} {item.WorkedBy} {item.AssignedTo} {item.ParentId}";
 
-    private Task StartTaskAsync(Guid taskId) => TryAsync(async () =>
-    {
-        await Api.StartRunAsync(taskId, _branches[taskId]);
-        await ReloadConnectionsAsync();
-        Notice = "The run is started.";
-    });
+    private BacklogItemDto? Parent(BacklogItemDto item) => item.ParentId is { } id ? _items.FirstOrDefault(i => i.Id == id) : null;
+
+    private int Waits(BacklogItemDto item) => item.DependsOn?.Count(d => _items.Any(i => i.Id == d && BacklogView.LaneOf(i) != "Done")) ?? 0;
+
+    private string Address(BacklogItemDto item) => $"projects/{Id}/backlog/{item.Id}{(IsBoard ? "?view=board" : "")}";
+
+    private static string Who(BacklogItemDto item) => item.WorkedBy == "Person" ? item.AssignedTo ?? "A person" : "";
 }

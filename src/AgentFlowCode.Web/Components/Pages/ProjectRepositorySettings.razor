@@ -4,7 +4,7 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 
-<ProjectFrame Title="Repositories" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+<ProjectFrame Title="Connected repositories" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
     <Actions><button type="button" class="btn btn-primary" @onclick="() => (_adding, _edit) = (true, null)">New repository</button></Actions>
     <ChildContent>
         <div class="card">
