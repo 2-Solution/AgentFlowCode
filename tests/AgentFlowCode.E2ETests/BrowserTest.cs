@@ -125,10 +125,17 @@ public abstract class BrowserTest(RunningApp app)
                   const r = range.getClientRects()[0];
                   if (!r || r.width < 2 || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) continue;
                   for (const part of [.25, .75]) {
-                    const top = document.elementFromPoint(r.left + Math.min(r.width / 2, 20), r.top + r.height * part);
+                    const x = r.left + Math.min(r.width / 2, 20), y = r.top + r.height * part, top = document.elementFromPoint(x, y);
+                    // Scrolled out of a list with a scroll bar of its own.
+                    let isCut = false;
+                    for (let box = e; box && box !== document.body; box = box.parentElement) {
+                      const b = box.getBoundingClientRect();
+                      isCut ||= getComputedStyle(box).overflowY !== 'visible' && (y < b.top || y > b.bottom);
+                    }
+                    if (isCut) continue;
                     // The input stays in view while the rest scrolls beneath it.
-                      if (top?.closest('.talk-compose') && !e.closest('.talk-compose') && scrollY + innerHeight < document.documentElement.scrollHeight - 1) continue;
-                      if (top && !top.contains(t) && !e.contains(top)) { found.push(`${t.data.trim()} is covered by ${top.tagName} ${top.className}`); break; }
+                    if (top?.closest('.talk-compose') && !e.closest('.talk-compose') && scrollY + innerHeight < document.documentElement.scrollHeight - 1) continue;
+                    if (top && !top.contains(t) && !e.contains(top)) { found.push(`${t.data.trim()} is covered by ${top.tagName} ${top.className}`); break; }
                   }
                 }
               }

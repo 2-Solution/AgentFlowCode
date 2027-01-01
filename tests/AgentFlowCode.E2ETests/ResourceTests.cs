@@ -13,6 +13,11 @@ public sealed class ResourceTests(RunningApp app) : BrowserTest(app)
     [InlineData(390, 844)]
     public Task AServer_IsConnectedOnce_Shared_AndUsedByAStage(int width, int height) => this.InBrowserAsync(async page =>
     {
+        for (var i = 0; i < 15; i++)
+        {
+            await this.App.ProjectAsync(); // Enough for the list to scroll.
+        }
+
         var (project, projectName, _) = await this.App.ProjectAsync();
         var name = RunningApp.Unique("Box");
         await OpenAsync(page, "/resources");
