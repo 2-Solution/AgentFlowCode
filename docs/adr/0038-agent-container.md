@@ -29,7 +29,7 @@ sandboxes of the programs are off there, and only there (`contained` in
 - **Sign-in** with a subscription: `docker compose exec agents agent-login
   claude|codex|copilot`, kept in the volume `agent-homes`. Or an API key in the
   environment of the host (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`,
-  `COPILOT_GITHUB_TOKEN`).
+  `COPILOT_GITHUB_TOKEN`). Gemini CLI and OpenCode: ADR 0049.
 
 On a machine without containers everything stays as in ADR 0034.
 

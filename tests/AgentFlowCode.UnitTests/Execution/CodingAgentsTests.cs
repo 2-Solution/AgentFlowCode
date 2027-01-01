@@ -1,6 +1,7 @@
 namespace AgentFlowCode.UnitTests.Execution;
 
 using System.Diagnostics;
+using System.Text.Json;
 using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Infrastructure.Agents;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -32,6 +33,7 @@ public sealed class CodingAgentsTests : IDisposable
     [InlineData("claude", """echo '{"type":"result","is_error":false,"result":"done"}'""")]
     [InlineData("codex", """echo '{"type":"item.completed","item":{"type":"agent_message","text":"first"}}'; echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'""")]
     [InlineData("copilot", "echo done")]
+    [InlineData("opencode", """echo '{"type":"step_start"}'; echo '{"type":"text","part":{"text":"first"}}'; echo '{"type":"step_start"}'; echo '{"type":"text","part":{"text":"done"}}'""")]
     public async Task Implementer_WorksInItsOwnWorktree_AndIsCommitted(string harness, string print)
     {
         var agents = this.Agents(harness, $"cat > /dev/null; echo changed > login.py; echo new > added.py; {print}");
@@ -130,6 +132,164 @@ public sealed class CodingAgentsTests : IDisposable
     [InlineData("copilot", "--deny-tool shell")]
     public void StepWithoutTools_DeniesThem(string harness, string expected) =>
         string.Join(' ', HarnessCommand.For(new CodingStep(harness, new RunWorktree("/w", "b", "c", "main"), "x", false, false), null).Arguments).ShouldContain(expected);
+
+    [Theory]
+    [InlineData(true, true, "base write shell")]
+    [InlineData(true, false, "base write")]
+    [InlineData(false, true, "base shell")]
+    [InlineData(false, false, "base")]
+    public void Gemini_GetsOnlyThePoliciesOfItsStep(bool mayWrite, bool mayUseShell, string expected)
+    {
+        var command = HarnessCommand.For(Step("gemini", mayWrite, mayUseShell), "m", contained: true);
+        var arguments = command.Arguments;
+
+        string.Join(' ', arguments.Select((a, i) => i > 0 && arguments[i - 1] == "--admin-policy" ? Path.GetFileNameWithoutExtension(a) : null).Where(a => a is not null)).ShouldBe(expected);
+        arguments.ShouldNotContain("--yolo");
+        arguments.ShouldNotContain("--approval-mode");
+        string.Join(' ', arguments).ShouldContain("--extensions none --allowed-mcp-server-names agentflowcode-none");
+        command.Environment["GEMINI_CLI_SYSTEM_SETTINGS_PATH"].ShouldBe($"{GeminiCommand.Directory}/settings.json");
+        command.StandardInput.ShouldBe("x");
+    }
+
+    [Fact]
+    public void GeminiPolicies_DenyAllFirst_AndLetAnAllowedShellRedirect()
+    {
+        // Regression: an allowed "echo x > file" was denied, because nobody is there to confirm the redirection.
+        var directory = Path.Combine(RepositoryRoot(), "docker", "agents", "gemini");
+        File.ReadAllText(Path.Combine(directory, "base.toml")).ShouldContain("toolName = \"*\"\ndecision = \"deny\"");
+        foreach (var (file, tool) in new[] { ("base", "run_shell_command"), ("base", "write_file"), ("write", "run_shell_command"), ("shell", "write_file") })
+        {
+            File.ReadAllText(Path.Combine(directory, $"{file}.toml")).ShouldNotContain(tool);
+        }
+
+        var shell = File.ReadAllText(Path.Combine(directory, "shell.toml"));
+        shell.ShouldContain("allowRedirection = true");
+        shell.ShouldContain("allowCommandSubstitution = true");
+        File.ReadAllText(Path.Combine(directory, "settings.json")).ShouldContain("\"hooksConfig\": { \"enabled\": false }");
+    }
+
+    [Theory]
+    [InlineData("""{"response":"done","stats":{}}""", "done")]
+    [InlineData("a warning\n{\"response\":\"done\"}", "done")]
+    public void Gemini_AnswerIsTheResponse(string output, string expected) =>
+        HarnessCommand.For(Step("gemini", false, false), null).ReadAnswer(output).ShouldBe(expected);
+
+    [Fact]
+    public void Gemini_ErrorIsReported() =>
+        Should.Throw<InvalidOperationException>(() => HarnessCommand.For(Step("gemini", false, false), null).ReadAnswer("""{"error":{"message":"quota"}}"""))
+            .Message.ShouldContain("quota");
+
+    [Fact]
+    public void Gemini_NeedsTheContainer() =>
+        this.Agents("gemini", "echo").WhyUnavailable("gemini").ShouldNotBeNull().ShouldContain("only in the container");
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void OpenCode_GetsOnlyTheToolsOfItsStep(bool mayWrite, bool mayUseShell)
+    {
+        var command = HarnessCommand.For(Step("opencode", mayWrite, mayUseShell), "maker/m");
+        using var settings = JsonDocument.Parse(command.Environment["OPENCODE_CONFIG_CONTENT"]);
+        var root = settings.RootElement;
+
+        foreach (var permission in new[] { root.GetProperty("permission"), root.GetProperty("agent").GetProperty("build").GetProperty("permission") })
+        {
+            permission.EnumerateObject().First().ToString().ShouldBe("\"*\":\"deny\""); // The last match counts.
+            permission.GetProperty("edit").GetString().ShouldBe(mayWrite ? "allow" : "deny");
+            permission.GetProperty("bash").GetString().ShouldBe(mayUseShell ? "allow" : "deny");
+        }
+
+        root.GetProperty("share").GetString().ShouldBe("disabled");
+        root.GetProperty("autoupdate").GetBoolean().ShouldBeFalse();
+        root.GetProperty("enabled_providers").ToString().ShouldBe("[\"maker\"]");
+        root.GetProperty("disabled_providers").ToString().ShouldBe("[\"opencode\"]");
+        command.Environment["OPENCODE_DISABLE_PROJECT_CONFIG"].ShouldBe("1");
+        string.Join(' ', command.Arguments).ShouldBe("run --format json --pure --agent build --model maker/m");
+    }
+
+    [Fact]
+    public void OpenCode_OnItsOwnServer_GetsTheNameOfTheKey_NotTheKey()
+    {
+        var command = HarnessCommand.For(Step("opencode", false, false), "team/coder", server: new OwnServer("http://engine:8080/v1", "SOME_KEY"));
+        using var settings = JsonDocument.Parse(command.Environment["OPENCODE_CONFIG_CONTENT"]);
+        var own = settings.RootElement.GetProperty("provider").GetProperty("own");
+
+        command.Arguments.ShouldContain("own/team/coder");
+        own.GetProperty("options").GetProperty("baseURL").GetString().ShouldBe("http://engine:8080/v1");
+        own.GetProperty("options").GetProperty("apiKey").GetString().ShouldBe("{env:SOME_KEY}");
+        own.GetProperty("models").TryGetProperty("team/coder", out _).ShouldBeTrue();
+        settings.RootElement.GetProperty("enabled_providers").ToString().ShouldBe("[\"own\"]");
+    }
+
+    [Theory]
+    [InlineData(null, null, "no model")]
+    [InlineData("", "http://engine/v1", "no model")]
+    [InlineData("coder", null, "provider in front")]
+    [InlineData("coder", "http://engine/v1", null)]
+    [InlineData("maker/m", "", null)]
+    public void OpenCode_NeverChoosesAModelItself(string? model, string? server, string? problem)
+    {
+        // Without a model it would take a free one hosted by its makers.
+        var reason = OpenCodeCommand.WhyUnavailable(new HarnessOptions { Model = model, BaseUrl = server });
+        if (problem is null)
+        {
+            reason.ShouldBeNull();
+        }
+        else
+        {
+            reason.ShouldNotBeNull().ShouldContain(problem);
+        }
+    }
+
+    [Theory]
+    [InlineData(".opencode/plugin/a.js", "x", true)]
+    [InlineData(".opencode/plugins/a.ts", "x", true)]
+    [InlineData("opencode.json", """{"plugin":["./a.js"]}""", true)]
+    [InlineData(".opencode/opencode.jsonc", """{"\u0070lugins":["./a.js"]}""", true)]
+    [InlineData("opencode.json", "{ broken", true)]
+    [InlineData("opencode.jsonc", "{ // comment\n\"theme\":\"x\",}", false)]
+    public async Task OpenCode_RunsNoPluginOfTheRepository_ForAStepWithoutShell(string file, string text, bool refused)
+    {
+        // Regression: version 1.19.6 runs them even with --pure.
+        var agents = this.Agents("opencode", """cat > /dev/null; echo '{"type":"text","part":{"text":"done"}}'""");
+        var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
+        var path = Path.Combine(worktree.Path, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, text, this.token);
+
+        var step = new CodingStep("opencode", worktree, "x", MayWrite: false, MayUseShell: false);
+        if (refused)
+        {
+            (await Should.ThrowAsync<InvalidOperationException>(() => agents.RunAsync(step, this.token))).Message.ShouldContain("plugins");
+        }
+        else
+        {
+            (await agents.RunAsync(step, this.token)).ShouldBe("done");
+        }
+
+        (await agents.RunAsync(step with { MayUseShell = true }, this.token)).ShouldBe("done");
+    }
+
+    [Fact]
+    public void OpenCode_ErrorIsReported() =>
+        Should.Throw<InvalidOperationException>(() => HarnessCommand.For(Step("opencode", false, false), null)
+                .ReadAnswer("""{"type":"text","part":{"text":"I start"}}""" + "\n" + """{"type":"error","error":{"data":{"message":"no credit"}}}"""))
+            .Message.ShouldContain("no credit");
+
+    [Fact]
+    public async Task OwnServer_CountsAsSignedIn()
+    {
+        var options = new CodingAgentOptions { LoginProgram = "/none", Harnesses = { ["opencode"] = new HarnessOptions { BaseUrl = "http://engine/v1" } } };
+        (await new LocalAgentProcesses(options).SignInsAsync(this.token))["opencode"].ShouldBe("own server");
+    }
+
+    private static CodingStep Step(string harness, bool mayWrite, bool mayUseShell) =>
+        new(harness, new RunWorktree("/w", "b", "c", "main"), "x", mayWrite, mayUseShell);
+
+    private static string RepositoryRoot([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", ".."));
 
     [Fact]
     public async Task FailingAgent_ReportsItsError()
@@ -311,7 +471,7 @@ public sealed class CodingAgentsTests : IDisposable
                 WorktreeRoot = Path.Combine(this.root, "worktrees"),
                 HomeRoot = Path.Combine(this.root, "homes"),
                 CloneRoot = clone ? Path.Combine(this.root, "clones") : string.Empty,
-                Harnesses = { [harness] = new HarnessOptions { Command = program, PassEnvironment = [.. environment] } },
+                Harnesses = { [harness] = new HarnessOptions { Command = program, PassEnvironment = [.. environment], Model = harness == CodingHarness.OpenCode ? "maker/m" : null } },
             }),
             NullLogger<CodingAgents>.Instance);
     }

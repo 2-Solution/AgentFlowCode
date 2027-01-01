@@ -46,6 +46,8 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         : !options.Harnesses.TryGetValue(harness, out var entry) || entry.Command.Length == 0 ? $"CodingAgents:Harnesses:{harness}:Command is not set."
         : !File.Exists(entry.Command) ? $"the program '{entry.Command}' does not exist."
         : !options.UseBubblewrap && entry.UserId is null ? $"CodingAgents:Harnesses:{harness}:UserId is not set."
+        : harness.Equals(CodingHarness.Gemini, StringComparison.OrdinalIgnoreCase) ? GeminiCommand.WhyUnavailable(contained: !options.UseBubblewrap)
+        : harness.Equals(CodingHarness.OpenCode, StringComparison.OrdinalIgnoreCase) ? OpenCodeCommand.WhyUnavailable(entry)
         : null;
 
     public async Task<Dictionary<string, string>> SignInsAsync(CancellationToken cancellationToken)
@@ -65,6 +67,11 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
             found[name] = "API key"; // The programs prefer it, too.
         }
 
+        foreach (var (name, _) in options.Harnesses.Where(h => !string.IsNullOrWhiteSpace(h.Value.BaseUrl)))
+        {
+            found[name] = "own server";
+        }
+
         return found;
     }
 
@@ -75,14 +82,23 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
             throw new InvalidOperationException($"'{request.Harness ?? "checks"}' cannot run: {reason}");
         }
 
+        if (!request.MayUseShell && CodingHarness.OpenCode.Equals(request.Harness, StringComparison.OrdinalIgnoreCase)
+            && OpenCodeCommand.PluginIn(request.Worktree) is { } plugin)
+        {
+            throw new InvalidOperationException(
+                $"OpenCode would run the plugins of the repository ('{Path.GetRelativePath(request.Worktree, plugin)}'), and this step may not run programs. Choose another harness or remove them.");
+        }
+
         var harness = request.Harness is null ? null : options.Harnesses[request.Harness];
         var command = harness is null
             ? new HarnessCommand(["-c", request.Text], null, output => output)
             : HarnessCommand.For(
                 new CodingStep(request.Harness!, new RunWorktree(request.Worktree, string.Empty, string.Empty, string.Empty), request.Text, request.MayWrite, request.MayUseShell),
-                harness.Model, contained: !options.UseBubblewrap, harness.Arguments);
+                harness.Model, contained: !options.UseBubblewrap, harness.Arguments,
+                string.IsNullOrWhiteSpace(harness.BaseUrl) ? null : new OwnServer(harness.BaseUrl, harness.BaseUrlKeyVariable));
         var program = harness?.Command ?? "/bin/sh";
-        string[] environment = [.. BasicEnvironment, .. harness?.PassEnvironment ?? []];
+        string[] environment = [.. BasicEnvironment, .. harness?.PassEnvironment ?? [],
+            .. string.IsNullOrWhiteSpace(harness?.BaseUrl) || string.IsNullOrWhiteSpace(harness.BaseUrlKeyVariable) ? Array.Empty<string>() : [harness.BaseUrlKeyVariable]];
         var home = Path.Combine(options.HomeRoot, request.Harness?.ToLowerInvariant() ?? "checks");
 
         if (!options.UseBubblewrap)
@@ -95,7 +111,7 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
                 "/usr/bin/setsid",
                 ["/usr/bin/setpriv", $"--reuid={user}", $"--regid={group}", "--clear-groups", "--no-new-privs", program, .. command.Arguments],
                 request.Worktree, command.StandardInput, environment, cancellationToken,
-                new Dictionary<string, string> { ["HOME"] = home, ["GIT_OPTIONAL_LOCKS"] = "0" }, killGroup: true);
+                new Dictionary<string, string>(command.Environment) { ["HOME"] = home, ["GIT_OPTIONAL_LOCKS"] = "0" }, killGroup: true);
         }
 
         if (harness is not null)
@@ -106,7 +122,7 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         var wrapped = Bubblewrap.Wrap(
             program, command.Arguments, request.Worktree, request.MayWrite, request.GitDirectory, harness is null ? null : home,
             [.. options.ReadOnlyPaths, .. ProgramDirectory(program)]);
-        return await ProcessRunner.RunAsync(Bubblewrap.Program, wrapped, request.Worktree, command.StandardInput, environment, cancellationToken);
+        return await ProcessRunner.RunAsync(Bubblewrap.Program, wrapped, request.Worktree, command.StandardInput, environment, cancellationToken, command.Environment);
     }
 
     /// <summary>A program below /home would be gone in the sandbox.</summary>

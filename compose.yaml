@@ -110,9 +110,9 @@ services:
       retries: 6
       start_period: 15s
 
-  # Claude, Codex and Copilot, and the commands of check steps. The container
+  # The coding agents, and the commands of check steps. The container
   # is their sandbox: no way to API or database, internet through the proxy.
-  # Sign in: docker compose exec agents agent-login claude|codex|copilot
+  # Sign in: docker compose exec agents agent-login claude|codex|copilot|gemini|opencode
   agents:
     build:
       context: .
@@ -129,6 +129,11 @@ services:
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       CODEX_API_KEY: ${CODEX_API_KEY:-}
       COPILOT_GITHUB_TOKEN: ${COPILOT_GITHUB_TOKEN:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # OpenCode needs a model (ADR 0049): provider/model, or with the address of
+      # an own server (http://aipc-localai-engine:8080/v1) its name there.
+      CodingAgents__Harnesses__opencode__Model: ${OPENCODE_MODEL:-}
+      CodingAgents__Harnesses__opencode__BaseUrl: ${OPENCODE_BASE_URL:-}
       LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
     volumes:
       - agent-trees:/work/trees

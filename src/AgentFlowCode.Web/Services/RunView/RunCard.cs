@@ -128,6 +128,8 @@ public static class RunCardMapper
         "claude" => "Claude Code",
         "codex" => "Codex",
         "copilot" => "GitHub Copilot",
+        "gemini" => "Gemini CLI",
+        "opencode" => "OpenCode",
         "inference" => "Inference system",
         "system" => "System",
         var other => other,

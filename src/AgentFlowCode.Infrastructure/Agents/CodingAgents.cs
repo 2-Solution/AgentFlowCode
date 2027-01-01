@@ -249,9 +249,8 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
 
     public async Task<IReadOnlyList<AgentSignIn>> SignInsAsync(CancellationToken cancellationToken)
     {
-        string[] all = [CodingHarness.Claude, CodingHarness.Codex, CodingHarness.Copilot];
         var signedIn = this.WhyUnavailable(null) is null ? await this.processes.SignInsAsync(cancellationToken) : new Dictionary<string, string>();
-        return [.. all.Select(h => this.WhyUnavailable(h) is { } problem ? new AgentSignIn(h, problem, null) : new AgentSignIn(h, null, signedIn.GetValueOrDefault(h)))];
+        return [.. CodingHarness.All.Select(h => this.WhyUnavailable(h) is { } problem ? new AgentSignIn(h, problem, null) : new AgentSignIn(h, null, signedIn.GetValueOrDefault(h)))];
     }
 
     public async Task<IReadOnlyList<ChangedFile>> ChangedFilesAsync(RunWorktree worktree, CancellationToken cancellationToken) =>

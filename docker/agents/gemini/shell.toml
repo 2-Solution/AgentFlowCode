@@ -1,0 +1,8 @@
+# A step that may use the shell. Without the last two lines the program asks
+# about every ">" and "$(...)", and nobody is there to answer: it denies them.
+[[rule]]
+toolName = "run_shell_command"
+decision = "allow"
+priority = 900
+allowRedirection = true
+allowCommandSubstitution = true
