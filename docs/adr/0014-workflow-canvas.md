@@ -55,3 +55,8 @@ the YAML editor remain synchronized through the existing save paths.
   or commercial licensing, and a second model of the truth next to the spec.
 - Persisting positions in YAML: rejected for now — nothing consumes them;
   revisited only if the dialect gains a documented place for layout.
+
+## Update: names of the views (issue #93)
+
+"Canvas" is now "Chart" and "Structured forms" is now "Table". Both have the
+same panel beside them; see ADR 0030.

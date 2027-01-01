@@ -96,3 +96,12 @@ window.agentFlowLive = (() => {
     });
     return { settle, more };
 })();
+
+// Steps as a chart or as a table (issue #93): what was chosen last, and on a phone the table first.
+window.agentFlowSteps = {
+    get: () => {
+        try { const last = localStorage.getItem('af.run.view'); if (last) { return last; } } catch { /* nothing is kept */ }
+        return matchMedia('(max-width: 767.98px)').matches ? 'table' : 'chart';
+    },
+    set: view => { try { localStorage.setItem('af.run.view', view); } catch { /* it holds for this page */ } },
+};

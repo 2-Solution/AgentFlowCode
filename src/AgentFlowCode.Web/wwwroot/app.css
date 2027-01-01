@@ -803,12 +803,6 @@ tr.is-clickable {
     color: var(--accent-text);
 }
 
-.wf-body-forms > .wf-panel {
-    align-self: start;
-    max-height: 100%;
-    box-sizing: border-box;
-}
-
 .canvas-view-controls {
     flex-wrap: wrap;
 }
@@ -839,10 +833,6 @@ h1 + .card:has(> .section-disclosure:only-child) {
 
 .wf-body-canvas {
     grid-template-columns: minmax(0, 1fr) 340px;
-}
-
-.wf-body-forms {
-    grid-template-columns: minmax(220px, 300px) minmax(380px, 1fr) minmax(360px, 1.2fr);
 }
 
 .wf-body-yaml {
@@ -912,8 +902,7 @@ h1 + .card:has(> .section-disclosure:only-child) {
         height: auto;
     }
 
-    .wf-body-canvas,
-    .wf-body-forms {
+    .wf-body-canvas {
         grid-template-columns: minmax(0, 1fr);
     }
 

@@ -8,7 +8,7 @@
 else
 {
     <div class="ops is-wide">
-        <PageHead Title="@Title" Note="@(Note ?? Project.Name)" ChildContent="Actions" />
+        <PageHead Title="@Title" Note="@Note" ChildContent="Actions" />
         @if (Errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in Errors) { <div>@error</div> }</div> }
         @if (Notice is not null) { <div class="validation-ok" role="status">@Notice</div> }
         @ChildContent

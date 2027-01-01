@@ -22,7 +22,11 @@
         }
         @if (Preview.Graph is { } graph)
         {
-            <RunGraph Graph="graph" />
+            <div class="ops-switch" role="group" aria-label="View">
+                <button type="button" aria-pressed="@(_isTable ? "false" : "true")" @onclick="() => _isTable = false">Chart</button>
+                <button type="button" aria-pressed="@(_isTable ? "true" : "false")" @onclick="() => _isTable = true">Table</button>
+            </div>
+            if (_isTable) { <StepTable Rows="AgentFlowCode.Web.Services.RunView.StepRows.Of(graph)" /> } else { <RunGraph Graph="graph" /> }
         }
     }
 
@@ -68,6 +72,8 @@
 </div>
 
 @code {
+    private bool _isTable;
+
     /// <summary>The derived preview (draft spec, graph, report).</summary>
     [Parameter, EditorRequired] public WorkflowPreviewResponseDto Preview { get; set; } = null!;
 

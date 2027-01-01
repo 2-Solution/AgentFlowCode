@@ -82,7 +82,7 @@ public sealed class WorkflowPreviewDialogTests
         // The embedded run canvas (issue #10) contributes its own view
         // controls, which stay enabled while busy — they only navigate the
         // camera. The workflow actions themselves must all be disabled.
-        var workflowButtons = cut.FindAll(".card > div > button, .card > div > button.btn");
+        var workflowButtons = cut.FindAll(".card > div:not(.ops-switch) > button");
         workflowButtons.ShouldNotBeEmpty();
         workflowButtons.All(b => b.HasAttribute("disabled")).ShouldBeTrue();
         cut.Markup.ShouldContain("Working...");

@@ -241,14 +241,17 @@ html.af-talk-beside .af-page-bar { display: flex; }
 /* ------------------------------------------------ menu: the project, and what is set up */
 .af-nav-head { margin: 14px 0 2px; padding: 14px var(--space-3) 2px; border-top: 1px solid var(--border); font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
 .af-sidebar .af-sidebar-footer .af-nav { flex: none; overflow: visible; } .af-nav > a[title^="Back to"] { color: var(--text); font-weight: 600; }
-.af-project { margin: 10px 0 4px; }
+/* The choice of the project: the first thing in every header, always as wide, so that titles begin at one place (issue #109). */
+:root { --project: 200px; } html.af-page-narrow { --project: 150px; }
+.af-project { pointer-events: auto; flex: none; width: var(--project); margin-right: auto; }
+.page-head, html.af-talk-beside .page-head { padding-left: var(--space-6); } .af-main:has(.af-project) .page-head { padding-left: calc(var(--space-6) + var(--project) + 16px); }
+@media (max-width: 767.98px) { .af-main:has(.af-project) .page-head { padding: 62px var(--space-6) 8px; } }
 .af-project summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; } .af-project summary::-webkit-details-marker { display: none; }
-.af-project summary:hover, .af-project[open] summary { background: var(--surface-raised); } .af-project summary .af-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .af-project summary svg { flex: none !important; }
+.af-project summary:hover, .af-project[open] summary { background: var(--surface-raised); } .af-project summary .af-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .af-project summary svg { flex: none; }
 .af-project-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 700; }
-.af-projects { position: fixed; z-index: 45; width: 220px; max-height: 60vh; overflow-y: auto; margin-top: 6px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); box-shadow: 0 12px 40px var(--overlay); }
-.af-sidebar .af-projects a { justify-content: flex-start; padding: 9px 12px; white-space: normal; overflow-wrap: anywhere; } .af-projects a[aria-current] { color: var(--accent-text); font-weight: 600; } .af-projects-all { margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px !important; }
-.af-sidebar:has(.af-project[open]) { z-index: 45; }
-@media (min-width: 768px) { html.af-nav-collapsed .af-nav-head { padding-inline: 0; font-size: 0; } html.af-nav-collapsed .af-project summary { justify-content: center; padding-inline: 0; border-color: transparent; } }
+.af-projects { position: absolute; z-index: 45; width: 240px; max-height: 60vh; overflow-y: auto; margin-top: 6px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); box-shadow: 0 12px 40px var(--overlay); }
+.af-projects a { border-radius: 8px; color: var(--text); font-size: 13px; text-decoration: none; padding: 9px 12px; white-space: normal; overflow-wrap: anywhere; } .af-projects a:hover { background: var(--surface); } .af-projects a[aria-current] { color: var(--accent-text); font-weight: 600; } .af-projects-all { margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px !important; }
+@media (min-width: 768px) { html.af-nav-collapsed .af-nav-head { padding-inline: 0; font-size: 0; } }
 
 /* ------------------------------------------------ pages of a project */
 .ops .card h2 { margin: 0; font-size: 17px; } .row-actions { white-space: nowrap; text-align: right; }

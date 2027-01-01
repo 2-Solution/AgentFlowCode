@@ -24,8 +24,8 @@ public sealed class DesignerTests(RunningApp app) : BrowserTest(app)
     /// <summary>The canvas has fields of the same names, which go with it.</summary>
     private static async Task ShowFormsAsync(IPage page)
     {
-        await Button(page, "Structured forms").ClickAsync();
-        await Expect(Button(page, "Structured forms")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Button(page, "Table").ClickAsync();
+        await Expect(Button(page, "Table")).ToHaveAttributeAsync("aria-pressed", "true");
     }
 
     private static async Task ShowAllAsync(IPage page)

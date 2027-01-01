@@ -3,6 +3,7 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Application.WorkflowModeling
 @using AgentFlowCode.Web.Services
+@using AgentFlowCode.Web.Services.RunView
 @inject ApiClient Api
 @inject NavigationManager Navigation
 
@@ -17,8 +18,8 @@ else
             <Beside><span class="mono hint">v@(_workflow.Version)</span></Beside>
             <ChildContent>
             <div class="wf-tabs" role="group" aria-label="Editor">
-                <button class="btn btn-small @(_mode == EditorMode.Canvas ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Canvas)" @onclick="SwitchToCanvas">Canvas</button>
-                <button class="btn btn-small @(_mode == EditorMode.Forms ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Forms)" @onclick="SwitchToForms">Structured forms</button>
+                <button class="btn btn-small @(_mode == EditorMode.Canvas ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Canvas)" @onclick="SwitchToCanvas">Chart</button>
+                <button class="btn btn-small @(_mode == EditorMode.Forms ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Forms)" @onclick="SwitchToForms">Table</button>
                 <button class="btn btn-small @(_mode == EditorMode.Yaml ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Yaml)" @onclick="SwitchToYaml">YAML editor</button>
                 <button class="btn btn-small @(_mode == EditorMode.History ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.History)" @onclick="() => LeaveYaml(EditorMode.History)">History</button>
             </div>
@@ -87,12 +88,51 @@ else
                 <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor first.</p>
             </div>
         }
-        else if (_mode == EditorMode.Canvas)
+        else
         {
             <div class="wf-body wf-body-canvas">
                 <div class="wf-canvas">
+                    @if (_mode == EditorMode.Canvas)
+                    {
                     <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
                                     Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" OnUndo="Undo" />
+                    }
+                    else
+                    {
+                        <StepTable Rows="StepRows.Of(_spec)" SelectedId="@_canvasSelectedNode" OnSelect="@(id => OnCanvasNodeSelected(id == _canvasSelectedNode ? null : id))">
+                            <RowEnd Context="row">
+                                @if (_spec.Nodes.ToList().FindIndex(n => n.Id == row.Id) is >= 0 and var index)
+                                {
+                                    <button class="btn btn-small" title="Move up" aria-label="@($"Move {row.Title} up")" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">↑</button>
+                                    <button class="btn btn-small" title="Move down" aria-label="@($"Move {row.Title} down")" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">↓</button>
+                                    <button class="btn btn-small" title="Remove" aria-label="@($"Remove {row.Title}")" @onclick="() => RemoveNode(index)">×</button>
+                                }
+                            </RowEnd>
+                        </StepTable>
+                        <div class="step-foot">
+                            <select class="af-input" aria-label="Add a step behind the chosen one" value="" @onchange="e => AddStep((string)e.Value!)">
+                                <option value="">Add a step behind the chosen one…</option>
+                                @foreach (var type in StepCatalog.All)
+                                {
+                                    <option value="@type.Key">@type.Title</option>
+                                }
+                            </select>
+                            <details class="wf-edges">
+                                <summary>Connections (@_edges.Count)</summary>
+                                <ul class="mono">
+                                    @foreach (var edge in _edges)
+                                    {
+                                        <li>@edge.From -> @edge.To @(edge.IsLoop ? $"(loop: {edge.Label})" : edge.Label is null ? string.Empty : $"({edge.Label})")
+                                            @if (edge.Kind != WorkflowEdgeKind.Branch)
+                                            {
+                                                <button class="btn btn-small" aria-label="@($"Remove the connection from {edge.From} to {edge.To}")" title="Remove" @onclick="() => RemoveEdge(edge)">×</button>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            </details>
+                        </div>
+                    }
                 </div>
                 <aside class="wf-panel" aria-label="Details">
                     @if (_canvasSelectedNode is null)
@@ -111,65 +151,6 @@ else
                         @NodeFields(_selectedNode)
                     }
                 </aside>
-            </div>
-        }
-        else
-        {
-            <div class="wf-body wf-body-forms">
-                <div class="wf-panel">
-                    @WorkflowFields(_spec)
-                </div>
-                <div class="wf-panel">
-                    <div class="section-label">Nodes (in the order they run)</div>
-                    <table class="af-table">
-                        <tbody>
-                        @for (var i = 0; i < _spec.Nodes.Count; i++)
-                        {
-                            var index = i;
-                            var node = _spec.Nodes[i];
-                            <tr class="is-clickable @(index == _selectedNodeIndex ? "is-active" : "")" @onclick="() => SelectNode(index)">
-                                <td>
-                                    @* For the keyboard; its click reaches the row. *@
-                                    <button class="btn btn-small" aria-pressed="@(index == _selectedNodeIndex ? "true" : "false")">@node.Id</button>
-                                </td>
-                                <td><StepIcon Type="@StepCatalog.TypeOf(node)?.Key" Size="14" /> @node.Role / <span class="mono">@node.Harness</span> <ActorMark Kind="AgentFlowCode.Web.Services.RunView.StepActors.Of(node)" /></td>
-                                <td @onclick:stopPropagation="true">
-                                    <button class="btn btn-small" title="Move up" aria-label="Move up" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">↑</button>
-                                    <button class="btn btn-small" title="Move down" aria-label="Move down" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">↓</button>
-                                    <button class="btn btn-small" title="Remove" aria-label="Remove" @onclick="() => RemoveNode(index)">×</button>
-                                </td>
-                            </tr>
-                        }
-                        </tbody>
-                    </table>
-                    <select class="af-input" aria-label="Add a step behind the chosen one" value="" @onchange="e => AddStep((string)e.Value!)">
-                        <option value="">Add a step behind the chosen one…</option>
-                        @foreach (var type in StepCatalog.All)
-                        {
-                            <option value="@type.Key">@type.Title</option>
-                        }
-                    </select>
-                    <details class="wf-edges">
-                        <summary>Connections (@_edges.Count)</summary>
-                        <ul class="mono">
-                            @foreach (var edge in _edges)
-                            {
-                                <li>@edge.From -> @edge.To @(edge.IsLoop ? $"(loop: {edge.Label})" : edge.Label is null ? string.Empty : $"({edge.Label})")
-                                    @if (edge.Kind != WorkflowEdgeKind.Branch)
-                                    {
-                                        <button class="btn btn-small" aria-label="@($"Remove the connection from {edge.From} to {edge.To}")" title="Remove" @onclick="() => RemoveEdge(edge)">×</button>
-                                    }
-                                </li>
-                            }
-                        </ul>
-                    </details>
-                </div>
-                <div class="wf-panel">
-                    @if (_selectedNode is not null)
-                    {
-                        @NodeFields(_selectedNode)
-                    }
-                </div>
             </div>
         }
     </div>
@@ -649,7 +630,7 @@ else
         if (_mode == EditorMode.Yaml && _yamlTyped)
         {
             _notice = null;
-            _errors = ["Save the YAML first: canvas and forms do not show your typed changes yet."];
+            _errors = ["Save the YAML first: chart and table do not show your typed changes yet."];
             return;
         }
 
@@ -807,6 +788,7 @@ else
 
         WorkflowCanvasOps.RemoveNode(_spec, _spec.Nodes[index].Id);
         SelectNode(-1);
+        _canvasSelectedNode = null;
     }
 
     private void MoveNode(int index, int delta)

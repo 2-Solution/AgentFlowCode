@@ -46,3 +46,18 @@ served.
   canvas.
 - Before updating Z.Blazor.Diagrams, check that `_content/Z.Blazor.Diagrams/`
   `script.js` is served.
+
+## Update: chart or table (issue #93)
+
+A run is seen as a chart or as a table; the last choice is kept in the
+browser, and a phone starts with the table. The table has a row for each
+step, and what happened in a step stands in its row, by round: it replaces
+the list "Live activity" below the canvas. Steps at work are open by
+themselves. The page fills the window and does not scroll; a long table
+scrolls in itself. Where the panel of the step has no room beside the
+others, it is a view of its own ("Step"), as are the items of a run over a
+backlog ("Items").
+
+The designer ("Chart" and "Table" instead of "Canvas" and "Structured
+forms") and the preview of a derived workflow use the same rows
+(`StepRows`), with the next step and the way back in place of the times.

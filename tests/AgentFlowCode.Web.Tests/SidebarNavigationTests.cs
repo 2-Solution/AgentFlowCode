@@ -59,7 +59,8 @@ public sealed class SidebarNavigationTests : IDisposable
         cut.FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(
             ["Dashboard", "Overview", "Backlog", "Repositories", "Pull requests", "Stages", "Runs"]);
         cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
-        cut.Find(".af-project summary").TextContent.ShouldContain("Shop");
+        cut.Find(".af-top .af-project summary").TextContent.ShouldContain("Shop");
+        cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty(); // Chosen in the header only (issue #109).
         cut.Find(".af-sidebar-footer a").GetAttribute("href").ShouldBe($"projects/{Shop}/settings"); // At the very bottom (issue #97).
         cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog", "tasks"]);
     }
@@ -71,6 +72,7 @@ public sealed class SidebarNavigationTests : IDisposable
         this.RenderLayout().FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(["Create a project"]);
 
         this.backend.Answers.Remove("GET api/projects");
+        this.context.DisposeComponentsAsync().GetAwaiter().GetResult(); // One page has one header.
         this.RenderLayout().FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBeEmpty();
     }
 
@@ -93,7 +95,8 @@ public sealed class SidebarNavigationTests : IDisposable
         entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Projects", "Project settings", "Connected repositories", "Connected backlogs", "Stages", "Workflows", "Resources", "Stage types", "AI"]);
         entries[0].GetAttribute("title")!.ShouldStartWith("Back to ");
         cut.Find(".af-nav > a.active").GetAttribute("title").ShouldBe(chosen);
-        cut.FindAll(".af-project").ShouldBeEmpty();
+        cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty();
+        cut.Find(".af-top .af-projects a").GetAttribute("href").ShouldStartWith($"projects/{Blog}/settings"); // Who sets something up goes on with that.
         cut.Find(".af-sidebar-footer a").ClassList.ShouldContain("active");
     }
 

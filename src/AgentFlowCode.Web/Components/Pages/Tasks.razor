@@ -10,7 +10,7 @@
 
 <PageTitle>Runs</PageTitle>
 <div class="ops is-wide">
-<PageHead Title="Runs" Note="@(ProjectId is null ? "All projects" : Project?.Name)">
+<PageHead Title="Runs" Note="@(ProjectId is null ? "All projects" : null)">
     @if (_list?.All > 0)
     {
         <input class="af-input" type="search" placeholder="Search" aria-label="Search runs" value="@_view.Search" @oninput="e => ShowAsync(_view with { Search = Value(e) })" />

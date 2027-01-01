@@ -24,3 +24,11 @@ about a project stood on one long page: repositories, backlogs, items, stages, r
 
 - Rules for which workflow a ticket gets are settings; the backlog page only links to them.
 - A page reads only what it shows, so a tracker that is away no longer slows the repositories.
+
+## Update: the project is chosen in the header (issue #109)
+
+The header of every page starts with the project, and only there it is
+changed. The menu shows the pages of that project without offering the
+choice. Changing it keeps the kind of page; who sets something up stays in
+the configuration. `ProjectMenu` loads the projects and hands the choice to
+the header as a section ("project").
