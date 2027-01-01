@@ -18,12 +18,20 @@
     <div class="canvas-view-controls" role="group" aria-label="Canvas view controls">
         <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
         <button type="button" class="btn btn-small" @onclick="ZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
-        <button type="button" class="btn btn-small" @onclick="Fit" title="Fit the whole workflow to the view (0)" aria-label="Fit to view">Fit</button>
+        <button type="button" class="btn btn-small" @onclick="Fit" title="Show the whole workflow (0)" aria-label="Show the whole workflow">Show all</button>
+        <button type="button" class="btn btn-small" @onclick="() => _host?.Standard()" title="Back to the standard zoom">Standard zoom</button>
+        <button type="button" class="btn btn-small" @onclick="ZoomToSelection" disabled="@(_selection.Count == 0)" title="Zoom to the selected steps (Z)">Zoom to selection</button>
+        <button type="button" class="btn btn-small @(_selectArea ? "btn-primary" : "")" aria-pressed="@(_selectArea ? "true" : "false")" @onclick="() => _selectArea = !_selectArea"
+                title="Draw a frame around steps to select them. Without this tool: hold Shift and drag. Ctrl or Shift and click adds or removes one step.">Select area</button>
         <button type="button" class="btn btn-small" @onclick="AutoLayoutAsync" title="Place every card automatically and forget where cards were moved">Auto layout</button>
     </div>
     @if (_pendingFrom is not null)
     {
         <span class="hint">Connecting from "@_pendingFrom" — click the target node (Escape cancels).</span>
+    }
+    else if (_selection.Count > 1)
+    {
+        <span class="hint">@_selection.Count steps selected</span>
     }
     @if (_message is not null)
     {
@@ -33,8 +41,9 @@
 
 <div class="canvas-surface" tabindex="0" @onkeydown="OnSurfaceKeyDown">
     <FlowCanvasHost @ref="_host" Diagram="_diagram" NodeActions="_actions"
-                    OnNodeClicked="OnNodeClicked" OnNodeClickedDirect="OnNodeClickDirect" OnNodeDragged="OnNodeDragged"
-                    AriaLabel="Workflow canvas. Plus and minus zoom, arrow keys pan, 0 fits the view. Drag a card to move it." />
+                    Selection="_selection" SelectionChanged="OnSelectionChanged" SelectArea="_selectArea"
+                    OnNodeClicked="OnNodeClicked" OnNodeDragged="OnNodeDragged"
+                    AriaLabel="Workflow canvas. Plus and minus zoom, arrow keys pan, 0 shows the whole workflow, Z zooms to the selected steps. Drag a card to move it, hold Shift and drag to select several." />
 </div>
 
 @code {
@@ -61,7 +70,12 @@
     private string _builtFor = "";
     private string? _pendingFrom;
     private string? _message;
-    private string? _selectedNode;
+    private IReadOnlyList<string> _selection = [];
+    private string? _seenSelected;
+    private bool _selectArea;
+
+    /// <summary>The step the form shows: the one picked last.</summary>
+    private string? Primary => _selection.Count > 0 ? _selection[^1] : null;
     private CanvasNodeActions _actions = null!;
 
     /// <summary>The saved moves of the cards (ADR 0032); null places all automatically.</summary>
@@ -84,6 +98,7 @@
         _actions = new CanvasNodeActions(OnNodeAction);
         _appliedLayout = Layout;
         _moved = Layout is null ? [] : new Dictionary<string, double[]>(Layout);
+        SyncSelection();
         Recompute();
         _diagram = BuildDiagram();
     }
@@ -96,8 +111,8 @@
             _moved = new Dictionary<string, double[]>(Layout);
         }
 
-        Recompute();
         SyncSelection();
+        Recompute();
         PlaceCards();
     }
 
@@ -158,18 +173,6 @@
 
         diagram.RegisterComponent<CanvasNodeModel, EditorNodeWidget>(replace: true);
 
-        // Selection goes through the library's API (Selected has an
-        // internal setter); applied once the diagram is complete.
-        var selectedId = SelectedNodeId ?? _selectedNode;
-        if (selectedId is not null)
-        {
-            var selected = diagram.Nodes.OfType<CanvasNodeModel>().FirstOrDefault(n => n.Id == selectedId);
-            if (selected is not null)
-            {
-                diagram.SelectModel(selected, unselectOthers: true);
-            }
-        }
-
         return diagram;
     }
 
@@ -202,30 +205,41 @@
         });
     }
 
+    /// <summary>Takes over a step the page selected; our own choice comes back as the same id.</summary>
     private void SyncSelection()
     {
-        var selected = SelectedNodeId ?? _selectedNode;
-        if (_diagram is not { } diagram)
+        if (SelectedNodeId == _seenSelected)
         {
             return;
         }
 
-        foreach (var node in diagram.Nodes.OfType<CanvasNodeModel>())
+        _seenSelected = SelectedNodeId;
+        if (SelectedNodeId is null)
         {
-            var shouldBeSelected = node.Id == selected;
-            if (node.Selected != shouldBeSelected)
-            {
-                if (shouldBeSelected)
-                {
-                    diagram.SelectModel(node, unselectOthers: true);
-                }
-                else
-                {
-                    diagram.UnselectModel(node);
-                }
-            }
+            _selection = [];
+        }
+        else if (!_selection.Contains(SelectedNodeId))
+        {
+            _selection = [SelectedNodeId];
         }
     }
+
+    private async Task OnSelectionChanged(IReadOnlyList<string> ids)
+    {
+        if (_pendingFrom is not null)
+        {
+            return; // This click names the target of a connection.
+        }
+
+        var before = Primary;
+        _selection = ids;
+        if (Primary != before)
+        {
+            await SelectedNodeIdChanged.InvokeAsync(Primary);
+        }
+    }
+
+    private void ZoomToSelection() => _host?.ZoomTo(_selection);
 
     // --------------------------------------------------- pointer / clicks
 
@@ -233,19 +247,21 @@
     /// A click on a card (the library's click event: a press that did not
     /// move): complete a pending connection or select the node.
     /// </summary>
-    private void OnNodeClicked(CanvasNodeModel node) => _ = OnNodeClick(node.Id);
-
-    /// <summary>Test seam: the same handler, callable without pointer events.</summary>
-    public void OnNodeClickDirect(CanvasNodeModel node) => _ = OnNodeClick(node.Id);
+    private Task OnNodeClicked(CanvasNodeModel node) => OnNodeClick(node.Id);
 
     private async Task OnNodeDragged(CanvasNodeModel node)
     {
-        var at = _layout.Positions[node.Id];
-        _moved[node.Id] =
-        [
-            Math.Round((node.Position.X - at.Left) / GraphLayout.ColumnGap, 3),
-            Math.Round((node.Position.Y - at.Top) / GraphLayout.RowGap, 3),
-        ];
+        // The selected cards move together.
+        foreach (var moved in _diagram!.Nodes.OfType<CanvasNodeModel>().Where(n => n == node || _selection.Contains(n.Id)))
+        {
+            var at = _layout.Positions[moved.Id];
+            _moved[moved.Id] =
+            [
+                Math.Round((moved.Position.X - at.Left) / GraphLayout.ColumnGap, 3),
+                Math.Round((moved.Position.Y - at.Top) / GraphLayout.RowGap, 3),
+            ];
+        }
+
         await OnLayoutChanged.InvokeAsync(new Dictionary<string, double[]>(_moved));
     }
 
@@ -279,7 +295,7 @@
     {
         _moved.Clear();
         PlaceCards();
-        _host?.Fit();
+        _host?.Standard();
         await OnLayoutChanged.InvokeAsync(new Dictionary<string, double[]>());
     }
 
@@ -297,11 +313,7 @@
     {
         WorkflowCanvasOps.RemoveNode(Spec, nodeId);
         _moved.Remove(nodeId);
-        if (_selectedNode == nodeId)
-        {
-            _selectedNode = null;
-            await SelectedNodeIdChanged.InvokeAsync(_selectedNode);
-        }
+        await OnSelectionChanged([.. _selection.Where(id => id != nodeId)]);
 
         Recompute();
         await NotifyChanged();
@@ -328,8 +340,6 @@
 
             return;
         }
-
-        await Select(nodeId);
     }
 
     private async Task ClearLoop(string fromId)
@@ -342,7 +352,7 @@
 
     private async Task Select(string nodeId)
     {
-        _selectedNode = nodeId;
+        _selection = [nodeId];
         await SelectedNodeIdChanged.InvokeAsync(nodeId);
     }
 
@@ -353,9 +363,21 @@
             _pendingFrom = null;
             _message = "Connection cancelled.";
         }
-        else if (args.Key == "Delete" && _selectedNode is { } selected)
+        else if (args.Key == "Escape")
         {
-            await RemoveNodeClicked(selected);
+            _selectArea = false;
+            await OnSelectionChanged([]);
+        }
+        else if (args.Key is "z" or "Z" && !args.CtrlKey && !args.MetaKey)
+        {
+            ZoomToSelection();
+        }
+        else if (args.Key == "Delete")
+        {
+            foreach (var selected in _selection)
+            {
+                await RemoveNodeClicked(selected);
+            }
         }
         // Zoom/pan keys are handled by the canvas host itself.
     }

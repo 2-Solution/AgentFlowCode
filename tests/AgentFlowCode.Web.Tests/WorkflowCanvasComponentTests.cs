@@ -259,6 +259,76 @@ public sealed class WorkflowCanvasInteractionTests
         saved.ShouldNotBeNull().ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Opens_AtTheStandardZoom_WhetherOrNotAllIsVisible(bool wide)
+    {
+        // Issue #31.
+        using var context = NewContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, wide ? WideSpec() : Spec()));
+
+        cut.FindComponent<FlowCanvasHost>().Instance.Scale.ShouldBe(CanvasCamera.StandardScale);
+    }
+
+    [Fact]
+    public void Selection_TakesSeveralSteps_AndTheViewZoomsToThem()
+    {
+        // Issue #31: Ctrl or Shift adds and removes, a plain click picks one.
+        using var context = NewContext();
+        string? shown = null;
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, WideSpec()).Add(p => p.SelectedNodeIdChanged, id => shown = id));
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        var nodes = host.Diagram.Nodes.ToList();
+        string[] Selected() => [.. host.Diagram.Nodes.Where(n => n.Selected).Select(n => n.Id)];
+        void Press(int index, bool ctrl = false) => cut.InvokeAsync(() =>
+        {
+            var e = Pointer(10, 10, ctrl);
+            host.Diagram.TriggerPointerDown(nodes[index], e);
+            host.Diagram.TriggerPointerUp(nodes[index], e);
+            host.Diagram.TriggerPointerClick(nodes[index], e);
+        });
+
+        cut.FindAll("button").Single(b => b.TextContent == "Zoom to selection").HasAttribute("disabled").ShouldBeTrue();
+        Press(0);
+        Press(1, ctrl: true);
+        Selected().ShouldBe(["n1", "n2"]);
+        shown.ShouldBe("n2");
+        cut.FindAll("button").Single(b => b.TextContent == "Zoom to selection").Click();
+        host.Scale.ShouldBeGreaterThan(CanvasCamera.StandardScale);
+
+        Press(1, ctrl: true);
+        Selected().ShouldBe(["n1"]);
+        Press(2);
+        Selected().ShouldBe(["n3"]);
+    }
+
+    [Fact]
+    public void SelectArea_SelectsTheStepsTheFrameTouches_WithoutPanning()
+    {
+        using var context = NewContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, WideSpec()));
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        cut.FindAll("button").Single(b => b.TextContent == "Select area").Click();
+        var (pan, second) = (host.Pan, host.Diagram.Nodes[1]);
+        var right = pan.X + ((second.Position.X + 20) * host.Scale);
+
+        cut.InvokeAsync(() =>
+        {
+            host.Diagram.TriggerPointerDown(null, Pointer(1, 1));
+            host.Diagram.TriggerPointerMove(null, Pointer(right, 530));
+            host.Diagram.TriggerPointerUp(null, Pointer(right, 530));
+            host.Diagram.TriggerPointerClick(null, Pointer(right, 530));
+        });
+
+        host.Diagram.Nodes.Where(n => n.Selected).Select(n => n.Id).ShouldBe(["n1", "n2"]);
+        host.Pan.ShouldBe(pan);
+    }
+
+    private static Blazor.Diagrams.Core.Events.PointerEventArgs Pointer(double x, double y, bool ctrl = false) =>
+        new(x, y, 0, 1, ctrl, false, false, 1, 1, 1, 0.5f, 0, 0, "mouse", true);
+
     [Fact]
     public void FitButton_WithoutViewportMeasurement_FitsTheGraph()
     {
@@ -271,7 +341,7 @@ public sealed class WorkflowCanvasInteractionTests
         // The camera math is pure; the host's Fit runs the same function
         // through the library's SetPan/SetZoom. Without a viewport
         // measurement it frames the graph at the fallback viewport size.
-        cut.FindAll("button").Single(b => b.TextContent == "Fit").Click();
+        cut.FindAll("button").Single(b => b.TextContent == "Show all").Click();
 
         cut.FindAll(".diagram-node").Count.ShouldBe(5);
     }

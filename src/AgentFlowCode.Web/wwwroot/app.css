@@ -736,3 +736,20 @@ textarea.af-input {
     margin-top: var(--space-4);
     padding-top: var(--space-2);
 }
+
+/* Selecting steps in the workflow designer (issue #31). */
+.canvas-frame {
+    position: absolute;
+    border: 1px dashed var(--accent);
+    background: var(--accent-soft);
+    pointer-events: none;
+}
+
+.flow-viewport.is-selecting,
+.flow-viewport.is-selecting:active {
+    cursor: crosshair;
+}
+
+tr.is-clickable {
+    cursor: pointer;
+}

@@ -134,12 +134,13 @@ else
                         {
                             var index = i;
                             var node = _spec.Nodes[i];
-                            <tr class="@(index == _selectedNodeIndex ? "is-active" : "")">
+                            <tr class="is-clickable @(index == _selectedNodeIndex ? "is-active" : "")" @onclick="() => SelectNode(index)">
                                 <td>
-                                    <button class="btn btn-small" @onclick="() => SelectNode(index)">@node.Id</button>
+                                    @* For the keyboard; its click reaches the row. *@
+                                    <button class="btn btn-small" aria-pressed="@(index == _selectedNodeIndex ? "true" : "false")">@node.Id</button>
                                 </td>
                                 <td>@node.Role / <span class="mono">@node.Harness</span></td>
-                                <td>
+                                <td @onclick:stopPropagation="true">
                                     <button class="btn btn-small" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">Up</button>
                                     <button class="btn btn-small" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">Down</button>
                                     <button class="btn btn-small" @onclick="() => RemoveNode(index)">Remove</button>

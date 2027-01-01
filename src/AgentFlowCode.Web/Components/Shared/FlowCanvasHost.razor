@@ -14,7 +14,7 @@
    diagram; the library owns background pan and node drag. A pan or zoom by
    the user holds the view until the focus moves to other cards. *@
 
-<div class="flow-viewport af-canvas-host @(_framing ? "is-framing" : "") @(_measuredWidth > 0 ? "" : "is-unframed")"
+<div class="flow-viewport af-canvas-host @(SelectArea ? "is-selecting" : "") @(_framing ? "is-framing" : "") @(_measuredWidth > 0 ? "" : "is-unframed")"
      @ref="_viewport" tabindex="0" role="application" aria-label="@AriaLabel" inert="@Locked" @onkeydown="OnKeyDown">
     @* Keyed: the library canvas subscribes to the diagram it first gets, so
        another diagram needs another canvas. *@
@@ -28,6 +28,10 @@
             }
         </CascadingValue>
     </CascadingValue>
+    @if (_frame is { } frame)
+    {
+        <div class="canvas-frame" style="@Css(frame)"></div>
+    }
 </div>
 
 @code {
@@ -36,7 +40,7 @@
 
     /// <summary>
     /// The cards the camera frames; it follows when they change. Null (the
-    /// editor and the preview) shows the whole graph instead.
+    /// editor) shows the graph at the standard zoom instead.
     /// </summary>
     [Parameter] public IReadOnlyList<string>? FocusNodeIds { get; set; }
 
@@ -55,6 +59,18 @@
     /// </summary>
     [Parameter] public Action<CanvasNodeModel>? OnNodeClickedDirect { get; set; }
 
+    /// <summary>
+    /// The selected cards, the last one picked at the end. Null (the run
+    /// view) leaves the selection to the library; otherwise Ctrl or Shift
+    /// add and remove cards, and a frame drawn with Shift selects.
+    /// </summary>
+    [Parameter] public IReadOnlyList<string>? Selection { get; set; }
+
+    [Parameter] public EventCallback<IReadOnlyList<string>> SelectionChanged { get; set; }
+
+    /// <summary>True while the selection tool is on: a drag on the ground draws a frame instead of panning.</summary>
+    [Parameter] public bool SelectArea { get; set; }
+
     /// <summary>Raised for a press on the empty ground.</summary>
     [Parameter] public EventCallback OnGroundClicked { get; set; }
 
@@ -66,7 +82,7 @@
 
     /// <summary>Accessible label of the focusable surface.</summary>
     [Parameter] public string AriaLabel { get; set; } =
-        "Workflow graph. Plus and minus zoom, arrow keys pan, 0 fits the view, F focuses the active node.";
+        "Workflow graph. Plus and minus zoom, arrow keys pan, 0 shows the whole workflow, F focuses the active node.";
 
     private const double KeyboardPan = 60;
     private const int FramingMs = 300;
@@ -92,6 +108,10 @@
     private double _pressX;
     private double _pressY;
     private bool _pressedMoved;
+    private bool _framingArea;
+    private bool _adds;
+    private (double Left, double Top) _origin;
+    private (double Left, double Top, double Width, double Height)? _frame;
 
     /// <summary>The measured viewport size (0 until the browser reports it).</summary>
     public double ViewportWidth => _measuredWidth;
@@ -110,6 +130,8 @@
     protected override void OnParametersSet()
     {
         var swapped = Wire();
+        Diagram.Options.AllowPanning = !SelectArea;
+        ApplySelection();
         var key = FocusNodeIds is null ? null : string.Join('|', FocusNodeIds);
         if (swapped && _focusKey is null && key is null && _wiredBefore)
         {
@@ -186,7 +208,85 @@
         _pressX = e.ClientX;
         _pressY = e.ClientY;
         _pressedMoved = false;
+        if (Selection is null || !_pressed)
+        {
+            return;
+        }
+
+        _adds = e.CtrlKey || e.ShiftKey;
+        _framingArea = model is null && (SelectArea || e.ShiftKey);
+        if (_framingArea)
+        {
+            _ = MeasureOriginAsync();
+        }
+
+        if (_pressedNode is { } node)
+        {
+            // A plain press on a selected card keeps the others, so that all
+            // of them can be dragged together.
+            SetSelection(_adds && Selection.Contains(node.Id) ? [.. Selection.Where(id => id != node.Id)]
+                : _adds || Selection.Contains(node.Id) ? [.. Selection.Where(id => id != node.Id), node.Id]
+                : [node.Id]);
+        }
+        else
+        {
+            ApplySelection(); // The library cleared it; panning keeps it.
+        }
     }
+
+    /// <summary>The page may have scrolled since the last measurement.</summary>
+    private async Task MeasureOriginAsync()
+    {
+        try
+        {
+            var rect = await JS.InvokeAsync<Blazor.Diagrams.Core.Geometry.Rectangle>("ZBlazorDiagrams.getBoundingClientRect", _viewport);
+            _origin = (rect.Left, rect.Top);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException)
+        {
+            // The browser page is gone.
+        }
+    }
+
+    private void SetSelection(IReadOnlyList<string> ids)
+    {
+        Selection = ids;
+        ApplySelection();
+        _ = InvokeAsync(() => SelectionChanged.InvokeAsync(ids));
+    }
+
+    /// <summary>Makes the cards show the selection, whatever the library made of a press.</summary>
+    private void ApplySelection()
+    {
+        if (Selection is null)
+        {
+            return;
+        }
+
+        foreach (var node in Diagram.Nodes)
+        {
+            if (Selection.Contains(node.Id) && !node.Selected)
+            {
+                Diagram.SelectModel(node, unselectOthers: false);
+            }
+            else if (!Selection.Contains(node.Id) && node.Selected)
+            {
+                Diagram.UnselectModel(node);
+            }
+        }
+    }
+
+    /// <summary>The cards a frame in viewport pixels touches.</summary>
+    private IEnumerable<string> CardsIn((double Left, double Top, double Width, double Height) frame)
+    {
+        var (left, top) = ((frame.Left - Diagram.Pan.X) / Diagram.Zoom, (frame.Top - Diagram.Pan.Y) / Diagram.Zoom);
+        var area = new Blazor.Diagrams.Core.Geometry.Rectangle(
+            left, top, left + (frame.Width / Diagram.Zoom), top + (frame.Height / Diagram.Zoom));
+        return Diagram.Nodes.Where(n => n.GetBounds() is { } box && box.Intersects(area)).Select(n => n.Id);
+    }
+
+    private static string Css((double Left, double Top, double Width, double Height) frame) =>
+        FormattableString.Invariant($"left:{frame.Left:0.#}px;top:{frame.Top:0.#}px;width:{frame.Width:0.#}px;height:{frame.Height:0.#}px");
 
     private void OnPointerMove(Blazor.Diagrams.Core.Models.Base.Model? model, Blazor.Diagrams.Core.Events.PointerEventArgs e)
     {
@@ -196,11 +296,27 @@
         {
             _pressedMoved = true;
         }
+
+        if (_pressed && _framingArea && _pressedMoved)
+        {
+            _frame = (Math.Min(_pressX, e.ClientX) - _origin.Left, Math.Min(_pressY, e.ClientY) - _origin.Top, Math.Abs(dx), Math.Abs(dy));
+            _ = InvokeAsync(StateHasChanged);
+        }
     }
 
     private void OnPointerUp(Blazor.Diagrams.Core.Models.Base.Model? model, Blazor.Diagrams.Core.Events.PointerEventArgs e)
     {
         _pressed = false;
+        _framingArea = false;
+        if (_frame is { } frame)
+        {
+            _frame = null;
+            var touched = CardsIn(frame).ToList();
+            SetSelection(_adds ? [.. Selection!.Except(touched), .. touched] : touched);
+            _ = InvokeAsync(StateHasChanged);
+            return;
+        }
+
         if (_pressedMoved && _pressedNode is { } dragged)
         {
             _userMoved = true;
@@ -214,6 +330,11 @@
         {
             _pressedMoved = false;
             return;
+        }
+
+        if (Selection is not null && !_adds)
+        {
+            SetSelection(model is CanvasNodeModel only ? [only.Id] : []);
         }
 
         if (model is CanvasNodeModel node)
@@ -233,6 +354,24 @@
     }
 
     // ------------------------------------------------------------- camera
+
+    /// <summary>Back to the standard zoom.</summary>
+    public void Standard() => FocusActive();
+
+    /// <summary>Zooms to some cards and stays there.</summary>
+    public void ZoomTo(IReadOnlyList<string> ids)
+    {
+        if (Bounds(ids) is not { } group)
+        {
+            return;
+        }
+
+        var (width, height) = CanvasCamera.Viewport(_measuredWidth, _measuredHeight);
+        var (panX, panY, zoom) = CanvasCamera.FitAll(group, width, height, CanvasCamera.MaxSelectionScale);
+        Apply(panX, panY, zoom);
+        _userMoved = true;
+        _ = AnimateAsync();
+    }
 
     /// <summary>Shows the whole graph and keeps it until the focus moves on.</summary>
     public void Fit()
@@ -268,8 +407,8 @@
 
         var (width, height) = CanvasCamera.Viewport(_measuredWidth, _measuredHeight);
         var group = _showsAll || FocusNodeIds is null ? null : Bounds(FocusNodeIds);
-        var (panX, panY, zoom) = group is null
-            ? CanvasCamera.FitAll(all, width, height)
+        var (panX, panY, zoom) = FocusNodeIds is null && !_showsAll ? CanvasCamera.Standard(all, width, height)
+            : group is null ? CanvasCamera.FitAll(all, width, height)
             : CanvasCamera.Spotlight(all, group, width, height);
         Apply(panX, panY, zoom);
         if (animated && _measuredWidth > 0)
