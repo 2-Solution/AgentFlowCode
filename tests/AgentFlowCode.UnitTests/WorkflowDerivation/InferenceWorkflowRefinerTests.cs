@@ -128,6 +128,42 @@ public sealed class InferenceWorkflowRefinerTests
         captured.ShouldContain("\"max_tokens\":4096");
     }
 
+    [Fact]
+    public async Task RefineAsync_WithApiKeyEnvVar_SendsBearerHeaderFromTheEnvironment()
+    {
+        // ADR 0012: the key lives in the env var NAMED by the system row.
+        Environment.SetEnvironmentVariable("AF_TEST_REFINER_KEY", "test-key-value");
+        try
+        {
+            var clients = new FakeInferenceClientFactory(new HeaderHandler(
+                header => header.ShouldStartWith("Bearer "),
+                ChatCompletion("this is not yaml: [")));
+            var refiner = new InferenceWorkflowRefiner(
+                new DefaultInferenceRegistry("AF_TEST_REFINER_KEY"), clients);
+
+            await refiner.RefineAsync(Draft, []);
+
+            clients.Calls.ShouldBe(1);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AF_TEST_REFINER_KEY", null);
+        }
+    }
+
+    [Fact]
+    public async Task RefineAsync_WithMissingApiKeyEnvVar_DegradesToNullWithoutACall()
+    {
+        Environment.SetEnvironmentVariable("AF_TEST_REFINER_MISSING", null);
+        var clients = new FakeInferenceClientFactory(new ChatHandler(ChatCompletion("x")));
+        var refiner = new InferenceWorkflowRefiner(
+            new DefaultInferenceRegistry("AF_TEST_REFINER_MISSING"), clients);
+
+        var result = await refiner.RefineAsync(Draft, []);
+
+        result.ShouldBeNull();
+    }
+
     private static string ChatCompletion(string content)
     {
         var payload = new
@@ -140,20 +176,26 @@ public sealed class InferenceWorkflowRefinerTests
     /// <summary>Registry with one default system pointing at a local endpoint.</summary>
     private sealed class DefaultInferenceRegistry : IInferenceSystemRegistry
     {
-        private static readonly InferenceSystem System = new()
+        private readonly InferenceSystem system;
+
+        public DefaultInferenceRegistry(string? apiKeyEnvVar = null)
         {
-            Name = "local-llm",
-            BaseUrl = "http://localhost:9999/v1",
-            DefaultModel = "test-model",
-            IsDefault = true,
-        };
+            this.system = new InferenceSystem
+            {
+                Name = "local-llm",
+                BaseUrl = "http://localhost:9999/v1",
+                DefaultModel = "test-model",
+                ApiKeyEnvVar = apiKeyEnvVar,
+                IsDefault = true,
+            };
+        }
 
         public Task<IReadOnlyDictionary<string, InferenceSystem>> LoadAllAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<string, InferenceSystem>>(
-                new Dictionary<string, InferenceSystem> { [System.Name] = System });
+                new Dictionary<string, InferenceSystem> { [this.system.Name] = this.system });
 
         public Task<InferenceSystem?> GetDefaultAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<InferenceSystem?>(System);
+            Task.FromResult<InferenceSystem?>(this.system);
     }
 
     /// <summary>Client factory over a fake message handler that answers chat completions.</summary>
@@ -192,6 +234,20 @@ public sealed class InferenceWorkflowRefinerTests
                 Content = new StringContent(response, Encoding.UTF8, "application/json"),
             };
             return answer;
+        }
+    }
+
+    private sealed class HeaderHandler(Action<string> assertAuth, string response) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            assertAuth(request.Headers.Authorization?.ToString() ?? string.Empty);
+            var answer = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(response, Encoding.UTF8, "application/json"),
+            };
+            return Task.FromResult(answer);
         }
     }
 }

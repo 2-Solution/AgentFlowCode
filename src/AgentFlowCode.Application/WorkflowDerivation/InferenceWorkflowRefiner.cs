@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Application.WorkflowDerivation;
 
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using AgentFlowCode.Application.Execution;
@@ -76,6 +77,20 @@ public sealed class InferenceWorkflowRefiner(
                     },
                 }), Encoding.UTF8, "application/json"),
             };
+
+            // Same key handling as InferenceAgentExecutor (ADR 0012): the
+            // key lives in the environment variable NAMED by the system
+            // row, never stored anywhere else.
+            if (system.ApiKeyEnvVar is { } apiKeyEnvVar)
+            {
+                var apiKey = Environment.GetEnvironmentVariable(apiKeyEnvVar);
+                if (string.IsNullOrEmpty(apiKey))
+                {
+                    return null;
+                }
+
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            }
 
             using var response = await client.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
