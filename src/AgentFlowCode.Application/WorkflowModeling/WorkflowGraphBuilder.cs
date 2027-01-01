@@ -83,7 +83,10 @@ public static class WorkflowGraphBuilder
                 Enum.Parse<Domain.QuestionMode>(action.Question.Mode, ignoreCase: true),
                 action.Question.LoopChoice,
                 action.Question.LoopTarget,
-                action.Question.MaxLoops));
+                action.Question.MaxLoops,
+                action.Question.Recommended,
+                action.Question.AllowFreeText,
+                action.Question.AgentChoices));
 
             if (action.Question.LoopChoice is not null && action.Question.LoopTarget is not null)
             {
@@ -102,7 +105,8 @@ public static class WorkflowGraphBuilder
         action.Agent.Harness,
         HasQuestion: action.Question is not null,
         IsParallel: false,
-        IsFreeTextQuestion: action.Question?.IsFreeText ?? false);
+        IsFreeTextQuestion: action.Question is { IsFreeText: true, AgentChoices: false },
+        AllowsFreeText: action.Question is { AllowFreeText: true });
 
     /// <summary>All agent actions of the model: the top-level ones plus every parallel branch member.</summary>
     private static IEnumerable<WorkflowAction> EnumerateActions(WorkflowDefinitionModel model)

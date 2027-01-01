@@ -290,14 +290,15 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients)
         InferenceResolution? inference)
     {
         var agent = action.Agent!;
+        var proposesChoices = action.Question?.AgentChoices ?? false;
         if (IsStub(agent.Harness))
         {
-            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness);
+            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices);
         }
 
         var system = ResolveSystem(action, model, inference);
         return new InferenceAgentExecutor(
-            action.Id, agent.Role, agent.Harness, system, inferenceClients.Create(system));
+            action.Id, agent.Role, agent.Harness, system, inferenceClients.Create(system), proposesChoices);
     }
 
     private static bool IsStub(string harness) =>

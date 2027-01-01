@@ -134,6 +134,19 @@ shows an answer field instead of choice buttons.
       mode: ask
 ```
 
+The default question shape is a **choice question with a recommendation**
+(ADR 0029): the workflow names the answer the agent recommends and may accept
+a typed fallback.
+
+```yaml
+    question:
+      prompt: How should billing stay reversible?
+      choices: [soft-delete, feature-flag, hard-delete]
+      recommended: soft-delete
+      freeText: true
+      mode: ask
+```
+
 See `docs/adr/0002-declarative-yaml-format.md` for the format and the loader,
 and `.claude/skills/workflow-yaml` for authoring rules.
 

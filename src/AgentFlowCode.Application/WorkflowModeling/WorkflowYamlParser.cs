@@ -60,6 +60,14 @@ public static class WorkflowYaml
         [YamlMember(Alias = "default")] public string? Default { get; set; }
         [YamlMember(Alias = "mode")] public string? Mode { get; set; }
         [YamlMember(Alias = "loop")] public LoopDto? Loop { get; set; }
+
+        /// <summary>Choice the agent recommends (ADR 0029); must be a declared choice.</summary>
+        [YamlMember(Alias = "recommended")] public string? Recommended { get; set; }
+
+        /// <summary>True when the choice question also accepts a typed free-text answer (ADR 0029).</summary>
+        [YamlMember(Alias = "freeText")] public bool? FreeText { get; set; }
+
+ public bool? AgentChoices { get; set; }
     }
 
     public sealed class LoopDto
@@ -364,6 +372,39 @@ public sealed class WorkflowYamlParser
             return null;
         }
 
+        // Recommended choice (ADR 0029): the workflow author states which
+        // answer the agent recommends; it must be one of the declared
+        // choices, and a free-text question has no choice to recommend.
+        var recommended = OptionalText(dto.Recommended, $"action '{actionId}'.question.recommended", errors);
+        if (recommended is not null)
+        {
+            if (choices is null)
+            {
+                errors.Add($"action '{actionId}'.question.recommended is only valid for a question with choices; a free-text question has no choice to recommend.");
+            }
+            else if (!choices.Contains(recommended, StringComparer.OrdinalIgnoreCase))
+            {
+                errors.Add($"action '{actionId}'.question.recommended '{recommended}' is not in choices.");
+            }
+        }
+
+        // Free-text fallback (ADR 0029): a choice question may still be
+        // answerable as typed text; a question without choices is free text
+        // already, so the flag adds nothing there.
+        var allowFreeText = dto.FreeText ?? false;
+        var agentChoices = dto.AgentChoices ?? false;
+        if (agentChoices && dto.Loop is not null)
+        {
+            // The loop is bound to a declared choice, which the agent's own
+            // options replace.
+            errors.Add($"action '{actionId}'.question.agentChoices cannot be combined with question.loop.");
+        }
+
+        if (allowFreeText && choices is null && !agentChoices)
+        {
+            errors.Add($"action '{actionId}'.question.freeText is only valid for a question with choices; a free-text question accepts typed answers anyway.");
+        }
+
         return new QuestionSpec(
             prompt ?? "?",
             choices ?? [],
@@ -371,7 +412,10 @@ public sealed class WorkflowYamlParser
             modeText,
             loopChoice,
             loopTarget,
-            maxLoops);
+            maxLoops,
+            recommended,
+            allowFreeText,
+            agentChoices);
     }
 
     private static string? RequireText(string? value, string field, List<string> errors)

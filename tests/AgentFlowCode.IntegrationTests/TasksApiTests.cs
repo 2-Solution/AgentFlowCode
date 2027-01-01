@@ -90,14 +90,15 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
     // ------------------------------------------------------ free text (ADR 0024)
 
     [Fact]
-    public async Task AnswerQuestion_FreeTextQuestion_AcceptsTheTypedAnswer()
+    public async Task AnswerQuestion_AgentOptions_AcceptsTheTypedAnswer()
     {
         var client = this.factory.CreateClient();
         var created = await this.CreateTaskAsync(client, SampleWorkflows.AgentFlowDefault);
 
         var waiting = await this.WaitForAsync(client, created, run => run.State == "WaitingForUser");
         var question = waiting.Questions.Single(q => q.Answer is null);
-        question.Choices.ShouldBeEmpty();
+        // The agent proposed the options itself (ADR 0029); typing stays possible.
+        question.Choices.Length.ShouldBe(3);
 
         var response = await client.PostAsJsonAsync(
             $"/api/tasks/{created.Task.Id}/runs/{created.RunId}/questions/{question.Id}/answer",
@@ -154,7 +155,8 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
         // Backward compatibility: the choice field answers choice questions
         // only; a free-text question needs the answer field (ADR 0024).
         var client = this.factory.CreateClient();
-        var created = await this.CreateTaskAsync(client, SampleWorkflows.AgentFlowDefault);
+        var created = await this.CreateTaskAsync(client, SampleWorkflows.AgentFlowDefault
+            .Replace("agentChoices: true", string.Empty).Replace("freeText: true", string.Empty));
 
         var waiting = await this.WaitForAsync(client, created, run => run.State == "WaitingForUser");
         var question = waiting.Questions.Single(q => q.Answer is null);

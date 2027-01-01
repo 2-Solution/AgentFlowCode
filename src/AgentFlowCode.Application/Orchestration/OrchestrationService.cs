@@ -1,6 +1,7 @@
 namespace AgentFlowCode.Application.Orchestration;
 
 using System.Collections.Concurrent;
+using System.Text.Json;
 using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.WorkflowModeling;
@@ -114,29 +115,31 @@ public sealed class OrchestrationService(
                 throw new InvalidOperationException($"Question '{questionId}' is not the open question of run '{runId}'.");
             }
 
-            var spec = context.Graph.FindQuestion(question.NodeId)
-                ?? throw new InvalidOperationException($"No question spec for node '{question.NodeId}'.");
+            // The stored question decides, not the workflow: its choices may
+            // be the agent's own (ADR 0029).
+            var choices = JsonSerializer.Deserialize<IReadOnlyList<string>>(question.ChoicesJson) ?? [];
 
-            // Choice questions validate the pick; free-text questions take
-            // the typed answer (trimmed, non-empty, capped — ADR 0024).
-            if (spec.IsFreeText)
+            if (choices.Count == 0)
             {
-                answer = answer.Trim();
-                if (answer.Length == 0)
-                {
-                    throw new InvalidQuestionAnswerException("A free-text answer must not be empty.");
-                }
-
-                if (answer.Length > InvalidQuestionAnswerException.MaxLength)
-                {
-                    throw new InvalidQuestionAnswerException(
-                        $"A free-text answer must be at most {InvalidQuestionAnswerException.MaxLength} characters.");
-                }
+                // Free-text question (ADR 0024): the typed answer, trimmed,
+                // non-empty and capped.
+                answer = ValidateFreeText(answer);
             }
-            else if (!spec.Choices.Contains(answer, StringComparer.OrdinalIgnoreCase))
+            else if (choices.Contains(answer, StringComparer.OrdinalIgnoreCase))
+            {
+                // A declared choice; compare against the declared spelling.
+                answer = choices.First(c => string.Equals(c, answer, StringComparison.OrdinalIgnoreCase));
+            }
+            else if (question.AllowFreeText)
+            {
+                // Choice question with free-text fallback (ADR 0029): the
+                // answer is not a choice, so it is the typed fallback.
+                answer = ValidateFreeText(answer);
+            }
+            else
             {
                 throw new InvalidQuestionChoiceException(
-                    $"Choice '{answer}' is not allowed; allowed: {string.Join(", ", spec.Choices)}.");
+                    $"Choice '{answer}' is not allowed; allowed: {string.Join(", ", choices)}.");
             }
 
             var request = context.PendingRequest;
@@ -324,23 +327,34 @@ public sealed class OrchestrationService(
         try
         {
             var node = RequireNode(context, nodeId);
-            var openQuestions = context.Run.Questions.Count(q => q.NodeId == nodeId && q.Answer is null);
             var asked = context.Run.Questions.Count(q => q.NodeId == nodeId);
 
             var mode = spec.Mode;
-            var maxLoopsReached = asked >= spec.MaxLoops;
+            // Only the question's own loop is bounded here. A question that is
+            // asked again because a later node looped back (the architect after
+            // "revise") must reach the user again.
+            var maxLoopsReached = spec.LoopChoice is not null && asked >= spec.MaxLoops;
+            var proposal = request.Request.TryGetDataAs<FlowMessage>(out var message) ? message.Proposal : null;
+            var choices = proposal?.Choices.Select(c => c.Label).ToList() ?? spec.Choices;
             // Free-text questions (ADR 0024) have no default to answer with,
             // so they always wait for a human regardless of mode/maxLoops
             // (the parser already rejects auto mode for them).
-            var autoAnswer = !spec.IsFreeText && (mode == QuestionMode.Auto || maxLoopsReached);
+            var autoAnswer = choices.Count > 0 && (mode == QuestionMode.Auto || maxLoopsReached);
 
             var question = new AgentQuestion
             {
                 RunId = context.Run.Id,
                 NodeId = nodeId,
-                Prompt = spec.Prompt,
-                ChoicesJson = System.Text.Json.JsonSerializer.Serialize(spec.Choices),
+                Prompt = proposal?.Question ?? spec.Prompt,
+                ChoicesJson = JsonSerializer.Serialize(choices),
+                ChoiceDetailsJson = proposal is null
+                    ? null
+                    : JsonSerializer.Serialize(proposal.Choices
+                        .Where(c => c.Detail is not null)
+                        .ToDictionary(c => c.Label, c => c.Detail)),
                 Mode = mode,
+                RecommendedChoice = proposal is null ? spec.RecommendedChoice : proposal.Recommended,
+                AllowFreeText = spec.AllowFreeText,
             };
             context.Run.Questions.Add(question);
             context.Run.CurrentNodeId = nodeId;
@@ -350,20 +364,8 @@ public sealed class OrchestrationService(
                 var reason = maxLoopsReached && mode != QuestionMode.Auto
                     ? $" (max loops of {spec.MaxLoops} reached, answered with default)"
                     : string.Empty;
-                question.Answer = spec.DefaultChoice;
-                question.AnsweredAt = DateTimeOffset.UtcNow;
-                question.AutoAnswered = true;
-                context.Run.State = RunState.Running;
-                context.PendingRequest = null;
-                context.PendingQuestionId = null;
-
-                await persistence.SaveRunAsync(context.Run, context.Cts.Token);
-                await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionRaised,
-                    $"Question '{spec.Prompt}' raised at node '{nodeId}'.");
-                await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionAnswered,
-                    $"Question '{spec.Prompt}' auto-answered with '{spec.DefaultChoice}'{reason}.");
-
-                await respondAsync();
+                var answer = proposal is null ? spec.DefaultChoice : proposal.Recommended ?? choices[0];
+                await this.AnswerOpenWithDefaultAsync(context, question, answer, request, reason);
             }
             else
             {
@@ -374,7 +376,7 @@ public sealed class OrchestrationService(
 
                 await persistence.SaveRunAsync(context.Run, context.Cts.Token);
                 await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionRaised,
-                    $"Question '{spec.Prompt}' ({mode}) raised at node '{nodeId}'.");
+                    $"Question '{question.Prompt}' ({mode}) raised at node '{nodeId}'.");
 
                 if (mode == QuestionMode.Pause)
                 {
@@ -382,18 +384,38 @@ public sealed class OrchestrationService(
                         $"Run parked at node '{nodeId}' (pause mode).");
                 }
             }
-
-            async Task respondAsync()
-            {
-                if (context.Handle is not null)
-                {
-                    await context.Handle.SendResponseAsync(request.Request.CreateResponse(spec.DefaultChoice));
-                }
-            }
         }
         finally
         {
             context.Lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Answers the open question of <paramref name="request"/> with the
+    /// question's default and records the raised/answered event pair. Holds
+    /// the context lock (called from the locked event handlers).
+    /// </summary>
+    private async Task AnswerOpenWithDefaultAsync(
+        RunContext context, AgentQuestion question, string answer, RequestInfoEvent request, string reason)
+    {
+        var nodeId = question.NodeId;
+        question.Answer = answer;
+        question.AnsweredAt = DateTimeOffset.UtcNow;
+        question.AutoAnswered = true;
+        context.Run.State = RunState.Running;
+        context.PendingRequest = null;
+        context.PendingQuestionId = null;
+
+        await persistence.SaveRunAsync(context.Run, context.Cts.Token);
+        await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionRaised,
+            $"Question '{question.Prompt}' raised at node '{nodeId}'.");
+        await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionAnswered,
+            $"Question '{question.Prompt}' auto-answered with '{answer}'{reason}.");
+
+        if (context.Handle is not null)
+        {
+            await context.Handle.SendResponseAsync(request.Request.CreateResponse(answer));
         }
     }
 
@@ -481,6 +503,24 @@ public sealed class OrchestrationService(
     private static NodeRun RequireNode(RunContext context, string nodeId) =>
         context.Run.NodeRuns.FirstOrDefault(n => n.NodeId == nodeId)
             ?? throw new InvalidOperationException($"No node run for '{nodeId}' in run '{context.RunId}'.");
+
+    /// <summary>Validates a typed free-text answer (trimmed, non-empty, capped — ADR 0024/0029).</summary>
+    private static string ValidateFreeText(string answer)
+    {
+        answer = answer.Trim();
+        if (answer.Length == 0)
+        {
+            throw new InvalidQuestionAnswerException("A free-text answer must not be empty.");
+        }
+
+        if (answer.Length > InvalidQuestionAnswerException.MaxLength)
+        {
+            throw new InvalidQuestionAnswerException(
+                $"A free-text answer must be at most {InvalidQuestionAnswerException.MaxLength} characters.");
+        }
+
+        return answer;
+    }
 
     private static string QuestionNodeId(string portId) => portId.EndsWith("#q", StringComparison.Ordinal)
         ? portId[..^2]

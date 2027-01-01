@@ -360,7 +360,7 @@ label.af-label {
 /* ------------------------------------------------------- flow canvas (ADR 0025) */
 /* The run canvas and the editor canvas share this visual language: dotted
    paper ground with a soft glow, HTML node cards, SVG edges; on the
-   Z.Blazor.Diagrams layer (ADR 0027) the camera is the library's
+   Z.Blazor.Diagrams layer (ADR 0029) the camera is the library's
    translate + scale transform, driven through FlowCanvasHost. */
 
 @property --sweep-angle {
@@ -671,6 +671,21 @@ label.af-label {
     flex-wrap: wrap;
 }
 
+/* Recommendation (ADR 0029): the prompt area names the answer the agent
+   recommends; the recommended choice button keeps the accent ring. */
+.question-modal .question-recommendation {
+    color: var(--text-muted);
+    margin-bottom: var(--space-2);
+}
+
+.question-modal .question-recommendation strong {
+    color: var(--accent);
+}
+
+.question-modal .btn.is-recommended {
+    box-shadow: 0 0 0 1px var(--accent);
+}
+
 /* Free-text question (ADR 0024): input field plus submit share the row. */
 .question-modal .question-answer {
     align-items: center;
@@ -840,7 +855,7 @@ label.af-label {
     cursor: pointer;
 }
 
-/* The loop marker on the target card (ADR 0027): the loop edge itself is a
+/* The loop marker on the target card (ADR 0029): the loop edge itself is a
    library-rendered link; the card's marker carries the same waiting color
    and points at the card's loop-clear button. */
 .canvas-node .canvas-edge-loop {

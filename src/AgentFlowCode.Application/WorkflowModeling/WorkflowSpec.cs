@@ -180,6 +180,24 @@ public sealed record QuestionNodeSpec
 
     public int MaxLoops { get; set; } = 1;
 
+    /// <summary>
+    /// Recommended choice (ADR 0029); null when none is given. Only valid
+    /// with choices — a free-text question has no choice to recommend.
+    /// </summary>
+    public string? Recommended { get; set; }
+
+    /// <summary>
+    /// True when the choice question can also be answered as free text
+    /// (ADR 0029); the panel then shows an input beside the choices.
+    /// </summary>
+    public bool AllowFreeText { get; set; }
+
+    /// <summary>
+    /// True when the agent proposes the options and its recommendation itself
+    /// (ADR 0029); declared choices then are the fallback.
+    /// </summary>
+    public bool AgentChoices { get; set; }
+
     /// <summary>True for a free-text question (no choices, ADR 0024).</summary>
     public bool IsFreeText => this.Choices.Count == 0;
 }

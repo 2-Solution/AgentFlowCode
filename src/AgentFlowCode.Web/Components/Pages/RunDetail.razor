@@ -130,13 +130,16 @@ else
         }
 
         AnswerError = null;
-        // Choice questions answer with the picked choice, free-text
-        // questions (empty choice list, ADR 0024) with the typed answer.
-        var isFreeText = _openQuestion.Choices.Count == 0;
+        // Choice questions answer with the picked choice; free-text questions
+        // (empty choice list, ADR 0024) with the typed answer. A choice
+        // question with the free-text fallback (ADR 0029) answers with the
+        // typed text, a picked choice (case-insensitive) with the choice.
+        var isChoice = _openQuestion.Choices.Contains(answer);
+        var isTyped = !isChoice;
         var answered = await Api.AnswerQuestionAsync(
             TaskId, _run.Id, _openQuestion.Id,
-            choice: isFreeText ? null : answer,
-            answer: isFreeText ? answer : null);
+            choice: isChoice ? answer : null,
+            answer: isTyped ? answer : null);
         if (answered is null)
         {
             AnswerError = "The run is no longer active; reload the page.";

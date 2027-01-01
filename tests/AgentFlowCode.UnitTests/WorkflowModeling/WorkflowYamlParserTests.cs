@@ -374,6 +374,213 @@ public sealed class WorkflowYamlParserTests
         consolidate.Question.MaxLoops.ShouldBe(3);
     }
 
+    // ------------------------------------------------- recommendation (ADR 0029)
+
+    [Fact]
+    public void Parse_WithRecommendedChoice_MapsItOntoTheQuestionSpec()
+    {
+        var model = this.parser.Parse(OptionQuestion(
+            "      recommended: keep-legacy\n      freeText: true\n"));
+
+        var question = model.Actions.Single().Question.ShouldNotBeNull();
+        question.Choices.ShouldBe(["new-model", "keep-legacy"]);
+        question.Recommended.ShouldBe("keep-legacy");
+        question.AllowFreeText.ShouldBeTrue();
+        question.Default.ShouldBe("new-model");
+    }
+
+    [Fact]
+    public void Parse_ChoiceQuestionWithoutRecommended_HasNoRecommendation()
+    {
+        var question = this.parser.Parse(SampleWorkflows.ArchitectImplementerReviewer)
+            .Actions.Single(a => a.Id == "code-reviewer").Question.ShouldNotBeNull();
+
+        question.Recommended.ShouldBeNull();
+        question.AllowFreeText.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Parse_RecommendedWithUnknownChoice_IsRejectedTogetherWithOtherErrors()
+    {
+        var yaml = """
+            kind: Workflow
+            id: options
+            title: Options
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: architect
+                title: Architect
+                agent:
+                  name: architect
+                  role: architect
+                  harness: stub
+                question:
+                  prompt: Which resolution?
+                  choices: [keep-legacy, new-model]
+                  recommended: rewrite
+                  mode: ask
+            """;
+
+        var exception = Should.Throw<WorkflowParseException>(() => this.parser.Parse(yaml));
+        exception.Errors.ShouldHaveSingleItem().ShouldBe(
+            "action 'architect'.question.recommended 'rewrite' is not in choices.");
+    }
+
+    [Fact]
+    public void Writer_RoundTripsRecommendedChoiceAndFreeTextFlag_WithoutSemanticLoss()
+    {
+        var model = this.parser.Parse(OptionQuestion(
+            "      recommended: keep-legacy\n      freeText: true\n"));
+
+        var spec = WorkflowYamlWriter.ToSpec(model);
+        var questionSpec = spec.Nodes.Single().Question.ShouldNotBeNull();
+        questionSpec.Recommended.ShouldBe("keep-legacy");
+        questionSpec.AllowFreeText.ShouldBeTrue();
+
+        var written = WorkflowYamlWriter.Write(spec);
+        written.ShouldContain("recommended: keep-legacy");
+        written.ShouldContain("freeText: true");
+
+        var reparsed = this.parser.Parse(written).Actions.Single().Question.ShouldNotBeNull();
+        reparsed.Recommended.ShouldBe("keep-legacy");
+        reparsed.AllowFreeText.ShouldBeTrue();
+        reparsed.Choices.ShouldBe(model.Actions.Single().Question!.Choices);
+    }
+
+    [Fact]
+    public void AgentFlowDefaultSample_FileMatchesTheBuiltInSample()
+    {
+        // The sample exists twice on purpose (tests may not read files
+        // outside the test project); keep both copies identical.
+        var samplePath = SamplePath();
+        File.Exists(samplePath).ShouldBeTrue($"missing sample {samplePath}");
+
+        var file = this.parser.Parse(File.ReadAllText(samplePath));
+        var sample = this.parser.Parse(SampleWorkflows.AgentFlowDefault);
+
+        file.Id.ShouldBe(sample.Id);
+        file.Actions.Count.ShouldBe(sample.Actions.Count);
+        for (var i = 0; i < sample.Actions.Count; i++)
+        {
+            var fromFile = file.Actions[i].Question;
+            var fromSample = sample.Actions[i].Question;
+
+            file.Actions[i].Id.ShouldBe(sample.Actions[i].Id);
+            (fromFile?.Prompt ?? string.Empty).ShouldBe(fromSample?.Prompt ?? string.Empty);
+            (fromFile?.Choices ?? []).ShouldBe(fromSample?.Choices ?? []);
+            (fromFile?.Recommended ?? string.Empty).ShouldBe(fromSample?.Recommended ?? string.Empty);
+            (fromFile?.AllowFreeText ?? false).ShouldBe(fromSample?.AllowFreeText ?? false);
+            (fromFile?.LoopChoice ?? string.Empty).ShouldBe(fromSample?.LoopChoice ?? string.Empty);
+            (fromFile?.LoopTarget ?? string.Empty).ShouldBe(fromSample?.LoopTarget ?? string.Empty);
+        }
+    }
+
+    [Fact]
+    public void Parse_AgentFlowDefaultSample_ArchitectQuestion_IsAnOptionQuestionWithRecommendation()
+    {
+        var architect = this.parser.Parse(SampleWorkflows.AgentFlowDefault)
+            .FindAction("architect").ShouldNotBeNull();
+
+        // ADR 0029: the agent proposes the options and its recommendation;
+        // the typed answer remains as the fallback.
+        var question = architect.Question.ShouldNotBeNull();
+        question.AgentChoices.ShouldBeTrue();
+        question.AllowFreeText.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Parse_AgentChoicesWithLoop_IsRejected()
+    {
+        var yaml = SampleWorkflows.ArchitectImplementerReviewer.Replace("mode: ask", "mode: ask\n      agentChoices: true");
+        yaml.ShouldContain("agentChoices");
+
+        var ex = Should.Throw<WorkflowParseException>(() => this.parser.Parse(yaml));
+
+        ex.Errors.ShouldContain(e => e.Contains("agentChoices cannot be combined with question.loop"));
+    }
+
+    [Fact]
+    public void Writer_AgentChoices_RoundTrips()
+    {
+        var spec = WorkflowYamlWriter.ToSpec(this.parser.Parse(SampleWorkflows.AgentFlowDefault));
+
+        var question = this.parser.Parse(WorkflowYamlWriter.Write(spec)).FindAction("architect")!.Question!;
+
+        question.AgentChoices.ShouldBeTrue();
+        question.AllowFreeText.ShouldBeTrue();
+        question.Choices.ShouldBeEmpty();
+    }
+
+    /// <summary>An option question with the given extra keys (indentation already applied).</summary>
+    [Theory]
+    [InlineData("recommended", "keep-legacy", "only valid for a question with choices")]
+    [InlineData("freeText", "true", "freeText is only valid for a question with choices")]
+    [InlineData("recommended", "keep-legacy", "only valid for a question with choices")]
+    public void Parse_FreeTextQuestion_WithRecommendationOrFreeTextFlag_IsRejected(string key, string value, string expectedFragment)
+    {
+        // A free-text question (no choices) has neither a choice to
+        // recommend nor a choice set a fallback could be measured against.
+        // The key under test is the last question key; YAML is order-free.
+        var yaml = $"""
+            kind: Workflow
+            id: understanding
+            title: Understanding first
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: architect
+                title: Architect
+                agent:
+                  name: architect
+                  role: architect
+                  harness: stub
+                question:
+                  prompt: What is your understanding of the requirements?
+                  mode: ask
+                  {key}: {value}
+            """;
+
+        var exception = Should.Throw<WorkflowParseException>(() => this.parser.Parse(yaml));
+        exception.Errors.ShouldContain(error => error.Contains(expectedFragment, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string OptionQuestion(string extraKeys) =>
+        $"""
+        kind: Workflow
+        id: options
+        title: Options
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: architect
+            title: Architect
+            agent:
+              name: architect
+              role: architect
+              harness: stub
+            question:
+              prompt: Which resolution?
+              choices: [new-model, keep-legacy]
+        {extraKeys.TrimEnd()}
+              mode: ask
+        """;
+
+    /// <summary>Locates samples/ from the test run directory (bin/Debug/netX/ up to the repo root).</summary>
+    private static string SamplePath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "samples")))
+        {
+            dir = dir.Parent;
+        }
+
+        return Path.Combine(dir?.FullName ?? ".", "samples", "agentflow-default.yaml");
+    }
+
     /// <summary>YAML snippets used by the parser tests.</summary>
     private static class SampleWorkflowsYaml
     {

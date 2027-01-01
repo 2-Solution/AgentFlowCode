@@ -24,6 +24,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     private readonly HttpClient httpClient;
     private readonly string role;
     private readonly string harness;
+    private readonly bool proposesChoices;
 
     /// <param name="id">Executor id, equal to the workflow node id.</param>
     /// <param name="role">Agent role (architect, implementer, ...).</param>
@@ -34,15 +35,18 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     {
     }
 
+    /// <param name="proposesChoices">True when the node's question takes the agent's own options (ADR 0029).</param>
     /// <param name="httpClient">Client for the system's endpoint (from <see cref="IInferenceClientFactory"/>).</param>
     public InferenceAgentExecutor(
-        string id, string role, string harness, InferenceSystem system, HttpClient httpClient)
+        string id, string role, string harness, InferenceSystem system, HttpClient httpClient,
+        bool proposesChoices = false)
         : base(id)
     {
         this.system = system;
         this.httpClient = httpClient;
         this.role = role;
         this.harness = harness;
+        this.proposesChoices = proposesChoices;
     }
 
     public override async ValueTask<FlowMessage> HandleAsync(
@@ -69,7 +73,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
                 model = this.system.DefaultModel,
                 messages = new object[]
                 {
-                    new { role = "system", content = $"You are the {this.role} ({this.harness})." },
+                    new { role = "system", content = this.SystemPrompt },
                     new { role = "user", content = message.Content },
                 },
             }), Encoding.UTF8, "application/json"),
@@ -94,8 +98,17 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         var content = completion.Choices?.FirstOrDefault()?.Message?.Content
             ?? throw new InvalidOperationException($"Inference system '{this.system.Name}' returned no message content for node '{this.Id}'.");
 
-        return new FlowMessage(this.Id, content);
+        if (!this.proposesChoices)
+        {
+            return new FlowMessage(this.Id, content);
+        }
+
+        var (text, proposal) = AgentQuestionProposal.Extract(content);
+        return new FlowMessage(this.Id, text) { Proposal = proposal };
     }
+
+    private string SystemPrompt => $"You are the {this.role} ({this.harness})."
+        + (this.proposesChoices ? "\n\n" + AgentQuestionProposal.Instruction : string.Empty);
 
     private sealed class ChatCompletionDto
     {

@@ -206,12 +206,21 @@ else
                                 <input id="q-choices" class="af-input" @bind="_questionChoicesText" @bind:after="OnChoicesChanged" />
                                 <label class="af-label" for="q-default">Default choice</label>
                                 <input id="q-default" class="af-input" @bind="question.Default" />
+                                <label class="af-label" for="q-recommended">Recommended choice</label>
+                                <input id="q-recommended" class="af-input" @bind="question.Recommended" placeholder="(none)" />
+                                <label class="af-check">
+                                    <input type="checkbox" @bind="question.AgentChoices" /> The agent proposes the choices
+                                </label>
+                                <label class="af-check">
+                                    <input type="checkbox" @bind="question.AllowFreeText" /> Also accept a typed answer
+                                </label>
                             </div>
                             <div>
                                 <label class="af-label" for="q-mode">Mode</label>
                                 <select id="q-mode" class="af-input" @bind="question.Mode">
                                     <option value="ask">ask (pauses the run)</option>
-                                    <option value="notify">notify (informational)</option>
+                                    <option value="pause">pause (parks the run)</option>
+                                    <option value="auto">auto (answers with the default)</option>
                                 </select>
                                 <label class="af-label" for="q-loop-choice">Loop on choice (review loop)</label>
                                 <input id="q-loop-choice" class="af-input" @bind="question.LoopChoice" placeholder="(no loop)" />

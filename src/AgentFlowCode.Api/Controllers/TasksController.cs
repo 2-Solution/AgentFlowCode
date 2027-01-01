@@ -220,27 +220,23 @@ public sealed class TasksController(
         }
 
         // Choice questions answer with a choice, free-text questions (ADR
-        // 0024) with the typed answer; the stored choices decide which field
-        // carries the answer.
+        // 0024) with the typed answer; a choice question with the free-text
+        // fallback (ADR 0029) accepts either field. The stored choices decide.
         var isFreeText = System.Text.Json.JsonSerializer
             .Deserialize<IReadOnlyList<string>>(question.ChoicesJson) is not { Count: > 0 };
-        var answer = isFreeText ? request.Answer : request.Choice;
+        var answer = isFreeText ? request.Answer : request.Choice ?? request.Answer;
 
         if (string.IsNullOrWhiteSpace(answer))
         {
             return this.BadRequest(new ValidationProblemDto([isFreeText
                 ? "Answer is required for a free-text question."
-                : "Choice is required."]));
+                : "Choice (or a free-text answer) is required."]));
         }
 
         try
         {
             var answered = await orchestration.AnswerQuestionAsync(runId, questionId, answer, cancellationToken);
-            return this.Ok(new QuestionDto(
-                answered.Id, answered.NodeId, answered.Prompt,
-                System.Text.Json.JsonSerializer.Deserialize<IReadOnlyList<string>>(answered.ChoicesJson) ?? [],
-                answered.Mode.ToString(), answered.Answer, answered.AskedAt, answered.AnsweredAt,
-                answered.AutoAnswered));
+            return this.Ok(RunMapper.ToQuestionDto(answered));
         }
         catch (InvalidQuestionChoiceException ex)
         {

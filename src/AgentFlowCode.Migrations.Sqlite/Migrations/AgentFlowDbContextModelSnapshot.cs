@@ -23,8 +23,11 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AllowFreeText")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Answer")
-                        .HasMaxLength(200)
+                        .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset?>("AnsweredAt")
@@ -36,9 +39,11 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.Property<bool>("AutoAnswered")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ChoiceDetailsJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ChoicesJson")
                         .IsRequired()
-                        .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Mode")
@@ -54,6 +59,10 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.Property<string>("Prompt")
                         .IsRequired()
                         .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecommendedChoice")
+                        .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("RunId")

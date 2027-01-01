@@ -94,6 +94,14 @@ as well.
   graph down; below 900 px it falls back to the stacked flow under the
   canvas. No entrance animation, so `prefers-reduced-motion` is not
   engaged.
+- **Question recommendation** (ADR 0029): the recommended answer the agent
+  states is shown twice — a `.question-recommendation` line under the prompt
+  ("The agent recommends: **\<choice\>**", muted text, the choice in
+  `--accent`) and on the choice button itself: the button text carries the
+  suffix "(recommended)" plus the `is-recommended` class (1 px `--accent`
+  ring), so the marker is never color-only. A choice question with the
+  free-text fallback renders the `.question-answer` row (input + non-primary
+  "Send answer") below the choices.
 - `.event-log` — monospace, muted timestamps, one line per run event. In
   the run view the log sits in a secondary, collapsible `.events-card`
   (issue #15): a header row with a small toggle, the list closed by

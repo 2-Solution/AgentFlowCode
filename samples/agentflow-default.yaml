@@ -2,16 +2,18 @@ kind: Workflow
 id: agentflow-default
 title: AgentFlow default workflow
 description: >
-  The Architect asks understanding questions about the requirements
-  and assumptions (free text), the Requirements Approval node asks
-  the user to approve the plan ("revise" loops back to the
-  Architect), the Orchestrator splits the work, the Implementer
-  builds, Code Review and Security Review inspect the checkpoint in
-  parallel, the Consolidate step merges their findings ("fix" loops
-  back to the Implementer, at most three times), the Architect
-  verifies the result and the run ends Ready for PR. Port of
+  The Architect raises its open points as option questions with a
+  stated recommendation (the typed answer stays as a fallback), the
+  Requirements Approval node asks the user to approve the plan
+  ("revise" loops back to the Architect), the Orchestrator splits
+  the work, the Implementer builds, Code Review and Security Review
+  inspect the checkpoint in parallel, the Consolidate step merges
+  their findings ("fix" loops back to the Implementer, at most three
+  times), the Architect verifies the result and the run ends Ready
+  for PR. Port of
   AgentFlow's default_workflow.py with a parallel review fork
-  (ADR 0002, ADR 0017) and understanding-first questions (ADR 0024).
+  (ADR 0002, ADR 0017), free-text questions (ADR 0024) and option
+  questions with a recommendation (ADR 0029).
 trigger:
   kind: OnTaskCreated
 actions:
@@ -23,7 +25,9 @@ actions:
       role: architect
       harness: stub
     question:
-      prompt: Before the plan is finalized - what is your understanding of the requirements, and which assumptions or open points should the plan address?
+      prompt: How should the requirement be understood?
+      agentChoices: true
+      freeText: true
       mode: ask
   - kind: InvokeAgent
     id: requirements-approval

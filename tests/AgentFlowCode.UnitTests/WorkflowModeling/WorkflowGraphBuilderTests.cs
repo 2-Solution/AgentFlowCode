@@ -123,34 +123,114 @@ public sealed class WorkflowGraphBuilderTests
     {
         // ADR 0024: a question without choices is a free-text question; the
         // graph exposes it so the UI renders an input field instead of
-        // choice buttons.
-        var graph = this.GraphOf(AgentFlowCode.Application.SampleWorkflows.AgentFlowDefault);
+        // choice buttons. The AgentFlow default workflow no longer uses this
+        // shape (ADR 0029), so it is checked on its own definition.
+        var graph = this.GraphOf(FreeTextSample);
 
         var architect = graph.FindNode("architect").ShouldNotBeNull();
         architect.HasQuestion.ShouldBeTrue();
         architect.IsFreeTextQuestion.ShouldBeTrue();
+        architect.AllowsFreeText.ShouldBeFalse();
 
         var question = graph.FindQuestion("architect").ShouldNotBeNull();
         question.IsFreeText.ShouldBeTrue();
+        question.AcceptsFreeText.ShouldBeTrue();
         question.Choices.ShouldBeEmpty();
+    }
 
-        var approval = graph.FindQuestion("requirements-approval").ShouldNotBeNull();
-        approval.IsFreeText.ShouldBeFalse();
-        approval.Choices.ShouldBe(["approve", "revise"]);
-        graph.FindNode("requirements-approval").ShouldNotBeNull().IsFreeTextQuestion.ShouldBeFalse();
+    [Fact]
+    public void Build_WithRecommendedChoiceAndFreeTextFallback_MapsThemOntoGraphAndNode()
+    {
+        // ADR 0029: the recommended choice rides on the graph question, the
+        // free-text fallback on the node (the run view asks the user).
+        var graph = this.GraphOf(OptionSample);
+
+        var question = graph.FindQuestion("architect").ShouldNotBeNull();
+        question.RecommendedChoice.ShouldBe("keep-legacy");
+        question.AllowFreeText.ShouldBeTrue();
+        question.AcceptsFreeText.ShouldBeTrue();
+
+        var node = graph.FindNode("architect").ShouldNotBeNull();
+        node.IsFreeTextQuestion.ShouldBeFalse();
+        node.AllowsFreeText.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Build_ChoiceQuestionWithoutRecommendation_HasNoMarker()
+    {
+        var graph = this.GraphOf(AgentFlowCode.Application.SampleWorkflows.ArchitectImplementerReviewer);
+
+        var question = graph.FindQuestion("code-reviewer").ShouldNotBeNull();
+        question.RecommendedChoice.ShouldBeNull();
+        question.AcceptsFreeText.ShouldBeFalse();
+        graph.FindNode("code-reviewer").ShouldNotBeNull().AllowsFreeText.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Export_WithRecommendedChoiceQuestionNode_MarksTheQuestionMarker()
+    {
+        // ADR 0024/0029: the marker says "(?)" for a choice question; only
+        // a question without choices is marked "(?✎)".
+        var graph = this.GraphOf(OptionSample);
+
+        var mermaid = MermaidExporter.Export(graph);
+
+        mermaid.ShouldContain("n_architect[\"Architect (?)\"]");
     }
 
     [Fact]
     public void Export_WithFreeTextQuestionNode_MarksTheQuestionMarker()
     {
         // ADR 0024: a free-text question node is marked "(?✎)" in the graph.
-        var graph = this.GraphOf(AgentFlowCode.Application.SampleWorkflows.AgentFlowDefault);
+        var graph = this.GraphOf(FreeTextSample);
 
         var mermaid = MermaidExporter.Export(graph);
 
         mermaid.ShouldContain("n_architect[\"Architect (?✎)\"]");
-        mermaid.ShouldContain("n_requirements_approval[\"Requirements Approval (?)\"]");
     }
+
+    /// <summary>Free-text question without choices (ADR 0024 shape).</summary>
+    private const string FreeTextSample = """
+        kind: Workflow
+        id: understanding
+        title: Understanding first
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: architect
+            title: Architect
+            agent:
+              name: architect
+              role: architect
+              harness: stub
+            question:
+              prompt: What is your understanding of the requirements?
+              mode: ask
+        """;
+
+    /// <summary>Option question with a recommendation and free-text fallback (ADR 0029).</summary>
+    private const string OptionSample = """
+        kind: Workflow
+        id: options
+        title: Options
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: architect
+            title: Architect
+            agent:
+              name: architect
+              role: architect
+              harness: stub
+            question:
+              prompt: Which resolution?
+              choices: [new-model, keep-legacy]
+              recommended: keep-legacy
+              freeText: true
+              mode: ask
+        """;
 
     [Fact]
     public void Build_ParallelAsLastAction_FansOutWithoutFanInEdges()

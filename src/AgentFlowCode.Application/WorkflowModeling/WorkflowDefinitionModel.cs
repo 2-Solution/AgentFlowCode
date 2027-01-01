@@ -8,6 +8,23 @@ public sealed record AgentSpec(string Name, string Role, string Harness, string?
 /// <summary>
 /// Parsed question declaration attached to a workflow action.
 /// </summary>
+/// <param name="Prompt">The question text.</param>
+/// <param name="Choices">Declared answers; empty for a free-text question (ADR 0024).</param>
+/// <param name="Default">Default choice (auto mode / max loops reached).</param>
+/// <param name="Mode">auto | ask | pause (ADR 0007).</param>
+/// <param name="LoopChoice">Choice that triggers the review loop.</param>
+/// <param name="LoopTarget">Node the loop returns to.</param>
+/// <param name="MaxLoops">Loop cap.</param>
+/// <param name="Recommended">
+/// Choice the agent recommends (ADR 0029, YAML <c>question.recommended</c>):
+/// only meaningful with choices, optional, validated to be a declared choice;
+/// null when no recommendation is given.
+/// </param>
+/// <param name="AllowFreeText">
+/// True when a choice question can still be answered as free text (ADR 0029,
+/// YAML <c>question.freeText: true</c>): the question panel offers an input
+/// beside the choices and the answer endpoint accepts typed text.
+/// </param>
 public sealed record QuestionSpec(
     string Prompt,
     IReadOnlyList<string> Choices,
@@ -15,7 +32,11 @@ public sealed record QuestionSpec(
     string Mode,
     string? LoopChoice,
     string? LoopTarget,
-    int MaxLoops)
+    int MaxLoops,
+    string? Recommended = null,
+    bool AllowFreeText = false,
+    /// <summary>True when the agent proposes the options itself (ADR 0029).</summary>
+    bool AgentChoices = false)
 {
     /// <summary>
     /// True for a free-text question (ADR 0024): no choices are declared, so
