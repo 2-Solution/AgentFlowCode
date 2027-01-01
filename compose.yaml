@@ -28,12 +28,20 @@ services:
       Database__Provider: Postgres
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=agentflow;Username=agentflow;Password=CHANGE_ME"
       ASPNETCORE_ENVIRONMENT: Production
+      # Inference systems (ADR 0012): the registered system references this
+      # env-var NAME; the value comes from the host environment and never
+      # enters the repository.
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
     volumes:
       # Host repositories, read-only: the directory picker (ADR 0015) lists
       # LocalGit repository locations below this root.
       - ${REPOS_ROOT:-/home/np/github}:/workspace/repos:ro
     ports:
       - "5100:8080"
+    networks:
+      - default
+      # Reach the platform's LocalAI engine (inference system "aipc").
+      - aipc_internal
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,3 +79,11 @@ services:
 volumes:
   postgres-data:
   web-keys:
+
+networks:
+  # External: the AI Platform's internal network that exposes the LocalAI
+  # engine as "aipc-localai-engine". Present on the platform host; set
+  # COMPOSE_SKIP_EXTERNAL_NETWORK_CHECK or run without this override where
+  # the platform is not deployed (e.g. the dev VM).
+  aipc_internal:
+    external: true

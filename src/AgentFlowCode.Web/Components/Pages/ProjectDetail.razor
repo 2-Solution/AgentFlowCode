@@ -31,7 +31,7 @@ else
                 </div>
             </div>
             <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-                <button class="btn btn-primary" @onclick="SaveProjectAsync" disabled="_savingProject">
+                <button class="btn btn-primary" @onclick="SaveProjectAsync" disabled="@_savingProject">
                     @(_savingProject ? "Saving..." : "Save")
                 </button>
                 <button class="btn" @onclick="CancelEditing">Cancel</button>
@@ -152,7 +152,7 @@ else
                     </div>
                 </div>
                 <div style="margin-top: var(--space-3); display:flex; gap: var(--space-2);">
-                    <button class="btn btn-primary" @onclick="SaveRepositoryAsync" disabled="_savingRepository">
+                    <button class="btn btn-primary" @onclick="SaveRepositoryAsync" disabled="@_savingRepository">
                         @(_savingRepository ? "Saving..." : (_repoEditingId is null ? "Add repository" : "Save repository"))
                     </button>
                     <button class="btn" @onclick="CancelRepositoryForm">Cancel</button>
@@ -306,7 +306,7 @@ else
                     </div>
                 </div>
                 <div style="margin-top: var(--space-3); display:flex; gap: var(--space-2);">
-                    <button class="btn btn-primary" @onclick="SaveBacklogFormAsync" disabled="_savingBacklog">
+                    <button class="btn btn-primary" @onclick="SaveBacklogFormAsync" disabled="@_savingBacklog">
                         @(_savingBacklog ? "Saving..." : (_backlogEditingId is null ? "Add backlog" : "Save backlog"))
                     </button>
                     <button class="btn" @onclick="CancelBacklogForm">Cancel</button>

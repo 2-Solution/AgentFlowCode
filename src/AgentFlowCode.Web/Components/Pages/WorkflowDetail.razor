@@ -14,7 +14,7 @@ else
 {
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--space-4);">
         <h1 style="margin:0;">@(_workflow.Title ?? _workflow.Name)</h1>
-        <button class="btn" @onclick="DeleteAsync" disabled="_deleting">Delete</button>
+        <button class="btn" @onclick="DeleteAsync" disabled="@_deleting">Delete</button>
     </div>
     <p>@_workflow.Description <span class="mono">v@_workflow.Version</span></p>
 
@@ -61,7 +61,7 @@ else
             }
             <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
                 <button class="btn" @onclick="ValidateAsync">Validate</button>
-                <button class="btn btn-primary" @onclick="SaveYamlAsync" disabled="_savingYaml">
+                <button class="btn btn-primary" @onclick="SaveYamlAsync" disabled="@_savingYaml">
                     @(_savingYaml ? "Saving..." : "Save YAML")
                 </button>
             </div>
@@ -74,10 +74,10 @@ else
             <div class="section-label">Canvas (edits the same structured model the forms and the YAML use)</div>
             <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged" />
             <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-                <button class="btn" @onclick="RenderPreviewAsync" disabled="_rendering">
+                <button class="btn" @onclick="RenderPreviewAsync" disabled="@_rendering">
                     @(_rendering ? "Rendering..." : "Preview YAML + graph")
                 </button>
-                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="_savingSpec">
+                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">
                     @(_savingSpec ? "Saving..." : "Save via canvas")
                 </button>
             </div>
@@ -233,10 +233,10 @@ else
             }
 
             <div style="display:flex; gap: var(--space-2); margin-top: var(--space-4); align-items: center;">
-                <button class="btn" @onclick="RenderPreviewAsync" disabled="_rendering">
+                <button class="btn" @onclick="RenderPreviewAsync" disabled="@_rendering">
                     @(_rendering ? "Rendering..." : "Preview YAML + graph")
                 </button>
-                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="_savingSpec">
+                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">
                     @(_savingSpec ? "Saving..." : "Save via structured editor")
                 </button>
             </div>

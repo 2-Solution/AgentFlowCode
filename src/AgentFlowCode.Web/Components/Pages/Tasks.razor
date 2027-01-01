@@ -72,7 +72,7 @@
         </div>
     }
     <div style="margin-top: var(--space-3);">
-        <button class="btn btn-primary" @onclick="CreateAsync" disabled="_creating">
+        <button class="btn btn-primary" @onclick="CreateAsync" disabled="@_creating">
             @(_creating ? "Creating..." : "Create task and run")
         </button>
     </div>
