@@ -86,6 +86,11 @@ public sealed record WorkflowSpec
             }
         }
 
+        foreach (var node in nodes.Where(n => n.System?.OnFailure is not null))
+        {
+            edges.Add(new WorkflowEdgeSpec(node.Id, node.System!.OnFailure!, "failed", IsLoop: true));
+        }
+
         foreach (var node in nodes.Where(n => n.Question?.LoopChoice is not null && n.Question.LoopTarget is not null))
         {
             edges.Add(new WorkflowEdgeSpec(node.Id, node.Question!.LoopTarget!, node.Question.LoopChoice, IsLoop: true));
@@ -137,6 +142,12 @@ public sealed record WorkflowNodeSpec
     public string? Inference { get; set; }
 
     public QuestionNodeSpec? Question { get; set; }
+
+    /// <summary>What the agent may use; null for the default of its role (ADR 0035).</summary>
+    public IReadOnlyList<string>? Tools { get; set; }
+
+    /// <summary>Set for a step of the system (ADR 0035).</summary>
+    public SystemSpec? System { get; set; }
 
     /// <summary>
     /// Branches of a parallel fork node (ADR 0017): when set, this node is a

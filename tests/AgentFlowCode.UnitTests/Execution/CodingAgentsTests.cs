@@ -66,15 +66,12 @@ public sealed class CodingAgentsTests : IDisposable
     }
 
     [Fact]
-    public async Task Reviewer_ThatChangesAFile_Fails()
+    public async Task Reviewer_CannotChangeAFile()
     {
-        var agents = this.Agents("copilot", "echo changed > login.py; echo done");
+        var agents = this.Agents("copilot", "echo changed 2>/dev/null > login.py; cat login.py");
         var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
 
-        var error = await Should.ThrowAsync<InvalidOperationException>(
-            () => agents.RunAsync(new CodingStep("copilot", worktree, "review", MayWrite: false), this.token));
-
-        error.Message.ShouldContain("only reads");
+        (await agents.RunAsync(new CodingStep("copilot", worktree, "review", MayWrite: false), this.token)).ShouldBe("start");
     }
 
     [Fact]
@@ -87,6 +84,52 @@ public sealed class CodingAgentsTests : IDisposable
 
         (await agents.RunAsync(new CodingStep("copilot", worktree, "x", MayWrite: true), this.token)).ShouldBe("[][named]");
     }
+
+    [Theory]
+    [InlineData("git -c user.name=a -c user.email=a@b.invalid commit -q --allow-empty -m mine")]
+    [InlineData("git branch mine")]
+    [InlineData("rm -f .git")]
+    [InlineData("touch {repo}/.git/hooks/pre-commit")]
+    [InlineData("touch {repo}/stolen")]
+    public async Task Agent_CanReadGit_ButNotChangeIt(string attempt)
+    {
+        var agents = this.Agents("copilot", $"{attempt.Replace("{repo}", this.Repo, StringComparison.Ordinal)} 2>/dev/null && echo changed || git log --format=%s");
+        var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
+
+        (await agents.RunAsync(new CodingStep("copilot", worktree, "x", MayWrite: true), this.token)).ShouldBe("start");
+        this.Git("branch", "--list", "mine").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Agent_DoesNotSeeTheHomeOfTheUser_NorTheDockerSocket()
+    {
+        var user = Environment.GetEnvironmentVariable("HOME")!;
+        var agents = this.Agents("copilot", $"ls -A {user} 2>/dev/null | grep -c . ; ls /run/docker.sock 2>/dev/null; echo $HOME");
+        var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
+
+        (await agents.RunAsync(new CodingStep("copilot", worktree, "x", MayWrite: true), this.token)).ShouldBe("0\n/home/agent");
+    }
+
+    [Fact]
+    public async Task Checks_DecideByTheExitCode_AndStopAtTheFirstFailure()
+    {
+        var agents = this.Agents("copilot", "echo done");
+        var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
+
+        (await agents.RunCommandsAsync(worktree, ["grep -q start login.py"], this.token)).Passed.ShouldBeTrue();
+        var failed = await agents.RunCommandsAsync(worktree, ["echo broken; exit 3", "touch later"], this.token);
+
+        failed.Passed.ShouldBeFalse();
+        failed.Output.ShouldContain("code 3");
+        failed.Output.ShouldContain("broken");
+        File.Exists(Path.Combine(worktree.Path, "later")).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("claude", "--disallowedTools Edit,Write,NotebookEdit,Bash")]
+    [InlineData("copilot", "--deny-tool shell")]
+    public void StepWithoutTools_DeniesThem(string harness, string expected) =>
+        string.Join(' ', HarnessCommand.For(new CodingStep(harness, new RunWorktree("/w", "b", "c", "main"), "x", false, false), null).Arguments).ShouldContain(expected);
 
     [Fact]
     public async Task FailingAgent_ReportsItsError()
@@ -106,7 +149,7 @@ public sealed class CodingAgentsTests : IDisposable
     [InlineData("copilot")]
     public void EveryAgent_RunsInItsSandbox_AndNeverWithAllPermissions(string harness)
     {
-        var worktree = new RunWorktree("/w", "b", "c");
+        var worktree = new RunWorktree("/w", "b", "c", "main");
         foreach (var mayWrite in new[] { true, false })
         {
             var arguments = string.Join(' ', HarnessCommand.For(new CodingStep(harness, worktree, "x", mayWrite), "m").Arguments);
@@ -135,6 +178,7 @@ public sealed class CodingAgentsTests : IDisposable
             {
                 Enabled = true,
                 WorktreeRoot = Path.Combine(this.root, "worktrees"),
+                HomeRoot = Path.Combine(this.root, "homes"),
                 Harnesses = { [harness] = new HarnessOptions { Command = program, PassEnvironment = [.. environment] } },
             }),
             NullLogger<CodingAgents>.Instance);

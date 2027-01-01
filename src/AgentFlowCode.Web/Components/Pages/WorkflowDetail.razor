@@ -135,6 +135,7 @@ else
                         </tbody>
                     </table>
                     <button class="btn" @onclick="AddNode">Add node</button>
+                    <button class="btn" @onclick="AddSystemStep">Add system step</button>
                     <details class="wf-edges">
                         <summary>Connections (@_edges.Count)</summary>
                         <ul class="mono">
@@ -186,9 +187,35 @@ else
                 <input id="node-id" class="af-input" @bind="node.Id" @bind:after="() => _canvasSelectedNode = node.Id" />
                 <label class="af-label" for="node-title">Title</label>
                 <input id="node-title" class="af-input" @bind="node.Title" />
-                <label class="af-label" for="node-agent">Agent name</label>
-                <input id="node-agent" class="af-input" @bind="node.AgentName" />
+                @if (node.System is null)
+                {
+                    <label class="af-label" for="node-agent">Agent name</label>
+                    <input id="node-agent" class="af-input" @bind="node.AgentName" />
+                }
             </div>
+            @if (node.System is { } system)
+            {
+            <div>
+                <label class="af-label" for="system-run">System step</label>
+                <select id="system-run" class="af-input" value="@system.Operation" @onchange="e => node.System = system with { Operation = (string)e.Value! }">
+                    <option value="@SystemOperation.Checks">Run checks in the worktree</option>
+                    <option value="@SystemOperation.OpenPullRequest">Open a pull request</option>
+                    <option value="@SystemOperation.AwaitChecks">Wait for the checks of the code host</option>
+                    <option value="@SystemOperation.MergePullRequest">Merge the pull request</option>
+                </select>
+                @if (system.Operation == SystemOperation.Checks)
+                {
+                    <label class="af-label" for="system-commands">Commands (one per line)</label>
+                    <textarea id="system-commands" class="af-input mono" rows="4" value="@string.Join('\n', system.Commands)"
+                        @onchange="e => node.System = system with { Commands = Lines(e.Value) }"></textarea>
+                }
+                <label class="af-label" for="system-failure">On failure go back to step</label>
+                <input id="system-failure" class="af-input" value="@system.OnFailure" placeholder="(end the run)"
+                    @onchange="e => node.System = system with { OnFailure = string.IsNullOrWhiteSpace((string?)e.Value) ? null : ((string)e.Value).Trim() }" />
+            </div>
+            }
+            else
+            {
             <div>
                 <label class="af-label" for="node-role">Role</label>
                 <input id="node-role" class="af-input" @bind="node.Role" />
@@ -203,15 +230,27 @@ else
                 <label class="af-label" for="node-inference">Inference system (overrides the default)</label>
                 <input id="node-inference" class="af-input" @bind="node.Inference"
                     placeholder="(workflow or registry default)" />
+                <div class="af-label">Tools of the agent</div>
+                @foreach (var tool in new[] { AgentTool.Write, AgentTool.Shell })
+                {
+                    <label class="af-check">
+                        <input type="checkbox" checked="@ToolsOf(node).Contains(tool)" @onchange="e => SetTool(node, tool, (bool)e.Value!)" />
+                        @(tool == AgentTool.Write ? "Change files" : "Run commands")
+                    </label>
+                }
             </div>
+            }
         </div>
 
+        @if (node.System is null)
+        {
         <div style="margin-top: var(--space-4);">
             <label class="af-check">
                 <input type="checkbox" @bind="_hasQuestion" /> This node asks a question (human-in-the-loop)
             </label>
         </div>
-        @if (_hasQuestion)
+        }
+        @if (_hasQuestion && node.System is null)
         {
             var question = node.Question ??= new QuestionNodeSpec(
                 string.Empty, [], string.Empty, "ask", null, null, 1);
@@ -257,6 +296,22 @@ else
     </div>;
 
     [Parameter] public Guid Id { get; set; }
+
+    private static string[] Lines(object? text) =>
+        ((string?)text ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static IReadOnlyList<string> ToolsOf(WorkflowNodeSpec node) => node.Tools ?? AgentTool.DefaultFor(node.Role);
+
+    private static void SetTool(WorkflowNodeSpec node, string tool, bool allowed) =>
+        node.Tools = [.. AgentTool.All.Where(t => t == tool ? allowed : ToolsOf(node).Contains(t))];
+
+    private void AddSystemStep()
+    {
+        AddNode();
+        var node = _spec!.Nodes[^1];
+        node.Title = "Checks";
+        node.System = new SystemSpec(SystemOperation.Checks, [], null, 3);
+    }
 
     private enum EditorMode
     {

@@ -10,6 +10,21 @@ public sealed class CodingAgentOptions
     /// <summary>Directory for the worktrees, one per run.</summary>
     public string WorktreeRoot { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Home directories of the agents, one per harness. They hold the sign-in
+    /// of the agent and nothing of the user's: no tracker or git credentials.
+    /// </summary>
+    public string HomeRoot { get; set; } = string.Empty;
+
+    /// <summary>
+    /// False only where a container that sees nothing but the worktree already
+    /// is the sandbox.
+    /// </summary>
+    public bool UseBubblewrap { get; set; } = true;
+
+    /// <summary>Directories below /home that programs and checks need, read-only.</summary>
+    public List<string> ReadOnlyPaths { get; set; } = [];
+
     /// <summary>A step that runs longer is stopped.</summary>
     public int StepTimeoutMinutes { get; set; } = 60;
 

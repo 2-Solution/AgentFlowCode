@@ -34,7 +34,8 @@ public interface IMafWorkflowFactory
 /// <c>agent.inference</c>, the workflow's <c>inference.default</c> or the
 /// registry default, in that order.
 /// </summary>
-public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null, ICodingAgents? codingAgents = null) : IMafWorkflowFactory
+public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null, ICodingAgents? codingAgents = null,
+    IPullRequests? pullRequests = null, SystemStepOptions? systemSteps = null) : IMafWorkflowFactory
 {
     public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null)
     {
@@ -112,6 +113,15 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
                     builder.AddEdge(done, end);
                 }
             }
+            else if (action.System?.OnFailure is { } onFailure)
+            {
+                var done = new PassExecutor(action.Id + "#done");
+                executors[done.Id] = done;
+                builder.AddSwitch(exec, sb => sb
+                    .AddCase((FlowMessage? m) => m is { Decision: FindingsDecision.Loop }, executors[onFailure])
+                    .WithDefault(done));
+                outgoing = [done.Id];
+            }
         }
 
         // Output: a final question flows through the end executor; otherwise
@@ -128,7 +138,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
         }
         else
         {
-            outputSource = executors[lastAction.Id];
+            outputSource = executors[outgoing[0]];
         }
 
         builder.WithOutputFrom(outputSource);
@@ -275,6 +285,15 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
         RunDossier? dossier)
     {
         var agent = action.Agent!;
+        if (action.System is { } system)
+        {
+            return codingAgents is null || pullRequests is null || dossier is null
+                ? throw new WorkflowInferenceException($"Step '{action.Id}' needs a repository and git, which are not set up here.")
+                : codingAgents.WhyUnavailable(null) is { } missing
+                ? throw new WorkflowInferenceException($"Step '{action.Id}' cannot run: {missing}")
+                : new SystemStepExecutor(action.Id, system, dossier, codingAgents, pullRequests, systemSteps ?? SystemStepOptions.Default);
+        }
+
         if (action.Question is { ByFindings: true } question)
         {
             return new ConsolidateExecutor(action.Id, question.MaxLoops);
@@ -300,13 +319,19 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
                     $"Node '{action.Id}' uses the coding agent '{agent.Harness}': {codingAgents?.WhyUnavailable(agent.Harness) ?? "coding agents are not set up here."}");
             }
 
+            var tools = agent.Tools ?? AgentTool.DefaultFor(agent.Role);
+            if (!tools.Contains(AgentTool.Shell) && string.Equals(agent.Harness, CodingHarness.Codex, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new WorkflowInferenceException($"Node '{action.Id}': Codex reads files with its shell and cannot work without the tool 'shell'.");
+            }
+
             return new CodingAgentExecutor(
-                action.Id, agent.Role, agent.Harness, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents);
+                action.Id, agent.Role, agent.Harness, tools, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents);
         }
 
-        var system = ResolveSystem(action, model, inference);
+        var inferenceSystem = ResolveSystem(action, model, inference);
         return new InferenceAgentExecutor(
-            action.Id, agent.Role, agent.Harness, system, inferenceClients.Create(system), proposesChoices, reviews, dossier);
+            action.Id, agent.Role, agent.Harness, inferenceSystem, inferenceClients.Create(inferenceSystem), proposesChoices, reviews, dossier);
     }
 
     private static bool IsStub(string harness) =>

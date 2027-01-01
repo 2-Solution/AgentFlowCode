@@ -1,0 +1,350 @@
+namespace AgentFlowCode.Infrastructure.Agents;
+
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json.Nodes;
+using AgentFlowCode.Application.Execution;
+using Microsoft.Extensions.Options;
+
+/// <summary>Code hosts of pull requests (configuration section "PullRequests").</summary>
+public sealed class PullRequestOptions
+{
+    public const string SectionName = "PullRequests";
+
+    /// <summary>Own servers: host name to "github", "gitlab" or "azuredevops". The public ones are known.</summary>
+    public Dictionary<string, string> Hosts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// Pull requests at GitHub, GitLab and Azure DevOps (ADR 0035). The host
+/// follows from the remote "origin" of the repository, the token from the
+/// environment variable its settings name. The token goes to that host only,
+/// and never onto a command line.
+/// </summary>
+public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRequestOptions> options) : IPullRequests
+{
+    public const string HttpClientName = "PullRequests";
+
+    public async Task<PullRequest> OpenAsync(
+        RunRepository repository, RunWorktree worktree, string title, string body, CancellationToken cancellationToken)
+    {
+        var host = await this.HostAsync(repository, cancellationToken);
+        await CodingAgents.GitAsync(
+            worktree.Path, host.GitSecrets(), cancellationToken,
+            "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "push", "--no-verify", host.PushUrl, $"HEAD:refs/heads/{worktree.Branch}");
+        return await host.OpenAsync(worktree.Branch, worktree.BaseBranch, title, body, cancellationToken);
+    }
+
+    public async Task<CheckReport> ChecksAsync(
+        RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
+        await (await this.HostAsync(repository, cancellationToken)).ChecksAsync(pullRequest, commit, cancellationToken);
+
+    public async Task MergeAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
+        await (await this.HostAsync(repository, cancellationToken)).MergeAsync(pullRequest, commit, cancellationToken);
+
+    private async Task<CodeHost> HostAsync(RunRepository repository, CancellationToken cancellationToken)
+    {
+        // The configured address, not one rewritten by the user's git settings.
+        var remote = (await CodingAgents.GitAsync(repository.Repository, cancellationToken, "config", "--local", "--get", "remote.origin.url")).Trim();
+        var (name, path) = ParseRemote(remote)
+            ?? throw new InvalidOperationException("The remote 'origin' of the repository is not an https or ssh address of a code host.");
+        var kind = name.ToLowerInvariant() switch
+        {
+            "github.com" => "github",
+            "gitlab.com" => "gitlab",
+            "dev.azure.com" or "ssh.dev.azure.com" => "azuredevops",
+            _ => this.options.Hosts.GetValueOrDefault(name)?.ToLowerInvariant(),
+        };
+        var token = string.IsNullOrWhiteSpace(repository.TokenEnvVar) ? null : Environment.GetEnvironmentVariable(repository.TokenEnvVar);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new InvalidOperationException($"Pull requests at {name} need a token: name its environment variable at the repository of the project, and set it.");
+        }
+
+        var http = httpClients.CreateClient(HttpClientName);
+        return kind switch
+        {
+            "github" => new GitHubHost(http, name, path, token),
+            "gitlab" => new GitLabHost(http, name, path, token),
+            "azuredevops" => new AzureDevOpsHost(http, name, path, token),
+            _ => throw new InvalidOperationException($"The code host '{name}' is unknown; name its kind in PullRequests:Hosts."),
+        };
+    }
+
+    private readonly PullRequestOptions options = options.Value;
+
+    /// <summary>Host and path of an https or ssh address, without user, port and ".git".</summary>
+    internal static (string Host, string Path)? ParseRemote(string remote)
+    {
+        string host, path;
+        if (Uri.TryCreate(remote, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "ssh")
+        {
+            host = uri!.Scheme == "https" ? uri.Authority[(uri.Authority.IndexOf('@') + 1)..] : uri.Host;
+            path = Uri.UnescapeDataString(uri.AbsolutePath);
+        }
+        else if (remote.IndexOf(':') is var colon and > 0 && !remote.Contains("://", StringComparison.Ordinal) && remote[..colon].Contains('@'))
+        {
+            host = remote[(remote.IndexOf('@') + 1)..colon];
+            path = remote[(colon + 1)..];
+        }
+        else
+        {
+            return null;
+        }
+
+        path = path.Trim('/');
+        path = path.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? path[..^4] : path;
+        return path.Contains('/') && !path.Split('/').Any(p => p is "" or "." or "..") ? (host, path) : null;
+    }
+
+    private abstract class CodeHost(HttpClient http, string pushUrl, string gitUser, string token)
+    {
+        public string PushUrl { get; } = pushUrl;
+
+        protected string Token { get; } = token;
+
+        public IReadOnlyDictionary<string, string> GitSecrets() => new Dictionary<string, string>
+        {
+            ["GIT_TERMINAL_PROMPT"] = "0",
+            ["GIT_CONFIG_COUNT"] = "1",
+            ["GIT_CONFIG_KEY_0"] = $"http.{new Uri(this.PushUrl).GetLeftPart(UriPartial.Authority)}/.extraHeader",
+            ["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{gitUser}:{this.Token}")),
+        };
+
+        public abstract Task<PullRequest> OpenAsync(string branch, string baseBranch, string title, string body, CancellationToken cancellationToken);
+
+        public abstract Task<CheckReport> ChecksAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken);
+
+        public abstract Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken);
+
+        protected abstract void Authorize(HttpRequestHeaders headers);
+
+        protected async Task<JsonNode> SendAsync(HttpMethod method, string url, object? content, CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(method, url) { Content = content is null ? null : JsonContent.Create(content) };
+            request.Headers.UserAgent.ParseAdd("AgentFlowCode");
+            request.Headers.Accept.ParseAdd("application/json");
+            this.Authorize(request.Headers);
+            using var response = await http.SendAsync(request, cancellationToken);
+            var text = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException(
+                    $"{request.RequestUri!.Host} answered {(int)response.StatusCode} to {method} {request.RequestUri.AbsolutePath}: {(text.Length > 300 ? text[..300] : text)}");
+            }
+
+            try
+            {
+                return JsonNode.Parse(text) ?? new JsonObject();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Azure DevOps shows its sign-in page for a wrong token.
+                throw new InvalidOperationException($"{request.RequestUri!.Host} did not answer with data; is the token valid?");
+            }
+        }
+
+        protected static CheckReport Summarize(IReadOnlyCollection<(string Name, CheckState State)> checks)
+        {
+            var failed = checks.Where(c => c.State == CheckState.Failed).Select(c => c.Name).ToList();
+            return failed.Count > 0 ? new CheckReport(CheckState.Failed, "Failed: " + string.Join(", ", failed))
+                : checks.Count == 0 ? new CheckReport(CheckState.None, string.Empty)
+                : new CheckReport(checks.Any(c => c.State == CheckState.Pending) ? CheckState.Pending : CheckState.Passed, string.Empty);
+        }
+
+        protected static string Text(JsonNode? node) => node?.ToString() ?? string.Empty;
+    }
+
+    private sealed class GitHubHost(HttpClient http, string name, string path, string token)
+        : CodeHost(http, $"https://{name}/{path}.git", "x-access-token", token)
+    {
+        private readonly string api = (name.Equals("github.com", StringComparison.OrdinalIgnoreCase) ? "https://api.github.com" : $"https://{name}/api/v3") + $"/repos/{path}";
+
+        protected override void Authorize(HttpRequestHeaders headers) => headers.Authorization = new AuthenticationHeaderValue("Bearer", this.Token);
+
+        public override async Task<PullRequest> OpenAsync(string branch, string baseBranch, string title, string body, CancellationToken cancellationToken)
+        {
+            var owner = path.Split('/')[0];
+            var open = await this.SendAsync(
+                HttpMethod.Get, $"{this.api}/pulls?state=open&head={Uri.EscapeDataString($"{owner}:{branch}")}&base={Uri.EscapeDataString(baseBranch)}", null, cancellationToken);
+            var pull = open.AsArray().FirstOrDefault()
+                ?? await this.SendAsync(HttpMethod.Post, $"{this.api}/pulls", new { title, body, head = branch, @base = baseBranch }, cancellationToken);
+            return new PullRequest(Text(pull["number"]), Text(pull["html_url"]));
+        }
+
+        public override async Task<CheckReport> ChecksAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        {
+            var checks = new List<(string, CheckState)>();
+            for (var page = 1; ; page++)
+            {
+                var runs = (await this.SendAsync(HttpMethod.Get, $"{this.api}/commits/{commit}/check-runs?per_page=100&page={page}", null, cancellationToken))["check_runs"]!.AsArray();
+                checks.AddRange(runs.Select(run => (
+                    Text(run!["name"]),
+                    Text(run["status"]) != "completed" ? CheckState.Pending
+                        : Text(run["conclusion"]) is "success" or "neutral" or "skipped" ? CheckState.Passed : CheckState.Failed)));
+                if (runs.Count < 100)
+                {
+                    break;
+                }
+            }
+
+            var status = await this.SendAsync(HttpMethod.Get, $"{this.api}/commits/{commit}/status?per_page=100", null, cancellationToken);
+            if (status["statuses"] is JsonArray { Count: > 0 })
+            {
+                checks.Add(("commit status", Text(status["state"]) switch
+                {
+                    "success" => CheckState.Passed,
+                    "pending" => CheckState.Pending,
+                    _ => CheckState.Failed,
+                }));
+            }
+
+            return Summarize(checks);
+        }
+
+        public override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
+            this.SendAsync(HttpMethod.Put, $"{this.api}/pulls/{pullRequest.Id}/merge", new { sha = commit }, cancellationToken);
+    }
+
+    private sealed class GitLabHost(HttpClient http, string name, string path, string token)
+        : CodeHost(http, $"https://{name}/{path}.git", "oauth2", token)
+    {
+        private readonly string api = $"https://{name}/api/v4/projects/{Uri.EscapeDataString(path)}";
+
+        protected override void Authorize(HttpRequestHeaders headers) => headers.Add("PRIVATE-TOKEN", this.Token);
+
+        public override async Task<PullRequest> OpenAsync(string branch, string baseBranch, string title, string body, CancellationToken cancellationToken)
+        {
+            var open = await this.SendAsync(
+                HttpMethod.Get, $"{this.api}/merge_requests?state=opened&source_branch={Uri.EscapeDataString(branch)}&target_branch={Uri.EscapeDataString(baseBranch)}", null, cancellationToken);
+            var request = open.AsArray().FirstOrDefault()
+                ?? await this.SendAsync(
+                    HttpMethod.Post, $"{this.api}/merge_requests",
+                    new { title, description = body, source_branch = branch, target_branch = baseBranch }, cancellationToken);
+            return new PullRequest(Text(request["iid"]), Text(request["web_url"]));
+        }
+
+        public override async Task<CheckReport> ChecksAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        {
+            // Newest first; an older pipeline of the same commit was repeated.
+            var pipelines = (await this.SendAsync(
+                HttpMethod.Get, $"{this.api}/merge_requests/{pullRequest.Id}/pipelines", null, cancellationToken)).AsArray();
+            var newest = pipelines.FirstOrDefault(p => Text(p!["sha"]) == commit);
+            return Summarize(newest is null ? [] : [("pipeline " + Text(newest["web_url"]), Text(newest["status"]) switch
+            {
+                "success" or "skipped" => CheckState.Passed,
+                "failed" or "canceled" => CheckState.Failed,
+                _ => CheckState.Pending,
+            })]);
+        }
+
+        public override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
+            this.SendAsync(HttpMethod.Put, $"{this.api}/merge_requests/{pullRequest.Id}/merge", new { sha = commit }, cancellationToken);
+    }
+
+    private sealed class AzureDevOpsHost : CodeHost
+    {
+        private const string Version = "api-version=7.1";
+        private readonly string project;
+        private readonly string repository;
+        private readonly string webUrl;
+
+        public AzureDevOpsHost(HttpClient http, string name, string path, string token)
+            : this(http, Address(name, path), token)
+        {
+        }
+
+        private AzureDevOpsHost(HttpClient http, (string Project, string Repository) address, string token)
+            : base(http, $"{address.Project}/_git/{address.Repository}", "pat", token)
+        {
+            this.project = address.Project;
+            this.repository = $"{address.Project}/_apis/git/repositories/{address.Repository}";
+            this.webUrl = this.PushUrl;
+        }
+
+        protected override void Authorize(HttpRequestHeaders headers) =>
+            headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(":" + this.Token)));
+
+        public override async Task<PullRequest> OpenAsync(string branch, string baseBranch, string title, string body, CancellationToken cancellationToken)
+        {
+            string source = $"refs/heads/{branch}", target = $"refs/heads/{baseBranch}";
+            var open = await this.SendAsync(
+                HttpMethod.Get,
+                $"{this.repository}/pullrequests?searchCriteria.status=active&searchCriteria.sourceRefName={Uri.EscapeDataString(source)}&searchCriteria.targetRefName={Uri.EscapeDataString(target)}&{Version}",
+                null, cancellationToken);
+            var pull = open["value"]?.AsArray().FirstOrDefault()
+                ?? await this.SendAsync(
+                    HttpMethod.Post, $"{this.repository}/pullrequests?{Version}",
+                    // Azure DevOps refuses a longer description.
+                    new { sourceRefName = source, targetRefName = target, title, description = body.Length > 4000 ? body[..4000] : body }, cancellationToken);
+            var id = Text(pull["pullRequestId"]);
+            return new PullRequest(id, $"{this.webUrl}/pullrequest/{id}");
+        }
+
+        public override async Task<CheckReport> ChecksAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        {
+            // Builds and other rules of the target branch are policies here.
+            var pull = await this.PullAsync(pullRequest, cancellationToken);
+            if (Text(pull["lastMergeSourceCommit"]?["commitId"]) != commit)
+            {
+                return new CheckReport(CheckState.Pending, "The pull request does not stand at this commit yet.");
+            }
+
+            var artifact = $"vstfs:///CodeReview/CodeReviewId/{Text(pull["repository"]?["project"]?["id"])}/{pullRequest.Id}";
+            var evaluations = await this.SendAsync(
+                HttpMethod.Get, $"{this.project}/_apis/policy/evaluations?artifactId={Uri.EscapeDataString(artifact)}&{Version}-preview.1", null, cancellationToken);
+            return Summarize([.. evaluations["value"]!.AsArray()
+                .Where(e => Text(e!["status"]) != "notApplicable" && Text(e["configuration"]?["isBlocking"]) != "false")
+                .Select(e => (Text(e!["configuration"]?["type"]?["displayName"]), Text(e["status"]) switch
+                {
+                    "approved" => CheckState.Passed,
+                    "rejected" or "broken" => CheckState.Failed,
+                    _ => CheckState.Pending,
+                }))]);
+        }
+
+        public override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        {
+            await this.SendAsync(
+                HttpMethod.Patch, $"{this.repository}/pullrequests/{pullRequest.Id}?{Version}",
+                new { status = "completed", lastMergeSourceCommit = new { commitId = commit } }, cancellationToken);
+
+            // The merge itself happens after the answer.
+            for (var attempt = 0; attempt < 30; attempt++)
+            {
+                var pull = await this.PullAsync(pullRequest, cancellationToken);
+                if (Text(pull["status"]) == "completed")
+                {
+                    return;
+                }
+
+                if (Text(pull["mergeStatus"]) is "conflicts" or "failure" or "rejectedByPolicy")
+                {
+                    throw new InvalidOperationException($"Azure DevOps did not merge: {Text(pull["mergeStatus"])}.");
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            }
+
+            throw new InvalidOperationException("Azure DevOps did not finish the merge within a minute.");
+        }
+
+        private Task<JsonNode> PullAsync(PullRequest pullRequest, CancellationToken cancellationToken) =>
+            this.SendAsync(HttpMethod.Get, $"{this.repository}/pullrequests/{pullRequest.Id}?{Version}", null, cancellationToken);
+
+        /// <summary>".../project/_git/repository" (https) or "v3/organization/project/repository" (ssh).</summary>
+        private static (string Project, string Repository) Address(string name, string path)
+        {
+            var parts = path.Split('/').Select(Uri.EscapeDataString).ToArray();
+            if (parts is ["v3", var organization, var sshProject, var sshRepository])
+            {
+                return ($"https://{(name.StartsWith("ssh.", StringComparison.OrdinalIgnoreCase) ? name[4..] : name)}/{organization}/{sshProject}", sshRepository);
+            }
+
+            return parts.Length >= 4 && parts[^2] == "_git"
+                ? ($"https://{name}/{string.Join('/', parts[..^2])}", parts[^1])
+                : throw new InvalidOperationException("The remote 'origin' is not an Azure DevOps repository address.");
+        }
+    }
+}

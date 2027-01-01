@@ -67,6 +67,11 @@ public static class WorkflowGraphBuilder
             outgoing = [action.Id];
         }
 
+        foreach (var action in model.Actions.Where(a => a.System?.OnFailure is not null))
+        {
+            edges.Add(new WorkflowGraphEdge(action.Id, action.System!.OnFailure!, "failed", IsLoop: true));
+        }
+
         var questions = new List<WorkflowGraphQuestion>();
         foreach (var action in EnumerateActions(model))
         {

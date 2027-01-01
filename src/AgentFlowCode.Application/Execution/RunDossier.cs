@@ -15,6 +15,21 @@ public sealed class RunDossier(string title, string description)
     /// <summary>The repository coding agents work on, if the project has one (ADR 0034).</summary>
     public RunRepository? Repository { get; init; }
 
+    /// <summary>The commit whose commands passed in a check step of this run (ADR 0035).</summary>
+    public string? CheckedCommit { get; set; }
+
+    public PullRequest? PullRequest { get; set; }
+
+    /// <summary>Title and text of the pull request.</summary>
+    public (string Title, string Body) PullRequestText()
+    {
+        lock (this.gate)
+        {
+            var work = this.entries.FindLast(e => string.Equals(e.Role, ImplementerRole, StringComparison.OrdinalIgnoreCase));
+            return (title, $"{description}\n\n## Changes\n\n{work?.Summary}".Trim());
+        }
+    }
+
     private readonly Lock gate = new();
     private readonly List<(string NodeId, string Question, string Answer)> answers = [];
     private readonly List<Entry> entries = [];

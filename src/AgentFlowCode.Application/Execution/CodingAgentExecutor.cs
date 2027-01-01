@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Application.Execution;
 
+using AgentFlowCode.Application.WorkflowModeling;
 using Microsoft.Agents.AI.Workflows;
 
 /// <summary>
@@ -8,10 +9,12 @@ using Microsoft.Agents.AI.Workflows;
 /// checkpoint, so the reviewers read the real diff.
 /// </summary>
 internal sealed class CodingAgentExecutor(
-    string id, string role, string harness, bool proposesChoices, bool reviews, RunDossier dossier, ICodingAgents agents)
+    string id, string role, string harness, IReadOnlyList<string> tools, bool proposesChoices, bool reviews, RunDossier dossier, ICodingAgents agents)
     : Executor<FlowMessage, FlowMessage>(id)
 {
-    private bool MayWrite => string.Equals(role, "implementer", StringComparison.OrdinalIgnoreCase);
+    private bool MayWrite => tools.Contains(AgentTool.Write);
+
+    private bool MayUseShell => tools.Contains(AgentTool.Shell);
 
     public override async ValueTask<FlowMessage> HandleAsync(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
@@ -22,7 +25,7 @@ internal sealed class CodingAgentExecutor(
         var before = await agents.ChangesAsync(worktree, cancellationToken);
 
         var answer = await agents.RunAsync(
-            new CodingStep(harness, worktree, this.Prompt(message, worktree, before), this.MayWrite), cancellationToken);
+            new CodingStep(harness, worktree, this.Prompt(message, worktree, before), this.MayWrite, this.MayUseShell), cancellationToken);
 
         if (this.MayWrite)
         {
@@ -44,8 +47,8 @@ internal sealed class CodingAgentExecutor(
             $"""
             You work without a person watching, in the git worktree {worktree.Path}
             (branch {worktree.Branch}). Stay inside it. {(this.MayWrite
-                ? "Change files there and run the tests. Do not push, and do not change branches."
-                : "Read and run what you need, but change no file and make no commit.")}
+                ? "Change files there. The system commits, pushes and opens pull requests; you must not."
+                : "Read what you need, but change no file and make no commit.")}
             """,
         };
         if (changes.Length > 0)

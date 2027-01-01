@@ -115,7 +115,7 @@ public static class RunCardMapper
             return RunCardKind.Approval;
         }
 
-        return Is(node.Role, "consolidate") || Is(node.Role, "consolidator") || Is(node.Role, "terminal")
+        return Is(node.Role, "system") || Is(node.Role, "consolidate") || Is(node.Role, "consolidator") || Is(node.Role, "terminal")
             ? RunCardKind.System
             : RunCardKind.Agent;
     }
@@ -129,6 +129,7 @@ public static class RunCardMapper
         "codex" => "Codex",
         "copilot" => "GitHub Copilot",
         "inference" => "Inference system",
+        "system" => "System",
         var other => other,
     };
 

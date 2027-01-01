@@ -74,7 +74,11 @@ public static class WorkflowYamlWriter
                     AgentChoices = action.Question.AgentChoices,
                     ByFindings = action.Question.ByFindings,
                     LoopFeedback = action.Question.LoopFeedback,
-                });
+                })
+        {
+            Tools = action.Agent.Tools,
+            System = action.System,
+        };
     }
 
     // YAML DTOs for the writer (serializer side only; the parser has its own).
@@ -106,6 +110,10 @@ public static class WorkflowYamlWriter
         public string? Title { get; set; }
         public AgentDto? Agent { get; set; }
         public QuestionDto? Question { get; set; }
+        public string? Run { get; set; }
+        public List<string>? Commands { get; set; }
+        public string? OnFailure { get; set; }
+        public int? MaxLoops { get; set; }
         public List<List<ActionDto>>? Branches { get; set; }
     }
 
@@ -115,6 +123,7 @@ public static class WorkflowYamlWriter
         public string? Role { get; set; }
         public string? Harness { get; set; }
         public string? Inference { get; set; }
+        public List<string>? Tools { get; set; }
     }
 
     public sealed class QuestionDto
@@ -159,6 +168,20 @@ public static class WorkflowYamlWriter
             };
         }
 
+        if (node.System is { } system)
+        {
+            return new ActionDto
+            {
+                Kind = "System",
+                Id = node.Id,
+                Title = node.Title,
+                Run = system.Operation,
+                Commands = [.. system.Commands],
+                OnFailure = system.OnFailure,
+                MaxLoops = system.OnFailure is null ? null : system.MaxLoops,
+            };
+        }
+
         return new ActionDto()
         {
             Id = node.Id,
@@ -169,6 +192,7 @@ public static class WorkflowYamlWriter
                 Role = node.Role,
                 Harness = node.Harness,
                 Inference = node.Inference,
+                Tools = node.Tools is null ? null : [.. node.Tools],
             },
             Question = node.Question is null
                 ? null

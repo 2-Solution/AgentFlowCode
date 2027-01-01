@@ -48,6 +48,10 @@ public sealed class Startup(IConfiguration configuration)
             this.Configuration.GetValue("StubAgents:BlockingReviewRounds", 0)));
         services.Configure<CodingAgentOptions>(this.Configuration.GetSection(CodingAgentOptions.SectionName));
         services.AddSingleton<ICodingAgents, CodingAgents>();
+        services.Configure<PullRequestOptions>(this.Configuration.GetSection(PullRequestOptions.SectionName));
+        services.AddSingleton<IPullRequests, PullRequests>();
+        services.AddHttpClient(PullRequests.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<IMafWorkflowFactory, MafWorkflowFactory>();
         services.AddSingleton<WorkflowLoader>();
         services.AddSingleton<IOrchestrationService, OrchestrationService>();

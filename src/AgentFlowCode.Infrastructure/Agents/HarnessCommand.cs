@@ -19,7 +19,7 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
             [
                 "-p", "--output-format", "json", "--strict-mcp-config", "--settings", ClaudeSandbox,
                 "--permission-mode", step.MayWrite ? "acceptEdits" : "default",
-                .. step.MayWrite ? Array.Empty<string>() : ["--disallowedTools", "Edit,Write,NotebookEdit"],
+                .. Denied(step),
                 .. Model("--model", model),
             ],
             step.Prompt,
@@ -33,7 +33,7 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
             ReadCodex),
         CodingHarness.Copilot => new(
             [
-                "-p", step.Prompt, "--silent", "--no-ask-user", "--sandbox", "--allow-tool", "shell",
+                "-p", step.Prompt, "--silent", "--no-ask-user", "--sandbox", step.MayUseShell ? "--allow-tool" : "--deny-tool", "shell",
                 step.MayWrite ? "--allow-tool" : "--deny-tool", "write",
                 .. Model("--model", model),
             ],
@@ -41,6 +41,12 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
             output => output.Trim()),
         _ => throw new InvalidOperationException($"Unknown coding agent '{step.Harness}'."),
     };
+
+    private static string[] Denied(CodingStep step)
+    {
+        var tools = string.Join(',', new[] { step.MayWrite ? null : "Edit,Write,NotebookEdit", step.MayUseShell ? null : "Bash" }.Where(t => t is not null));
+        return tools.Length == 0 ? [] : ["--disallowedTools", tools];
+    }
 
     private static string[] Model(string flag, string? model) => string.IsNullOrWhiteSpace(model) ? [] : [flag, model];
 

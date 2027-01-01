@@ -45,7 +45,7 @@ public sealed class OrchestrationService(
         var repository = task.Project?.Repositories.FirstOrDefault(r => r.SourceType == RepositorySourceType.LocalGit && !string.IsNullOrWhiteSpace(r.Location));
         var dossier = new RunDossier(task.Title, task.Description)
         {
-            Repository = repository is null ? null : new RunRepository(runId, repository.Location, repository.DefaultBranch),
+            Repository = repository is null ? null : new RunRepository(runId, repository.Location, repository.DefaultBranch, repository.TokenEnvVar),
         };
         var load = new WorkflowLoader(workflowFactory).Load(task.Workflow.Yaml, resolution, dossier);
 

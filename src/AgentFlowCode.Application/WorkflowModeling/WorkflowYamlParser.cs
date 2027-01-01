@@ -39,6 +39,12 @@ public static class WorkflowYaml
         [YamlMember(Alias = "agent")] public AgentDto? Agent { get; set; }
         [YamlMember(Alias = "question")] public QuestionDto? Question { get; set; }
 
+        /// <summary>Operation of a System action (ADR 0035).</summary>
+        [YamlMember(Alias = "run")] public string? Run { get; set; }
+        [YamlMember(Alias = "commands")] public List<string>? Commands { get; set; }
+        [YamlMember(Alias = "onFailure")] public string? OnFailure { get; set; }
+        [YamlMember(Alias = "maxLoops")] public int? MaxLoops { get; set; }
+
         /// <summary>Branches of a Parallel action; each branch is a list of InvokeAgent actions.</summary>
         [YamlMember(Alias = "branches")] public List<List<ActionDto>>? Branches { get; set; }
     }
@@ -51,6 +57,9 @@ public static class WorkflowYaml
 
         /// <summary>Inference system this node binds to (overrides the default binding).</summary>
         [YamlMember(Alias = "inference")] public string? Inference { get; set; }
+
+        /// <summary>What the agent may use: read, write, shell (ADR 0035).</summary>
+        [YamlMember(Alias = "tools")] public List<string>? Tools { get; set; }
     }
 
     public sealed class QuestionDto
@@ -155,6 +164,16 @@ public sealed class WorkflowYamlParser
             }
         }
 
+        var opened = false;
+        foreach (var step in modelActions)
+        {
+            opened |= step.System?.Operation == SystemOperation.OpenPullRequest;
+            if (!opened && step.System?.Operation is SystemOperation.AwaitChecks or SystemOperation.MergePullRequest)
+            {
+                errors.Add($"system step '{step.Id}' needs an earlier step with run: {SystemOperation.OpenPullRequest}.");
+            }
+        }
+
         if (errors.Count > 0)
         {
             throw new WorkflowParseException(errors);
@@ -191,9 +210,14 @@ public sealed class WorkflowYamlParser
             return this.ParseParallel(action, actionId, ids, errors);
         }
 
+        if (string.Equals(action.Kind, "System", StringComparison.OrdinalIgnoreCase))
+        {
+            return ParseSystem(action, actionId, priorTopLevelIds, errors);
+        }
+
         if (!string.Equals(action.Kind, "InvokeAgent", StringComparison.OrdinalIgnoreCase))
         {
-            errors.Add($"action '{actionId}' has unsupported kind '{action.Kind}'; only 'InvokeAgent' and 'Parallel' are supported.");
+            errors.Add($"action '{actionId}' has unsupported kind '{action.Kind}'; only 'InvokeAgent', 'Parallel' and 'System' are supported.");
             return null;
         }
 
@@ -250,6 +274,11 @@ public sealed class WorkflowYamlParser
                 var member = this.ParseInvokeAgent(memberDto, memberId, branchPriorIds, [], errors);
                 if (member is not null)
                 {
+                    if (member.Agent?.Tools?.Contains(AgentTool.Write) == true)
+                    {
+                        errors.Add($"action '{member.Id}' must not use the tool 'write' inside a parallel block; the branches share one worktree.");
+                    }
+
                     members.Add(member);
                     branchPriorIds.Add(member.Id);
                 }
@@ -302,8 +331,63 @@ public sealed class WorkflowYamlParser
             "InvokeAgent",
             actionId,
             action.Title ?? actionId,
-            new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference),
+            new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference, ParseTools(label, action.Agent?.Tools, errors)),
             question);
+    }
+
+    private static List<string>? ParseTools(string label, List<string>? tools, List<string> errors)
+    {
+        if (tools is null)
+        {
+            return null;
+        }
+
+        var unknown = tools.Except(AgentTool.All, StringComparer.Ordinal).ToList();
+        if (unknown.Count > 0 || !tools.Contains(AgentTool.Read))
+        {
+            errors.Add($"action '{label}'.agent.tools must contain 'read' and may contain 'write' and 'shell'.");
+        }
+
+        return tools;
+    }
+
+    private static WorkflowAction? ParseSystem(
+        WorkflowYaml.ActionDto action, string? actionId, List<string> priorIds, List<string> errors)
+    {
+        var label = actionId ?? "?";
+        var operation = SystemOperation.All.FirstOrDefault(o => string.Equals(o, action.Run, StringComparison.OrdinalIgnoreCase));
+        if (operation is null)
+        {
+            errors.Add($"system step '{label}'.run must be one of: {string.Join(", ", SystemOperation.All)}.");
+        }
+
+        if (action.Agent is not null || action.Question is not null || action.Branches is not null)
+        {
+            errors.Add($"system step '{label}' must not define an agent, a question or branches.");
+        }
+
+        var commands = action.Commands?.Where(c => !string.IsNullOrWhiteSpace(c)).ToList() ?? [];
+        if (operation == SystemOperation.Checks != commands.Count > 0)
+        {
+            errors.Add($"system step '{label}': 'commands' belongs to run: checks, which needs at least one.");
+        }
+
+        if (action.OnFailure is { } target && !priorIds.Contains(target, StringComparer.OrdinalIgnoreCase))
+        {
+            errors.Add($"system step '{label}'.onFailure '{target}' must name an earlier step.");
+        }
+
+        if (action.MaxLoops is < 1)
+        {
+            errors.Add($"system step '{label}'.maxLoops must be at least 1.");
+        }
+
+        return actionId is null || operation is null
+            ? null
+            : new WorkflowAction("System", actionId, action.Title ?? actionId, new AgentSpec(operation, "system", "system"), null)
+            {
+                System = new SystemSpec(operation, commands, action.OnFailure, action.MaxLoops ?? 3),
+            };
     }
 
     private QuestionSpec? ParseQuestion(
