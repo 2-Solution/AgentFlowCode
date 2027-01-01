@@ -42,10 +42,10 @@
         </div>
     }
     <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-        <button class="btn" @onclick="ValidateAsync" disabled="_validating">
+        <button class="btn" @onclick="ValidateAsync" disabled="@_validating">
             @(_validating ? "Validating..." : "Validate")
         </button>
-        <button class="btn btn-primary" @onclick="CreateAsync" disabled="_creating">
+        <button class="btn btn-primary" @onclick="CreateAsync" disabled="@_creating">
             @(_creating ? "Creating..." : "Create workflow")
         </button>
     </div>

@@ -25,6 +25,7 @@ gets one; cross-reference them instead of repeating.
 | [0018](0018-parallel-grammar.md) | Parallel execution grammar: fork/join blocks mapped to MAF fan-out/fan-in |
 | [0019](0019-azure-devops-connector.md) | Azure DevOps connector: read-only work item backlog and repository source, cloud and Server |
 | [0020](0020-project-workflow-assignment-and-derivation.md) | Project workflow assignment, repo-derived workflow preview (heuristic + optional LLM refinement) and export as backlog task |
+| [0021](0021-graph-edge-routing.md) | Graph SVG edge routing without overlaps: corridors, spread ports, headroom for loop arcs |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`
