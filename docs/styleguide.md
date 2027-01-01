@@ -16,8 +16,11 @@ colors or spacing in components.
 
 ## Color
 
-Dark is the default theme; a light variant follows `prefers-color-scheme:
-light` unless `[data-theme="dark"]` is set on the root element.
+A person chooses the colours on the account page (issue #85): **AgentFlow Code**, the
+default with its green, light or dark as the system is; **Light** and **Dark**, calm and with
+one quiet blue (`wwwroot/themes.css`, the same tokens). `js/theme.js` sets `data-theme`
+(`code`, `light`, `dark`) and `data-scheme` (`light`, `dark`) on the root before the first
+paint. Styles for a light ground ask for `data-scheme`, never for `prefers-color-scheme`.
 
 | Token (dark) | Value | Use |
 |---|---|---|

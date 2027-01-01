@@ -325,6 +325,9 @@ public sealed class ApiClient
     public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
 
+    public Task<DashboardDto?> GetDashboardAsync(Guid? projectId, CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<DashboardDto>($"api/dashboard{(projectId is null ? string.Empty : $"?projectId={projectId}")}", cancellationToken);
+
     /// <summary>What runs on the stages, and the releases that were there, newest first.</summary>
     public Task<StagesResponse?> GetReleasesAsync(Guid projectId, Guid stageId, int take, CancellationToken cancellationToken = default) =>
         http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages?onlyReleases=true&take={take}{(stageId == Guid.Empty ? string.Empty : $"&stageId={stageId}")}", cancellationToken);

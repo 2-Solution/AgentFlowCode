@@ -57,7 +57,7 @@ public sealed class SidebarNavigationTests : IDisposable
         var cut = this.RenderLayout();
 
         cut.FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(
-            ["Overview", "Backlog", "Repositories", "Pull requests", "Stages", "Runs", "Settings"]);
+            ["Dashboard", "Overview", "Backlog", "Repositories", "Pull requests", "Stages", "Runs", "Settings"]);
         cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
         cut.Find(".af-project summary").TextContent.ShouldContain("Shop");
         cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog", "projects", "tasks"]);

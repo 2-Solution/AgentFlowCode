@@ -12,6 +12,8 @@ public sealed record RunListEntry(
 
     /// <summary>How many runs the task has.</summary>
     public int Of { get; init; } = 1;
+
+    public Guid? ProjectId { get; init; }
 }
 
 /// <summary>Filter and order of the list of runs (issue #77).</summary>

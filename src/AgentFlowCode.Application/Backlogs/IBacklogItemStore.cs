@@ -11,6 +11,9 @@ public interface IBacklogItemStore
 {
     Task<IReadOnlyList<BacklogItem>> ListAsync(Guid backlogId, CancellationToken cancellationToken = default);
 
+    /// <summary>How many items each backlog has in each state.</summary>
+    Task<IReadOnlyDictionary<(Guid BacklogId, BacklogItemState State), int>> CountAsync(CancellationToken cancellationToken = default);
+
     Task<BacklogItem?> GetAsync(Guid itemId, CancellationToken cancellationToken = default);
 
     /// <summary>

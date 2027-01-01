@@ -19,6 +19,13 @@ public sealed class EfBacklogItemStore(IDbContextFactory<AgentFlowDbContext> con
         return [.. items.OrderBy(i => i.Wave ?? int.MaxValue).ThenBy(i => i.Rank ?? int.MaxValue).ThenBy(i => i.CreatedAt)];
     }
 
+    public async Task<IReadOnlyDictionary<(Guid BacklogId, BacklogItemState State), int>> CountAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return (await db.Set<BacklogItem>().GroupBy(i => new { i.BacklogId, i.State }).Select(g => new { g.Key.BacklogId, g.Key.State, Count = g.Count() }).ToListAsync(cancellationToken))
+            .ToDictionary(c => (c.BacklogId, c.State), c => c.Count);
+    }
+
     public async Task<BacklogItem?> GetAsync(Guid itemId, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);

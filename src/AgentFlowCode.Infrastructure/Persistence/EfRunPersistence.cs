@@ -101,7 +101,7 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var runs = await db.WorkflowRuns.AsNoTracking()
             .Join(db.Tasks.Where(t => projectId == null || t.ProjectId == projectId), r => r.TaskId, t => t.Id, (r, t) => new RunListEntry(
-                r.Id, t.Id, t.Title, t.BacklogItem!.ExternalId, t.Project!.Name, t.Workflow!.Title ?? t.Workflow.Name, r.State, r.StartedAt, r.CompletedAt))
+                r.Id, t.Id, t.Title, t.BacklogItem!.ExternalId, t.Project!.Name, t.Workflow!.Title ?? t.Workflow.Name, r.State, r.StartedAt, r.CompletedAt) { ProjectId = t.ProjectId })
             .ToListAsync(cancellationToken);
 
         // SQLite orders no points in time.

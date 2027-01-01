@@ -23,6 +23,7 @@
     }
     else
     {
+        @if (_projects.Count > 0) { @Entry("dashboard", "Dashboard", "M3.300 13.500a6.500 6.500 0 1 1 11.400 0M9 11l3-3.500") }
         @if (_project is { } project)
         {
             <details class="af-project">

@@ -223,6 +223,8 @@ public sealed class BacklogTaskAutomationTests
     /// <summary>In-memory mirror store mirroring the EfBacklogItemStore semantics.</summary>
     private sealed class MirrorItemStore : IBacklogItemStore
     {
+        public Task<IReadOnlyDictionary<(Guid BacklogId, BacklogItemState State), int>> CountAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public List<BacklogItem> Items { get; } = [];
 
         public Task<IReadOnlyList<BacklogItem>> ListAsync(Guid backlogId, CancellationToken cancellationToken = default) =>

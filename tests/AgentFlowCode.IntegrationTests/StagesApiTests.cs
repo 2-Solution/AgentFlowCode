@@ -139,6 +139,11 @@ public sealed class StagesApiTests : IDisposable
             (await UntilAsync(test, n => n.Current!.Commit == second && n.Passed)).Coming.ShouldBeEmpty();
             var releases = (await client.GetFromJsonAsync<StagesResponse>($"{path}?onlyReleases=true&stageId={test.Id}&take=1", this.token))!;
             (releases.Found, releases.Records.Single().Commit).ShouldBe((2, second));
+
+            // The dashboard tells the same (issue #87).
+            var board = (await client.GetFromJsonAsync<DashboardDto>($"/api/dashboard?projectId={project.Id}", this.token))!;
+            board.Projects.ShouldHaveSingleItem().Stages.Select(s => (s.Name, s.Commit)).ShouldBe([("old", null), ("test", second), ("live", first)]);
+            (board.NeedsYou.Count, board.Done.Count, board.Days.Count, board.Days[^1].Finished).ShouldBe((0, 3, 14, 3));
             (await client.GetFromJsonAsync<List<WorkflowSummaryDto>>("/api/workflows", this.token))!.Count(w => w.Name.StartsWith("Release to", StringComparison.Ordinal)).ShouldBe(2);
         }
         finally
