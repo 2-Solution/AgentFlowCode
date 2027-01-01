@@ -1,0 +1,180 @@
+@page "/inference-systems"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+
+<h1>Inference systems</h1>
+
+<p>The registry above projects and workflows: workflows bind to systems by
+name (workflow YAML <span class="mono">inference:</span> section). Only the
+<span class="mono">name of the environment variable</span> holding the API key
+is stored here, never the key itself.</p>
+
+<div class="card">
+    <div class="section-label">Registry</div>
+    @if (_systems.Count == 0)
+    {
+        <p>No inference systems registered yet.</p>
+    }
+    else
+    {
+        <table class="af-table">
+            <thead>
+            <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Base URL</th>
+                <th>Default model</th>
+                <th>API key env var</th>
+                <th>Default</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var system in _systems)
+            {
+                <tr>
+                    <td class="mono">@system.Name</td>
+                    <td>@system.Type</td>
+                    <td class="mono">@system.BaseUrl</td>
+                    <td class="mono">@system.DefaultModel</td>
+                    <td class="mono">@(system.ApiKeyEnvVar ?? "-")</td>
+                    <td>@(system.IsDefault ? "yes" : "")</td>
+                    <td>
+                        <button class="btn btn-small" @onclick="() => EditAsync(system)">Edit</button>
+                        <button class="btn btn-small" @onclick="() => DeleteAsync(system)">Delete</button>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="card">
+    <div class="section-label">@( _editingId is null ? "New inference system" : $"Edit {_formName}")</div>
+    <label class="af-label" for="is-name">Name (referenced by workflows)</label>
+    <input id="is-name" class="af-input" @bind="_formName" placeholder="local-aipc" />
+    <label class="af-label" for="is-baseurl">Base URL (OpenAI-compatible)</label>
+    <input id="is-baseurl" class="af-input" @bind="_formBaseUrl" placeholder="http://host:8080/v1" />
+    <label class="af-label" for="is-model">Default model</label>
+    <input id="is-model" class="af-input" @bind="_formDefaultModel" placeholder="qwen3:32b" />
+    <label class="af-label" for="is-models">Additional models (one per line)</label>
+    <textarea id="is-models" class="af-input mono" rows="3" @bind="_formModelsText"></textarea>
+    <label class="af-label" for="is-envvar">API key environment variable (name only)</label>
+    <input id="is-envvar" class="af-input mono" @bind="_formApiKeyEnvVar" placeholder="LOCALAI_API_KEY (optional)" />
+    <label class="af-label" for="is-notes">Notes</label>
+    <input id="is-notes" class="af-input" @bind="_formNotes" />
+    <label class="af-check">
+        <input type="checkbox" @bind="_formIsDefault" /> Default system for workflows without an explicit binding
+    </label>
+    @if (_errors.Count > 0)
+    {
+        <div class="validation-errors">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </div>
+    }
+    <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
+        <button class="btn btn-primary" @onclick="SaveAsync" disabled="_saving">
+            @(_saving ? "Saving..." : "Save")
+        </button>
+        @if (_editingId is not null)
+        {
+            <button class="btn" @onclick="CancelEdit">Cancel</button>
+        }
+    </div>
+</div>
+
+@code {
+    private List<InferenceSystemDto> _systems = [];
+    private Guid? _editingId;
+
+    private string _formName = string.Empty;
+    private string _formBaseUrl = string.Empty;
+    private string _formDefaultModel = string.Empty;
+    private string _formModelsText = string.Empty;
+    private string _formApiKeyEnvVar = string.Empty;
+    private string _formNotes = string.Empty;
+    private bool _formIsDefault;
+
+    private List<string> _errors = [];
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _systems = [.. await Api.ListInferenceSystemsAsync()];
+    }
+
+    private void EditAsync(InferenceSystemDto system)
+    {
+        _editingId = system.Id;
+        _formName = system.Name;
+        _formBaseUrl = system.BaseUrl;
+        _formDefaultModel = system.DefaultModel;
+        _formModelsText = string.Join('\n', system.Models);
+        _formApiKeyEnvVar = system.ApiKeyEnvVar ?? string.Empty;
+        _formNotes = system.Notes ?? string.Empty;
+        _formIsDefault = system.IsDefault;
+        _errors = [];
+    }
+
+    private void CancelEdit()
+    {
+        _editingId = null;
+        ClearForm();
+    }
+
+    private async Task SaveAsync()
+    {
+        _errors = [];
+        _saving = true;
+        try
+        {
+            var request = new SaveInferenceSystemRequest(
+                _formName,
+                "openai-compatible",
+                _formBaseUrl,
+                _formDefaultModel,
+                _formModelsText
+                    .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .ToList(),
+                string.IsNullOrWhiteSpace(_formApiKeyEnvVar) ? null : _formApiKeyEnvVar.Trim(),
+                string.IsNullOrWhiteSpace(_formNotes) ? null : _formNotes.Trim(),
+                _formIsDefault);
+
+            var saved = await Api.SaveInferenceSystemAsync(request, _editingId);
+            _systems = [.. (await Api.ListInferenceSystemsAsync())];
+            _editingId = null;
+            ClearForm();
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(InferenceSystemDto system)
+    {
+        await Api.DeleteInferenceSystemAsync(system.Id);
+        _systems = [.. (await Api.ListInferenceSystemsAsync())];
+    }
+
+    private void ClearForm()
+    {
+        _formName = string.Empty;
+        _formBaseUrl = string.Empty;
+        _formDefaultModel = string.Empty;
+        _formModelsText = string.Empty;
+        _formApiKeyEnvVar = string.Empty;
+        _formNotes = string.Empty;
+        _formIsDefault = false;
+    }
+}

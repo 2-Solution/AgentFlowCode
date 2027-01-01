@@ -1,0 +1,455 @@
+@page "/workflows/{Id:guid}"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+
+@if (_workflow is null)
+{
+    <p>@(_notFound ? "Workflow not found." : "Loading workflow...")</p>
+}
+else
+{
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--space-4);">
+        <h1 style="margin:0;">@(_workflow.Title ?? _workflow.Name)</h1>
+        <button class="btn" @onclick="DeleteAsync" disabled="_deleting">Delete</button>
+    </div>
+    <p>@_workflow.Description <span class="mono">v@_workflow.Version</span></p>
+
+    @if (_errors.Count > 0)
+    {
+        <div class="validation-errors">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </div>
+    }
+    @if (_notice is not null)
+    {
+        <div class="validation-ok">@_notice</div>
+    }
+
+    <div class="card">
+        <div class="section-label">YAML editor (live validation)</div>
+        <textarea class="af-input mono" rows="22" @oninput="OnYamlInput">@_yaml</textarea>
+        @if (_validation is not null)
+        {
+            @if (_validation.IsValid)
+            {
+                <div class="validation-ok">Valid: @_validation.Title (@_validation.WorkflowId)</div>
+            }
+            else
+            {
+                <div class="validation-errors">
+                    @foreach (var error in _validation.Errors)
+                    {
+                        <div>@error</div>
+                    }
+                </div>
+            }
+        }
+        <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
+            <button class="btn" @onclick="ValidateAsync">Validate</button>
+            <button class="btn btn-primary" @onclick="SaveYamlAsync" disabled="_savingYaml">
+                @(_savingYaml ? "Saving..." : "Save YAML")
+            </button>
+        </div>
+    </div>
+
+    @if (_workflow.Graph.Nodes.Count > 0)
+    {
+        <div class="card">
+            <div class="section-label">Graph</div>
+            <RunGraph Graph="_workflow.Graph" />
+        </div>
+    }
+
+    <div class="card">
+        <div class="section-label">Structured editor (declarative forms, round-trips the YAML)</div>
+        @if (_spec is null)
+        {
+            <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor above.</p>
+        }
+        else
+        {
+            <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
+                <div>
+                    <label class="af-label" for="spec-id">Workflow id</label>
+                    <input id="spec-id" class="af-input" @bind="_spec.Id" />
+                    <label class="af-label" for="spec-title">Title</label>
+                    <input id="spec-title" class="af-input" @bind="_spec.Title" />
+                    <label class="af-label" for="spec-description">Description</label>
+                    <input id="spec-description" class="af-input" @bind="_spec.Description" />
+                    <label class="af-label" for="spec-trigger">Trigger</label>
+                    <select id="spec-trigger" class="af-input" @bind="_spec.TriggerKind">
+                        <option>OnTaskCreated</option>
+                    </select>
+                    <label class="af-label" for="spec-inference">Default inference system</label>
+                    <input id="spec-inference" class="af-input" @bind="_spec.InferenceDefault"
+                        placeholder="(registry default)" />
+                </div>
+                <div>
+                    <div class="af-label">Nodes (sequence = execution order, loops come from questions)</div>
+                    <table class="af-table">
+                        <tbody>
+                        @for (var i = 0; i < _spec.Nodes.Count; i++)
+                        {
+                            var index = i;
+                            var node = _spec.Nodes[i];
+                            <tr class="@(index == _selectedNodeIndex ? "is-active" : "")">
+                                <td>
+                                    <button class="btn btn-small" @onclick="() => SelectNode(index)">@node.Id</button>
+                                </td>
+                                <td>@node.Role / <span class="mono">@node.Harness</span></td>
+                                <td>
+                                    <button class="btn btn-small" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">Up</button>
+                                    <button class="btn btn-small" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">Down</button>
+                                    <button class="btn btn-small" @onclick="() => RemoveNode(index)">Remove</button>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                    <button class="btn" @onclick="AddNode">Add node</button>
+                    @if (_edges.Count > 0)
+                    {
+                        <div class="af-label" style="margin-top: var(--space-3);">Edges</div>
+                        <ul class="mono">
+                            @foreach (var edge in _edges)
+                            {
+                                <li>@edge.From -> @edge.To @(edge.IsLoop ? $"(loop: {edge.Label})" : string.Empty)</li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+
+            @if (_selectedNode is not null)
+            {
+                var node = _selectedNode;
+                <div style="border-top: 1px solid var(--border); margin-top: var(--space-4); padding-top: var(--space-4);">
+                    <div class="section-label">Node: @node.Id</div>
+                    <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
+                        <div>
+                            <label class="af-label" for="node-id">Node id</label>
+                            <input id="node-id" class="af-input" @bind="node.Id" />
+                            <label class="af-label" for="node-title">Title</label>
+                            <input id="node-title" class="af-input" @bind="node.Title" />
+                            <label class="af-label" for="node-agent">Agent name</label>
+                            <input id="node-agent" class="af-input" @bind="node.AgentName" />
+                        </div>
+                        <div>
+                            <label class="af-label" for="node-role">Role</label>
+                            <input id="node-role" class="af-input" @bind="node.Role" />
+                            <label class="af-label" for="node-harness">Harness</label>
+                            <select id="node-harness" class="af-input" @bind="node.Harness">
+                                <option>stub</option>
+                                <option>openai-compatible</option>
+                            </select>
+                            <label class="af-label" for="node-inference">Inference system (overrides the default)</label>
+                            <input id="node-inference" class="af-input" @bind="node.Inference"
+                                placeholder="(workflow or registry default)" />
+                        </div>
+                    </div>
+
+                    <div style="margin-top: var(--space-4);">
+                        <label class="af-check">
+                            <input type="checkbox" @bind="_hasQuestion" /> This node asks a question (human-in-the-loop)
+                        </label>
+                    </div>
+                    @if (_hasQuestion)
+                    {
+                        var question = node.Question ??= new QuestionNodeSpec(
+                            string.Empty, [], string.Empty, "ask", null, null, 1);
+                        <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
+                            <div>
+                                <label class="af-label" for="q-prompt">Prompt</label>
+                                <input id="q-prompt" class="af-input" @bind="question.Prompt" />
+                                <label class="af-label" for="q-choices">Choices (comma separated)</label>
+                                <input id="q-choices" class="af-input" @bind="_questionChoicesText" @bind:after="OnChoicesChanged" />
+                                <label class="af-label" for="q-default">Default choice</label>
+                                <input id="q-default" class="af-input" @bind="question.Default" />
+                            </div>
+                            <div>
+                                <label class="af-label" for="q-mode">Mode</label>
+                                <select id="q-mode" class="af-input" @bind="question.Mode">
+                                    <option value="ask">ask (pauses the run)</option>
+                                    <option value="notify">notify (informational)</option>
+                                </select>
+                                <label class="af-label" for="q-loop-choice">Loop on choice (review loop)</label>
+                                <input id="q-loop-choice" class="af-input" @bind="question.LoopChoice" placeholder="(no loop)" />
+                                <label class="af-label" for="q-loop-target">Loop back to node</label>
+                                <input id="q-loop-target" class="af-input" @bind="question.LoopTarget" placeholder="(no loop)" />
+                                <label class="af-label" for="q-loop-max">Max loops</label>
+                                <input id="q-loop-max" class="af-input" @bind="question.MaxLoops" />
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-4); align-items: center;">
+                <button class="btn" @onclick="RenderPreviewAsync" disabled="_rendering">
+                    @(_rendering ? "Rendering..." : "Preview YAML + graph")
+                </button>
+                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="_savingSpec">
+                    @(_savingSpec ? "Saving..." : "Save via structured editor")
+                </button>
+            </div>
+            @if (_render is not null)
+            {
+                <div class="section-label" style="margin-top: var(--space-4);">Rendered YAML (preview)</div>
+                <pre class="mono">@_render.Yaml</pre>
+                @if (!_render.IsValid)
+                {
+                    <div class="validation-errors">
+                        @foreach (var error in _render.Errors)
+                        {
+                            <div>@error</div>
+                        }
+                    </div>
+                }
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private WorkflowDetailDto? _workflow;
+    private WorkflowSpec? _spec;
+    private WorkflowValidationDto? _validation;
+    private WorkflowRenderDto? _render;
+    private List<string> _errors = [];
+    private string? _notice;
+    private string _yaml = string.Empty;
+    private string _questionChoicesText = string.Empty;
+
+    private int _selectedNodeIndex = -1;
+    private bool _hasQuestion;
+    private bool _savingYaml;
+    private bool _savingSpec;
+    private bool _rendering;
+    private bool _deleting;
+    private bool _notFound;
+
+    private WorkflowNodeSpec? _selectedNode;
+    private IReadOnlyList<WorkflowEdgeSpec> _edges = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _workflow = await Api.GetWorkflowAsync(Id);
+        _notFound = _workflow is null;
+        if (_workflow is null)
+        {
+            return;
+        }
+
+        _yaml = _workflow.Yaml;
+        try
+        {
+            _spec = await Api.GetWorkflowSpecAsync(Id);
+            SyncSelectedNode();
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+    }
+
+    private void SyncSelectedNode()
+    {
+        if (_spec is null)
+        {
+            return;
+        }
+
+        _edges = _spec.Edges;
+        if (_selectedNodeIndex < 0 || _selectedNodeIndex >= _spec.Nodes.Count)
+        {
+            _selectedNodeIndex = _spec.Nodes.Count > 0 ? 0 : -1;
+        }
+
+        _selectedNode = _selectedNodeIndex >= 0 ? _spec.Nodes[_selectedNodeIndex] : null;
+        _hasQuestion = _selectedNode?.Question is not null;
+        _questionChoicesText = _selectedNode?.Question is null
+            ? string.Empty
+            : string.Join(", ", _selectedNode.Question.Choices);
+    }
+
+    private async Task OnYamlInput(ChangeEventArgs args)
+    {
+        _yaml = args.Value?.ToString() ?? string.Empty;
+        if (_yaml.Trim().Length == 0)
+        {
+            _validation = null;
+            return;
+        }
+
+        _validation = await Api.ValidateWorkflowAsync(_yaml);
+    }
+
+    private async Task ValidateAsync()
+    {
+        _validation = await Api.ValidateWorkflowAsync(_yaml);
+    }
+
+    private async Task SaveYamlAsync()
+    {
+        _errors = [];
+        _savingYaml = true;
+        try
+        {
+            _workflow = await Api.UpdateWorkflowAsync(
+                Id, new SaveWorkflowRequest(_workflow!.Name, _workflow.Description, _workflow.Version, _yaml));
+            _spec = await Api.GetWorkflowSpecAsync(Id);
+            _selectedNodeIndex = -1;
+            SyncSelectedNode();
+            _notice = "YAML saved.";
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _savingYaml = false;
+        }
+    }
+
+    private void SelectNode(int index)
+    {
+        _selectedNodeIndex = index;
+        SyncSelectedNode();
+    }
+
+    private void OnChoicesChanged()
+    {
+        if (_selectedNode?.Question is null)
+        {
+            return;
+        }
+
+        _selectedNode.Question = _selectedNode.Question with
+        {
+            Choices = _questionChoicesText
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList(),
+        };
+    }
+
+    private void AddNode()
+    {
+        if (_spec is null)
+        {
+            return;
+        }
+
+        var id = $"node-{_spec.Nodes.Count + 1}";
+        _spec.Nodes = [.. _spec.Nodes, new WorkflowNodeSpec(id, id, id, "implementer", "stub", null, null)];
+        SelectNode(_spec.Nodes.Count - 1);
+    }
+
+    private void RemoveNode(int index)
+    {
+        if (_spec is null)
+        {
+            return;
+        }
+
+        var nodes = new List<WorkflowNodeSpec>(_spec.Nodes);
+        nodes.RemoveAt(index);
+        _spec.Nodes = nodes;
+        _selectedNodeIndex = -1;
+        SyncSelectedNode();
+    }
+
+    private void MoveNode(int index, int delta)
+    {
+        if (_spec is null)
+        {
+            return;
+        }
+
+        var target = index + delta;
+        if (target < 0 || target >= _spec.Nodes.Count)
+        {
+            return;
+        }
+
+        var nodes = new List<WorkflowNodeSpec>(_spec.Nodes);
+        (nodes[index], nodes[target]) = (nodes[target], nodes[index]);
+        _spec.Nodes = nodes;
+        SelectNode(target);
+    }
+
+    private async Task RenderPreviewAsync()
+    {
+        if (_spec is null)
+        {
+            return;
+        }
+
+        _rendering = true;
+        _errors = [];
+        try
+        {
+            _render = await Api.RenderWorkflowSpecAsync(_spec);
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _rendering = false;
+        }
+    }
+
+    private async Task SaveSpecAsync()
+    {
+        if (_spec is null)
+        {
+            return;
+        }
+
+        _errors = [];
+        _savingSpec = true;
+        try
+        {
+            _workflow = await Api.UpdateWorkflowSpecAsync(Id, _spec);
+            _yaml = _workflow.Yaml;
+            _spec = await Api.GetWorkflowSpecAsync(Id);
+            SyncSelectedNode();
+            _render = null;
+            _notice = "Workflow saved from the structured editor.";
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _savingSpec = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        _deleting = true;
+        try
+        {
+            await Api.DeleteWorkflowAsync(Id);
+            Navigation.NavigateTo("/workflows");
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+            _deleting = false;
+        }
+    }
+}

@@ -1,6 +1,7 @@
 namespace AgentFlowCode.Web.Services;
 
 using AgentFlowCode.Api.Contracts;
+using AgentFlowCode.Application.WorkflowModeling;
 
 /// <summary>Raised when the API rejects a workflow definition (HTTP 400).</summary>
 public sealed class WorkflowValidationException(IReadOnlyList<string> errors)
@@ -22,6 +23,108 @@ public sealed class ApiClient(HttpClient http)
         return workflows ?? [];
     }
 
+    public async Task<WorkflowDetailDto?> GetWorkflowAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.GetAsync($"api/workflows/{id}", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken);
+    }
+
+    public async Task<WorkflowDetailDto> CreateWorkflowAsync(SaveWorkflowRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync("api/workflows", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while creating a workflow.");
+    }
+
+    public async Task<WorkflowDetailDto> UpdateWorkflowAsync(Guid id, SaveWorkflowRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/workflows/{id}", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while updating a workflow.");
+    }
+
+    public async Task DeleteWorkflowAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync($"api/workflows/{id}", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            throw new WorkflowValidationException(["The workflow is still referenced by tasks and cannot be deleted."]);
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<WorkflowValidationDto> ValidateWorkflowAsync(string yaml, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync("api/workflows/validate", new ValidateWorkflowRequest(yaml), cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<WorkflowValidationDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty validation response.");
+    }
+
+    public async Task<WorkflowSpec?> GetWorkflowSpecAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.GetAsync($"api/workflows/{id}/spec", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<WorkflowSpec>(cancellationToken);
+    }
+
+    public async Task<WorkflowDetailDto> UpdateWorkflowSpecAsync(Guid id, WorkflowSpec spec, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/workflows/{id}/spec", spec, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while saving the workflow.");
+    }
+
+    public async Task<WorkflowRenderDto> RenderWorkflowSpecAsync(WorkflowSpec spec, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync("api/workflows/render", spec, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<WorkflowRenderDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty render response.");
+    }
+
+    public async Task<IReadOnlyList<InferenceSystemDto>> ListInferenceSystemsAsync(CancellationToken cancellationToken = default)
+    {
+        var systems = await http.GetFromJsonAsync<List<InferenceSystemDto>>("api/inference-systems", cancellationToken);
+        return systems ?? [];
+    }
+
+    public async Task<InferenceSystemDto> SaveInferenceSystemAsync(
+        SaveInferenceSystemRequest request, Guid? id = null, CancellationToken cancellationToken = default)
+    {
+        var response = id is null
+            ? await http.PostAsJsonAsync("api/inference-systems", request, cancellationToken)
+            : await http.PutAsJsonAsync($"api/inference-systems/{id}", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<InferenceSystemDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while saving an inference system.");
+    }
+
+    public async Task DeleteInferenceSystemAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync($"api/inference-systems/{id}", cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<IReadOnlyList<ProjectSummaryDto>> ListProjectsAsync(CancellationToken cancellationToken = default)
     {
         var projects = await http.GetFromJsonAsync<List<ProjectSummaryDto>>("api/projects", cancellationToken);
@@ -40,6 +143,55 @@ public sealed class ApiClient(HttpClient http)
         return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken);
     }
 
+    public async Task<ProjectDetailDto> CreateProjectAsync(CreateProjectRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync("api/projects", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while creating a project.");
+    }
+
+    public async Task<ProjectRepositoryDto> AddRepositoryAsync(Guid projectId, SaveRepositoryRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync($"api/projects/{projectId}/repositories", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ProjectRepositoryDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while adding a repository.");
+    }
+
+    public async Task DeleteRepositoryAsync(Guid projectId, Guid repositoryId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync($"api/projects/{projectId}/repositories/{repositoryId}", cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<ProjectBacklogDto> AddBacklogAsync(Guid projectId, SaveBacklogRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync($"api/projects/{projectId}/backlogs", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ProjectBacklogDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while adding a backlog.");
+    }
+
+    public async Task<ProjectBacklogDto> UpdateBacklogAsync(
+        Guid projectId, Guid backlogId, SaveBacklogRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ProjectBacklogDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while updating a backlog.");
+    }
+
+    public async Task DeleteBacklogAsync(Guid projectId, Guid backlogId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync($"api/projects/{projectId}/backlogs/{backlogId}", cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<BacklogItemsResponse?> ListBacklogItemsAsync(
         Guid projectId, Guid backlogId, CancellationToken cancellationToken = default)
     {
@@ -53,16 +205,26 @@ public sealed class ApiClient(HttpClient http)
         return await response.Content.ReadFromJsonAsync<BacklogItemsResponse>(cancellationToken);
     }
 
+    public async Task<BacklogItemDto> AddBacklogItemAsync(
+        Guid projectId, Guid backlogId, CreateBacklogItemRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}/items", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<BacklogItemDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while adding a backlog item.");
+    }
+
+    public async Task DeleteBacklogItemAsync(Guid projectId, Guid backlogId, Guid itemId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync($"api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}", cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<TaskCreatedResponse> CreateTaskAsync(CreateTaskRequest request, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync("api/tasks", request, cancellationToken);
-        if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-        {
-            var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>(cancellationToken);
-            throw new WorkflowValidationException(problem?.Errors ?? ["The workflow definition was rejected."]);
-        }
-
-        response.EnsureSuccessStatusCode();
+        await EnsureNotValidationProblemAsync(response);
         return await response.Content.ReadFromJsonAsync<TaskCreatedResponse>(cancellationToken)
             ?? throw new InvalidOperationException("Empty response while creating a task.");
     }
@@ -88,7 +250,7 @@ public sealed class ApiClient(HttpClient http)
     public async Task<RunStartedResponse> StartRunAsync(Guid taskId, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsync($"api/tasks/{taskId}/runs", content: null, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureNotValidationProblemAsync(response);
         return await response.Content.ReadFromJsonAsync<RunStartedResponse>(cancellationToken)
             ?? throw new InvalidOperationException("Empty response while starting a run.");
     }
@@ -109,5 +271,14 @@ public sealed class ApiClient(HttpClient http)
 
         response.EnsureSuccessStatusCode();
         return choice;
+    }
+
+    private static async Task EnsureNotValidationProblemAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+        {
+            var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>();
+            throw new WorkflowValidationException(problem?.Errors ?? ["The request was rejected."]);
+        }
     }
 }

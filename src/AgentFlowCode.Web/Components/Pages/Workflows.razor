@@ -1,0 +1,179 @@
+@page "/workflows"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+
+<h1>Workflows</h1>
+
+<div class="card">
+    <div class="section-label">New workflow</div>
+    <label class="af-label" for="wf-name">Name</label>
+    <input id="wf-name" class="af-input" @bind="_name" placeholder="arch-impl-review" />
+    <label class="af-label" for="wf-description">Description</label>
+    <input id="wf-description" class="af-input" @bind="_description" placeholder="What this flow does" />
+    <label class="af-label" for="wf-yaml">Workflow YAML</label>
+    <textarea id="wf-yaml" class="af-input mono" rows="14" @oninput="OnYamlInput"
+        placeholder="@SampleYaml">@_yaml</textarea>
+    @if (_validation is not null)
+    {
+        @if (_validation.IsValid)
+        {
+            <div class="validation-ok">Valid workflow: @_validation.Title (@_validation.WorkflowId)</div>
+        }
+        else
+        {
+            <div class="validation-errors">
+                @foreach (var error in _validation.Errors)
+                {
+                    <div>@error</div>
+                }
+            </div>
+        }
+    }
+    @if (_errors.Count > 0)
+    {
+        <div class="validation-errors">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </div>
+    }
+    <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
+        <button class="btn" @onclick="ValidateAsync" disabled="_validating">
+            @(_validating ? "Validating..." : "Validate")
+        </button>
+        <button class="btn btn-primary" @onclick="CreateAsync" disabled="_creating">
+            @(_creating ? "Creating..." : "Create workflow")
+        </button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="section-label">Catalog</div>
+    @if (_workflows.Count == 0)
+    {
+        <p>No workflows yet. Create one with the sample YAML above as a starting point.</p>
+    }
+    else
+    {
+        <table class="af-table">
+            <thead>
+            <tr>
+                <th>Name</th>
+                <th>Title</th>
+                <th>Version</th>
+                <th>Nodes</th>
+                <th>Updated</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var workflow in _workflows)
+            {
+                <tr>
+                    <td class="mono">@workflow.Name</td>
+                    <td>@(workflow.Title ?? "-")</td>
+                    <td>@workflow.Version</td>
+                    <td>@_nodeCounts.GetValueOrDefault(workflow.Id, 0)</td>
+                    <td>@workflow.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                    <td><a href="workflows/@workflow.Id">Open</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private const string SampleYaml = """
+        kind: Workflow
+        id: my-flow
+        title: My flow
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: architect
+            title: Architect
+            agent:
+              name: architect
+              role: architect
+              harness: stub
+        """;
+
+    private List<WorkflowSummaryDto> _workflows = [];
+    private Dictionary<Guid, int> _nodeCounts = [];
+
+    private string _name = string.Empty;
+    private string _description = string.Empty;
+    private string _yaml = string.Empty;
+
+    private WorkflowValidationDto? _validation;
+    private List<string> _errors = [];
+    private bool _validating;
+    private bool _creating;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _workflows = [.. await Api.ListWorkflowsAsync()];
+        _nodeCounts = [];
+        foreach (var workflow in _workflows)
+        {
+            var detail = await Api.GetWorkflowAsync(workflow.Id);
+            _nodeCounts[workflow.Id] = detail?.Graph?.Nodes?.Count ?? 0;
+        }
+    }
+
+    private async Task OnYamlInput(ChangeEventArgs args)
+    {
+        // Live validation: debounced through the input event, no extra task on save.
+        _yaml = args.Value?.ToString() ?? string.Empty;
+        if (_yaml.Trim().Length == 0)
+        {
+            _validation = null;
+            return;
+        }
+
+        _validation = await Api.ValidateWorkflowAsync(_yaml);
+    }
+
+    private async Task ValidateAsync()
+    {
+        _validating = true;
+        try
+        {
+            _validation = await Api.ValidateWorkflowAsync(_yaml);
+        }
+        finally
+        {
+            _validating = false;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        _errors = [];
+        _creating = true;
+        try
+        {
+            var created = await Api.CreateWorkflowAsync(new SaveWorkflowRequest(_name, _description, "1.0", _yaml));
+            Navigation.NavigateTo($"workflows/{created.Id}");
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+}

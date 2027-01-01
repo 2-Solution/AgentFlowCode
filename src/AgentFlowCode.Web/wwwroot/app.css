@@ -417,3 +417,35 @@ label.af-label {
     font-size: 12px;
     margin: var(--space-2) 0;
 }
+
+/* Catalog pages: check rows, small buttons, success notices, active rows. */
+
+.af-check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 13px;
+    color: var(--text);
+    margin: var(--space-2) 0;
+}
+
+.btn-small {
+    padding: var(--space-1) var(--space-2);
+    font-size: 12px;
+}
+
+.validation-ok {
+    color: var(--status-completed);
+    font-size: 12px;
+    margin: var(--space-2) 0;
+}
+
+tr.is-active {
+    background: var(--accent-soft);
+}
+
+textarea.af-input {
+    width: 100%;
+    resize: vertical;
+    font-size: 13px;
+}

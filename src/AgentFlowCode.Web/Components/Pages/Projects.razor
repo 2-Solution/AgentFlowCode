@@ -1,0 +1,96 @@
+@page "/projects"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+
+<h1>Projects</h1>
+
+<div class="card">
+    <div class="section-label">New project (creates one repository and one linked backlog)</div>
+    <label class="af-label" for="proj-name">Name</label>
+    <input id="proj-name" class="af-input" @bind="_name" placeholder="AgentFlowCode" />
+    <label class="af-label" for="proj-description">Description</label>
+    <input id="proj-description" class="af-input" @bind="_description" placeholder="What is this project about?" />
+    @if (_errors.Count > 0)
+    {
+        <div class="validation-errors">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </div>
+    }
+    <div style="margin-top: var(--space-3);">
+        <button class="btn btn-primary" @onclick="CreateAsync" disabled="_creating">
+            @(_creating ? "Creating..." : "Create project")
+        </button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="section-label">All projects</div>
+    @if (_projects.Count == 0)
+    {
+        <p>No projects yet.</p>
+    }
+    else
+    {
+        <table class="af-table">
+            <thead>
+            <tr>
+                <th>Name</th>
+                <th>Repositories</th>
+                <th>Backlogs</th>
+                <th>Created</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var project in _projects)
+            {
+                <tr>
+                    <td>@project.Name</td>
+                    <td>@project.RepositoryCount</td>
+                    <td>@project.BacklogCount</td>
+                    <td>@project.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                    <td><a href="projects/@project.Id">Open</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private List<ProjectSummaryDto> _projects = [];
+    private string _name = string.Empty;
+    private string _description = string.Empty;
+    private List<string> _errors = [];
+    private bool _creating;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _projects = [.. await Api.ListProjectsAsync()];
+    }
+
+    private async Task CreateAsync()
+    {
+        _errors = [];
+        _creating = true;
+        try
+        {
+            var created = await Api.CreateProjectAsync(new CreateProjectRequest(_name, _description, null, null));
+            Navigation.NavigateTo($"projects/{created.Id}");
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+}
