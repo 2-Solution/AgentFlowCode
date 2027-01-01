@@ -136,7 +136,7 @@ public sealed class StagesApiTests : IDisposable
             changes.Done.ShouldBe([$"Deploy test {first}", $"Deploy live {first}"]);
 
             await StartAsync(test, null);
-            (await UntilAsync(test, n => n.Current!.Commit == second && n.Passed)).Coming.ShouldBeEmpty();
+            await UntilAsync(test, n => n.Current!.Commit == second && n is { Passed: true, Coming.Count: 0 }); // The run ends a moment after its last record.
             var releases = (await client.GetFromJsonAsync<StagesResponse>($"{path}?onlyReleases=true&stageId={test.Id}&take=1", this.token))!;
             (releases.Found, releases.Records.Single().Commit).ShouldBe((2, second));
 
