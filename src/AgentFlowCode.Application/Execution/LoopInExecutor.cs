@@ -11,12 +11,14 @@ using Microsoft.Agents.AI.Workflows;
 /// <param name="questionNodeId">Node whose question triggered the loop.</param>
 /// <param name="targetId">Node to re-run.</param>
 /// <param name="choice">The choice that activates this loop.</param>
-internal sealed class LoopInExecutor(string id, string questionNodeId, string targetId, string choice)
+/// <param name="onLoop">Called when the loop is taken.</param>
+internal sealed class LoopInExecutor(string id, string questionNodeId, string targetId, string choice, Action? onLoop = null)
     : Executor<QuestionReply, FlowMessage>(id)
 {
     public override ValueTask<FlowMessage> HandleAsync(
         QuestionReply message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        onLoop?.Invoke();
         var content = $"{message.Context}\n\nThe user sent this back to '{targetId}' ({choice}): {message.Answer}";
         return ValueTask.FromResult(new FlowMessage(questionNodeId, content) { IsFollowUp = true });
     }

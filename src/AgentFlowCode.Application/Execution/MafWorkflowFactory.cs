@@ -13,9 +13,10 @@ public interface IMafWorkflowFactory
     /// <summary>
     /// Builds the workflow. <paramref name="inference"/> resolves the
     /// inference-system bindings of real agent nodes (may be null for
-    /// stub-only workflows).
+    /// stub-only workflows). <paramref name="dossier"/> carries what every
+    /// agent of the run has to know (ADR 0033).
     /// </summary>
-    Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference);
+    Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null);
 }
 
 /// <summary>
@@ -35,7 +36,7 @@ public interface IMafWorkflowFactory
 /// </summary>
 public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null) : IMafWorkflowFactory
 {
-    public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference)
+    public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null)
     {
         var executors = new Dictionary<string, Executor>(StringComparer.OrdinalIgnoreCase);
         var reviewers = ReviewersOf(model);
@@ -46,7 +47,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
 
         foreach (var action in EnumerateActions(model))
         {
-            executors[action.Id] = this.CreateExecutor(action, model, inference, reviewers.Contains(action.Id));
+            executors[action.Id] = this.CreateExecutor(action, model, inference, reviewers.Contains(action.Id), dossier);
         }
 
         var builder = new WorkflowBuilder(executors[model.Actions[0].Id]);
@@ -189,7 +190,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
             return done;
         }
 
-        var loopIn = new LoopInExecutor(action.Id + "#loopin", action.Id, question.LoopTarget!, question.LoopChoice!);
+        var loopIn = new LoopInExecutor(action.Id + "#loopin", action.Id, question.LoopTarget!, question.LoopChoice!, (exec as PassExecutor) is { } approval ? approval.Withdraw : null);
         builder.AddEdge(loopIn, target);
         builder.AddSwitch(router, sb => sb
             .AddCase((QuestionReply? r) => r is { Loops: true }, loopIn)
@@ -270,7 +271,8 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
         WorkflowAction action,
         WorkflowDefinitionModel model,
         InferenceResolution? inference,
-        bool reviews)
+        bool reviews,
+        RunDossier? dossier)
     {
         var agent = action.Agent!;
         if (action.Question is { ByFindings: true } question)
@@ -281,18 +283,18 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
         // Steps of a person or of the workflow itself; no agent works on them.
         if (agent.Role.ToLowerInvariant() is "approval" or "terminal")
         {
-            return new PassExecutor(action.Id);
+            return new PassExecutor(action.Id, string.Equals(agent.Role, "approval", StringComparison.OrdinalIgnoreCase) ? dossier : null);
         }
 
         var proposesChoices = action.Question?.AgentChoices ?? false;
         if (IsStub(agent.Harness))
         {
-            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices, reviews, stubAgents);
+            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices, reviews, stubAgents, dossier);
         }
 
         var system = ResolveSystem(action, model, inference);
         return new InferenceAgentExecutor(
-            action.Id, agent.Role, agent.Harness, system, inferenceClients.Create(system), proposesChoices, reviews);
+            action.Id, agent.Role, agent.Harness, system, inferenceClients.Create(system), proposesChoices, reviews, dossier);
     }
 
     private static bool IsStub(string harness) =>

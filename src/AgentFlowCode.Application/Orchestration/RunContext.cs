@@ -14,6 +14,9 @@ internal sealed class RunContext
 
     public required Domain.WorkflowRun Run { get; init; }
 
+    /// <summary>What every agent of the run has to know (ADR 0033).</summary>
+    public required Execution.RunDossier Dossier { get; init; }
+
     public Microsoft.Agents.AI.Workflows.StreamingRun? Handle { get; set; }
 
     /// <summary>The open external request while a question is unanswered.</summary>

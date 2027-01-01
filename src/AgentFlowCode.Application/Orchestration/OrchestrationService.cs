@@ -41,7 +41,8 @@ public sealed class OrchestrationService(
             await inferenceRegistry.LoadAllAsync(cancellationToken),
             await inferenceRegistry.GetDefaultAsync(cancellationToken));
 
-        var load = new WorkflowLoader(workflowFactory).Load(task.Workflow.Yaml, resolution);
+        var dossier = new RunDossier(task.Title, task.Description);
+        var load = new WorkflowLoader(workflowFactory).Load(task.Workflow.Yaml, resolution, dossier);
 
         var run = new WorkflowRun
         {
@@ -64,7 +65,7 @@ public sealed class OrchestrationService(
 
         await persistence.AddRunAsync(run, cancellationToken);
 
-        var context = new RunContext { RunId = run.Id, Graph = load.Graph, Run = run };
+        var context = new RunContext { RunId = run.Id, Graph = load.Graph, Run = run, Dossier = dossier };
         _runs[run.Id] = context;
 
         await this.AddEventAsync(context, null, RunEventTypes.RunStarted, $"Run started for workflow '{load.Graph.Title}'.");
@@ -153,6 +154,7 @@ public sealed class OrchestrationService(
             question.Answer = answer;
             question.AnsweredAt = DateTimeOffset.UtcNow;
             context.Answered.Add(question);
+            context.Dossier.AddAnswer(question.NodeId, question.Prompt, answer);
             context.PendingQuestionId = null;
 
             if (context.OpenProposals.Count > 0)
@@ -251,11 +253,11 @@ public sealed class OrchestrationService(
                 break;
 
             case ExecutorFailedEvent failed when this.IsNode(context, failed.ExecutorId):
-                await this.OnNodeFailedAsync(context, failed.ExecutorId, failed.Data?.ToString() ?? "unknown failure");
+                await this.OnNodeFailedAsync(context, failed.ExecutorId, this.Describe(context, failed.Data) ?? "unknown failure");
                 break;
 
             case WorkflowErrorEvent error:
-                await this.MarkRunFailedAsync(context, error.Data?.ToString() ?? "unknown workflow error");
+                await this.MarkRunFailedAsync(context, this.Describe(context, error.Data) ?? "unknown workflow error");
                 break;
         }
     }
@@ -434,6 +436,7 @@ public sealed class OrchestrationService(
             question.AnsweredAt = DateTimeOffset.UtcNow;
             question.AutoAnswered = true;
             context.Answered.Add(question);
+            context.Dossier.AddAnswer(nodeId, question.Prompt, $"{question.Answer} (default, nobody was asked)");
             context.PendingQuestionId = null;
             var because = spec.Mode == QuestionMode.Auto ? string.Empty : $" (max loops of {spec.MaxLoops} reached, answered with default)";
 
@@ -582,6 +585,23 @@ public sealed class OrchestrationService(
         }
 
         return answer;
+    }
+
+    /// <summary>The message a person can read; the stack trace goes to the log.</summary>
+    private string? Describe(RunContext context, object? failure)
+    {
+        if (failure is not Exception exception)
+        {
+            return failure?.ToString();
+        }
+
+        logger.LogError(exception, "A step of run {RunId} failed", context.RunId);
+        while (exception is System.Reflection.TargetInvocationException or AggregateException && exception.InnerException is { } inner)
+        {
+            exception = inner;
+        }
+
+        return exception.Message;
     }
 
     private static string QuestionNodeId(string portId) => portId.EndsWith("#q", StringComparison.Ordinal)

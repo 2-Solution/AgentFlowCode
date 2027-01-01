@@ -23,9 +23,9 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     private readonly InferenceSystem system;
     private readonly HttpClient httpClient;
     private readonly string role;
-    private readonly string harness;
     private readonly bool proposesChoices;
     private readonly bool reviews;
+    private readonly RunDossier? dossier;
 
     /// <param name="id">Executor id, equal to the workflow node id.</param>
     /// <param name="role">Agent role (architect, implementer, ...).</param>
@@ -40,15 +40,15 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     /// <param name="httpClient">Client for the system's endpoint (from <see cref="IInferenceClientFactory"/>).</param>
     public InferenceAgentExecutor(
         string id, string role, string harness, InferenceSystem system, HttpClient httpClient,
-        bool proposesChoices = false, bool reviews = false)
+        bool proposesChoices = false, bool reviews = false, RunDossier? dossier = null)
         : base(id)
     {
         this.system = system;
         this.httpClient = httpClient;
         this.role = role;
-        this.harness = harness;
         this.proposesChoices = proposesChoices;
         this.reviews = reviews;
+        this.dossier = dossier;
     }
 
     public override async ValueTask<FlowMessage> HandleAsync(
@@ -76,7 +76,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
                 messages = new object[]
                 {
                     new { role = "system", content = this.SystemPrompt(message.MayAsk) },
-                    new { role = "user", content = message.Content },
+                    new { role = "user", content = this.dossier?.BriefFor(this.Id, message) ?? message.Content },
                 },
             }), Encoding.UTF8, "application/json"),
         };
@@ -86,7 +86,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         }
 
-        using var response = await this.httpClient.SendAsync(request, cancellationToken);
+        using var response = await this.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             throw new InvalidOperationException(
@@ -100,10 +100,25 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         var content = completion.Choices?.FirstOrDefault()?.Message?.Content
             ?? throw new InvalidOperationException($"Inference system '{this.system.Name}' returned no message content for node '{this.Id}'.");
 
-        return AgentAnswer.Read(this.Id, content, message, this.proposesChoices, this.reviews);
+        return AgentAnswer.Read(this.Id, content, message, this.proposesChoices, this.reviews, this.role, this.dossier);
     }
 
-    private string SystemPrompt(bool mayAsk) => $"You are the {this.role} ({this.harness})."
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await this.httpClient.SendAsync(request, cancellationToken);
+        }
+        catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new InvalidOperationException(
+                $"Inference system '{this.system.Name}' did not answer within {this.httpClient.Timeout.TotalMinutes:0.#} minutes for node '{this.Id}'.", e);
+        }
+    }
+
+    private string SystemPrompt(bool mayAsk) => RoleInstructions.For(this.role, !this.proposesChoices && this.dossier?.HasPlan == true)
+        + "\n\nYou have no tools: you cannot read files or run commands, so never say you did."
+        + "\n\n" + Handoff.Instruction
         + (this.proposesChoices && mayAsk ? "\n\n" + AgentQuestionProposal.Instruction : string.Empty)
         + (this.reviews ? "\n\n" + ReviewVerdict.Instruction : string.Empty);
 

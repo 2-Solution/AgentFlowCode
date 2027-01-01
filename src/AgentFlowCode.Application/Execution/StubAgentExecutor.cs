@@ -15,6 +15,7 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
     private readonly bool proposesChoices;
     private readonly bool reviews;
     private readonly StubAgentOptions options;
+    private readonly RunDossier? dossier;
     private int round;
 
     /// <param name="id">Executor id, equal to the workflow node id.</param>
@@ -23,14 +24,17 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
     /// <param name="proposesChoices">True when the node's question takes the agent's own options (ADR 0029).</param>
     /// <param name="reviews">True when the next step consolidates the agent's findings (ADR 0031).</param>
     /// <param name="options">Delay and review behaviour; none by default.</param>
+    /// <param name="dossier">What the run knows (ADR 0033).</param>
     public StubAgentExecutor(
-        string id, string role, string harness, bool proposesChoices = false, bool reviews = false, StubAgentOptions? options = null)
+        string id, string role, string harness, bool proposesChoices = false, bool reviews = false, StubAgentOptions? options = null,
+        RunDossier? dossier = null)
         : base(id)
     {
         this.role = role;
         this.harness = harness;
         this.proposesChoices = proposesChoices;
         this.reviews = reviews;
+        this.dossier = dossier;
         this.options = options ?? new StubAgentOptions(TimeSpan.Zero);
     }
 
@@ -61,7 +65,7 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
             content += $"\n\n{new ReviewVerdict(this.round <= this.options.BlockingReviewRounds ? [StubFinding] : []).ToBlock()}";
         }
 
-        return AgentAnswer.Read(NodeId, content, message, this.proposesChoices, this.reviews);
+        return AgentAnswer.Read(NodeId, content, message, this.proposesChoices, this.reviews, this.role, this.dossier);
     }
 
     private const int MaxQuote = 1000;

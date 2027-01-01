@@ -1,0 +1,110 @@
+namespace AgentFlowCode.Application.Execution;
+
+using System.Text;
+
+/// <summary>
+/// What every agent of one run has to know (ADR 0033): the task, the user's
+/// answers and the approved plan word for word, plus the hand-over each
+/// specialist wrote. One instance per run, shared by its executors; the
+/// branches of a parallel block use it at the same time.
+/// </summary>
+public sealed class RunDossier(string title, string description)
+{
+    private const string ImplementerRole = "implementer";
+
+    private readonly Lock gate = new();
+    private readonly List<(string NodeId, string Question, string Answer)> answers = [];
+    private readonly List<Entry> entries = [];
+    private string? plan;
+
+    private sealed record Entry(string NodeId, string Role, string Output, string Summary);
+
+    /// <summary>True once a person approved the plan.</summary>
+    public bool HasPlan
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return this.plan is not null;
+            }
+        }
+    }
+
+    public void AddAnswer(string nodeId, string question, string answer)
+    {
+        lock (this.gate)
+        {
+            this.answers.Add((nodeId, question, answer));
+        }
+    }
+
+    /// <summary>Keeps the latest result of a step; an earlier round of the same step is replaced.</summary>
+    public void AddResult(string nodeId, string role, string output, string summary)
+    {
+        lock (this.gate)
+        {
+            this.entries.RemoveAll(e => e.NodeId == nodeId);
+            this.entries.Add(new Entry(nodeId, role, output, summary));
+        }
+    }
+
+    /// <summary>What lies before the person who approves; a sent back plan is replaced by the next one.</summary>
+    public void SetPlan(string? content)
+    {
+        lock (this.gate)
+        {
+            this.plan = content;
+        }
+    }
+
+    /// <summary>The briefing of one step.</summary>
+    /// <param name="nodeId">The step that starts.</param>
+    /// <param name="input">What the step before it handed on.</param>
+    public string BriefFor(string nodeId, FlowMessage input)
+    {
+        lock (this.gate)
+        {
+            var brief = new StringBuilder();
+            Section(brief, "Task", string.IsNullOrWhiteSpace(description) ? title : $"{title}\n\n{description}");
+            Section(brief, "Decisions of the user", string.Join('\n', this.answers.Select(a => $"- [{a.NodeId}] {a.Question} -> {a.Answer}")));
+            Section(brief, "Approved plan", this.plan);
+
+            // The plan travels in the message that leaves the approval, too.
+            var previous = input.Content == title ? string.Empty : input.Content;
+            if (this.plan is { Length: > 0 } approved)
+            {
+                previous = previous.Replace(approved, string.Empty, StringComparison.Ordinal).Trim();
+            }
+
+            var own = this.entries.Find(e => e.NodeId == nodeId);
+            var others = this.entries.Where(e => e != own && e.Output != this.plan && !previous.Contains(e.Output, StringComparison.Ordinal)).ToList();
+            Section(
+                brief,
+                "Hand-overs of the steps before (their own account; check it before you rely on it)",
+                string.Join("\n\n", others.Select(e => $"### {e.NodeId} ({e.Role})\n{e.Summary}")));
+
+            // Who reviews or verifies needs the work itself, not only its summary.
+            foreach (var work in others.Where(e => string.Equals(e.Role, ImplementerRole, StringComparison.OrdinalIgnoreCase)))
+            {
+                Section(brief, $"Latest result of {work.NodeId}", work.Output);
+            }
+
+            if (own is not null && !previous.Contains(own.Output, StringComparison.Ordinal))
+            {
+                Section(brief, "Your own last result", own.Output);
+            }
+
+            Section(brief, input.IsFollowUp ? "Work on this now" : "Result of the step before", previous);
+            return brief.ToString().TrimEnd();
+        }
+    }
+
+    private static void Section(StringBuilder brief, string heading, string? text)
+    {
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            brief.Append("# ").AppendLine(heading).AppendLine().AppendLine(text.Trim()).AppendLine();
+        }
+    }
+}

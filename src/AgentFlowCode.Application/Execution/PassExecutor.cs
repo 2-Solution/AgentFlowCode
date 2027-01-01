@@ -7,9 +7,16 @@ using Microsoft.Agents.AI.Workflows;
 /// terminal step) and the point where the ways out of a question meet.
 /// </summary>
 /// <param name="id">Executor id.</param>
-internal sealed class PassExecutor(string id) : Executor<FlowMessage, FlowMessage>(id)
+/// <param name="approvalOf">Set for an approval: what passes here is the plan of the run (ADR 0033).</param>
+internal sealed class PassExecutor(string id, RunDossier? approvalOf = null) : Executor<FlowMessage, FlowMessage>(id)
 {
     public override ValueTask<FlowMessage> HandleAsync(
-        FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(message);
+        FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    {
+        approvalOf?.SetPlan(message.Content);
+        return ValueTask.FromResult(message);
+    }
+
+    /// <summary>The person sent the plan back; it is no longer the one to work by.</summary>
+    public void Withdraw() => approvalOf?.SetPlan(null);
 }
