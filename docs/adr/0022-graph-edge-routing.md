@@ -1,4 +1,4 @@
-# 0021 — Graph SVG edge routing without overlaps
+# 0022 — Graph SVG edge routing without overlaps
 
 - Status: Accepted
 - Date: 2027-01-01
