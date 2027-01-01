@@ -40,10 +40,10 @@ public sealed class WorkflowsController(
             return this.BadRequest(new ValidationProblemDto(errors));
         }
 
-        WorkflowLoadResult load;
+        (WorkflowDefinitionModel Model, WorkflowGraph Graph) load;
         try
         {
-            load = loader.Load(request.Yaml);
+            load = loader.Validate(request.Yaml);
         }
         catch (WorkflowParseException ex)
         {
@@ -104,10 +104,10 @@ public sealed class WorkflowsController(
             return this.BadRequest(new ValidationProblemDto(errors));
         }
 
-        WorkflowLoadResult load;
+        (WorkflowDefinitionModel Model, WorkflowGraph Graph) load;
         try
         {
-            load = loader.Load(request.Yaml);
+            load = loader.Validate(request.Yaml);
         }
         catch (WorkflowParseException ex)
         {
@@ -228,10 +228,10 @@ public sealed class WorkflowsController(
         }
 
         var yaml = WorkflowYamlWriter.Write(spec);
-        WorkflowLoadResult load;
+        (WorkflowDefinitionModel Model, WorkflowGraph Graph) load;
         try
         {
-            load = loader.Load(yaml);
+            load = loader.Validate(yaml);
         }
         catch (WorkflowParseException ex)
         {

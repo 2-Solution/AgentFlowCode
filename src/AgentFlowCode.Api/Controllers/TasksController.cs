@@ -191,7 +191,7 @@ public sealed class TasksController(
             return this.NotFound();
         }
 
-        var graph = new WorkflowLoader(loader.WorkflowFactory).Load(task.Workflow!.Yaml).Graph;
+        var graph = loader.Validate(task.Workflow!.Yaml).Graph;
 
         return this.Ok(RunMapper.ToRunDto(run, graph));
     }
