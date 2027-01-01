@@ -18,7 +18,7 @@ public sealed record WorkflowGraphNode(
     bool IsFreeTextQuestion = false,
     /// <summary>
     /// True when the node's choice question also accepts a typed answer
-    /// (ADR 0027, YAML <c>question.freeText: true</c>).
+    /// (ADR 0029, YAML <c>question.freeText: true</c>).
     /// </summary>
     bool AllowsFreeText = false);
 
@@ -39,15 +39,17 @@ public sealed record WorkflowGraphQuestion(
     string? LoopChoice,
     string? LoopTarget,
     int MaxLoops,
-    /// <summary>Choice the agent recommends, or null (ADR 0027).</summary>
+    /// <summary>Choice the agent recommends, or null (ADR 0029).</summary>
     string? RecommendedChoice = null,
-    /// <summary>True when the choice question also accepts typed free text (ADR 0027).</summary>
-    bool AllowFreeText = false)
+    /// <summary>True when the choice question also accepts typed free text (ADR 0029).</summary>
+    bool AllowFreeText = false,
+    /// <summary>True when the agent proposes the options itself (ADR 0029).</summary>
+    bool AgentChoices = false)
 {
     /// <summary>True when the question expects a typed answer (no choices, ADR 0024).</summary>
     public bool IsFreeText => this.Choices.Count == 0;
 
-    /// <summary>True when the user may answer with typed text (free text or the fallback, ADR 0027).</summary>
+    /// <summary>True when the user may answer with typed text (free text or the fallback, ADR 0029).</summary>
     public bool AcceptsFreeText => this.IsFreeText || this.AllowFreeText;
 }
 

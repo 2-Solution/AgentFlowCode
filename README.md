@@ -135,7 +135,7 @@ shows an answer field instead of choice buttons.
 ```
 
 The default question shape is a **choice question with a recommendation**
-(ADR 0027): the workflow names the answer the agent recommends and may accept
+(ADR 0029): the workflow names the answer the agent recommends and may accept
 a typed fallback.
 
 ```yaml

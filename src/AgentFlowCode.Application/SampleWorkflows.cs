@@ -148,7 +148,7 @@ public static class SampleWorkflows
     /// The AgentFlow default workflow (backend/agentflow/workflow/
     /// default_workflow.py), ported to the declarative format
     /// (ADR 0002 + ADR 0017) with the question model of ADR 0024 and ADR
-    /// 0026: the Architect's discovery question is a Claude-Code-style
+    /// 0029: the Architect's discovery question is a Claude-Code-style
     /// option question — the workflow prompt instructs the agent to propose
     /// 2-4 concrete resolution options with the recommended one marked, and
     /// a typed answer stays available as a fallback (`freeText: true`) —
@@ -176,7 +176,7 @@ public static class SampleWorkflows
           for PR. Port of
           AgentFlow's default_workflow.py with a parallel review fork
           (ADR 0002, ADR 0017), free-text questions (ADR 0024) and option
-          questions with a recommendation (ADR 0027).
+          questions with a recommendation (ADR 0029).
         trigger:
           kind: OnTaskCreated
         actions:
@@ -188,17 +188,8 @@ public static class SampleWorkflows
               role: architect
               harness: stub
             question:
-              prompt: >
-                The requirement is ambiguous. Read it, then propose 2-4 concrete
-                ways to resolve the ambiguity (each one a short, specific
-                option such as "keep billing reversible with a soft delete"),
-                mark the option you recommend and say why, and ask the user to
-                decide. List the options exactly as your answer; the first
-                option is marked as recommended, so lead with your
-                recommendation. The user may answer with any option or type
-                their own.
-              choices: [recommendation, type-your-own]
-              recommended: recommendation
+              prompt: How should the requirement be understood?
+              agentChoices: true
               freeText: true
               mode: ask
           - kind: InvokeAgent

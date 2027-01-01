@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Api.Contracts;
 
+using System.Text.Json;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Domain;
 
@@ -21,7 +22,7 @@ public sealed record CreateTaskRequest(
 /// <see cref="Choice"/> (one of the declared choices), a free-text question
 /// (ADR 0024) with <see cref="Answer"/> (typed text, trimmed, non-empty,
 /// at most 4000 characters). Exactly one of the two is used. A choice
-/// question with the free-text fallback (ADR 0027) accepts either field.
+/// question with the free-text fallback (ADR 0029) accepts either field.
 /// </summary>
 public sealed record AnswerQuestionRequest(string? Choice, string? Answer = null);
 
@@ -57,7 +58,7 @@ public sealed record GraphNodeDto(
     bool IsParallel = false,
     /// <summary>True when the node's question expects a typed answer (ADR 0024).</summary>
     bool IsFreeTextQuestion = false,
-    /// <summary>True when the node's choice question also accepts typed free text (ADR 0027).</summary>
+    /// <summary>True when the node's choice question also accepts typed free text (ADR 0029).</summary>
     bool AllowsFreeText = false);
 
 public sealed record GraphEdgeDto(string From, string To, string? Label, bool IsLoop);
@@ -85,7 +86,7 @@ public sealed record NodeRunDto(
 
 /// <summary>
 /// A question of a run. <see cref="RecommendedChoice"/> is the choice the
-/// agent recommends (ADR 0027, null when none); <see cref="AllowsFreeText"/>
+/// agent recommends (ADR 0029, null when none); <see cref="AllowsFreeText"/>
 /// true means the question accepts a typed answer besides its choices.
 /// </summary>
 public sealed record QuestionDto(
@@ -99,9 +100,11 @@ public sealed record QuestionDto(
     DateTimeOffset? AnsweredAt,
     bool AutoAnswered,
     string? RecommendedChoice = null,
-    bool AllowsFreeText = false)
+    bool AllowsFreeText = false,
+    /// <summary>The agent's reasoning per choice, when it proposed the choices (ADR 0029).</summary>
+    IReadOnlyDictionary<string, string>? ChoiceDetails = null)
 {
-    /// <summary>True when the user may answer with typed text (ADR 0024/0026).</summary>
+    /// <summary>True when the user may answer with typed text (ADR 0024/0029).</summary>
     public bool AcceptsFreeText => this.Choices.Count == 0 || this.AllowsFreeText;
 }
 
@@ -177,17 +180,23 @@ public static class RunMapper
                     n.StartedAt, n.CompletedAt, n.Output, n.ErrorMessage))
                 .ToList(),
             run.Questions
-                .Select(q => new QuestionDto(
-                    q.Id, q.NodeId, q.Prompt,
-                    System.Text.Json.JsonSerializer.Deserialize<IReadOnlyList<string>>(q.ChoicesJson) ?? [],
-                    q.Mode.ToString(), q.Answer, q.AskedAt, q.AnsweredAt, q.AutoAnswered,
-                    q.RecommendedChoice, q.AllowFreeText))
+                .OrderBy(q => q.AskedAt)
+                .Select(ToQuestionDto)
                 .ToList(),
             run.Events
                 .OrderBy(e => e.Timestamp)
                 .Select(e => new RunEventDto(e.Id, e.NodeId, e.Type, e.Message, e.Timestamp))
                 .ToList());
     }
+
+    public static QuestionDto ToQuestionDto(AgentQuestion question) => new(
+        question.Id, question.NodeId, question.Prompt,
+        JsonSerializer.Deserialize<IReadOnlyList<string>>(question.ChoicesJson) ?? [],
+        question.Mode.ToString(), question.Answer, question.AskedAt, question.AnsweredAt,
+        question.AutoAnswered, question.RecommendedChoice, question.AllowFreeText,
+        question.ChoiceDetailsJson is null
+            ? null
+            : JsonSerializer.Deserialize<IReadOnlyDictionary<string, string>>(question.ChoiceDetailsJson));
 
     /// <summary>Maps the renderable graph model to its DTO (without run state).</summary>
     public static GraphDto ToGraphDto(WorkflowGraph graph) => ToGraphDto(graph, null, null);

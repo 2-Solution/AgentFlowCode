@@ -7,6 +7,7 @@
     <base href="/" />
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/Z.Blazor.Diagrams/style.css"]" />
     <link rel="stylesheet" href="@Assets["AgentFlowCode.Web.styles.css"]" />
     <ImportMap />
     <link rel="icon" type="image/png" href="favicon.png" />
@@ -17,6 +18,12 @@
     <Routes />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    @* Z.Blazor.Diagrams viewport measurement (ADR 0026): the library's own
+       module, loaded once for every canvas. *@
+    <script src="@Assets["_content/Z.Blazor.Diagrams/script.js"]"></script>
+    @* Issue #16 (ADR 0028): the non-passive capture listener that claims
+       wheel gestures over the canvases (.af-canvas-host) for the page. *@
+    <script src="@Assets["js/canvas-claims-wheel.js"]"></script>
 </body>
 
 </html>

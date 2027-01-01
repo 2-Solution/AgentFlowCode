@@ -36,7 +36,9 @@ actions:                # at least one; executed in declaration order
       freeText: true            # optional; a typed answer is accepted besides the choices
       # Without choices the question is free text (ADR 0024): omit
       # choices, default, loop and mode auto; mode must be ask or pause.
-      # recommended and freeText are only valid with choices (ADR 0027).
+      agentChoices: true        # optional; the agent proposes 2-4 options and recommends one;
+                                # declared choices are the fallback; not with loop
+      # recommended needs choices, freeText needs choices or agentChoices (ADR 0029).
   - kind: Parallel       # ADR 0017: runs the branches concurrently
     id: review-fork      # required, unique
     title: Reviews       # required
@@ -56,7 +58,7 @@ members share the global id space), agent name/role/harness required,
 mode in auto/ask/pause, default in choices, loop.target must reference
 an earlier action or the action itself, maxLoops >= 1, a question without
 choices is free text (ADR 0024) and rejects default, loop, recommended,
-freeText and mode auto, recommended must be in choices (ADR 0027),
+freeText and mode auto, recommended must be in choices (ADR 0029),
 Parallel needs
 >= 2 non-empty branches, loops inside a branch must stay within the
 branch and not cross the fork boundary, branch members are not

@@ -69,7 +69,8 @@ same `RequestPort` response as a choice and feeds the node's conversation.
 
 A `question` with `choices` may carry `recommended: <choice>` — the answer
 the agent recommends — and `freeText: true`, which additionally accepts a
-typed answer beside the choices (ADR 0027). `recommended` must be one of the
+typed answer beside the choices (ADR 0029). `agentChoices: true` lets the
+agent propose the options and its recommendation itself. `recommended` must be one of the
 declared choices; both keys are rejected for a free-text question.
 
 ### Amendment 2027-01-01: parallel fork/join blocks

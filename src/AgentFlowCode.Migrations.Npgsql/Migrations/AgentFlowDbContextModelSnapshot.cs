@@ -28,9 +28,12 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AllowFreeText")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Answer")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<DateTimeOffset?>("AnsweredAt")
                         .HasColumnType("timestamp with time zone");
@@ -41,10 +44,12 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.Property<bool>("AutoAnswered")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("ChoiceDetailsJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("ChoicesJson")
                         .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                        .HasColumnType("text");
 
                     b.Property<string>("Mode")
                         .IsRequired()
@@ -60,6 +65,10 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("RecommendedChoice")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<Guid>("RunId")
                         .HasColumnType("uuid");

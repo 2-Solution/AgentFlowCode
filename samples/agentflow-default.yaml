@@ -13,7 +13,7 @@ description: >
   for PR. Port of
   AgentFlow's default_workflow.py with a parallel review fork
   (ADR 0002, ADR 0017), free-text questions (ADR 0024) and option
-  questions with a recommendation (ADR 0027).
+  questions with a recommendation (ADR 0029).
 trigger:
   kind: OnTaskCreated
 actions:
@@ -25,17 +25,8 @@ actions:
       role: architect
       harness: stub
     question:
-      prompt: >
-        The requirement is ambiguous. Read it, then propose 2-4 concrete
-        ways to resolve the ambiguity (each one a short, specific
-        option such as "keep billing reversible with a soft delete"),
-        mark the option you recommend and say why, and ask the user to
-        decide. List the options exactly as your answer; the first
-        option is marked as recommended, so lead with your
-        recommendation. The user may answer with any option or type
-        their own.
-      choices: [recommendation, type-your-own]
-      recommended: recommendation
+      prompt: How should the requirement be understood?
+      agentChoices: true
       freeText: true
       mode: ask
   - kind: InvokeAgent

@@ -16,12 +16,12 @@ public sealed record AgentSpec(string Name, string Role, string Harness, string?
 /// <param name="LoopTarget">Node the loop returns to.</param>
 /// <param name="MaxLoops">Loop cap.</param>
 /// <param name="Recommended">
-/// Choice the agent recommends (ADR 0027, YAML <c>question.recommended</c>):
+/// Choice the agent recommends (ADR 0029, YAML <c>question.recommended</c>):
 /// only meaningful with choices, optional, validated to be a declared choice;
 /// null when no recommendation is given.
 /// </param>
 /// <param name="AllowFreeText">
-/// True when a choice question can still be answered as free text (ADR 0027,
+/// True when a choice question can still be answered as free text (ADR 0029,
 /// YAML <c>question.freeText: true</c>): the question panel offers an input
 /// beside the choices and the answer endpoint accepts typed text.
 /// </param>
@@ -34,7 +34,9 @@ public sealed record QuestionSpec(
     string? LoopTarget,
     int MaxLoops,
     string? Recommended = null,
-    bool AllowFreeText = false)
+    bool AllowFreeText = false,
+    /// <summary>True when the agent proposes the options itself (ADR 0029).</summary>
+    bool AgentChoices = false)
 {
     /// <summary>
     /// True for a free-text question (ADR 0024): no choices are declared, so

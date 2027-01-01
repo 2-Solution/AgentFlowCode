@@ -124,7 +124,7 @@ public sealed class WorkflowGraphBuilderTests
         // ADR 0024: a question without choices is a free-text question; the
         // graph exposes it so the UI renders an input field instead of
         // choice buttons. The AgentFlow default workflow no longer uses this
-        // shape (ADR 0027), so it is checked on its own definition.
+        // shape (ADR 0029), so it is checked on its own definition.
         var graph = this.GraphOf(FreeTextSample);
 
         var architect = graph.FindNode("architect").ShouldNotBeNull();
@@ -141,7 +141,7 @@ public sealed class WorkflowGraphBuilderTests
     [Fact]
     public void Build_WithRecommendedChoiceAndFreeTextFallback_MapsThemOntoGraphAndNode()
     {
-        // ADR 0027: the recommended choice rides on the graph question, the
+        // ADR 0029: the recommended choice rides on the graph question, the
         // free-text fallback on the node (the run view asks the user).
         var graph = this.GraphOf(OptionSample);
 
@@ -169,7 +169,7 @@ public sealed class WorkflowGraphBuilderTests
     [Fact]
     public void Export_WithRecommendedChoiceQuestionNode_MarksTheQuestionMarker()
     {
-        // ADR 0024/0026: the marker says "(?)" for a choice question; only
+        // ADR 0024/0029: the marker says "(?)" for a choice question; only
         // a question without choices is marked "(?✎)".
         var graph = this.GraphOf(OptionSample);
 
@@ -209,7 +209,7 @@ public sealed class WorkflowGraphBuilderTests
               mode: ask
         """;
 
-    /// <summary>Option question with a recommendation and free-text fallback (ADR 0027).</summary>
+    /// <summary>Option question with a recommendation and free-text fallback (ADR 0029).</summary>
     private const string OptionSample = """
         kind: Workflow
         id: options

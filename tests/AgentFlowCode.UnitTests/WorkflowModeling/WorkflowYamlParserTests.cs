@@ -374,7 +374,7 @@ public sealed class WorkflowYamlParserTests
         consolidate.Question.MaxLoops.ShouldBe(3);
     }
 
-    // ------------------------------------------------- recommendation (ADR 0027)
+    // ------------------------------------------------- recommendation (ADR 0029)
 
     [Fact]
     public void Parse_WithRecommendedChoice_MapsItOntoTheQuestionSpec()
@@ -483,15 +483,34 @@ public sealed class WorkflowYamlParserTests
         var architect = this.parser.Parse(SampleWorkflows.AgentFlowDefault)
             .FindAction("architect").ShouldNotBeNull();
 
-        // ADR 0027: the discovery question is no longer free text but a
-        // choice question whose prompt makes the agent enumerate the
-        // options and mark its recommendation; the typed answer remains.
+        // ADR 0029: the agent proposes the options and its recommendation;
+        // the typed answer remains as the fallback.
         var question = architect.Question.ShouldNotBeNull();
-        question.IsFreeText.ShouldBeFalse();
-        question.Recommended.ShouldBe("recommendation");
+        question.AgentChoices.ShouldBeTrue();
         question.AllowFreeText.ShouldBeTrue();
-        question.Prompt.ShouldContain("propose 2-4 concrete");
-        question.Prompt.ShouldContain("mark the option you recommend");
+    }
+
+    [Fact]
+    public void Parse_AgentChoicesWithLoop_IsRejected()
+    {
+        var yaml = SampleWorkflows.ArchitectImplementerReviewer.Replace("mode: ask", "mode: ask\n      agentChoices: true");
+        yaml.ShouldContain("agentChoices");
+
+        var ex = Should.Throw<WorkflowParseException>(() => this.parser.Parse(yaml));
+
+        ex.Errors.ShouldContain(e => e.Contains("agentChoices cannot be combined with question.loop"));
+    }
+
+    [Fact]
+    public void Writer_AgentChoices_RoundTrips()
+    {
+        var spec = WorkflowYamlWriter.ToSpec(this.parser.Parse(SampleWorkflows.AgentFlowDefault));
+
+        var question = this.parser.Parse(WorkflowYamlWriter.Write(spec)).FindAction("architect")!.Question!;
+
+        question.AgentChoices.ShouldBeTrue();
+        question.AllowFreeText.ShouldBeTrue();
+        question.Choices.ShouldBeEmpty();
     }
 
     /// <summary>An option question with the given extra keys (indentation already applied).</summary>

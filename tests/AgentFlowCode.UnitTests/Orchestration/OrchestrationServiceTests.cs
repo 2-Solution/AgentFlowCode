@@ -290,12 +290,13 @@ public sealed class OrchestrationServiceTests
 
         // First question is the architect's understanding round: an option
         // question with a recommended choice and a free-text fallback
-        // (ADR 0027); the answer flows into the approval node.
+        // (ADR 0029); the answer flows into the approval node.
         var understanding = run.Questions.Single();
-        understanding.ChoicesJson.ShouldContain("recommendation");
-        understanding.RecommendedChoice.ShouldBe("recommendation");
+        understanding.ChoicesJson.ShouldContain("Investigate first");
+        understanding.RecommendedChoice.ShouldBe("Smallest complete change");
+        understanding.ChoiceDetailsJson.ShouldNotBeNull();
         understanding.AllowFreeText.ShouldBeTrue();
-        await this.service.AnswerQuestionAsync(run.Id, understanding.Id, "type-your-own");
+        await this.service.AnswerQuestionAsync(run.Id, understanding.Id, "Investigate first");
 
         // Second question is the requirements approval (fixed choices).
         var approval = await WaitForQuestionAsync(run, "requirements-approval");
@@ -325,10 +326,10 @@ public sealed class OrchestrationServiceTests
     {
         var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
 
-        // The architect's option question (ADR 0027); a declared choice
+        // The architect's option question (ADR 0029); a declared choice
         // continues the run.
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "type-your-own");
+        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "Investigate first");
         var approval = await WaitForQuestionAsync(run, "requirements-approval");
         await this.service.AnswerQuestionAsync(run.Id, approval.Id, "approve");
 
@@ -359,25 +360,17 @@ public sealed class OrchestrationServiceTests
         // Answer the architect's option question with a declared choice
         // (the free-text fallback is covered by the dedicated tests).
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "type-your-own");
+        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "Investigate first");
         var approval = await WaitForQuestionAsync(run, "requirements-approval");
-        Console.WriteLine("ANSWER revise for " + approval.Id);
+        var architectIteration = run.NodeRuns.Single(n => n.NodeId == "architect").Iteration;
         await this.service.AnswerQuestionAsync(run.Id, approval.Id, "revise");
 
-        var architectIteration = run.NodeRuns.Single(n => n.NodeId == "architect").Iteration;
-
         // A "revise" answer re-runs the architect, which raises its option
-        // question again (ADR 0027). The run may already park at the approval
-        // again (the loop allowance is spent after the sample's maxLoops: 2)
-        // before the re-asked question arrives, and questions arrive
-        // unordered after persistence (ADR 0024), so wait for the open
-        // question of the node.
+        // question again (ADR 0029) - it must not be answered by default.
         var reasked = await WaitForQuestionAsync(run, "architect");
-        Console.WriteLine("GOT reasked " + reasked.Id);
         run.NodeRuns.Single(n => n.NodeId == "architect").Iteration.ShouldBeGreaterThan(architectIteration);
-        reasked.Prompt.ShouldContain("propose 2-4 concrete");
-        reasked.RecommendedChoice.ShouldBe("recommendation");
-        await this.service.AnswerQuestionAsync(run.Id, reasked.Id, "type-your-own");
+        reasked.RecommendedChoice.ShouldBe("Smallest complete change");
+        await this.service.AnswerQuestionAsync(run.Id, reasked.Id, "Investigate first");
 
         var secondApproval = await WaitForQuestionAsync(run, "requirements-approval");
         await this.service.AnswerQuestionAsync(run.Id, secondApproval.Id, "approve");
@@ -495,7 +488,7 @@ public sealed class OrchestrationServiceTests
               harness: stub
         """;
 
-    /// <summary>Option question with a recommendation and a typed fallback (ADR 0027).</summary>
+    /// <summary>Option question with a recommendation and a typed fallback (ADR 0029).</summary>
     private const string OptionSample = """
         kind: Workflow
         id: options
@@ -547,7 +540,7 @@ public sealed class OrchestrationServiceTests
               mode: ask
         """;
 
-    // ------------------------------------------------- options + recommendation (ADR 0027)
+    // ------------------------------------------------- options + recommendation (ADR 0029)
 
     [Fact]
     public async Task AnswerQuestion_OptionQuestionWithFreeTextFallback_AcceptsAChoiceAndTypedText()

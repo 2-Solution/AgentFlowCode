@@ -71,6 +71,7 @@ public static class WorkflowYamlWriter
                 {
                     Recommended = action.Question.Recommended,
                     AllowFreeText = action.Question.AllowFreeText,
+                    AgentChoices = action.Question.AgentChoices,
                 });
     }
 
@@ -122,11 +123,13 @@ public static class WorkflowYamlWriter
         public string? Mode { get; set; }
         public LoopDto? Loop { get; set; }
 
-        /// <summary>Recommended choice (ADR 0027); omitted when none.</summary>
+        /// <summary>Recommended choice (ADR 0029); omitted when none.</summary>
         public string? Recommended { get; set; }
 
-        /// <summary>Typed free-text fallback of a choice question (ADR 0027).</summary>
+        /// <summary>Typed free-text fallback of a choice question (ADR 0029).</summary>
         public bool? FreeText { get; set; }
+
+        public bool? AgentChoices { get; set; }
     }
 
     public sealed class LoopDto
@@ -170,14 +173,15 @@ public static class WorkflowYamlWriter
                     Choices = [.. node.Question.Choices],
                     // Free-text questions (no choices, ADR 0024) carry no
                     // default; the writer omits it so the YAML stays canonical.
-                    // Same for recommended (ADR 0027) and the free-text flag:
+                    // Same for recommended (ADR 0029) and the free-text flag:
                     // a question without choices has no choice to recommend
                     // and accepts typed answers anyway.
                     Default = node.Question.Choices.Count == 0 ? null : node.Question.Default,
-                    Recommended = node.Question.Choices.Count == 0 ? null : node.Question.Recommended,
-                    FreeText = node.Question.Choices.Count == 0 || !node.Question.AllowFreeText ? null : true,
+                    Recommended = node.Question.Choices.Count == 0 || string.IsNullOrWhiteSpace(node.Question.Recommended) ? null : node.Question.Recommended,
+                    FreeText = node.Question.AllowFreeText && (node.Question.Choices.Count > 0 || node.Question.AgentChoices) ? true : null,
+                    AgentChoices = node.Question.AgentChoices ? true : null,
                     Mode = node.Question.Mode,
-                    Loop = node.Question.LoopChoice is null || node.Question.LoopTarget is null
+                    Loop = string.IsNullOrWhiteSpace(node.Question.LoopChoice) || string.IsNullOrWhiteSpace(node.Question.LoopTarget)
                         ? null
                         : new LoopDto
                         {

@@ -1,128 +1,40 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+@using AgentFlowCode.Web.Services.Graph
+@implements IDisposable
 
-@* The run canvas (ADR 0025): the one graph of the run view — HTML node
-   cards positioned by the shared GraphLayout (plus per-node drag offsets,
-   issue #13), edges as SVG behind them, all inside a camera-transformed
-   content layer. During a run the camera follows the active node
-   (centerOn); statuses and edge motion update live through the run's
-   SignalR events. Without JavaScript the camera keeps its identity
-   transform and the graph still renders. *@
+@* The run canvas (ADR 0025 visuals, ADR 0027 library): one graph of the run
+   view on the Z.Blazor.Diagrams layer — HTML node cards from GraphLayout,
+   custom links carrying the ADR 0025 routing and edge motion, pan/zoom/fit
+   and node dragging from the library, the camera following the active node
+   while the run is live. Statuses and edge motion update live through the
+   run's SignalR events; without JavaScript the camera keeps its identity
+   transform and the graph still renders. The preview dialog uses this same
+   component (read-only: no active node, no run state). *@
+
 <div class="flow-view @(IsLive ? "flow-live-run" : "")">
     <div class="flow-controls" role="group" aria-label="Canvas view controls">
         <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
         <button type="button" class="btn btn-small" @onclick="ZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
-        <button type="button" class="btn btn-small" @onclick="FitAsync" title="Fit the whole workflow to the view (0)" aria-label="Fit to view">Fit</button>
+        <button type="button" class="btn btn-small" @onclick="Fit" title="Fit the whole workflow to the view (0)" aria-label="Fit to view">Fit</button>
         @if (ActiveNodeId is not null)
         {
-            <button type="button" class="btn btn-small" @onclick="FocusActiveAsync" title="Center the active node (A)" aria-label="Focus active node">Follow</button>
+            <button type="button" class="btn btn-small" @onclick="Follow" title="Center the active node (A)" aria-label="Focus active node">Follow</button>
         }
-        @if (_pointer.HasMovedNodes)
+        @if (_movedNodes.Count > 0)
         {
             <button type="button" class="btn btn-small" @onclick="ResetLayout" title="Undo the manual node positions" aria-label="Reset layout">Reset layout</button>
         }
     </div>
 
-    <div class="flow-viewport" @ref="_viewport" tabindex="0" role="application"
-         aria-label="Workflow graph. Plus and minus zoom, arrow keys pan, 0 fits the view, A focuses the active node. Drag a card to move it."
-         @onkeydown="OnKeyDown" @onwheel="OnWheel"
-         @onmousedown="OnSurfaceMouseDown" @onmousemove="OnSurfaceMouseMove"
-         @onmouseup="EndGesture" @onmouseleave="EndGesture">
-        <div class="flow-content @(_cameraAnimating ? "is-animating" : "")" style="@_camera.TransformStyle">
-            <svg class="flow-edges" width="@_layout.Width" height="@_layout.Height" viewBox="0 0 @_layout.Width @_layout.Height" aria-hidden="true">
-                <defs>
-                    <marker id="flow-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-                        <path d="M0,0 L7,3 L0,6 z" fill="var(--text-muted)" />
-                    </marker>
-                    <marker id="flow-arrow-live" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-                        <path d="M0,0 L7,3 L0,6 z" fill="var(--status-running)" />
-                    </marker>
-                    <marker id="flow-arrow-loop" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-                        <path d="M0,0 L7,3 L0,6 z" fill="var(--status-waiting)" />
-                    </marker>
-                </defs>
-                @foreach (var edge in Graph.Edges)
-                {
-                    if (StateOf(edge.From, edge.To) is not { } points)
-                    {
-                        continue;
-                    }
-
-                    var isLoop = edge.IsLoop || GraphLayout.RankOf(Ranks, edge.To) < GraphLayout.RankOf(Ranks, edge.From);
-                    var (d, arrow, live) = EdgeGeometry(edge, points);
-                    <path class="flow-edge @(isLoop ? "flow-edge-loop" : "") @(live ? "flow-live" : "")" d="@d" marker-end="@arrow" />
-                    @if (isLoop && edge.Label is not null)
-                    {
-                        // Razor treats <text> specially; loop labels render as
-                        // positioned HTML overlays after the SVG instead.
-                    }
-                }
-            </svg>
-
-            @foreach (var labeledEdge in Graph.Edges.Where(e => (e.IsLoop || GraphLayout.RankOf(Ranks, e.To) < GraphLayout.RankOf(Ranks, e.From)) && e.Label is not null))
-            {
-                if (StateOf(labeledEdge.From, labeledEdge.To) is not { } label)
-                {
-                    continue;
-                }
-
-                <span class="flow-edge-label" style="@($"left:{label.LoopLabelX}px; top:{label.LoopLabelY}px;")">@labeledEdge.Label</span>
-            }
-
-            @foreach (var node in Graph.Nodes)
-            {
-                if (!_layout.Positions.TryGetValue(node.Id, out var position))
-                {
-                    continue;
-                }
-
-                var state = NodeState(node.Id);
-                var isRunning = IsLive && state == "running";
-                var isWaiting = IsLive && state is "waitingforuser" or "paused";
-                var isActive = node.Id == ActiveNodeId;
-                var (left, top) = _pointer.PositionOf(node.Id, position);
-                <div class="flow-node state-@state @(isActive ? "is-active" : "") @(isRunning ? "is-running" : "") @(isWaiting ? "is-waiting" : "") @(node.IsParallel ? "is-fork" : "")"
-                     style="@($"left:{left}px; top:{top}px; width:{GraphLayout.NodeWidth}px;")"
-                     title="@($"{node.Title} — {node.State}")"
-                     @onmousedown="e => OnNodeMouseDown(e, node.Id)"
-                     @onclick="OnNodeClick" @onclick:stopPropagation="true">
-                    <div class="flow-node-head">
-                        <span class="flow-node-title">@node.Title</span>
-                        <span class="badge @BadgeClass(state)">@StateLabel(state)</span>
-                    </div>
-                    <div class="flow-node-meta mono">@node.AgentName / @node.Role / @node.Harness</div>
-                    @if (RunsByNode.TryGetValue(node.Id, out var runs))
-                    {
-                        var run = runs.Count > 0 ? runs[^1] : null;
-                        if (run is not null)
-                        {
-                            <div class="flow-node-meta">
-                                iteration @(run.Iteration + 1)
-                                @if (run.Output is not null)
-                                {
-                                    <span class="flow-node-output mono" title="@run.Output">@run.Output</span>
-                                }
-                                @if (run.ErrorMessage is not null)
-                                {
-                                    <span class="flow-node-error mono" title="@run.ErrorMessage">@run.ErrorMessage</span>
-                                }
-                            </div>
-                        }
-                    }
-                    @if (node.HasQuestion)
-                    {
-                        <span class="flow-node-question">asks@(node.IsFreeTextQuestion ? " free text" : node.AllowsFreeText ? " choices + free text" : string.Empty)</span>
-                    }
-                    @if (node.IsParallel)
-                    {
-                        <span class="flow-node-fork-mark" aria-label="parallel fork">⑃</span>
-                    }
-                </div>
-            }
-        </div>
-    </div>
+    <CascadingValue Value="IsLive" Name="LiveRun">
+        <CascadingValue Value="ActiveNodeId" Name="ActiveNodeId">
+            <FlowCanvasHost @ref="_host" Diagram="_diagram"
+                            ActiveNodeId="ActiveNodeId"
+                            FollowActive="IsLive"
+                            OnNodeDragged="OnNodeDragged" />
+        </CascadingValue>
+    </CascadingValue>
 </div>
 
 @code {
@@ -138,497 +50,136 @@
     /// <summary>Run state; when the run is active the canvas animates (camera follow, edge motion).</summary>
     [Parameter] public string? RunState { get; set; }
 
-    private const double KeyboardPan = 60;
-
-    private readonly Dictionary<string, List<NodeRunDto>> _runsByNode = [];
-    private readonly CanvasPointerState _pointer = new();
+    private FlowCanvasHost? _host;
+    private Blazor.Diagrams.BlazorDiagram _diagram = null!;
     private GraphLayout.Result _layout = EmptyLayout();
-    private string _lastActiveId = "";
-    private FlowCamera _camera = FlowCamera.Identity;
-    private bool _cameraAnimating;
-    private double _viewportWidth;
-    private double _viewportHeight;
-    private IJSObjectReference? _jsModule;
-    private DotNetObjectReference<RunGraph>? _jsHelper;
-    private ElementReference _viewport;
+    private string _builtFor = "";
+
+    /// <summary>Operator-dragged node positions, kept across rebuilds (issue #13).</summary>
+    private readonly Dictionary<string, Blazor.Diagrams.Core.Geometry.Point> _dragOffsets = [];
+
+    /// <summary>Node ids the operator moved (the Reset layout button shows).</summary>
+    private HashSet<string> _movedNodes = [];
+
+    /// <summary>True while the run itself is in motion (live canvas, not the static export preview).</summary>
+    private bool IsLive => RunGraphMapper.IsLiveRun(RunState);
 
     private static GraphLayout.Result EmptyLayout() =>
         new(new Dictionary<string, (int Left, int Top)>(), new Dictionary<string, int>(), 0, 0);
 
-    /// <summary>Ranks as an IReadOnlyDictionary for RankOf calls.</summary>
-    private System.Collections.Generic.IReadOnlyDictionary<string, int> Ranks => _layout.Ranks;
+    protected override void OnInitialized()
+    {
+        Recompute();
+        _diagram = BuildDiagram();
+    }
 
-    /// <summary>True while the run itself is in motion (live canvas, not the static export preview).</summary>
-    private bool IsLive => RunState is "Running" or "WaitingForUser" or "Paused";
+    protected override void OnParametersSet()
+    {
+        Recompute();
+        ApplyOffsets();
+    }
 
-    private IReadOnlyDictionary<string, List<NodeRunDto>> RunsByNode => _runsByNode;
-
-    protected override void OnInitialized() => Recompute();
-
-    protected override void OnParametersSet() => Recompute();
-
+    /// <summary>
+    /// Re-lays out and rebuilds the diagram when the graph, the runs or the
+    /// run state change. The layout is deterministic (GraphLayout ranks), so
+    /// a rebuild keeps node identity by graph id; operator-dragged positions
+    /// survive through <see cref="_dragOffsets"/> (the run stays the source
+    /// of truth — ADR 0026/0027).
+    /// </summary>
     private void Recompute()
     {
-        var runs = _runsByNode;
-        _runsByNode.Clear();
-        if (NodeRuns is not null)
+        var signature = Signature();
+        if (signature == _builtFor && _diagram is not null)
         {
-            foreach (var run in NodeRuns)
-            {
-                if (!_runsByNode.TryGetValue(run.NodeId, out var list))
-                {
-                    _runsByNode[run.NodeId] = list = [];
-                }
-
-                list.Add(run);
-            }
+            return;
         }
 
+        _builtFor = signature;
         _layout = GraphLayout.Compute(new GraphLayout.Input(
             [.. Graph.Nodes.Select(n => n.Id)],
             [.. Graph.Edges.Select(e => (e.From, e.To, e.IsLoop))]));
 
-        // Auto-follow: a new active node (the camera target, stage to stage)
-        // re-centers the view with a smooth transition unless the operator is
-        // dragging the canvas or a node.
-        var active = ActiveNodeId;
-        if (active is not null && _layout.Positions.ContainsKey(active) && active != _lastActiveId)
-        {
-            _lastActiveId = active;
-            if (!_pointer.IsGesture)
-            {
-                CenterOnActive(animated: IsLive);
-            }
-        }
-        else if (_viewportWidth > 0 && _layout.Width > 0 && _camera == FlowCamera.Identity && active is null)
-        {
-            // First paint without an active node: fit the whole graph.
-            _camera = FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height);
-        }
+        _diagram = BuildDiagram();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private string Signature()
     {
-        if (firstRender)
-        {
-            await InitCanvasAsync();
-        }
-
-        if (_pendingFit)
-        {
-            _pendingFit = false;
-            if (_viewportWidth > 0)
-            {
-                SetCamera(FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height), animated: false);
-                StateHasChanged();
-            }
-        }
+        var runs = NodeRuns is null ? "" : string.Join("|", NodeRuns.Select(r => $"{r.NodeId}:{r.State}:{r.Iteration}:{r.Output?.Length ?? 0}:{r.ErrorMessage?.Length ?? 0}"));
+        return string.Join(";",
+            Graph.Nodes.Select(n => $"{n.Id}:{n.State}"),
+            Graph.Edges.Select(e => $"{e.From}>{e.To}:{e.IsLoop}:{e.Label}"),
+            RunState ?? "",
+            ActiveNodeId ?? "",
+            runs);
     }
 
-    private bool _pendingFit;
+    private Blazor.Diagrams.BlazorDiagram BuildDiagram()
+    {
+        var runsByNode = RunGraphMapper.RunsByNode(NodeRuns);
+        var nodesById = Graph.Nodes.ToDictionary(n => n.Id);
+
+        return CanvasDiagramFactory.Build(
+            _layout,
+            nodeId => nodesById.TryGetValue(nodeId, out var node)
+                ? RunGraphMapper.CardOf(node, RunsOf(runsByNode, nodeId))
+                : NodeCard.Empty(nodeId),
+            new CanvasEdgeInput(RunGraphMapper.EdgesOf(Graph, _layout, runsByNode, RunState)),
+            offsets: _dragOffsets);
+    }
 
     /// <summary>
-    /// True when JavaScript interop cannot deliver at all: no JS runtime, a
-    /// disconnected circuit, a disposed module, or a test harness that
-    /// rejects unconfigured calls (bUnit's strict mode — recognized by type
-    /// name so the Web project does not depend on the test framework).
+    /// Keeps operator drags across rebuilds: a node that already has an
+    /// offset is re-positioned on the freshly built diagram (the library
+    /// re-routes its edges through the anchors).
     /// </summary>
-    internal static bool IsInteropUnavailable(Exception ex) =>
-        ex is JSException or JSDisconnectedException or ObjectDisposedException
-        || ex.GetType().Name == "JSRuntimeUnhandledInvocationException";
-
-    /// <summary>
-    /// Loads the viewport-measurement module. Every failure path (no
-    /// JavaScript, strict interop in tests, a gone circuit) keeps the
-    /// identity camera: the graph still renders, just without fit/follow.
-    /// </summary>
-    private async Task InitCanvasAsync()
+    private void ApplyOffsets()
     {
-        try
-        {
-            _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/flowcanvas.js");
-            _jsHelper = DotNetObjectReference.Create(this);
-            await _jsModule.InvokeVoidAsync("initFlowCanvas", _viewport, _jsHelper);
-        }
-        catch (Exception ex) when (IsInteropUnavailable(ex))
-        {
-            // Degrade quietly; see above.
-        }
-    }
-
-    [JSInvokable]
-    public void OnViewport(double width, double height)
-    {
-        if (width <= 0 || height <= 0 || (Math.Abs(width - _viewportWidth) < 0.5 && Math.Abs(height - _viewportHeight) < 0.5))
+        if (_dragOffsets.Count == 0)
         {
             return;
         }
 
-        _viewportWidth = width;
-        _viewportHeight = height;
-        if (_layout.Width <= 0)
+        _diagram.Batch(() =>
         {
-            return;
-        }
+            foreach (var node in _diagram.Nodes.OfType<CanvasNodeModel>())
+            {
+                if (_dragOffsets.TryGetValue(node.Id, out var at))
+                {
+                    node.Position = at;
+                    node.RefreshLinks();
+                }
+            }
+        });
+    }
 
-        _camera = ActiveNodeId is { } active && _layout.Positions.ContainsKey(active)
-            ? CenteredCamera(active, FlowCamera.FollowScale)
-            : FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height);
+    private void OnNodeDragged(CanvasNodeModel node)
+    {
+        _dragOffsets[node.Id] = node.Position;
+        _movedNodes.Add(node.Id);
         StateHasChanged();
-    }
-
-    private void CenterOnActive(bool animated) => SetCamera(CenteredCamera(ActiveNodeId!, FlowCamera.FollowScale), animated);
-
-    private FlowCamera CenteredCamera(string nodeId, double scale)
-    {
-        if (_viewportWidth <= 0)
-        {
-            // No measurement yet: keep the identity camera; the measurement
-            // (OnViewport) or the Fit/Follow buttons frame the node.
-            return FlowCamera.Identity;
-        }
-
-        var (left, top) = _pointer.PositionOf(nodeId, _layout.Positions[nodeId]);
-        return FlowCamera.CenterOn(
-            left + GraphLayout.NodeWidth / 2.0,
-            top + GraphLayout.NodeHeight / 2.0,
-            _viewportWidth,
-            _viewportHeight,
-            scale);
-    }
-
-    private void SetCamera(FlowCamera camera, bool animated)
-    {
-        if (animated && _camera != camera)
-        {
-            _cameraAnimating = true;
-        }
-
-        _camera = camera;
-    }
-
-    /// <summary>
-    /// Fallback viewport size when no measurement arrived (no JavaScript, or
-    /// the module has not reported yet): the Fit/Follow buttons still work —
-    /// they frame the graph at this default size instead of doing nothing
-    /// (issue #13: the buttons were silent when the measurement never came).
-    /// </summary>
-    private const double FallbackViewportWidth = 960;
-    private const double FallbackViewportHeight = 540;
-
-    private double ViewportWidth => _viewportWidth > 0 ? _viewportWidth : FallbackViewportWidth;
-
-    private double ViewportHeight => _viewportHeight > 0 ? _viewportHeight : FallbackViewportHeight;
-
-    private void FitAsync()
-    {
-        if (_viewportWidth <= 0)
-        {
-            if (_jsModule is not null)
-            {
-                // The measurement has not arrived yet: fit on the next render pass.
-                _pendingFit = true;
-                return;
-            }
-
-            // No JavaScript at all: adopt the fallback size so the camera
-            // operations have a viewport to work with.
-            _viewportWidth = FallbackViewportWidth;
-            _viewportHeight = FallbackViewportHeight;
-        }
-
-        SetCamera(FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height), animated: true);
-    }
-
-    private void FocusActiveAsync()
-    {
-        if (ActiveNodeId is { } active && _layout.Positions.ContainsKey(active))
-        {
-            if (_viewportWidth <= 0)
-            {
-                _viewportWidth = FallbackViewportWidth;
-                _viewportHeight = FallbackViewportHeight;
-            }
-
-            CenterOnActive(animated: true);
-        }
     }
 
     private void ResetLayout()
     {
-        _pointer.ResetLayout();
+        _dragOffsets.Clear();
+        _movedNodes = [];
+        ApplyOffsets();
         StateHasChanged();
     }
 
-    private void ZoomIn() => SetCamera(_camera.ZoomBy(CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: true);
+    private static IReadOnlyList<NodeRunDto>? RunsOf(IReadOnlyDictionary<string, List<NodeRunDto>> runsByNode, string nodeId) =>
+        runsByNode.TryGetValue(nodeId, out var runs) ? runs : null;
 
-    private void ZoomOut() => SetCamera(_camera.ZoomBy(1 / CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: true);
+    private void ZoomIn() => _host?.ZoomIn();
 
-    private void OnWheel(WheelEventArgs args)
+    private void ZoomOut() => _host?.ZoomOut();
+
+    private void Fit() => _host?.Fit();
+
+    private void Follow() => _host?.FollowActiveNode(auto: false);
+
+    public void Dispose()
     {
-        // Issue #13: wheel zoom anchors at the real cursor position and the
-        // scroll delta drives the step. Blazor's WheelEventArgs reports
-        // offsetX/offsetY as −1 on real wheel events (the attribute is not
-        // filled by the browser event pipeline), so the anchor is the cursor
-        // position measured from mouse moves; before the first move it is the
-        // viewport center.
-        var anchorX = _lastCursorX >= 0 ? _lastCursorX : ViewportWidth / 2;
-        var anchorY = _lastCursorY >= 0 ? _lastCursorY : ViewportHeight / 2;
-        _pointer.Camera = _camera;
-        var camera = _pointer.ZoomAt(args.DeltaY, anchorX, anchorY);
-        _cameraAnimating = false;
-        SetCamera(camera, animated: false);
-    }
-
-    private void OnNodeMouseDown(MouseEventArgs args, string nodeId)
-    {
-        // Issue #13: a press on a node card drags THAT node; the viewport pan
-        // only starts on the background. The press position anchors the drag
-        // (ClientX/Y are viewport-relative; bUnit does not populate them for
-        // synthetic events, so fall back to the tracked position).
-        _pointer.BeginNodeDrag(nodeId, args.ClientX > 0 ? args.ClientX : _pointerLastX, args.ClientY > 0 ? args.ClientY : _pointerLastY);
-        _pointerLastX = args.ClientX > 0 ? args.ClientX : _pointerLastX;
-        _pointerLastY = args.ClientY > 0 ? args.ClientY : _pointerLastY;
-        _cameraAnimating = false;
-        StateHasChanged();
-    }
-
-    private void OnSurfaceMouseDown(MouseEventArgs args)
-    {
-        if (args.Button != 0)
-        {
-            return;
-        }
-
-        _pointer.BeginPan(args.ClientX, args.ClientY);
-        _cameraAnimating = false;
-    }
-
-    private double _pointerLastX = -1;
-    private double _pointerLastY = -1;
-
-    // Last measured cursor position relative to the viewport (issue #13: the
-    // wheel-zoom anchor; −1 until the first mouse move).
-    private double _lastCursorX = -1;
-    private double _lastCursorY = -1;
-
-    private void OnSurfaceMouseMove(MouseEventArgs args)
-    {
-        var dx = args.ClientX - _pointerLastX;
-        var dy = args.ClientY - _pointerLastY;
-        var hasPrevious = _pointerLastX >= 0 || _pointerLastY >= 0;
-        _pointerLastX = args.ClientX;
-        _pointerLastY = args.ClientY;
-
-        // The cursor anchor for the wheel zoom (issue #13): the raw position,
-        // clamped into the measured viewport when there is one.
-        _lastCursorX = _viewportWidth > 0 && _viewportHeight > 0
-            ? Math.Clamp(_pointerLastX, 0, _viewportWidth)
-            : _pointerLastX;
-        _lastCursorY = _viewportWidth > 0 && _viewportHeight > 0
-            ? Math.Clamp(_pointerLastY, 0, _viewportHeight)
-            : _pointerLastY;
-
-        if (!_pointer.IsGesture)
-        {
-            return;
-        }
-
-        // Only a move with a previous position carries a delta; the first
-        // move after a press only anchors (no jump).
-        if (!hasPrevious)
-        {
-            return;
-        }
-
-        // Node drags move the card's own offset; a node press (even one whose
-        // click gets suppressed) never pans — the bubbled background move
-        // belongs to the node gesture (bUnit's synthetic events bubble like
-        // real ones, and so does the browser).
-        _pointer.Move(_pointerLastX, _pointerLastY, _camera.Scale);
-        if (_pointer.DraggingNodeId is null && !_pointer.IsNodePressed)
-        {
-            _camera = _camera.PanBy(dx, dy);
-        }
-    }
-
-    private void EndGesture() => _pointer.End();
-
-    /// <summary>
-    /// A click on a node card: a drag that just traveled farther than the
-    /// click threshold suppresses it (moving a node must not also fire the
-    /// node's click behavior).
-    /// </summary>
-    private void OnNodeClick()
-    {
-        if (_pointer.ConsumeClickSuppression())
-        {
-            _pointer.End();
-        }
-    }
-
-    private void OnKeyDown(KeyboardEventArgs args)
-    {
-        switch (args.Key)
-        {
-            case "+":
-            case "=":
-                SetCamera(_camera.ZoomBy(CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: false);
-                break;
-            case "-":
-            case "_":
-                SetCamera(_camera.ZoomBy(1 / CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: false);
-                break;
-            case "ArrowLeft":
-                _camera = _camera.PanBy(KeyboardPan, 0);
-                break;
-            case "ArrowRight":
-                _camera = _camera.PanBy(-KeyboardPan, 0);
-                break;
-            case "ArrowUp":
-                _camera = _camera.PanBy(0, KeyboardPan);
-                break;
-            case "ArrowDown":
-                _camera = _camera.PanBy(0, -KeyboardPan);
-                break;
-            case "0":
-                SetCamera(FlowCamera.Fit(ViewportWidth, ViewportHeight, _layout.Width, _layout.Height), animated: true);
-                break;
-            case "a":
-            case "A":
-                if (ActiveNodeId is { } active && _layout.Positions.ContainsKey(active))
-                {
-                    CenterOnActive(animated: true);
-                }
-
-                break;
-            default:
-                return;
-        }
-    }
-
-    // ------------------------------------------------------------- states
-
-    /// <summary>
-    /// The state a node shows: the run's node record wins when present
-    /// (it carries the loop iteration), otherwise the graph node state;
-    /// unknown falls back to pending.
-    /// </summary>
-    private string NodeState(string nodeId)
-    {
-        if (RunsByNode.TryGetValue(nodeId, out var runs) && runs.Count > 0)
-        {
-            return runs[^1].State.ToLowerInvariant();
-        }
-
-        var node = Graph.Nodes.FirstOrDefault(n => n.Id == nodeId);
-        var state = node?.State?.ToLowerInvariant();
-        return state is "completed" or "running" or "waitingforuser" or "failed" or "paused" or "pending"
-            ? state
-            : "pending";
-    }
-
-    private static string StateLabel(string state) => state switch
-    {
-        "waitingforuser" => "Waiting",
-        "paused" => "Paused",
-        _ => char.ToUpperInvariant(state[0]) + state[1..],
-    };
-
-    private static string BadgeClass(string state) => state switch
-    {
-        "completed" => "badge-completed",
-        "waitingforuser" => "badge-waiting",
-        "running" => "badge-running",
-        "failed" => "badge-failed",
-        "paused" => "badge-paused",
-        _ => "badge-pending",
-    };
-
-    // ------------------------------------------------------------ geometry
-
-    private readonly record struct EdgePoints(string D, double LoopLabelX, double LoopLabelY);
-
-    private EdgePoints? StateOf(string from, string to)
-    {
-        if (!_layout.Positions.TryGetValue(from, out var a) || !_layout.Positions.TryGetValue(to, out var b))
-        {
-            return null;
-        }
-
-        var pa = _pointer.PositionOf(from, a);
-        var pb = _pointer.PositionOf(to, b);
-        const int w = GraphLayout.NodeWidth;
-        const int h = GraphLayout.NodeHeight;
-        if (from == to)
-        {
-            var mx = pa.Left + w / 2;
-            var cy = pa.Top;
-            return new EdgePoints(
-                $"M{mx - 30},{cy} C{mx - 30},{cy - 40} {mx + 30},{cy - 40} {mx + 30},{cy}",
-                mx - 40,
-                cy - 34);
-        }
-
-        var rankFrom = GraphLayout.RankOf(Ranks, from);
-        var rankTo = GraphLayout.RankOf(Ranks, to);
-        if (rankTo < rankFrom)
-        {
-            // Loop or back edge: arc over the top, same anchors as the SVG export.
-            var x1 = pa.Left + w / 2;
-            var y1 = pa.Top;
-            var x2 = pb.Left + w / 2;
-            var y2 = pb.Top;
-            var midY = Math.Min(y1, y2) - 36;
-            return new EdgePoints($"M{x1},{y1} C{x1},{midY} {x2},{midY} {x2},{y2}", (x1 + x2) / 2 - 40, midY + 4);
-        }
-
-        if (rankFrom == rankTo)
-        {
-            // Same column (parallel branches): straight vertical spine.
-            var x = pa.Left + w / 2;
-            var y1 = pa.Top + h;
-            var y2 = pb.Top;
-            if (y2 < y1)
-            {
-                (y1, y2) = (y2, y1);
-            }
-
-            return new EdgePoints($"M{x},{y1} L{x},{y2}", x, (y1 + y2) / 2);
-        }
-
-        // Forward edge: horizontal cubic from the source's right side to the target's left side.
-        var sx = pa.Left + w;
-        var sy = pa.Top + h / 2;
-        var tx = pb.Left;
-        var ty = pb.Top + h / 2;
-        var cx = (sx + tx) / 2;
-        return new EdgePoints($"M{sx},{sy} C{cx},{sy} {cx},{ty} {tx},{ty}", cx, (sy + ty) / 2 - 6);
-    }
-
-    private (string D, string Arrow, bool Live) EdgeGeometry(GraphEdgeDto edge, EdgePoints points)
-    {
-        var isLoop = edge.IsLoop || GraphLayout.RankOf(Ranks, edge.To) < GraphLayout.RankOf(Ranks, edge.From);
-        var state = NodeState(edge.From);
-        var live = IsLive && state is "completed" or "running";
-        var arrow = isLoop ? "url(#flow-arrow-loop)" : live ? "url(#flow-arrow-live)" : "url(#flow-arrow)";
-        return (points.D, arrow, live);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_jsModule is not null)
-        {
-            try
-            {
-                await _jsModule.DisposeAsync();
-            }
-            catch (Exception ex) when (ex is JSException or JSDisconnectedException or ObjectDisposedException)
-            {
-                // Already gone with the circuit.
-            }
-        }
-
-        _jsHelper?.Dispose();
+        // The diagram is a plain model; the host unsubscribes on dispose.
     }
 }

@@ -14,7 +14,7 @@ public interface IOrchestrationService
     /// Answers an open question of a run and continues the workflow. For a
     /// choice question the answer must be one of the declared choices; a
     /// question without choices (ADR 0024) and a choice question with the
-    /// free-text fallback (ADR 0027) take the typed answer (trimmed,
+    /// free-text fallback (ADR 0029) take the typed answer (trimmed,
     /// non-empty, at most <see cref="InvalidQuestionAnswerException.MaxLength"/>
     /// chars).
     /// </summary>
