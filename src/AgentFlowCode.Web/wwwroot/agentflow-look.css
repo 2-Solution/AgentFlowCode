@@ -796,6 +796,7 @@ body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c
 .dc-content .dc-branch, .dc-other { grid-column: 3; grid-row: var(--row); }
 .dc-other .dc-branch { grid-column: auto; }
 .dc-other.solo { grid-column: 3 / span 2; }
+.dc-content .dc-other-input textarea { height: 6.5rem; min-height: 6.5rem; }
 .dc-leaf { grid-column: 4; grid-row: var(--row); margin-left: 32px; position: relative; }
 .dc-leaf::before { content: ""; position: absolute; right: 100%; top: 50%; width: 32px; border-top: 2px solid var(--border-strong); }
 .dc-branch.dim, .dc-leaf.dim { opacity: 0.35; }
