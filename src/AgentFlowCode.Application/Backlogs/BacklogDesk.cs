@@ -130,8 +130,7 @@ public sealed class BacklogDesk(
         item.WorkedBy = entry.By;
         item.AssignedTo = entry.AssignedTo;
         item.WorkflowId = entry.WorkflowId;
-        await items.UpdateAsync(item, cancellationToken);
-        await plans.AddChangesAsync(changes, cancellationToken);
+        await items.UpdateAsync(item, changes, cancellationToken);
 
         // The next run of the item takes the new workflow; a run that goes on keeps its own.
         if (await tasks.GetTaskForBacklogItemAsync(item.Id, cancellationToken) is { } task
@@ -167,13 +166,17 @@ public sealed class BacklogDesk(
                 : !isRemote ? null
                 : !backlog.WritesBack ? "writing to the tracker is switched off for this backlog"
                 : await this.TryAsync(write);
+            var change = Change(item, actor, what, before, after, problem);
             if (problem is null && act == BacklogAct.State)
             {
                 item.State = state!.Value;
-                await items.UpdateAsync(item, cancellationToken);
+                await items.UpdateAsync(item, [change], cancellationToken);
+            }
+            else
+            {
+                await plans.AddChangesAsync([change], cancellationToken);
             }
 
-            await plans.AddChangesAsync([Change(item, actor, what, before, after, problem)], cancellationToken);
             first ??= problem;
         }
 

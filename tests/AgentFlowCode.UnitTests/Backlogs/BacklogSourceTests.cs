@@ -86,7 +86,7 @@ public sealed class BacklogSourceTests
             return Task.CompletedTask;
         }
 
-        public Task UpdateAsync(BacklogItem item, CancellationToken cancellationToken = default)
+        public Task UpdateAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default)
         {
             this.Items.RemoveAll(i => i.Id == item.Id);
             this.Items.Add(item);

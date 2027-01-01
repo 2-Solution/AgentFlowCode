@@ -3,7 +3,11 @@ namespace AgentFlowCode.IntegrationTests;
 using System.Net;
 using System.Net.Http.Json;
 using AgentFlowCode.Api.Contracts;
+using AgentFlowCode.Application.Backlogs;
+using AgentFlowCode.Domain;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
@@ -116,6 +120,50 @@ public sealed class BacklogRunTests : IDisposable
         var kept = (await this.api.GetFromJsonAsync<BacklogItemsResponse>($"{path}/items", this.token))!.Items.Single();
         (kept.Wave, kept.WorkflowId).ShouldBe((3, other.Id));
         (await this.api.GetFromJsonAsync<WorkflowResolutionDto>($"{path}/items/{item.Id}/workflow", this.token))!.WorkflowName.ShouldBe("other");
+    }
+
+    /// <summary>A run over a backlog goes on as soon as an item is done; its record has to be there by then.</summary>
+    [Fact]
+    public async Task Item_IsNeverSeenChanged_WithoutItsRecord()
+    {
+        using var host = this.factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        {
+            var usual = s.Last(d => d.ServiceType == typeof(IBacklogPlanStore));
+            s.AddSingleton<IBacklogPlanStore>(p => new SlowRecord((IBacklogPlanStore)ActivatorUtilities.CreateInstance(p, usual.ImplementationType!)));
+        }));
+        var project = await this.PostAsync<ProjectDetailDto>("/api/projects", new CreateProjectRequest("P", string.Empty, null, null));
+        var path = $"/api/projects/{project.Id}/backlogs/{project.Backlogs[0].Id}";
+        var item = await this.PostAsync<BacklogItemDto>($"{path}/items", new CreateBacklogItemRequest("one", null));
+        using var slow = host.CreateClient();
+
+        var plan = slow.PutAsJsonAsync($"{path}/items/{item.Id}/plan", new PlanItemRequest(3, "agents", null, null), this.token);
+        await this.PollAsync<BacklogItemsResponse>($"{path}/items", r => r.Items.Single().Wave == 3);
+        var planned = (await this.api.GetFromJsonAsync<List<BacklogChangeDto>>($"{path}/changes", this.token))!;
+        (await plan).EnsureSuccessStatusCode();
+
+        var state = slow.PutAsJsonAsync($"{path}/items/{item.Id}/state", new SetItemStateRequest("done"), this.token);
+        await this.PollAsync<BacklogItemsResponse>($"{path}/items", r => r.Items.Single().State == "Done");
+        var closed = (await this.api.GetFromJsonAsync<List<BacklogChangeDto>>($"{path}/changes", this.token))!;
+        (await state).EnsureSuccessStatusCode();
+
+        planned.ShouldContain(c => c.What == "wave" && c.After == "3");
+        closed.ShouldContain(c => c.What == "state" && c.After == "Done");
+    }
+
+    /// <summary>Takes long to record a change on its own, as a busy machine does.</summary>
+    private sealed class SlowRecord(IBacklogPlanStore inner) : IBacklogPlanStore
+    {
+        public Task<BacklogProposal?> GetProposalAsync(Guid runId, CancellationToken cancellationToken = default) => inner.GetProposalAsync(runId, cancellationToken);
+
+        public Task SaveProposalAsync(BacklogProposal proposal, CancellationToken cancellationToken = default) => inner.SaveProposalAsync(proposal, cancellationToken);
+
+        public async Task AddChangesAsync(IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(1000, cancellationToken);
+            await inner.AddChangesAsync(changes, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<BacklogChange>> ListChangesAsync(Guid backlogId, CancellationToken cancellationToken = default) => inner.ListChangesAsync(backlogId, cancellationToken);
     }
 
     private async Task<T> PostAsync<T>(string path, object body)

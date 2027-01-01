@@ -36,7 +36,7 @@ public sealed class BacklogMirror(IBacklogItemStore itemStore, IBacklogSourceFac
                 .Where(i => i.ExternalId is not null && !open.Contains(i.Id) && i.State is BacklogItemState.Open or BacklogItemState.InProgress))
             {
                 gone.State = BacklogItemState.Closed;
-                await itemStore.UpdateAsync(gone, cancellationToken);
+                await itemStore.UpdateAsync(gone, [], cancellationToken);
             }
         }
 
@@ -82,7 +82,7 @@ public sealed class BacklogMirror(IBacklogItemStore itemStore, IBacklogSourceFac
         existing.ItemTypeName = fetched.ItemTypeName;
         existing.State = fetched.State;
         existing.Labels = fetched.Labels;
-        await itemStore.UpdateAsync(existing, cancellationToken);
+        await itemStore.UpdateAsync(existing, [], cancellationToken);
         return existing;
     }
 
