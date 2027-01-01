@@ -7,56 +7,83 @@ using Shouldly;
 using Xunit;
 
 /// <summary>
-/// Tests for the run graph component (issue #2): the graph renders
-/// server-side as SVG — no JavaScript interop and no CDN dependency —
-/// with status classes and active-node highlighting.
+/// Tests for the run canvas (issue #10 / ADR 0025): one graph per view —
+/// HTML node cards carry status, roles and run output, edges render as SVG
+/// on a shared layout, the camera follows the active node, and the canvas
+/// degrades gracefully without JavaScript.
 /// </summary>
 public sealed class RunGraphComponentTests
 {
     [Fact]
-    public void Render_RendersSvgWithoutJavaScriptInterop()
+    public void Render_WithoutJavaScript_RendersNodesAndEdges()
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
-        // Strict mode: any JS interop call would fail the test — the SVG
-        // graph must render entirely server-side.
+        // Strict mode: unhandled JS interop would fail the test — the
+        // canvas must survive without any JavaScript.
         context.JSInterop.Mode = JSRuntimeMode.Strict;
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
-        cut.FindAll("svg .graph-node").Count.ShouldBe(2);
-        cut.FindAll("svg .graph-edge").Count.ShouldBe(1);
+        cut.FindAll(".flow-node").Count.ShouldBe(2);
+        cut.FindAll("svg .flow-edge").Count.ShouldBe(1);
+        cut.FindAll(".node-card").Count.ShouldBe(0);
     }
 
     [Fact]
-    public void Render_ShowsNodeCardsWithRolesAndStatuses()
+    public void Render_ShowsStatusesAndRolesInsideTheNodes()
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
-        cut.FindAll(".node-card").Count.ShouldBe(2);
+        cut.Find(".flow-node").TextContent.ShouldContain("Architect");
         cut.Markup.ShouldContain("Architect");
         cut.Markup.ShouldContain("architect");
-        cut.Markup.ShouldContain("Completed");
-        cut.Markup.ShouldContain("state-completed");
+        cut.Find(".flow-node.state-completed").TextContent.ShouldContain("Completed");
     }
 
     [Fact]
-    public void Render_MarksActiveNodeWithIsActiveClass()
+    public void Render_MarksActiveNodeWithIsActiveClassWhileRunIsLive()
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "implementer"));
+            .Add(p => p.ActiveNodeId, "implementer")
+            .Add(p => p.RunState, "Running"));
 
-        cut.FindAll(".graph-node.is-active").Count.ShouldBe(1);
-        cut.Find(".node-card.is-active").TextContent.ShouldContain("Implementer");
+        cut.FindAll(".flow-node.is-active").Count.ShouldBe(1);
+        cut.Find(".flow-node.is-active").TextContent.ShouldContain("Implementer");
+        cut.FindAll(".flow-live-run").Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Render_FoldsNodeRunsIntoTheNodes()
+    {
+        var graph = CreateGraph();
+        var runs = new List<NodeRunDto>
+        {
+            new(Guid.NewGuid(), "implementer", "Implementer", "implementer", "Failed", 1,
+                null, null, null, "timeout after 120s"),
+        };
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph)
+            .Add(p => p.NodeRuns, runs));
+
+        var node = cut.Find(".flow-node.state-failed");
+        node.TextContent.ShouldContain("Implementer");
+        node.TextContent.ShouldContain("iteration 2");
+        node.TextContent.ShouldContain("timeout after 120s");
     }
 
     [Fact]
@@ -71,11 +98,12 @@ public sealed class RunGraphComponentTests
             ],
         };
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
-        cut.FindAll("svg .graph-edge-loop").Count.ShouldBe(1);
+        cut.FindAll("svg .flow-edge-loop").Count.ShouldBe(1);
         cut.Markup.ShouldContain("revise");
     }
 
@@ -89,19 +117,20 @@ public sealed class RunGraphComponentTests
             Edges = [new GraphEdgeDto("architect", "architect", "revise", true)],
         };
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
-        cut.FindAll("svg .graph-edge-loop").Count.ShouldBe(1);
+        cut.FindAll("svg .flow-edge-loop").Count.ShouldBe(1);
     }
 
     [Fact]
     public void Render_ForkNode_MarksItAsParallelAndDrawsSplitAndRejoinEdges()
     {
-        // ADR 0018: the run graph shows the parallel fork as its own node —
-        // one edge into each branch head (split) and one edge from each
-        // branch tail to the join successor (rejoin).
+        // ADR 0018: the parallel fork is its own node — one edge into each
+        // branch head (split) and one edge from each branch tail to the
+        // join successor (rejoin).
         var graph = CreateGraph() with
         {
             Nodes =
@@ -125,9 +154,21 @@ public sealed class RunGraphComponentTests
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
-        cut.FindAll("svg .graph-node-fork").Count.ShouldBe(1);
-        cut.Markup.ShouldContain("parallel fork");
-        cut.FindAll("svg .graph-edge").Count.ShouldBe(4);
+        cut.FindAll(".flow-node.is-fork").Count.ShouldBe(1);
+        cut.FindAll("svg .flow-edge").Count.ShouldBe(4);
+    }
+
+    [Fact]
+    public void Render_QuestionNode_ShowsTheAsksChip()
+    {
+        var graph = CreateGraph();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph));
+
+        cut.FindAll(".flow-node-question").Count.ShouldBe(1);
     }
 
     private static GraphDto CreateGraph() => new(

@@ -9,7 +9,7 @@ public sealed record RunEventClientOptions(string ApiBaseUrl);
 /// SignalR client that receives live run events from the API
 /// (<c>/hubs/runs</c>).
 /// </summary>
-public sealed class RunEventClient
+public class RunEventClient
 {
     private readonly RunEventClientOptions options;
     private HubConnection? connection;
@@ -21,7 +21,7 @@ public sealed class RunEventClient
 
     public event Action<RunEventMessage>? RunEventReceived;
 
-    public async Task ConnectAsync(CancellationToken cancellationToken = default)
+    public virtual async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         if (this.connection is { State: HubConnectionState.Connected or HubConnectionState.Connecting })
         {
@@ -47,7 +47,7 @@ public sealed class RunEventClient
         await this.connection.StartAsync(cancellationToken);
     }
 
-    public async Task JoinRunAsync(string runId, CancellationToken cancellationToken = default)
+    public virtual async Task JoinRunAsync(string runId, CancellationToken cancellationToken = default)
     {
         if (this.connection is not null)
         {

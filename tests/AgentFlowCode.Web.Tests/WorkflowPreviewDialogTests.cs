@@ -32,7 +32,8 @@ public sealed class WorkflowPreviewDialogTests
             .Add(p => p.Export, () => exportCalls++));
 
         cut.Markup.ShouldContain("Derived workflow preview");
-        cut.FindAll("svg .graph-node").Count.ShouldBe(2);
+        cut.FindAll(".flow-node").Count.ShouldBe(2);
+        cut.FindAll("svg .flow-edge").Count.ShouldBe(1);
         cut.FindAll(".af-table tbody tr").Count.ShouldBe(2);
         cut.Markup.ShouldContain("my-repo/.claude/skills/demo/SKILL.md");
         cut.Markup.ShouldContain("skill");
@@ -71,7 +72,7 @@ public sealed class WorkflowPreviewDialogTests
     }
 
     [Fact]
-    public void Render_WhileBusy_DisablesAllButtons()
+    public void Render_WhileBusy_DisablesAllWorkflowButtons()
     {
         using var context = new BunitContext();
 
@@ -80,7 +81,12 @@ public sealed class WorkflowPreviewDialogTests
             .Add(p => p.WorkflowName, "Busy")
             .Add(p => p.Busy, true));
 
-        cut.FindAll("button").All(b => b.HasAttribute("disabled")).ShouldBeTrue();
+        // The embedded run canvas (issue #10) contributes its own view
+        // controls, which stay enabled while busy — they only navigate the
+        // camera. The workflow actions themselves must all be disabled.
+        var workflowButtons = cut.FindAll(".card > div > button, .card > div > button.btn");
+        workflowButtons.ShouldNotBeEmpty();
+        workflowButtons.All(b => b.HasAttribute("disabled")).ShouldBeTrue();
         cut.Markup.ShouldContain("Working...");
     }
 

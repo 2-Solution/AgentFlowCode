@@ -91,14 +91,7 @@ else
         </div>
     }
 
-    @if (_workflow.Graph is { } graph && graph.Nodes.Count > 0)
-    {
-        <div class="card">
-            <div class="section-label">Graph</div>
-            <RunGraph Graph="graph" />
-        </div>
-    }
-    else if (_spec is null && _errors.Count == 0)
+    @if (_spec is null && _workflow.Graph is null && _errors.Count == 0)
     {
         <div class="card">
             <div class="section-label">Graph</div>

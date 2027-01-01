@@ -106,16 +106,30 @@ stripped) and the footer renders `v<AppVersion.Value>`.
 
 ## Graph view
 
-- The graph renders server-side as SVG inside `.graph-svg` on a dark
-  canvas (`--surface` background, `--text` text, `--border` borders) —
+- **One graph per view** (ADR 0025): the workflow detail page shows the
+  editor canvas, the run view shows the live run canvas — never a duplicate
+  graph or node-card stack beside it.
+- The export/preview path renders server-side as SVG inside `.graph-svg` —
   no JavaScript and no external script dependency (see `GraphSvgExporter`).
+- The run canvas and the editor canvas (`.flow-view`, `.canvas-surface`)
+  share the AgentFlow-inspired visual language (ADR 0025): a dotted-grid
+  paper ground with a soft top glow (`--canvas-ground`, `--canvas-dot`,
+  `--canvas-glow`), HTML node cards (180x74, shared `GraphLayout`
+  geometry) over an SVG edge layer, all inside one camera transform.
 - Node state colors come from the status tokens above, applied through the
-  `state-<status>` CSS classes on the SVG `<rect>` and the node cards.
-- The node the run currently waits on or executes carries `is-active` and
-  the lime glow; a waiting run pulses its active node with a 2 s amber
-  animation (`@keyframes af-pulse`).
-- Below the graph, node cards repeat the same information without JavaScript
-  (agent / role / harness in mono, status badge).
+  `state-<status>` CSS classes: completed/failed get the status border,
+  pending gets a dashed muted border without elevation, running and waiting
+  get a rotating conic-gradient border sweep (`@keyframes flow-sweep`,
+  2.4 s linear, `--sweep-1..3` / `--sweep-wait`).
+- During a live run: the active node carries `is-active` and the lime glow;
+  running nodes glow (`--pulse-run`), waiting/paused and failed nodes pulse
+  (`@keyframes flow-pulse`, 1.6 s, `--pulse-wait` / `--pulse-fail`); edges
+  whose source is completed or running carry `flow-live` — an animated dash
+  (`@keyframes flow-dash`, 7/11 dash, 0.85 s linear, offset −36 px) with a
+  soft glow (`--flow-mid`, `--flow-light`). The camera follows the active
+  node (0.6 s eased transition); drag/wheel cancels it. All motion is gated
+  by `prefers-reduced-motion`.
+- Status is never color-only: every node carries the state as a text badge.
 
 ## Token list
 
@@ -125,5 +139,8 @@ these names must be consumed by components instead of raw values:
 `--accent`, `--accent-hover`, `--accent-soft`, `--accent-glow`,
 `--accent-text`, `--status-completed`, `--status-waiting`,
 `--status-running`, `--status-failed`, `--status-pending`, `--overlay`,
+`--canvas-ground`, `--canvas-dot`, `--canvas-glow`, `--flow-mid`,
+`--flow-light`, `--sweep-1`, `--sweep-2`, `--sweep-3`, `--sweep-wait`,
+`--pulse-run`, `--pulse-wait`, `--pulse-fail`,
 `--radius-card`, `--radius-control`, `--radius-pill`, `--space-1`,
 `--space-2`, `--space-3`, `--space-4`, `--space-6`.
