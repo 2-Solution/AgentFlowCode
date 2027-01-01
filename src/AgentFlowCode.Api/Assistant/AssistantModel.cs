@@ -9,7 +9,7 @@ using AgentFlowCode.Domain;
 using Microsoft.Extensions.AI;
 using OpenAI;
 
-/// <summary>Connects the conversation with an inference system.</summary>
+/// <summary>Connects the conversation with an inference server.</summary>
 public interface IAssistantModel
 {
     /// <exception cref="InvalidOperationException">The system cannot be used; the text says why.</exception>

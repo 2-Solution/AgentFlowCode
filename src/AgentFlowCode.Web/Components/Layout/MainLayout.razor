@@ -120,13 +120,19 @@
 
     <div class="af-backdrop" data-nav="close"></div>
 
+    <AuthorizeView><TalkDock @rendermode="InteractiveServer" /></AuthorizeView>
+
     <main class="af-main">
+        <div class="af-page-bar">
+            <a class="chat-tool" href="/" title="Close the page and go on with the conversation">
+                <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4.500 4.500l9 9M13.500 4.500l-9 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+                Close page
+            </a>
+        </div>
         <div class="af-container">
             @Body
         </div>
     </main>
-
-    <AuthorizeView><TalkDock @rendermode="InteractiveServer" /></AuthorizeView>
 
 </div>
 

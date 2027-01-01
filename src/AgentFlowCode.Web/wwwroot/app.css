@@ -778,7 +778,7 @@ tr.is-clickable {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    height: calc(100dvh - 2 * var(--space-4));
+    height: calc(100dvh - var(--page-bar, 2 * var(--space-4)));
     min-height: 480px;
 }
 

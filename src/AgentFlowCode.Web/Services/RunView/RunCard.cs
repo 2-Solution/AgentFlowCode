@@ -130,7 +130,7 @@ public static class RunCardMapper
         "copilot" => "GitHub Copilot",
         "gemini" => "Gemini CLI",
         "opencode" => "OpenCode",
-        "inference" => "Inference system",
+        "inference" => "Inference server",
         "system" => "System",
         var other => other,
     };

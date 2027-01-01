@@ -91,7 +91,7 @@ public static class WorkflowYaml
         [YamlMember(Alias = "role")] public string? Role { get; set; }
         [YamlMember(Alias = "harness")] public string? Harness { get; set; }
 
-        /// <summary>Inference system this node binds to (overrides the default binding).</summary>
+        /// <summary>Inference server this node binds to (overrides the default binding).</summary>
         [YamlMember(Alias = "inference")] public string? Inference { get; set; }
 
         /// <summary>What the agent may use: read, write, shell (ADR 0035).</summary>

@@ -731,7 +731,7 @@ public sealed partial class ProjectsController(
     /// Derives a workflow preview from a repository of the project (ADR 0020):
     /// a deterministic heuristic scan of the repository directory below the
     /// configured root (ADR 0015), optionally refined by the configured
-    /// inference system. The preview is not persisted.
+    /// inference server. The preview is not persisted.
     /// </summary>
     [HttpPost("{id:guid}/repositories/{repositoryId:guid}/workflow-preview")]
     [ProducesResponseType(typeof(WorkflowPreviewResponseDto), StatusCodes.Status200OK)]

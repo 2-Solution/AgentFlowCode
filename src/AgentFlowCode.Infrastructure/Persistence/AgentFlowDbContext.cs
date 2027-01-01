@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 /// <summary>
 /// EF Core database context for the workflow store: the workflow catalog,
-/// inference systems, projects (repositories, backlogs, backlog items) and
+/// inference servers, projects (repositories, backlogs, backlog items) and
 /// the run aggregates (tasks, runs, node runs, questions, events).
 /// </summary>
 public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> options)

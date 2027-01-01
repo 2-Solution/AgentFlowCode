@@ -43,7 +43,7 @@ public sealed class EfInferenceSystemStore(IDbContextFactory<AgentFlowDbContext>
         var tracked = await db.InferenceSystems.FirstOrDefaultAsync(s => s.Id == system.Id, cancellationToken);
         if (tracked is null)
         {
-            throw new InvalidOperationException($"Inference system '{system.Id}' does not exist.");
+            throw new InvalidOperationException($"Inference server '{system.Id}' does not exist.");
         }
 
         tracked.Name = system.Name;

@@ -6,7 +6,7 @@ using AgentFlowCode.Domain;
 /// <summary>
 /// Application-side <see cref="IInferenceClientFactory"/> backed by
 /// <c>IHttpClientFactory</c>: one pooled handler, a fresh client per workflow
-/// build with the inference system's base URL.
+/// build with the inference server's base URL.
 /// </summary>
 public sealed class InferenceClientFactory(IHttpClientFactory httpClientFactory) : IInferenceClientFactory
 {

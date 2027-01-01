@@ -206,7 +206,7 @@ public sealed class ApiClient
         await EnsureNotValidationProblemAsync(response);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<InferenceSystemDto>(cancellationToken)
-            ?? throw new InvalidOperationException("Empty response while saving an inference system.");
+            ?? throw new InvalidOperationException("Empty response while saving an inference server.");
     }
 
     public async Task DeleteInferenceSystemAsync(Guid id, CancellationToken cancellationToken = default)

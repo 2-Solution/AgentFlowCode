@@ -47,3 +47,11 @@ AgentFlowCode as well. Two ways in must not become two sets of rules.
   API and set `Api:PublicUrl` of the UI to that address.
 - Not part of this: the AI speaking up by itself, a shared memory, and agents in
   a run using MCP servers of others.
+
+## Update 2027-01-01: the page opens beside the conversation
+
+- The conversation stands left, the page is opened right of it, as with a document in a chat.
+  "Hide" leaves the page alone, "Close page" leads to the start page, which is the conversation.
+- Both show by default from 1180 px on, in the workflow designer from 1500 px on. The browser
+  remembers a hidden conversation. Up to 1800 px the menu gets narrow for it.
+- Without room for both the conversation covers the page, only when asked and only on that page.

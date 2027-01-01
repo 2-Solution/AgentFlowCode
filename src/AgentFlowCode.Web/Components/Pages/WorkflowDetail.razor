@@ -195,7 +195,7 @@ else
             <option value="OnTaskCreated">A ticket</option>
             <option value="@WorkflowSpec.OnBacklog">A whole backlog</option>
         </select>
-        <label class="af-label" for="spec-inference">Default inference system</label>
+        <label class="af-label" for="spec-inference">Default inference server</label>
         <input id="spec-inference" class="af-input" @bind="_spec.InferenceDefault"
             placeholder="(registry default)" />
     </div>;
@@ -349,7 +349,7 @@ else
                     <option>gemini</option>
                     <option>opencode</option>
                 </select>
-                <label class="af-label" for="node-inference">Inference system (overrides the default)</label>
+                <label class="af-label" for="node-inference">Inference server (overrides the default)</label>
                 <input id="node-inference" class="af-input" @bind="node.Inference"
                     placeholder="(workflow or registry default)" />
                 <label class="af-label" for="node-instructions">Duties of the agent (empty: those of its role)</label>

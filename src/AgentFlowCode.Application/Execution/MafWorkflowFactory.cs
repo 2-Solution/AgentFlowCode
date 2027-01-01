@@ -30,7 +30,7 @@ public interface IMafWorkflowFactory
 /// barrier plus aggregate join executor that lets the successor run once
 /// after all branches completed. Nodes with harness "stub" run
 /// deterministic stub agents; every other harness runs on the bound
-/// inference system (ADR 0011) — the binding is the node's
+/// inference server (ADR 0011) — the binding is the node's
 /// <c>agent.inference</c>, the workflow's <c>inference.default</c> or the
 /// registry default, in that order.
 /// </summary>
@@ -346,14 +346,14 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
         if (bindingName is null)
         {
             throw new WorkflowInferenceException(
-                $"Node '{action.Id}' uses harness '{action.Agent.Harness}' but no inference system is bound; "
+                $"Node '{action.Id}' uses harness '{action.Agent.Harness}' but no inference server is bound; "
                 + "declare agent.inference, inference.default or flag a registry entry as default.");
         }
 
         if (inference?.Systems.TryGetValue(bindingName, out var system) is not true || system is null)
         {
             throw new WorkflowInferenceException(
-                $"Node '{action.Id}' binds to inference system '{bindingName}' which is not registered; "
+                $"Node '{action.Id}' binds to inference server '{bindingName}' which is not registered; "
                 + "add it to the inference-system registry first.");
         }
 

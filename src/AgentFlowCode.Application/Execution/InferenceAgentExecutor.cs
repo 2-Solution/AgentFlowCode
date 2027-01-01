@@ -7,7 +7,7 @@ using AgentFlowCode.Domain;
 using Microsoft.Agents.AI.Workflows;
 
 /// <summary>
-/// Agent node executed on a registered inference system: sends the node's
+/// Agent node executed on a registered inference server: sends the node's
 /// role prompt plus the incoming message to the OpenAI-compatible
 /// chat-completions endpoint and returns the answer as the node output.
 /// The API key is read from the environment variable NAMED by the inference
@@ -31,7 +31,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     /// <param name="id">Executor id, equal to the workflow node id.</param>
     /// <param name="role">Agent role (architect, implementer, ...).</param>
     /// <param name="harness">Agent harness identifier (e.g. openai-compatible).</param>
-    /// <param name="system">The bound inference system (registry entry).</param>
+    /// <param name="system">The bound inference server (registry entry).</param>
     public InferenceAgentExecutor(string id, string role, string harness, InferenceSystem system)
         : this(id, role, harness, system, new HttpClient())
     {
@@ -73,7 +73,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         if (this.system.ApiKeyEnvVar is not null && string.IsNullOrEmpty(apiKey))
         {
             throw new InvalidOperationException(
-                $"Environment variable '{this.system.ApiKeyEnvVar}' (API key of inference system '{this.system.Name}') is not set; cannot execute node '{this.Id}'.");
+                $"Environment variable '{this.system.ApiKeyEnvVar}' (API key of inference server '{this.system.Name}') is not set; cannot execute node '{this.Id}'.");
         }
 
         // HttpClient treats the base URL's last segment as the "file"; join
@@ -102,15 +102,15 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         if (!response.IsSuccessStatusCode)
         {
             throw new InvalidOperationException(
-                $"Inference system '{this.system.Name}' answered HTTP {(int)response.StatusCode} for node '{this.Id}'.");
+                $"Inference server '{this.system.Name}' answered HTTP {(int)response.StatusCode} for node '{this.Id}'.");
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         var completion = await JsonSerializer.DeserializeAsync<ChatCompletionDto>(stream, JsonOptions, cancellationToken)
-            ?? throw new InvalidOperationException($"Inference system '{this.system.Name}' returned an empty completion for node '{this.Id}'.");
+            ?? throw new InvalidOperationException($"Inference server '{this.system.Name}' returned an empty completion for node '{this.Id}'.");
 
         return completion.Choices?.FirstOrDefault()?.Message?.Content
-            ?? throw new InvalidOperationException($"Inference system '{this.system.Name}' returned no message content for node '{this.Id}'.");
+            ?? throw new InvalidOperationException($"Inference server '{this.system.Name}' returned no message content for node '{this.Id}'.");
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -122,7 +122,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {
             throw new InvalidOperationException(
-                $"Inference system '{this.system.Name}' did not answer within {this.httpClient.Timeout.TotalMinutes:0.#} minutes for node '{this.Id}'.", e);
+                $"Inference server '{this.system.Name}' did not answer within {this.httpClient.Timeout.TotalMinutes:0.#} minutes for node '{this.Id}'.", e);
         }
     }
 

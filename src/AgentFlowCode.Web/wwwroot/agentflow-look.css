@@ -678,7 +678,7 @@ body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c
 @keyframes af-beat { 50% { opacity: 0.45; box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 22%, transparent); } }
 
 /* Header and canvas fill the window, less a strip where the list below peeks. */
-.task-fold { display: flex; flex-direction: column; min-height: calc(100dvh - var(--space-6) - 4rem); }
+.task-fold { display: flex; flex-direction: column; min-height: calc(100dvh - var(--page-bar, var(--space-6)) - 4rem); }
 .task-head { display: flex; flex-wrap: wrap; gap: 1rem 1.25rem; align-items: flex-end; justify-content: space-between; margin-bottom: 1rem; }
 .task-head__text { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
 .task-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
@@ -693,13 +693,11 @@ body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c
 .task-layout .side > .panel { position: absolute; inset: 0; padding: 0; overflow: auto; overscroll-behavior: contain; }
 .split-handle { position: absolute; top: 0; bottom: 0; left: -0.75rem; width: 0.5rem; cursor: col-resize; touch-action: none; border-radius: 4px; z-index: 2; }
 .split-handle:hover, .split-handle.resizing, .split-handle:focus-visible { background: var(--border-strong); outline: none; }
-@media (max-width: 1340px) {
-    .task-fold { min-height: 0; }
-    .task-layout { grid-template-columns: minmax(0, 1fr); flex: none; }
-    .task-layout .flow-view { height: clamp(520px, 72vh, 820px); }
-    .task-layout .side > .panel { position: static; overflow: visible; }
-    .split-handle { display: none; }
-}
+html.af-page-narrow .task-fold { min-height: 0; }
+html.af-page-narrow .task-layout { grid-template-columns: minmax(0, 1fr); flex: none; }
+html.af-page-narrow .task-layout .flow-view { height: clamp(520px, 72vh, 820px); }
+html.af-page-narrow .task-layout .side > .panel { position: static; overflow: visible; }
+html.af-page-narrow .split-handle { display: none; }
 
 .activity { margin-top: 1rem; }
 .activity h2 { margin: 0 0 0.5rem 0.85rem; font-size: 15px; }

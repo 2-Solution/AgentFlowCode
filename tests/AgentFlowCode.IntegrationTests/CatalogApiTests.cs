@@ -8,7 +8,7 @@ using Xunit;
 
 /// <summary>
 /// CRUD flows of the catalog API over the real HTTP stack: workflows
-/// (incl. validate, spec and render), inference systems, projects with
+/// (incl. validate, spec and render), inference servers, projects with
 /// repositories, backlogs and backlog items.
 /// </summary>
 public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFactory>
