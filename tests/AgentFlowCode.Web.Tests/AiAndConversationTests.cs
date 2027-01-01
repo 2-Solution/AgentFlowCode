@@ -110,6 +110,14 @@ public sealed class AiAndConversationTests : IDisposable
         cut.Find("textarea").GetAttribute("value").ShouldBe("Add a test");
     }
 
+    [Fact]
+    public void ATabFromBeforeAnUpdate_KeepsWorking()
+    {
+        // Regression: its old script has no agentFlowTalk, and that ended the whole page.
+        this.context.JSInterop.SetupVoid("agentFlowTalk.follow", _ => true).SetException(new Microsoft.JSInterop.JSException("undefined"));
+        this.context.Render<AgentFlowCode.Web.Components.Layout.TalkDock>().Find(".af-dock").ShouldNotBeNull();
+    }
+
     private void Talk(string message = "") =>
         this.backend.Answers["GET api/assistant"] = $$"""{"model":"house","isThinking":false,"problem":null,"messages":[{{message}}]}""";
 

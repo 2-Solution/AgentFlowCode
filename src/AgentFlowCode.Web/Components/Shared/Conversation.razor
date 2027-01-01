@@ -160,7 +160,7 @@
             {
                 await Js.InvokeVoidAsync("agentFlowTalk.toEnd", _end);
             }
-            catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException)
+            catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException)
             {
                 // The page was left.
             }
@@ -222,9 +222,21 @@
 
         await DoAsync(async () =>
         {
-            await Api.SayAsync(new SayRequest(text, await Js.InvokeAsync<string>("agentFlowTalk.page")));
+            await Api.SayAsync(new SayRequest(text, await PageAsync()));
             taken();
         });
+    }
+
+    private async Task<string> PageAsync()
+    {
+        try
+        {
+            return await Js.InvokeAsync<string>("agentFlowTalk.page");
+        }
+        catch (JSException)
+        {
+            return "/"; // A tab from before an update.
+        }
     }
 
     private async Task AnswerAsync(ConversationMessageDto asked, string answer)

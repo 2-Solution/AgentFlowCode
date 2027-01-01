@@ -23,7 +23,14 @@
         if (firstRender)
         {
             _self = DotNetObjectReference.Create(this);
-            await Js.InvokeVoidAsync("agentFlowTalk.follow", _self);
+            try
+            {
+                await Js.InvokeVoidAsync("agentFlowTalk.follow", _self);
+            }
+            catch (JSException)
+            {
+                // A tab from before an update still has the old script. It works on, without the talk, until it is loaded again.
+            }
         }
     }
 
@@ -41,7 +48,7 @@
         {
             await Js.InvokeVoidAsync("agentFlowTalk.follow", (object?)null);
         }
-        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException or InvalidOperationException)
         {
             // The browser is gone already.
         }
