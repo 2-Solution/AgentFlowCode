@@ -112,7 +112,7 @@ public static class CanvasDiagramFactory
     /// <summary>
     /// Builds a diagram from a <see cref="GraphLayout.Result"/>: one node
     /// per layout position and one link per edge, routed by the shared
-    /// <see cref="WorkflowPathGenerator"/> (ADR 0022 anchors preserved).
+    /// <see cref="WorkflowPathGenerator"/> (middle of the sides, issue #21).
     /// Node identity is the graph id; the optional drag offset keeps
     /// operator-dragged positions across rebuilds.
     /// </summary>
@@ -150,7 +150,7 @@ public static class CanvasDiagramFactory
                 continue;
             }
 
-            var link = new CanvasLinkModel(new WorkflowAnchor(source), new WorkflowAnchor(target))
+            var link = new CanvasLinkModel(new WorkflowAnchor(source, isSource: true), new WorkflowAnchor(target, isSource: false))
             {
                 EdgeKey = EdgeKey(edge.From, edge.To, edge.IsLoop),
                 IsLoop = edge.IsLoop,

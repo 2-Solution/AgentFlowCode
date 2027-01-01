@@ -5,146 +5,60 @@ using Blazor.Diagrams.Core.Geometry;
 using Blazor.Diagrams.Core.Models.Base;
 using Blazor.Diagrams.Core.PathGenerators;
 using SvgPathProperties;
+using AgentFlowCode.Web.Services.RunView;
 
 namespace AgentFlowCode.Web.Services.Graph;
 
 /// <summary>
-/// An anchor pinned to the top-center of a canvas node's box. Unlike a
-/// <see cref="ShapeIntersectionAnchor"/> it does not follow the drag
-/// intersection — loops and same-column edges always leave from and enter
-/// to the top edge, exactly as the ADR 0025/0022 geometry does. Forward
-/// edges attach at the same point; the horizontal cubic leaves toward the
-/// target, so the run looks like the side-anchored original.
+/// Pins an edge to the middle of a card's side: edges leave on the right and
+/// enter on the left (issue #21).
 /// </summary>
-public sealed class WorkflowAnchor : Anchor
+public sealed class WorkflowAnchor(CanvasNodeModel node, bool isSource) : Anchor(node)
 {
-    public WorkflowAnchor(CanvasNodeModel node)
-        : base(node)
-    {
-        Node = node;
-    }
+    public CanvasNodeModel Node { get; } = node;
 
-    public CanvasNodeModel Node { get; }
+    public override Point? GetPosition(BaseLinkModel link, Point[] route) => this.Compute();
 
-    public override Point? GetPosition(BaseLinkModel link, Point[] route) => Compute();
+    public override Point? GetPlainPosition() => this.Compute();
 
-    public override Point? GetPlainPosition() => Compute();
-
-    private Point Compute()
-    {
-        var position = Node.Position;
-        return new Point(position.X + GraphLayout.NodeWidth / 2.0, position.Y);
-    }
+    private Point Compute() => new(
+        this.Node.Position.X + (isSource ? this.Node.Size!.Width : 0),
+        this.Node.Position.Y + (this.Node.Size!.Height / 2));
 }
 
 /// <summary>
-/// The ADR 0022/0025 edge routing as a Z.Blazor.Diagrams path generator:
-/// self-loops arc 40px above the node's top edge, loop/back edges arc over
-/// the top of both nodes (control lift 36px), same-column (parallel branch)
-/// edges run as straight vertical spines and forward edges use the
-/// horizontal cubic between the anchor points. Because the anchors are
-/// <see cref="WorkflowAnchor"/>s pinned to the node boxes, dragging a node
-/// re-routes its edges through the library's refresh chain. Pure — the
-/// geometry is unit-tested without a diagram.
+/// The edge paths of the editor canvas; the same shapes as on the run canvas
+/// (<see cref="RunEdgePath"/>). Only a declared loop runs over the top, above
+/// every card between its ends; the direction of an edge never decides that.
 /// </summary>
 public sealed class WorkflowPathGenerator : PathGenerator
 {
-    /// <summary>Control lift of loop/back edges above the higher node (ADR 0025).</summary>
+    /// <summary>Distance of a loop's level run from the cards below it.</summary>
     public const double LoopLift = 36;
 
-    /// <summary>Half width of a self-loop arc (ADR 0025).</summary>
-    public const double SelfLoopHalfWidth = 30;
-
-    /// <summary>Lift of a self-loop arc above the node (ADR 0025).</summary>
-    public const double SelfLoopLift = 40;
+    /// <summary>Distance between the level runs of two loops.</summary>
+    public const double LoopSpacing = 16;
 
     public override PathGeneratorResult GetResult(Diagram diagram, BaseLinkModel link, Point[] route, Point source, Point target)
     {
-        var (path, targetMarkerAngle) = Geometry(link, source, target, route, markerWidth: link.TargetMarker?.Width ?? 10);
-        return new PathGeneratorResult(path, [], null, source, targetMarkerAngle, target);
+        // The library draws the arrow from the given point on, so the path
+        // ends where the arrow begins and its tip touches the card.
+        var end = new Point(target.X - (link.TargetMarker?.Width ?? 0), target.Y);
+        var path = link is CanvasLinkModel { IsLoop: true }
+            ? RunEdgePath.Loop(source.X, source.Y, end.X, end.Y, LoopTop(diagram, link, source, target))
+            : RunEdgePath.Forward(source.X, source.Y, end.X, end.Y);
+        return new PathGeneratorResult(new SvgPath(path), [], null, source, 0, end);
     }
 
-    /// <summary>
-    /// The routed path of a link, given its two anchor points (and whether
-    /// its target carries an arrow marker, whose width the last segment is
-    /// trimmed by). Shared by the generator and the tests.
-    /// </summary>
-    /// <param name="link">The link (its loop flag and anchors pick the route).</param>
-    /// <param name="source">The source anchor point.</param>
-    /// <param name="target">The target anchor point.</param>
-    /// <param name="route">The router's route points (empty by default).</param>
-    /// <param name="markerWidth">Arrow marker width (0 when no marker).</param>
-    public static CanvasGeometry.PathGeometry Geometry(BaseLinkModel link, Point source, Point target, Point[]? route = null, double markerWidth = 10)
+    private static double LoopTop(Diagram diagram, BaseLinkModel link, Point source, Point target)
     {
-        var path = new SvgPath();
-        var isSelfLoop = link.Source is WorkflowAnchor { Node: { } s } && link.Target is WorkflowAnchor { Node: { } t } && ReferenceEquals(s, t);
-        if (isSelfLoop)
-        {
-            var mx = source.X;
-            var cy = source.Y;
-            path.AddMoveTo(mx - SelfLoopHalfWidth, cy)
-                .AddCubicBezierCurve(mx - SelfLoopHalfWidth, cy - SelfLoopLift, mx + SelfLoopHalfWidth, cy - SelfLoopLift, mx + SelfLoopHalfWidth, cy);
-        }
-        else if (link is CanvasLinkModel { IsLoop: true } || IsBackEdge(link, source, target))
-        {
-            // Loop or back edge: arc over the top with the ADR 0025 lift.
-            var midY = Math.Min(source.Y, target.Y) - LoopLift;
-            path.AddMoveTo(source.X, source.Y)
-                .AddCubicBezierCurve(source.X, midY, target.X, midY, target.X, target.Y);
-        }
-        else if (Math.Abs(source.X - target.X) < 0.5)
-        {
-            // Same column (parallel branches): straight vertical spine.
-            var y1 = Math.Min(source.Y, target.Y);
-            var y2 = Math.Max(source.Y, target.Y);
-            path.AddMoveTo(source.X, y1).AddLineTo(source.X, y2);
-        }
-        else
-        {
-            // Forward edge: horizontal cubic from the source's side to the
-            // target's side, control points at the horizontal midpoint.
-            var cx = (source.X + target.X) / 2.0;
-            path.AddMoveTo(source.X, source.Y)
-                .AddCubicBezierCurve(cx, source.Y, cx, target.Y, target.X, target.Y);
-        }
-
-        double? angle = null;
-        var points = new List<Point>(route ?? []) { source, target };
-        if (link.TargetMarker is not null && points.Count >= 2)
-        {
-            angle = TargetMarkerAngle(points.ToArray(), markerWidth);
-        }
-
-        return new CanvasGeometry.PathGeometry(path, angle);
-    }
-
-    /// <summary>
-    /// The rotation of the target arrow marker: the angle of the last route
-    /// segment, with the tip pulled back by the marker width (the library's
-    /// AdjustRouteForTargetMarker, exposed here for tests).
-    /// </summary>
-    public static double TargetMarkerAngle(Point[] route, double markerWidth)
-    {
-        var angleInRadians = Math.Atan2(route[^1].Y - route[^2].Y, route[^1].X - route[^2].X);
-        var xChange = markerWidth * Math.Cos(angleInRadians);
-        var yChange = markerWidth * Math.Sin(angleInRadians);
-        route[^1] = new Point(route[^1].X - xChange, route[^1].Y - yChange);
-        return angleInRadians * 180 / Math.PI;
-    }
-
-    /// <summary>
-    /// True when the target sits above the source: in the left-to-right
-    /// layered layout a forward edge never goes up a rank, so an upward
-    /// edge is a back edge (a loop the layout already classified is handled
-    /// by the flag).
-    /// </summary>
-    private static bool IsBackEdge(BaseLinkModel link, Point source, Point target)
-    {
-        if (link.Source is not WorkflowAnchor || link.Target is not WorkflowAnchor)
-        {
-            return false;
-        }
-
-        return target.Y < source.Y - 0.5;
+        var left = Math.Min(source.X, target.X);
+        var right = Math.Max(source.X, target.X);
+        var passed = diagram.Nodes
+            .Where(n => n.Size is not null && n.Position.X < right && n.Position.X + n.Size.Width > left)
+            .Select(n => n.Position.Y)
+            .DefaultIfEmpty(Math.Min(source.Y, target.Y));
+        var index = diagram.Links.OfType<CanvasLinkModel>().Where(l => l.IsLoop).TakeWhile(l => !ReferenceEquals(l, link)).Count();
+        return passed.Min() - LoopLift - (index * LoopSpacing);
     }
 }

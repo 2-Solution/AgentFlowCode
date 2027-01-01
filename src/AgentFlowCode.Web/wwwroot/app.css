@@ -430,6 +430,9 @@ label.af-label {
     transform: translate(0, -50%);
     pointer-events: none;
     white-space: nowrap;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--canvas-ground);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -577,16 +580,20 @@ label.af-label {
    and points at the card's loop-clear button. */
 .canvas-node .canvas-edge-loop {
     position: absolute;
-    right: var(--space-2);
+    right: 22px; /* beside the remove button */
     top: var(--space-1);
     color: var(--status-waiting);
     font-size: 13px;
     line-height: 1;
 }
 
+/* One height for every card (GraphLayout.NodeHeight), so the middles of a row
+   lie on one line and the edges meet them there (issue #21). */
 .canvas-node {
     position: absolute;
     width: 180px;
+    height: 74px;
+    box-sizing: border-box;
     background: var(--surface-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
@@ -609,6 +616,13 @@ label.af-label {
 .canvas-node-title {
     font-size: 13px;
     font-weight: 600;
+}
+
+.canvas-node-title,
+.canvas-node-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .canvas-node-meta {

@@ -96,6 +96,16 @@ public sealed class RunViewLogicTests
         ((1300 * zoom) + panY).ShouldBeLessThan(600);
     }
 
+    [Fact]
+    public void Map_TheConfirmedLastStep_IsAnApproval_AndTheFindingsStepIsNot()
+    {
+        // ADR 0031.
+        RunCardMapper.KindOf(Node("end") with { Role = "terminal" }).ShouldBe(RunCardKind.System);
+        RunCardMapper.KindOf(Node("end") with { Role = "terminal", HasQuestion = true }).ShouldBe(RunCardKind.Approval);
+        RunCardMapper.KindOf(Node("merge") with { Role = "consolidate", HasQuestion = true }).ShouldBe(RunCardKind.System);
+        RunCardMapper.Map(Node("a") with { HasQuestion = true, AsksOnlyIfNeeded = true }, null, null).Asks.ShouldBe("asks if unclear");
+    }
+
     private static Dictionary<string, string> States(string a, string b, string c = "PENDING") => new() { ["a"] = a, ["b"] = b, ["c"] = c };
 
     private static GraphNodeDto Node(string id) => new(id, id, id, id, "stub", false, "Pending");

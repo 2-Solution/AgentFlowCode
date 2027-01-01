@@ -9,7 +9,7 @@
    drag through the diagram's pointer events. *@
 
 <div class="canvas-node @Node.Id @(Node.Data.IsFork ? "canvas-node-fork" : "") @(Node.Selected ? "is-selected" : "")"
-     title="@($"{Node.Data.Title} — {NodeStateVisuals.Label(Node.Data.State)}")">
+     title="@string.Join('\n', Node.Data.Meta.Prepend(Node.Data.Title))">
     <div class="canvas-node-title">@Node.Data.Title</div>
     @if (Node.LoopFrom is not null)
     {

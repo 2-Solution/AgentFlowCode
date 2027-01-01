@@ -1,6 +1,6 @@
 # 0029 — Option questions with a recommended choice; free text is the fallback
 
-- Status: Accepted
+- Status: Accepted; what happens without a question block is changed by ADR 0031
 - Date: 2027-01-01
 
 ## Context

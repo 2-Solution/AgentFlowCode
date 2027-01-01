@@ -48,6 +48,8 @@ public static class RunActivity
     {
         var node = run.Graph.Nodes.FirstOrDefault(n => n.Id == nodeId);
         var agent = node is null ? nodeId : $"{node.AgentName} ({node.Harness})";
+        // Approvals and system steps run without an agent, so no model call is shown.
+        var hasAgent = node is null || RunCardMapper.KindOf(node) == RunCardKind.Agent;
         var entries = new List<ActivityEntry>();
         DateTimeOffset? started = null;
         foreach (var evt in run.Events.Where(e => e.NodeId == nodeId).OrderBy(e => e.Timestamp))
@@ -59,14 +61,18 @@ public static class RunActivity
                     entries.Add(new ActivityEntry(AgentFlow, "Start the step", evt.Timestamp, evt.Timestamp));
                     break;
                 case RunEventTypes.NodeCompleted or RunEventTypes.NodeFailed when started is { } since:
-                    entries.Add(new ActivityEntry(Model, agent, since, evt.Timestamp, evt.Type == RunEventTypes.NodeFailed));
+                    if (hasAgent)
+                    {
+                        entries.Add(new ActivityEntry(Model, agent, since, evt.Timestamp, evt.Type == RunEventTypes.NodeFailed));
+                    }
+
                     started = null;
                     break;
             }
         }
 
         var isOver = run.State is "Completed" or "Failed";
-        if (started is { } open)
+        if (hasAgent && started is { } open)
         {
             entries.Add(new ActivityEntry(Model, agent, open, isOver ? run.CompletedAt ?? open : null, run.State == "Failed"));
         }

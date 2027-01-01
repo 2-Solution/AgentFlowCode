@@ -82,6 +82,22 @@ public sealed class RunQuestionPanelTests : IDisposable
     }
 
     [Fact]
+    public void Feedback_ShowsOnlyTheTextField_AndCanBeClosed()
+    {
+        var closed = false;
+        var cut = this.context.Render<RunQuestionPanel>(p => p
+            .Add(x => x.Question, Question(["approve"]) with { AllowsFreeText = true }).Add(x => x.IsFeedback, true)
+            .Add(x => x.OnClose, () => closed = true).Add(x => x.OnAnswer, a => this.received = a));
+
+        cut.FindAll(".dc-branch").ShouldBeEmpty();
+        cut.Find("textarea").Input("cover refunds");
+        cut.Find("textarea").KeyDown("Enter");
+        this.received.ShouldBe("cover refunds");
+        cut.Find("textarea").KeyDown("Escape");
+        closed.ShouldBeTrue();
+    }
+
+    [Fact]
     public void Error_IsShown()
     {
         var cut = this.context.Render<RunQuestionPanel>(p => p
