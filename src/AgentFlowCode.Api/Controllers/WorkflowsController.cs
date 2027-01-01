@@ -60,7 +60,7 @@ public sealed class WorkflowsController(
             Title = load.Model.Title,
         };
 
-        await store.AddAsync(workflow, cancellationToken);
+        await store.AddAsync(workflow, this.User.Identity?.Name, cancellationToken);
         logger.LogInformation("Created workflow {WorkflowCatalogId} ({WorkflowId})", workflow.Id, load.Model.Id);
 
         return this.CreatedAtAction(
@@ -90,7 +90,7 @@ public sealed class WorkflowsController(
     [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Update(
-        Guid id, [FromBody] SaveWorkflowRequest request, CancellationToken cancellationToken)
+        Guid id, [FromBody] SaveWorkflowRequest request, CancellationToken cancellationToken, [FromQuery] int? basedOn = null)
     {
         var workflow = await store.GetAsync(id, cancellationToken);
         if (workflow is null)
@@ -121,8 +121,7 @@ public sealed class WorkflowsController(
         workflow.WorkflowId = load.Model.Id;
         workflow.Title = load.Model.Title;
 
-        await store.UpdateAsync(workflow, cancellationToken);
-        return this.Ok(this.ToDetail(workflow, loader));
+        return await this.SaveAsync(workflow, basedOn, null, cancellationToken);
     }
 
     /// <summary>
@@ -144,6 +143,58 @@ public sealed class WorkflowsController(
 
         var json = layout.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(layout);
         return await store.SetLayoutAsync(id, json, cancellationToken) ? this.NoContent() : this.NotFound();
+    }
+
+    /// <summary>Who changed the workflow and when, newest first (ADR 0041).</summary>
+    [HttpGet("{id:guid}/revisions")]
+    public async Task<IReadOnlyList<WorkflowRevisionDto>> ListRevisions(Guid id, CancellationToken cancellationToken)
+    {
+        var revisions = await store.ListRevisionsAsync(id, cancellationToken);
+        if (revisions.Count > 0 || await store.GetAsync(id, cancellationToken) is not { } workflow)
+        {
+            return [.. revisions.Select(r => WorkflowRevisionDto.Of(r, withYaml: false))];
+        }
+
+        // Not changed since the history exists.
+        return [WorkflowRevisionDto.Of(Current(workflow), withYaml: false)];
+    }
+
+    /// <summary>A state of the workflow with its YAML.</summary>
+    [HttpGet("{id:guid}/revisions/{number:int}")]
+    public async Task<IActionResult> GetRevision(Guid id, int number, CancellationToken cancellationToken)
+    {
+        var revision = await store.GetRevisionAsync(id, number, cancellationToken);
+        if (revision is null && number == 1 && await store.GetAsync(id, cancellationToken) is { Revision: 0 } workflow)
+        {
+            revision = Current(workflow);
+        }
+
+        return revision is null ? this.NotFound() : this.Ok(WorkflowRevisionDto.Of(revision, withYaml: true));
+    }
+
+    /// <summary>Makes an earlier state the current one, as a new revision.</summary>
+    [HttpPost("{id:guid}/revisions/{number:int}/restore")]
+    public async Task<IActionResult> Restore(Guid id, int number, CancellationToken cancellationToken)
+    {
+        var workflow = await store.GetAsync(id, cancellationToken);
+        var revision = await store.GetRevisionAsync(id, number, cancellationToken);
+        if (workflow is null || revision is null)
+        {
+            return this.NotFound();
+        }
+
+        try
+        {
+            var (model, _) = loader.Validate(revision.Yaml);
+            (workflow.WorkflowId, workflow.Title) = (model.Id, model.Title);
+        }
+        catch (WorkflowParseException ex)
+        {
+            return this.BadRequest(new ValidationProblemDto(["This state is not valid any more.", .. ex.Errors]));
+        }
+
+        (workflow.Name, workflow.Description, workflow.Version, workflow.Yaml) = (revision.Name, revision.Description, revision.Version, revision.Yaml);
+        return await this.SaveAsync(workflow, null, number, cancellationToken);
     }
 
     /// <summary>Delete a workflow from the catalog (fails while tasks still reference it).</summary>
@@ -213,7 +264,7 @@ public sealed class WorkflowsController(
     [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateSpec(
-        Guid id, [FromBody] WorkflowSpec spec, CancellationToken cancellationToken)
+        Guid id, [FromBody] WorkflowSpec spec, CancellationToken cancellationToken, [FromQuery] int? basedOn = null)
     {
         var workflow = await store.GetAsync(id, cancellationToken);
         if (workflow is null)
@@ -241,8 +292,7 @@ public sealed class WorkflowsController(
         workflow.Yaml = yaml;
         workflow.WorkflowId = load.Model.Id;
         workflow.Title = load.Model.Title;
-        await store.UpdateAsync(workflow, cancellationToken);
-        return this.Ok(this.ToDetail(workflow, loader));
+        return await this.SaveAsync(workflow, basedOn, null, cancellationToken);
     }
 
     /// <summary>
@@ -271,6 +321,28 @@ public sealed class WorkflowsController(
         {
             return this.Ok(new WorkflowRenderDto(yaml, false, ex.Errors, Graph: null));
         }
+    }
+
+    private static Domain.WorkflowRevision Current(Domain.WorkflowDefinition workflow) => new()
+    {
+        WorkflowId = workflow.Id,
+        Number = 1,
+        Name = workflow.Name,
+        Description = workflow.Description,
+        Version = workflow.Version,
+        Yaml = workflow.Yaml,
+        ChangedAt = workflow.UpdatedAt,
+    };
+
+    /// <summary>Saves unless someone else did since the revision the change is based on.</summary>
+    private async Task<IActionResult> SaveAsync(
+        Domain.WorkflowDefinition workflow, int? basedOn, int? restoredFrom, CancellationToken cancellationToken)
+    {
+        workflow.Revision = basedOn ?? workflow.Revision;
+        return await store.UpdateAsync(workflow, this.User.Identity?.Name, restoredFrom, cancellationToken)
+            ? this.Ok(this.ToDetail(workflow, loader))
+            : this.Conflict(new ValidationProblemDto(
+                ["Someone else saved this workflow in the meantime. Nothing is overwritten: copy your change, reload the page and see the history."]));
     }
 
     private WorkflowDetailDto ToDetail(Domain.WorkflowDefinition workflow, WorkflowLoader loader) =>

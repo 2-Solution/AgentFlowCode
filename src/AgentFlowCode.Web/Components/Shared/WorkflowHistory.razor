@@ -1,0 +1,130 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* Who changed a workflow, when and what; any state can come back (ADR 0041). *@
+
+<div class="wf-body wf-body-history">
+    <div class="wf-panel" role="group" aria-label="Revisions">
+        @if (_revisions is null)
+        {
+            <p>Loading…</p>
+        }
+        else
+        {
+            @foreach (var revision in _revisions)
+            {
+                <button class="history-entry @(revision.Number == _selected?.Number ? "is-active" : "")" @key="revision.Number"
+                        aria-pressed="@(revision.Number == _selected?.Number ? "true" : "false")" @onclick="() => SelectAsync(revision)">
+                    <strong>Revision @revision.Number@(revision.Number == _revisions[0].Number ? " (current)" : "")</strong>
+                    <span>@(revision.ChangedBy ?? "System") · @revision.ChangedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                    @if (revision.RestoredFrom is { } from)
+                    {
+                        <span>Brought back revision @from</span>
+                    }
+                </button>
+            }
+        }
+    </div>
+    <div class="wf-panel">
+        @if (_error is not null)
+        {
+            <p class="error-text" role="alert">@_error</p>
+        }
+        @if (_selected is not null && _lines is not null)
+        {
+            <div class="history-head">
+                <span>@(_before is null ? "The first known state" : _lines.All(l => l.Kind == ' ') ? "The steps are the same as before" : $"Changes since revision {_before.Number}")</span>
+                @if (_selected.Number != _revisions![0].Number)
+                {
+                    <button class="btn btn-small btn-primary" @onclick="RestoreAsync" disabled="@(_busy || HasUnsavedChanges)"
+                            title="@(HasUnsavedChanges ? "Save your changes first" : "Makes this state the current one; nothing of the history is lost")">Restore revision @_selected.Number</button>
+                }
+            </div>
+            @if (_before is not null && (_before.Name, _before.Description, _before.Version) != (_selected.Name, _selected.Description, _selected.Version))
+            {
+                <p class="hint">@_before.Name, v@(_before.Version) → @_selected.Name, v@_selected.Version @(_before.Description != _selected.Description ? $"— {_selected.Description}" : "")</p>
+            }
+            <pre class="history-diff" tabindex="0" aria-label="Changes">@foreach (var line in _lines)
+{<span class="@(line.Kind == '+' ? "is-added" : line.Kind == '-' ? "is-removed" : "")">@line.Kind @line.Text
+</span>}</pre>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid WorkflowId { get; set; }
+
+    [Parameter] public bool HasUnsavedChanges { get; set; }
+
+    [Parameter] public EventCallback<WorkflowDetailDto> OnRestored { get; set; }
+
+    private IReadOnlyList<WorkflowRevisionDto>? _revisions;
+    private WorkflowRevisionDto? _selected, _before;
+    private IReadOnlyList<DiffLine>? _lines;
+    private string? _error;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => TryAsync(LoadAsync);
+
+    private async Task LoadAsync()
+    {
+        _revisions = await Api.ListWorkflowRevisionsAsync(WorkflowId);
+        if (_revisions.Count > 0)
+        {
+            await ShowAsync(_revisions[0]);
+        }
+    }
+
+    private Task SelectAsync(WorkflowRevisionDto revision) => TryAsync(() => ShowAsync(revision));
+
+    private async Task ShowAsync(WorkflowRevisionDto revision)
+    {
+        var selected = await Api.GetWorkflowRevisionAsync(WorkflowId, revision.Number);
+        var before = revision.Number > 1 ? await Api.GetWorkflowRevisionAsync(WorkflowId, revision.Number - 1) : null;
+        _lines = LineDiff.Compare(Canonical((before ?? selected).Yaml!), Canonical(selected.Yaml!));
+        (_selected, _before) = (selected, before);
+    }
+
+    /// <summary>The editor writes YAML its own way; only what it means is compared.</summary>
+    private static string Canonical(string yaml)
+    {
+        try
+        {
+            return WorkflowYamlWriter.Write(WorkflowYamlWriter.ToSpec(new WorkflowYamlParser().Parse(yaml)));
+        }
+        catch (WorkflowParseException)
+        {
+            return yaml;
+        }
+    }
+
+    private Task RestoreAsync() => TryAsync(async () =>
+    {
+        var workflow = await Api.RestoreWorkflowRevisionAsync(WorkflowId, _selected!.Number);
+        await LoadAsync();
+        await OnRestored.InvokeAsync(workflow);
+    });
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            await action();
+        }
+        catch (WorkflowValidationException e)
+        {
+            _error = e.Message;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _error = "The API did not answer.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -142,7 +142,8 @@ public sealed record RunDto(
     GraphDto Graph,
     IReadOnlyList<NodeRunDto> Nodes,
     IReadOnlyList<QuestionDto> Questions,
-    IReadOnlyList<RunEventDto> Events);
+    IReadOnlyList<RunEventDto> Events,
+    int WorkflowRevision = 0);
 
 public sealed record ValidationProblemDto(IReadOnlyList<string> Errors);
 
@@ -201,7 +202,8 @@ public static class RunMapper
             run.Events
                 .OrderBy(e => e.Timestamp)
                 .Select(e => new RunEventDto(e.Id, e.NodeId, e.Type, e.Message, e.Timestamp))
-                .ToList());
+                .ToList(),
+            run.WorkflowRevision);
     }
 
     public static QuestionDto ToQuestionDto(AgentQuestion question) => new(

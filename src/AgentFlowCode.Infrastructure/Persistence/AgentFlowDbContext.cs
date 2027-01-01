@@ -29,6 +29,8 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
 
     public DbSet<AgentQuestion> AgentQuestions => this.Set<AgentQuestion>();
 
+    public DbSet<WorkflowRevision> WorkflowRevisions => this.Set<WorkflowRevision>();
+
     public DbSet<User> Users => this.Set<User>();
 
     public DbSet<UserSession> UserSessions => this.Set<UserSession>();
@@ -46,6 +48,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(d => d.Name).HasMaxLength(200).IsRequired();
             entity.Property(d => d.Description).HasMaxLength(2000);
             entity.Property(d => d.Version).HasMaxLength(40);
+            entity.Property(d => d.Revision).IsConcurrencyToken();
             entity.Property(d => d.Yaml).IsRequired();
             entity.Property(d => d.WorkflowId).HasMaxLength(200);
             entity.Property(d => d.Title).HasMaxLength(200);
@@ -235,6 +238,18 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(q => q.Answer).HasMaxLength(4000);
             entity.Property(q => q.AnsweredBy).HasMaxLength(200);
             entity.Property(q => q.RecommendedChoice).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<WorkflowRevision>(entity =>
+        {
+            entity.ToTable("workflow_revisions");
+            entity.HasKey(r => new { r.WorkflowId, r.Number });
+            entity.Property(r => r.Name).HasMaxLength(200).IsRequired();
+            entity.Property(r => r.Description).HasMaxLength(2000);
+            entity.Property(r => r.Version).HasMaxLength(40);
+            entity.Property(r => r.Yaml).IsRequired();
+            entity.Property(r => r.ChangedBy).HasMaxLength(200);
+            entity.HasOne<WorkflowDefinition>().WithMany().HasForeignKey(r => r.WorkflowId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<User>(entity =>

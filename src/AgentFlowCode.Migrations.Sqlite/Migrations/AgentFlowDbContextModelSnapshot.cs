@@ -594,6 +594,10 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Title")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
@@ -621,6 +625,48 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.HasIndex("ProjectId");
 
                     b.ToTable("workflows", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.WorkflowRevision", b =>
+                {
+                    b.Property<Guid>("WorkflowId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChangedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RestoredFrom")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Yaml")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("WorkflowId", "Number");
+
+                    b.ToTable("workflow_revisions", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.WorkflowRun", b =>
@@ -652,6 +698,9 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
 
                     b.Property<Guid>("TaskId")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("WorkflowRevision")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("WorkflowYaml")
                         .IsRequired()
@@ -787,6 +836,15 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.HasOne("AgentFlowCode.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.WorkflowRevision", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.WorkflowDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("WorkflowId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -30,7 +30,16 @@ public sealed record WorkflowDetailDto(
     DateTimeOffset UpdatedAt,
     GraphDto Graph,
     /// <summary>Moved cards: node id to [columns, rows] away from the automatic position (ADR 0032).</summary>
-    IReadOnlyDictionary<string, double[]>? Layout = null);
+    IReadOnlyDictionary<string, double[]>? Layout = null,
+    int Revision = 0);
+
+/// <summary>A state of a workflow (ADR 0041); the YAML only when a single one is asked for.</summary>
+public sealed record WorkflowRevisionDto(
+    int Number, string Name, string Description, string Version, string? ChangedBy, DateTimeOffset ChangedAt, int? RestoredFrom, string? Yaml)
+{
+    public static WorkflowRevisionDto Of(AgentFlowCode.Domain.WorkflowRevision r, bool withYaml) =>
+        new(r.Number, r.Name, r.Description, r.Version, r.ChangedBy, r.ChangedAt, r.RestoredFrom, withYaml ? r.Yaml : null);
+}
 
 public sealed record SaveWorkflowRequest(
     string Name,
@@ -299,7 +308,8 @@ public static class CatalogMapper
             : RunMapper.ToGraphDto(graph),
         workflow.LayoutJson is null
             ? null
-            : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, double[]>>(workflow.LayoutJson));
+            : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, double[]>>(workflow.LayoutJson),
+        workflow.Revision);
 
     public static BacklogItemDto ToDto(Domain.BacklogItem item) => new(
         item.Id,

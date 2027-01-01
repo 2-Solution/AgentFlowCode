@@ -17,7 +17,7 @@ else if (_steps.Count == 0)
 }
 else
 {
-    <p class="muted">Every step starts with a fresh agent. It knows only the briefing shown here.</p>
+    <p class="muted">Every step starts with a fresh agent. It knows only the briefing shown here.@(Run.WorkflowRevision > 0 ? $" This run uses revision {Run.WorkflowRevision} of the workflow." : "")</p>
     @foreach (var step in _steps)
     {
         <details class="context-step" @key="step.Id" open="@(step.Id == _steps[^1].Id)">

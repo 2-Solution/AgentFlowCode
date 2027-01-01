@@ -1123,3 +1123,76 @@ h1 + .card:has(> .section-disclosure:only-child > :only-child) {
     margin-top: var(--space-2);
     text-align: center;
 }
+
+.account-form .btn {
+    align-self: flex-start;
+}
+
+.card > h3 {
+    margin-top: var(--space-5);
+}
+
+/* History of a workflow (issue #37). */
+.wf-body-history {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: var(--space-4);
+}
+
+.history-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.history-entry strong {
+    color: var(--text);
+    font-size: 13px;
+}
+
+.history-entry:hover,
+.history-entry.is-active {
+    border-color: var(--border);
+    background: var(--surface-raised);
+}
+
+.history-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.history-diff {
+    overflow: auto;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.history-diff span {
+    display: block;
+}
+
+.history-diff .is-added {
+    background: var(--accent-soft);
+}
+
+.history-diff .is-removed {
+    background: var(--danger-soft);
+}
+
+@media (max-width: 900px) {
+    .wf-body-history {
+        grid-template-columns: 1fr;
+    }
+}

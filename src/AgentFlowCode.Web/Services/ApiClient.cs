@@ -81,13 +81,27 @@ public sealed class ApiClient
             ?? throw new InvalidOperationException("Empty response while creating a workflow.");
     }
 
-    public async Task<WorkflowDetailDto> UpdateWorkflowAsync(Guid id, SaveWorkflowRequest request, CancellationToken cancellationToken = default)
+    public async Task<WorkflowDetailDto> UpdateWorkflowAsync(Guid id, SaveWorkflowRequest request, int basedOn, CancellationToken cancellationToken = default)
     {
-        var response = await http.PutAsJsonAsync($"api/workflows/{id}", request, cancellationToken);
+        var response = await http.PutAsJsonAsync($"api/workflows/{id}?basedOn={basedOn}", request, cancellationToken);
         await EnsureNotValidationProblemAsync(response);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken)
             ?? throw new InvalidOperationException("Empty response while updating a workflow.");
+    }
+
+    public async Task<IReadOnlyList<WorkflowRevisionDto>> ListWorkflowRevisionsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<WorkflowRevisionDto>>($"api/workflows/{id}/revisions", cancellationToken) ?? [];
+
+    public async Task<WorkflowRevisionDto> GetWorkflowRevisionAsync(Guid id, int number, CancellationToken cancellationToken = default) =>
+        (await http.GetFromJsonAsync<WorkflowRevisionDto>($"api/workflows/{id}/revisions/{number}", cancellationToken))!;
+
+    public async Task<WorkflowDetailDto> RestoreWorkflowRevisionAsync(Guid id, int number, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsync($"api/workflows/{id}/revisions/{number}/restore", null, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken))!;
     }
 
     /// <summary>Saves the moved cards of a workflow (ADR 0032).</summary>
@@ -132,9 +146,9 @@ public sealed class ApiClient
         return await response.Content.ReadFromJsonAsync<WorkflowSpec>(cancellationToken);
     }
 
-    public async Task<WorkflowDetailDto> UpdateWorkflowSpecAsync(Guid id, WorkflowSpec spec, CancellationToken cancellationToken = default)
+    public async Task<WorkflowDetailDto> UpdateWorkflowSpecAsync(Guid id, WorkflowSpec spec, int basedOn, CancellationToken cancellationToken = default)
     {
-        var response = await http.PutAsJsonAsync($"api/workflows/{id}/spec", spec, cancellationToken);
+        var response = await http.PutAsJsonAsync($"api/workflows/{id}/spec?basedOn={basedOn}", spec, cancellationToken);
         await EnsureNotValidationProblemAsync(response);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<WorkflowDetailDto>(cancellationToken)
@@ -518,7 +532,7 @@ public sealed class ApiClient
 
     private static async Task EnsureNotValidationProblemAsync(HttpResponseMessage response)
     {
-        if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+        if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
         {
             var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>();
             throw new WorkflowValidationException(problem?.Errors ?? ["The request was rejected."]);

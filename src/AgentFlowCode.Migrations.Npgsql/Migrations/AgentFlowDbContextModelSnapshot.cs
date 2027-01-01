@@ -599,6 +599,10 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Title")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -626,6 +630,48 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.HasIndex("ProjectId");
 
                     b.ToTable("workflows", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.WorkflowRevision", b =>
+                {
+                    b.Property<Guid>("WorkflowId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChangedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("RestoredFrom")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Yaml")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("WorkflowId", "Number");
+
+                    b.ToTable("workflow_revisions", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.WorkflowRun", b =>
@@ -657,6 +703,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
                     b.Property<Guid>("TaskId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("WorkflowRevision")
+                        .HasColumnType("integer");
 
                     b.Property<string>("WorkflowYaml")
                         .IsRequired()
@@ -792,6 +841,15 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.HasOne("AgentFlowCode.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.WorkflowRevision", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.WorkflowDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("WorkflowId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

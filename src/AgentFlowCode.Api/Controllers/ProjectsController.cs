@@ -707,7 +707,7 @@ public sealed partial class ProjectsController(
             WorkflowId = model!.Id,
             Title = model.Title,
         };
-        await workflowStore.AddAsync(workflow, cancellationToken);
+        await workflowStore.AddAsync(workflow, this.User.Identity?.Name, cancellationToken);
         await store.SetWorkflowAssignmentAsync(id, workflow.Id, cancellationToken);
         logger.LogInformation("Adopted workflow {WorkflowCatalogId} ({WorkflowId}) for project {ProjectId}",
             workflow.Id, model.Id, id);

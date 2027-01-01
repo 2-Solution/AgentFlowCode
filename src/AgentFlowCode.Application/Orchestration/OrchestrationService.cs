@@ -47,6 +47,7 @@ public sealed class OrchestrationService(
             Id = runId,
             TaskId = task.Id,
             WorkflowYaml = task.Workflow.Yaml,
+            WorkflowRevision = task.Workflow.Revision,
             State = RunState.Running,
             CurrentNodeId = load.Graph.Nodes[0].Id,
         };

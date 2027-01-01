@@ -23,6 +23,7 @@ else
                 <button class="btn btn-small @(_mode == EditorMode.Canvas ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Canvas)" @onclick="SwitchToCanvas">Canvas</button>
                 <button class="btn btn-small @(_mode == EditorMode.Forms ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Forms)" @onclick="SwitchToForms">Structured forms</button>
                 <button class="btn btn-small @(_mode == EditorMode.Yaml ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Yaml)" @onclick="SwitchToYaml">YAML editor</button>
+                <button class="btn btn-small @(_mode == EditorMode.History ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.History)" @onclick="() => LeaveYaml(EditorMode.History)">History</button>
             </div>
             <div class="wf-actions">
                 @if (_mode == EditorMode.Yaml)
@@ -30,7 +31,7 @@ else
                     <button class="btn btn-small" @onclick="ValidateAsync">Validate</button>
                     <button class="btn btn-small btn-primary" @onclick="SaveYamlAsync" disabled="@_savingYaml">@(_savingYaml ? "Saving..." : "Save YAML")</button>
                 }
-                else if (_spec is not null)
+                else if (_spec is not null && _mode != EditorMode.History)
                 {
                     <button class="btn btn-small btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">@(_savingSpec ? "Saving..." : "Save")</button>
                 }
@@ -73,6 +74,10 @@ else
                     }
                 }
             </div>
+        }
+        else if (_mode == EditorMode.History)
+        {
+            <WorkflowHistory WorkflowId="Id" HasUnsavedChanges="@(_spec is not null && SpecText() != _savedSpec)" OnRestored="OnRestoredAsync" />
         }
         else if (_spec is null)
         {
@@ -324,6 +329,7 @@ else
         Yaml,
         Canvas,
         Forms,
+        History,
     }
 
     private WorkflowDetailDto? _workflow;
@@ -507,7 +513,7 @@ else
         try
         {
             _workflow = await Api.UpdateWorkflowAsync(
-                Id, new SaveWorkflowRequest(_workflow!.Name, _workflow.Description, _workflow.Version, _yaml));
+                Id, new SaveWorkflowRequest(_workflow!.Name, _workflow.Description, _workflow.Version, _yaml), _workflow.Revision);
             _spec = await Api.GetWorkflowSpecAsync(Id);
             _savedSpec = SpecText();
             _selectedNodeIndex = -1;
@@ -523,6 +529,20 @@ else
         {
             _savingYaml = false;
         }
+    }
+
+    private async Task OnRestoredAsync(WorkflowDetailDto workflow)
+    {
+        _workflow = workflow;
+        _yaml = workflow.Yaml;
+        _validation = null;
+        _spec = await Api.GetWorkflowSpecAsync(Id);
+        _savedSpec = SpecText();
+        _canvasSelectedNode = null;
+        _selectedNodeIndex = -1;
+        SyncSelectedNode();
+        _errors = [];
+        _notice = $"Restored as revision {workflow.Revision}.";
     }
 
     private void SelectNode(int index)
@@ -601,7 +621,7 @@ else
         _savingSpec = true;
         try
         {
-            _workflow = await Api.UpdateWorkflowSpecAsync(Id, _spec);
+            _workflow = await Api.UpdateWorkflowSpecAsync(Id, _spec, _workflow!.Revision);
             _yaml = _workflow.Yaml;
             _spec = await Api.GetWorkflowSpecAsync(Id);
             _savedSpec = SpecText();
