@@ -62,6 +62,21 @@
             </NavLink>
         </nav>
 
+        <AuthorizeView>
+            <div class="af-user">
+                <a class="af-user-name" href="account" title="@($"Signed in as {context.User.Identity?.Name} ({context.User.FindFirst("user-name")?.Value})")">
+                    <span class="af-avatar" aria-hidden="true">@Initials(context.User.Identity?.Name)</span>
+                    <span class="af-nav-label">@context.User.Identity?.Name</span>
+                </a>
+                <form method="post" action="/sign-out" data-enhance="false">
+                    <AntiforgeryToken />
+                    <button type="submit" class="af-sign-out" title="Sign out" aria-label="Sign out">
+                        <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H4v12h3M11 6l3 3-3 3M14 9H7" /></svg>
+                    </button>
+                </form>
+            </div>
+        </AuthorizeView>
+
         <div class="af-sidebar-footer">
             <span class="af-version" title="AgentFlowCode version">v@(AppVersion.Value)</span>
             <button type="button" class="af-collapse-toggle"
@@ -88,6 +103,12 @@
 </div>
 
 @code {
+    private static string Initials(string? name)
+    {
+        var words = (name ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length == 0 ? "?" : string.Concat(words.Take(1).Concat(words.Skip(1).TakeLast(1)).Select(w => char.ToUpperInvariant(w[0])));
+    }
+
     /// <summary>
     /// The AgentFlowCode logo: three graph nodes (one source, one branch and
     /// one accent target) connected by flow edges, colored through tokens.

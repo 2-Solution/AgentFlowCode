@@ -29,6 +29,10 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
 
     public DbSet<AgentQuestion> AgentQuestions => this.Set<AgentQuestion>();
 
+    public DbSet<User> Users => this.Set<User>();
+
+    public DbSet<UserSession> UserSessions => this.Set<UserSession>();
+
     public DbSet<RunStep> RunSteps => this.Set<RunStep>();
 
     public DbSet<RunEvent> RunEvents => this.Set<RunEvent>();
@@ -229,7 +233,27 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(q => q.ChoiceDetailsJson);
             entity.Property(q => q.Mode).HasConversion<string>().HasMaxLength(16);
             entity.Property(q => q.Answer).HasMaxLength(4000);
+            entity.Property(q => q.AnsweredBy).HasMaxLength(200);
             entity.Property(q => q.RecommendedChoice).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.ToTable("users");
+            entity.HasKey(u => u.Id);
+            entity.Property(u => u.Source).HasMaxLength(16).IsRequired();
+            entity.Property(u => u.Subject).HasMaxLength(500).IsRequired();
+            entity.Property(u => u.UserName).HasMaxLength(200).IsRequired();
+            entity.Property(u => u.DisplayName).HasMaxLength(200);
+            entity.HasIndex(u => new { u.Source, u.Subject }).IsUnique();
+        });
+
+        modelBuilder.Entity<UserSession>(entity =>
+        {
+            entity.ToTable("user_sessions");
+            entity.HasKey(s => s.TokenHash);
+            entity.Property(s => s.TokenHash).HasMaxLength(64);
+            entity.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<RunStep>(entity =>

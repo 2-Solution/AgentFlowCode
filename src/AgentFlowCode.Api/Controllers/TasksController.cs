@@ -276,7 +276,7 @@ public sealed class TasksController(
 
         try
         {
-            var answered = await orchestration.AnswerQuestionAsync(runId, questionId, answer, cancellationToken);
+            var answered = await orchestration.AnswerQuestionAsync(runId, questionId, answer, this.User.Identity?.Name, cancellationToken);
             return this.Ok(RunMapper.ToQuestionDto(answered));
         }
         catch (InvalidQuestionChoiceException ex)

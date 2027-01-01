@@ -1,5 +1,10 @@
 namespace AgentFlowCode.Api;
 
+using AgentFlowCode.Api.Security;
+using AgentFlowCode.Application.Users;
+using AgentFlowCode.Infrastructure.Users;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using AgentFlowCode.Infrastructure.Agents;
 using AgentFlowCode.Api.Filesystem;
 using AgentFlowCode.Api.Hubs;
@@ -32,15 +37,20 @@ public sealed class Startup(IConfiguration configuration)
     {
         services.AddControllers()
             .AddJsonOptions(options => options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
+        // Everything needs a sign-in; what does not says so itself (ADR 0040).
+        services.Configure<SignInOptions>(this.Configuration.GetSection(SignInOptions.SectionName));
+        services.Configure<LdapOptions>(this.Configuration.GetSection(LdapOptions.SectionName));
+        services.AddSingleton<IUserStore, EfUserStore>();
+        services.AddSingleton<ILdapDirectory, LdapDirectory>();
+        services.AddSingleton<SignInService>();
+        services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
+        services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
         services.AddSignalR();
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen();
         services.AddHealthChecks();
-
-        services.AddCors(options => options.AddDefaultPolicy(policy => policy
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials()));
 
         // Application services.
         services.AddSingleton(new StubAgentOptions(
@@ -125,6 +135,8 @@ public sealed class Startup(IConfiguration configuration)
         // SQLite and PostgreSQL stay on one definition.
         this.MigrateDatabase(app);
 
+        app.ApplicationServices.GetRequiredService<SignInService>().AnnounceSetupAsync(CancellationToken.None).GetAwaiter().GetResult();
+
         // Seed the workflow catalog with the built-in samples when empty
         // (the AgentFlow default workflow among them).
         this.SeedSampleWorkflows(app);
@@ -135,15 +147,15 @@ public sealed class Startup(IConfiguration configuration)
             app.UseSwaggerUI();
         }
 
-        app.UseCors();
         app.UseRouting();
+        app.UseAuthentication();
         app.UseAuthorization();
 
         app.UseEndpoints(endpoints =>
         {
             endpoints.MapControllers();
             endpoints.MapHub<RunsHub>("/hubs/runs");
-            endpoints.MapHealthChecks("/health");
+            endpoints.MapHealthChecks("/health").AllowAnonymous();
         });
     }
 

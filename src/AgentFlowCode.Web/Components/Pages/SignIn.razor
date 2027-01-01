@@ -1,0 +1,114 @@
+@page "/sign-in"
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@layout SignInLayout
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject IHttpClientFactory Clients
+@inject NavigationManager Navigation
+@* Rendered statically: only a plain response can set the sign-in cookie. *@
+
+<PageTitle>Sign in</PageTitle>
+
+<div class="card sign-in-card">
+    <h1>@(_modes?.NeedsSetup == true ? "Create the first administrator" : "Sign in to AgentFlowCode")</h1>
+    @if (_error is not null)
+    {
+        <p class="error-text" role="alert">@_error</p>
+    }
+
+    @if (_modes is null)
+    {
+        <p>The server does not answer. Try again in a moment.</p>
+    }
+    else
+    {
+        @if (_modes.NeedsSetup)
+        {
+            <p class="hint">The setup code stands in the log of the API, so only who runs the server can do this.</p>
+        }
+
+        @if (_modes.Password || _modes.NeedsSetup)
+        {
+            <form method="post" @formname="sign-in" @onsubmit="SubmitAsync">
+                <AntiforgeryToken />
+                @if (_modes.NeedsSetup)
+                {
+                    <label for="code">Setup code</label>
+                    <input id="code" class="af-input" name="Form.Code" autocomplete="off" required />
+                    <label for="display">Your name</label>
+                    <input id="display" class="af-input" name="Form.DisplayName" value="@Form?.DisplayName" autocomplete="name" required />
+                }
+                <label for="user">User name</label>
+                <input id="user" class="af-input" name="Form.UserName" value="@Form?.UserName" autocomplete="username" required />
+                <label for="password">Password@(_modes.NeedsSetup ? " (at least 12 characters)" : "")</label>
+                <input id="password" class="af-input" type="password" name="Form.Password" autocomplete="@(_modes.NeedsSetup ? "new-password" : "current-password")" required />
+                <button class="btn btn-primary" type="submit">@(_modes.NeedsSetup ? "Create administrator" : "Sign in")</button>
+            </form>
+        }
+
+        @if (_modes.Oidc)
+        {
+            <a class="btn" href="/sign-in/oidc?returnUrl=@Uri.EscapeDataString(WebSignIn.Local(ReturnUrl))">Sign in with the company account</a>
+        }
+    }
+</div>
+
+@code {
+    public sealed class SignInForm
+    {
+        public string? Code { get; set; }
+
+        public string? DisplayName { get; set; }
+
+        public string? UserName { get; set; }
+
+        public string? Password { get; set; }
+    }
+
+    [SupplyParameterFromForm(FormName = "sign-in")] private SignInForm? Form { get; set; }
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery] private string? Failed { get; set; }
+
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
+
+    private SignInModesDto? _modes;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _error = Failed is null ? null : "The company account was not accepted.";
+        try
+        {
+            _modes = await Clients.CreateClient(WebSignIn.ApiClientName).GetFromJsonAsync<SignInModesDto>("api/auth/modes");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            Context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_modes is null || Form is null)
+        {
+            return;
+        }
+
+        var client = Clients.CreateClient(WebSignIn.ApiClientName);
+        using var response = _modes.NeedsSetup
+            ? await client.PostAsJsonAsync("api/auth/setup", new SetupRequest(Form.Code, Form.UserName, Form.DisplayName, Form.Password))
+            : await client.PostAsJsonAsync("api/auth/sign-in", new SignInRequest(Form.UserName, Form.Password));
+        if (response.IsSuccessStatusCode
+            && await WebSignIn.SignInAsync(Context, (await response.Content.ReadFromJsonAsync<SessionDto>())!.Token))
+        {
+            Navigation.NavigateTo(WebSignIn.Local(ReturnUrl));
+            return;
+        }
+
+        _error = (int)response.StatusCode < 500
+            ? (await response.Content.ReadFromJsonAsync<ValidationProblemDto>())?.Errors.FirstOrDefault()
+            : "Signing in is not possible right now; see the log of the API.";
+    }
+}

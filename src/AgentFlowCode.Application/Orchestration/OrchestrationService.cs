@@ -201,7 +201,7 @@ public sealed class OrchestrationService(
     // ----------------------------------------------------------------- answer
 
     public async Task<AgentQuestion> AnswerQuestionAsync(
-        Guid runId, Guid questionId, string answer, CancellationToken cancellationToken = default)
+        Guid runId, Guid questionId, string answer, string? answeredBy = null, CancellationToken cancellationToken = default)
     {
         var context = _runs.TryGetValue(runId, out var live)
             ? live
@@ -266,6 +266,7 @@ public sealed class OrchestrationService(
 
             var request = context.PendingRequest;
             question.Answer = answer;
+            question.AnsweredBy = answeredBy;
             question.AnsweredAt = DateTimeOffset.UtcNow;
             context.Answered.Add(question);
             context.Dossier.AddAnswer(question.NodeId, question.Prompt, answer);
@@ -277,7 +278,7 @@ public sealed class OrchestrationService(
                 await persistence.SaveRunAsync(run, cancellationToken);
                 await this.AddEventAsync(
                     context, question.NodeId, RunEventTypes.QuestionAnswered,
-                    $"Question '{question.Prompt}' answered.");
+                    $"Question '{question.Prompt}' answered{(answeredBy is null ? string.Empty : $" by {answeredBy}")}.");
                 await this.RaiseQuestionAsync(context, spec, context.OpenProposals.Dequeue());
                 return question;
             }
@@ -290,7 +291,7 @@ public sealed class OrchestrationService(
             await persistence.SaveRunAsync(run, cancellationToken);
             await this.AddEventAsync(
                 context, question.NodeId, RunEventTypes.QuestionAnswered,
-                $"Question '{question.Prompt}' answered.");
+                $"Question '{question.Prompt}' answered{(answeredBy is null ? string.Empty : $" by {answeredBy}")}.");
 
             // Revive the run outside the lock; restart the consume loop if the
             // previous enumeration ended while the question was open.

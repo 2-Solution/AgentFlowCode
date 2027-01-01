@@ -1,0 +1,153 @@
+@page "/account"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@inject ApiClient Api
+@* The own account, and for administrators the users (ADR 0040). *@
+
+<PageTitle>Account</PageTitle>
+<h1>Account</h1>
+
+@if (_error is not null)
+{
+    <p class="error-text" role="alert">@_error</p>
+}
+@if (_done is not null)
+{
+    <p role="status">@_done</p>
+}
+
+@if (_me is not null)
+{
+    <section class="card">
+        <h2>@_me.DisplayName</h2>
+        <p class="hint">@_me.UserName · @SourceName(_me.Source) · @(_me.IsAdmin ? "Administrator" : "Member")</p>
+        @if (_me.Source == "local")
+        {
+            <form class="account-form" @onsubmit="ChangePasswordAsync">
+                <label for="current">Current password</label>
+                <input id="current" class="af-input" type="password" autocomplete="current-password" @bind="_current" />
+                <label for="next">New password (at least 12 characters)</label>
+                <input id="next" class="af-input" type="password" autocomplete="new-password" @bind="_next" />
+                <button class="btn" type="submit">Change password</button>
+            </form>
+        }
+    </section>
+}
+
+@if (_users is not null)
+{
+    <section class="card">
+        <h2>Users</h2>
+        <table class="table">
+            <thead><tr><th>Name</th><th>User name</th><th>From</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var user in _users)
+                {
+                    <tr @key="user.Id">
+                        <td>@user.DisplayName @(user.IsDisabled ? "(disabled)" : user.IsLocked ? "(locked for a while)" : "")</td>
+                        <td class="mono">@user.UserName</td>
+                        <td>@SourceName(user.Source)</td>
+                        <td>@(user.IsAdmin ? "Administrator" : "Member")</td>
+                        <td>@(user.LastSignInAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</td>
+                        <td>
+                            @if (user.Id != _me?.Id)
+                            {
+                                <button class="btn btn-small" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsDisabled: !user.IsDisabled))">@(user.IsDisabled ? "Enable" : "Disable")</button>
+                                @if (user.Source == "local")
+                                {
+                                    <button class="btn btn-small" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsAdmin: !user.IsAdmin))">@(user.IsAdmin ? "Make member" : "Make administrator")</button>
+                                    <button class="btn btn-small" @onclick="() => _reset = user">Set password</button>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_reset is not null)
+        {
+            <form class="account-form" @onsubmit="ResetAsync">
+                <label for="reset">New password for @_reset.DisplayName</label>
+                <input id="reset" class="af-input" type="password" autocomplete="new-password" @bind="_resetPassword" />
+                <button class="btn btn-primary" type="submit">Set password</button>
+                <button class="btn" type="button" @onclick="() => _reset = null">Cancel</button>
+            </form>
+        }
+        <h3>New user</h3>
+        <form class="account-form" @onsubmit="CreateAsync">
+            <label for="new-display">Name</label>
+            <input id="new-display" class="af-input" @bind="_newDisplay" />
+            <label for="new-user">User name</label>
+            <input id="new-user" class="af-input" autocomplete="off" @bind="_newUser" />
+            <label for="new-password">First password (at least 12 characters)</label>
+            <input id="new-password" class="af-input" type="password" autocomplete="new-password" @bind="_newPassword" />
+            <label><input type="checkbox" @bind="_newAdmin" /> Administrator</label>
+            <button class="btn btn-primary" type="submit">Create user</button>
+        </form>
+    </section>
+}
+
+@code {
+    private UserDto? _me;
+    private IReadOnlyList<UserDto>? _users;
+    private UserDto? _reset;
+    private string? _error, _done;
+    private string _current = "", _next = "", _resetPassword = "", _newDisplay = "", _newUser = "", _newPassword = "";
+    private bool _newAdmin;
+
+    protected override Task OnInitializedAsync() => TryAsync(LoadAsync, null);
+
+    private async Task LoadAsync()
+    {
+        _me = await Api.GetMeAsync();
+        _users = _me.IsAdmin ? await Api.ListUsersAsync() : null;
+    }
+
+    private Task ChangePasswordAsync() => TryAsync(async () =>
+    {
+        await Api.ChangePasswordAsync(new ChangePasswordRequest(_current, _next));
+        _current = _next = "";
+    }, "The password is changed. Other browsers are signed out.");
+
+    private Task UpdateAsync(UserDto user, UpdateUserRequest request) => TryAsync(async () =>
+    {
+        await Api.UpdateUserAsync(user.Id, request);
+        await LoadAsync();
+    }, null);
+
+    private Task ResetAsync() => TryAsync(async () =>
+    {
+        await Api.UpdateUserAsync(_reset!.Id, new UpdateUserRequest(NewPassword: _resetPassword));
+        (_reset, _resetPassword) = (null, "");
+        await LoadAsync();
+    }, "The password is set; the user is signed out everywhere.");
+
+    private Task CreateAsync() => TryAsync(async () =>
+    {
+        await Api.CreateUserAsync(new CreateUserRequest(_newUser, _newDisplay, _newPassword, _newAdmin));
+        (_newUser, _newDisplay, _newPassword, _newAdmin) = ("", "", "", false);
+        await LoadAsync();
+    }, "The user is created.");
+
+    private async Task TryAsync(Func<Task> action, string? done)
+    {
+        (_error, _done) = (null, null);
+        try
+        {
+            await action();
+            _done = done;
+        }
+        catch (WorkflowValidationException e)
+        {
+            _error = e.Message;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _error = "The API did not answer.";
+        }
+    }
+
+    private static string SourceName(string source) => source switch { "ldap" => "company directory", "oidc" => "company account", _ => "own user" };
+}

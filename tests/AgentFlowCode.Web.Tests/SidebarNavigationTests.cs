@@ -14,6 +14,8 @@ public sealed class SidebarNavigationTests : IDisposable
 {
     private readonly BunitContext context = new();
 
+    public SidebarNavigationTests() => this.context.AddAuthorization().SetAuthorized("Tess Tester");
+
     public void Dispose() => this.context.Dispose();
 
     private IRenderedComponent<MainLayout> RenderLayout() => this.context.Render<MainLayout>();
@@ -33,6 +35,16 @@ public sealed class SidebarNavigationTests : IDisposable
         cut.Markup.ShouldContain("AgentFlowCode");
         cut.Find(".af-sidebar .af-version").TextContent.ShouldBe($"v{AppVersion.Value}");
         cut.Find(".af-nav").GetAttribute("aria-label").ShouldNotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public void Sidebar_ShowsWhoIsSignedIn_AndOffersToSignOut()
+    {
+        var cut = this.RenderLayout(); // Issue #36.
+
+        cut.Find(".af-user-name").TextContent.ShouldContain("Tess Tester");
+        cut.Find(".af-avatar").TextContent.ShouldBe("TT");
+        cut.Find("form[action='/sign-out'] button").GetAttribute("aria-label").ShouldBe("Sign out");
     }
 
     [Fact]

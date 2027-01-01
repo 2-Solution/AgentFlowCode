@@ -104,7 +104,8 @@ public sealed record QuestionDto(
     string? RecommendedChoice = null,
     bool AllowsFreeText = false,
     /// <summary>The agent's reasoning per choice, when it proposed the choices (ADR 0029).</summary>
-    IReadOnlyDictionary<string, string>? ChoiceDetails = null)
+    IReadOnlyDictionary<string, string>? ChoiceDetails = null,
+    string? AnsweredBy = null)
 {
     /// <summary>True when the user may answer with typed text (ADR 0024/0029).</summary>
     public bool AcceptsFreeText => this.Choices.Count == 0 || this.AllowsFreeText;
@@ -210,7 +211,8 @@ public static class RunMapper
         question.AutoAnswered, question.RecommendedChoice, question.AllowFreeText,
         question.ChoiceDetailsJson is null
             ? null
-            : JsonSerializer.Deserialize<IReadOnlyDictionary<string, string>>(question.ChoiceDetailsJson));
+            : JsonSerializer.Deserialize<IReadOnlyDictionary<string, string>>(question.ChoiceDetailsJson),
+        question.AnsweredBy);
 
     /// <summary>Maps the renderable graph model to its DTO (without run state).</summary>
     public static GraphDto ToGraphDto(WorkflowGraph graph) => ToGraphDto(graph, null, null);

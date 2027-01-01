@@ -53,7 +53,7 @@
                         <div class="details-question">
                             <span class="muted">@Run.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId)?.Title</span>
                             <strong>@question.Prompt</strong>
-                            <span>@(question.Answer ?? "Not answered yet")@(question.AutoAnswered ? " (by default)" : "")</span>
+                            <span>@(question.Answer ?? "Not answered yet")@(question.AutoAnswered ? " (by default)" : question.AnsweredBy is null ? "" : $" ({question.AnsweredBy})")</span>
                         </div>
                     }
                     @if (Run.Questions.Count == 0)

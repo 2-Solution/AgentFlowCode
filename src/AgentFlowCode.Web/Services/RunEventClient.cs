@@ -12,7 +12,7 @@ public sealed record RunEventClientOptions(string ApiBaseUrl);
 /// the browser page. The server forgets the joined runs of a dropped
 /// connection, so they are joined again after a reconnect.
 /// </summary>
-public class RunEventClient(RunEventClientOptions options) : IAsyncDisposable
+public class RunEventClient(RunEventClientOptions options, SessionToken? session = null) : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -33,7 +33,7 @@ public class RunEventClient(RunEventClientOptions options) : IAsyncDisposable
         }
 
         var created = new HubConnectionBuilder()
-            .WithUrl(new Uri(new Uri(options.ApiBaseUrl), "/hubs/runs"))
+            .WithUrl(new Uri(new Uri(options.ApiBaseUrl), "/hubs/runs"), http => http.AccessTokenProvider = () => session?.GetAsync() ?? Task.FromResult<string?>(null))
             .WithAutomaticReconnect()
             .Build();
         created.On<object>("RunEvent", payload =>

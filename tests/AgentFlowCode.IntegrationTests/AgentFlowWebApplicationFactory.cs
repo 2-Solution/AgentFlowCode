@@ -1,6 +1,8 @@
 namespace AgentFlowCode.IntegrationTests;
 
 using AgentFlowCode.Api;
+using AgentFlowCode.Api.Security;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -15,14 +17,50 @@ public sealed class AgentFlowWebApplicationFactory : WebApplicationFactory<Agent
     public string ReposRoot { get; } = Path.Combine(
         Path.GetTempPath(), $"agentflow-repos-{Guid.NewGuid():N}");
 
+    /// <summary>Every client is signed in as an administrator; see <see cref="AnonymousClient"/>.</summary>
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        if (!this.anonymous)
+        {
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", this.session.Value);
+        }
+    }
+
+    private readonly Lazy<string> session;
+    private bool anonymous;
+
+    /// <summary>One file also for the hosts WithWebHostBuilder derives, so the session holds there.</summary>
+    private readonly string databaseFile = Path.Combine( Path.GetTempPath(), $"agentflow-test-{Guid.NewGuid():N}.db");
+
+    public AgentFlowWebApplicationFactory() => this.session = new Lazy<string>(() => Task.Run(async () =>
+    {
+        var signIn = this.Services.GetRequiredService<SignInService>();
+        await signIn.CreateAsync("tester", "Tess Tester", Password, isAdmin: true, CancellationToken.None);
+        return (await signIn.SignInAsync("tester", Password, CancellationToken.None))!;
+    }).GetAwaiter().GetResult());
+
+    public const string Password = "correct horse battery";
+
+    public HttpClient AnonymousClient()
+    {
+        this.anonymous = true;
+        try
+        {
+            return this.CreateClient();
+        }
+        finally
+        {
+            this.anonymous = false;
+        }
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         Directory.CreateDirectory(this.ReposRoot);
-        var databaseFile = Path.Combine(
-            Path.GetTempPath(), $"agentflow-test-{Guid.NewGuid():N}.db");
 
         builder.UseSetting("Database:Provider", "Sqlite");
-        builder.UseSetting("ConnectionStrings:Sqlite", $"Data Source={databaseFile}");
+        builder.UseSetting("ConnectionStrings:Sqlite", $"Data Source={this.databaseFile}");
         builder.UseSetting("Filesystem:Root", this.ReposRoot);
         builder.UseEnvironment("Development");
     }

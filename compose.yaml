@@ -32,6 +32,15 @@ services:
       # env-var NAME; the value comes from the host environment and never
       # enters the repository.
       LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
+      # Sign-in (ADR 0040): own users always; LDAP and OIDC once they are set.
+      # The code for the first administrator stands in the log of this service.
+      Authentication__Ldap__Host: ${LDAP_HOST:-}
+      Authentication__Ldap__SearchBase: ${LDAP_SEARCH_BASE:-}
+      Authentication__Ldap__BindDn: ${LDAP_BIND_DN:-}
+      Authentication__Ldap__BindPasswordEnvVar: LDAP_BIND_PASSWORD
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-}
+      Authentication__Oidc__Authority: ${OIDC_AUTHORITY:-}
+      Authentication__Oidc__ClientId: ${OIDC_CLIENT_ID:-}
       # Coding agents run in the service "agents" (ADR 0038).
       CodingAgents__Enabled: "true"
       CodingAgents__Socket: /work/socket/agents.sock
@@ -69,6 +78,10 @@ services:
     environment:
       # The UI reaches the API through the compose service name.
       Api__BaseUrl: "http://api:8080"
+      Authentication__Oidc__Authority: ${OIDC_AUTHORITY:-}
+      Authentication__Oidc__ClientId: ${OIDC_CLIENT_ID:-}
+      Authentication__Oidc__ClientSecretEnvVar: OIDC_CLIENT_SECRET
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       # The UI shows times in the zone of its host process.
       TZ: ${TZ:-Europe/Berlin}
       # Data Protection keys survive container restarts (antiforgery).
@@ -82,7 +95,7 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/sign-in"]
       interval: 10s
       timeout: 3s
       retries: 6

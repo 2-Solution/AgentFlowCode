@@ -1082,6 +1082,10 @@ h1 + .card:has(> .section-disclosure:only-child > :only-child) {
     padding: var(--space-2) 0;
 }
 
+.context-step summary > * {
+    margin-right: var(--space-2);
+}
+
 .context-step summary {
     cursor: pointer;
 }
@@ -1089,4 +1093,33 @@ h1 + .card:has(> .section-disclosure:only-child > :only-child) {
 .context-step pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+/* Sign-in and account (issue #36). */
+.sign-in-page {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+}
+
+.sign-in-card {
+    width: min(400px, 100%);
+}
+
+.sign-in-card h1 {
+    font-size: 20px;
+}
+
+.sign-in-card form,
+.account-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-width: 400px;
+}
+
+.sign-in-card .btn {
+    margin-top: var(--space-2);
+    text-align: center;
 }

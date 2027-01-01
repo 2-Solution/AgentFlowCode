@@ -13,8 +13,45 @@ public sealed class WorkflowValidationException(IReadOnlyList<string> errors)
 /// <summary>
 /// Typed HTTP client for the AgentFlowCode API.
 /// </summary>
-public sealed class ApiClient(HttpClient http)
+public sealed class ApiClient
 {
+    private readonly HttpClient http;
+
+    public ApiClient(HttpClient http, SessionToken? session = null)
+    {
+        this.http = http;
+
+        // The sign-in of a page is known before its services are created, so this does not wait.
+        if (session?.GetAsync().GetAwaiter().GetResult() is { } token)
+        {
+            http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        }
+    }
+
+    // ------------------------------------------------------------ users
+
+    public async Task<UserDto> GetMeAsync(CancellationToken cancellationToken = default) =>
+        (await http.GetFromJsonAsync<UserDto>("api/auth/me", cancellationToken))!;
+
+    public async Task<IReadOnlyList<UserDto>> ListUsersAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<UserDto>>("api/users", cancellationToken) ?? [];
+
+    public Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync("api/auth/password", request, cancellationToken));
+
+    public Task CreateUserAsync(CreateUserRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync("api/users", request, cancellationToken));
+
+    public Task UpdateUserAsync(Guid id, UpdateUserRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PutAsJsonAsync($"api/users/{id}", request, cancellationToken));
+
+    private static async Task SendAsync(Task<HttpResponseMessage> sending)
+    {
+        using var response = await sending;
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
     // ------------------------------------------------------------ catalog
 
     public async Task<IReadOnlyList<WorkflowSummaryDto>> ListWorkflowsAsync(CancellationToken cancellationToken = default)

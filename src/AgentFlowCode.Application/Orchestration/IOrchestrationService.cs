@@ -19,7 +19,7 @@ public interface IOrchestrationService
     /// chars).
     /// </summary>
     Task<AgentQuestion> AnswerQuestionAsync(
-        Guid runId, Guid questionId, string answer, CancellationToken cancellationToken = default);
+        Guid runId, Guid questionId, string answer, string? answeredBy = null, CancellationToken cancellationToken = default);
 
     /// <summary>Goes on with an interrupted or failed run (ADR 0039).</summary>
     Task ResumeRunAsync(Guid runId, CancellationToken cancellationToken = default);

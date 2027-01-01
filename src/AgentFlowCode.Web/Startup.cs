@@ -33,11 +33,16 @@ public sealed class Startup(IConfiguration configuration)
         var apiBaseUrl = this.Configuration.GetValue<string>("Api:BaseUrl")
             ?? "http://localhost:5000";
 
-        services.AddHttpClient<ApiClient>(client =>
+        WebSignIn.Add(services, this.Configuration);
+        services.AddHttpClient(WebSignIn.ApiClientName, client =>
         {
             client.BaseAddress = new Uri(apiBaseUrl);
             client.Timeout = TimeSpan.FromSeconds(30);
         });
+
+        // Created in the scope of the page, so it speaks for the person there.
+        services.AddScoped(provider => new ApiClient(
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient(WebSignIn.ApiClientName), provider.GetRequiredService<SessionToken>()));
 
         services.AddSingleton(new RunEventClientOptions(apiBaseUrl));
         services.AddScoped<RunEventClient>();
@@ -52,12 +57,16 @@ public sealed class Startup(IConfiguration configuration)
 
         app.UseStaticFiles();
         app.UseRouting();
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.UseAntiforgery();
 
         app.UseEndpoints(endpoints =>
         {
             endpoints.MapRazorComponents<Components.App>()
-                .AddInteractiveServerRenderMode();
+                .AddInteractiveServerRenderMode()
+                .RequireAuthorization();
+            WebSignIn.Map(endpoints);
         });
     }
 }
