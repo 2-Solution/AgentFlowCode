@@ -22,7 +22,7 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
             ($"/projects/{project}/backlog", ["New item"]),
             ($"/projects/{project}/settings/backlogs", ["New backlog", "Edit"]),
             ($"/projects/{project}/settings/repositories", ["New repository"]),
-            ($"/projects/{project}/stages", ["New stage"]),
+            ($"/projects/{project}/settings/stages", ["New stage"]),
             ($"/projects/{project}/settings", ["Edit", "New wiring"]),
             ("/account", ["Change password", "Add user"]),
         })

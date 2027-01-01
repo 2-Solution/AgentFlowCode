@@ -83,7 +83,7 @@ public sealed class AiAndConversationTests : IDisposable
         this.backend.Answers["GET api/users"] = $"[{Me}]";
         var cut = this.context.Render<Account>();
 
-        cut.FindAll("input").ShouldBeEmpty();
+        cut.FindAll("input:not([type=radio])").ShouldBeEmpty();
         cut.Find(".page-sub .btn").Click();
         cut.FindAll("input[type=password]").Count.ShouldBe(2);
     }

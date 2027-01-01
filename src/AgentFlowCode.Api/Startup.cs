@@ -103,6 +103,7 @@ public sealed class Startup(IConfiguration configuration)
             this.Configuration.GetValue<string>("DataProtection:Path") ?? Path.Combine(Path.GetTempPath(), "agentflowcode-api-keys")));
         services.AddSingleton<IStageAccess, StageAccess>();
         services.AddSingleton<StageTools>();
+        services.AddSingleton<StageReleases>();
         var stageOptions = this.Configuration.GetSection(StageOptions.SectionName).Get<StageOptions>() ?? new StageOptions();
         services.AddSingleton(SystemStepOptions.Default with { HealthTimeout = TimeSpan.FromMinutes(stageOptions.HealthMinutes) });
         services.AddHttpClient(StageAccess.HttpClientName, client =>

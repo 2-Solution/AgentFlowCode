@@ -10,6 +10,8 @@ public static partial class GitAddress
         && (UserAtHost().IsMatch(text) || (Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" or "ssh" && uri.Host.Length > 0 && !text.Any(char.IsWhiteSpace)));
 
     /// <summary>A name git takes for a branch, and no option of it.</summary>
+    public static bool IsCommit(string? name) => name is { Length: 40 or 64 } && name.All(char.IsAsciiHexDigitLower);
+
     public static bool IsBranch(string? name) => name is { Length: > 0 and <= 200 } && Branch().IsMatch(name)
         && !name.Contains("..", StringComparison.Ordinal) && !name.Contains("//", StringComparison.Ordinal) && !name.Contains("@{", StringComparison.Ordinal)
         && !name.EndsWith('/') && !name.EndsWith('.') && !name.Split('/').Any(p => p.StartsWith('.') || p.EndsWith(".lock", StringComparison.Ordinal));

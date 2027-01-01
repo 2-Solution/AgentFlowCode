@@ -2,6 +2,7 @@ namespace AgentFlowCode.Api.Controllers;
 
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Api.Security;
+using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.Users;
@@ -17,22 +18,58 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/projects/{projectId:guid}/stages")]
 [Produces("application/json")]
-public sealed class StagesController(IStageStore stages, IStageAccess access, IProjectStore projects, IUserStore users, Connections connections) : ControllerBase
+public sealed class StagesController(IStageStore stages, IStageAccess access, IProjectStore projects, IUserStore users, Connections connections, StageReleases releases) : ControllerBase
 {
+    /// <param name="stageId">Only the releases of this stage.</param>
+    /// <param name="onlyReleases">Without checks and tests.</param>
+    /// <param name="take">How many records; the answer says how many there are.</param>
     [HttpGet]
-    public async Task<IActionResult> List(Guid projectId, CancellationToken cancellationToken)
+    public async Task<IActionResult> List(
+        Guid projectId, [FromQuery] Guid? stageId, [FromQuery] bool onlyReleases, [FromQuery] int take = 50, CancellationToken cancellationToken = default)
     {
         if (await projects.GetAsync(projectId, cancellationToken) is null)
         {
             return this.NotFound();
         }
 
+        var all = await stages.ListAsync(projectId, cancellationToken);
+        var records = await stages.ListRecordsAsync(projectId, cancellationToken);
+        var coming = (await releases.ComingAsync(projectId, all, cancellationToken)).ToLookup(c => c.StageId);
+        var found = records.Where(r => (stageId is null || r.StageId == stageId) && (!onlyReleases || r.Action is StageAction.Deploy or StageAction.Rollback)).ToList();
         return this.Ok(new StagesResponse(
-            [.. (await stages.ListAsync(projectId, cancellationToken)).Select(ToDto)],
-            [.. (await stages.ListRecordsAsync(projectId, cancellationToken)).Take(50).Select(r => new StageRecordDto(
-                r.StageId, r.RunId, r.TaskId, r.TaskTitle, r.Action.ToString(), r.Commit, r.Succeeded, r.Details, r.ApprovedBy, r.At))],
+            [.. all.Select(ToDto)],
+            [.. found.Take(Math.Clamp(take, 1, 500)).Select(ToDto)],
             [.. (await users.ListAsync(cancellationToken)).Where(u => !u.IsDisabled).Select(u => new PersonDto(u.Id, $"{u.DisplayName} ({u.UserName})"))],
-            this.User.IsInRole(SessionAuthenticationHandler.AdminRole)));
+            this.User.IsInRole(SessionAuthenticationHandler.AdminRole),
+            found.Count,
+            [.. all.Select(s => NowOf(s, records, coming[s.Id]))]));
+    }
+
+    private static StageNowDto NowOf(ProjectStage stage, IReadOnlyList<StageRecord> records, IEnumerable<ComingRelease> coming)
+    {
+        var current = StageRules.Current(stage, records);
+        return new StageNowDto(
+            stage.Id, current is null ? null : ToDto(current), current is not null && StageRules.HasPassed(stage, records, current.Commit),
+            [.. coming.Select(c => new ComingReleaseDto(c.RunId, c.TaskId, c.Title, c.State.ToString(), c.IsDeploying))]);
+    }
+
+    /// <summary>Everybody may ask for a release; who may approve it and what it needs are the rules of the stage.</summary>
+    [HttpPost("{stageId:guid}/releases")]
+    public async Task<IActionResult> Release(Guid projectId, Guid stageId, [FromBody] StartReleaseRequest request, CancellationToken cancellationToken)
+    {
+        if ((await stages.ListAsync(projectId, cancellationToken)).FirstOrDefault(s => s.Id == stageId) is not { } stage)
+        {
+            return this.NotFound();
+        }
+
+        try
+        {
+            return this.Ok(new ReleaseStartedResponse((await releases.StartAsync(projectId, stage, request.From, this.User.Identity?.Name, cancellationToken)).Id));
+        }
+        catch (Exception e) when (e is WorkflowInferenceException or InvalidOperationException)
+        {
+            return this.BadRequest(new ValidationProblemDto([e.Message]));
+        }
     }
 
     /// <summary>Asks the stage itself whether it answers and what runs there.</summary>
@@ -172,6 +209,9 @@ public sealed class StagesController(IStageStore stages, IStageAccess access, IP
 
         return (stage, errors);
     }
+
+    private static StageRecordDto ToDto(StageRecord r) =>
+        new(r.StageId, r.RunId, r.TaskId, r.TaskTitle, r.Action.ToString(), r.Commit, r.Succeeded, r.Details, r.ApprovedBy, r.At);
 
     private static StageDto ToDto(ProjectStage s) => new(
         s.Id, s.Name, s.Order, s.Kind.ToString(), s.ReachedBy.ToString(), s.Target, s.DeployCommand, s.RollbackCommand, s.CredentialEnvVar,

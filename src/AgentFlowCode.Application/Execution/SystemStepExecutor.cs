@@ -317,7 +317,8 @@ internal sealed class SystemStepExecutor(
             throw new InvalidOperationException($"Refused: {reason}");
         }
 
-        var branch = dossier.IsMerged ? worktree.BaseBranch : dossier.PullRequest is null ? null : worktree.Branch;
+        // What the run did not change is at the host as it is.
+        var branch = dossier.IsMerged || commit == worktree.BaseCommit ? worktree.BaseBranch : dossier.PullRequest is null ? null : worktree.Branch;
         var result = await tools.Access.ChangeAsync(stage, new StageChange(action, commit, branch, repository, worktree), cancellationToken);
         await this.RecordAsync(tools, stage, action, commit, result.Passed, result.Output, cancellationToken);
         return result.Passed

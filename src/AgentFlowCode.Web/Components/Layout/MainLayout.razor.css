@@ -41,44 +41,6 @@
     min-height: 34px;
 }
 
-.af-brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-weight: 600;
-    font-size: 18px;
-    color: var(--text);
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.af-wordmark > span {
-    color: var(--accent-text);
-}
-
-.af-brand:hover,
-.af-brand:focus-visible {
-    color: var(--text);
-}
-
-/* The logo is a render fragment: its elements carry no scope attribute. */
-::deep .af-logo {
-    flex-shrink: 0;
-}
-
-::deep .af-logo .logo-flow {
-    stroke: var(--text-muted);
-}
-
-::deep .af-logo .logo-node {
-    fill: var(--text-muted);
-}
-
-::deep .af-logo .logo-node-accent {
-    fill: var(--accent);
-    filter: drop-shadow(0 0 4px var(--accent));
-}
-
 ::deep .af-nav {
     display: flex;
     flex-direction: column;
@@ -139,13 +101,6 @@
     padding-top: var(--space-3);
 }
 
-.af-version {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11px;
-    color: var(--text-muted);
-    white-space: nowrap;
-}
-
 .af-collapse-toggle {
     display: inline-flex;
     align-items: center;
@@ -182,7 +137,7 @@
         gap: var(--space-2);
     }
 
-    html.af-nav-collapsed .af-sidebar .af-wordmark,
+    html.af-nav-collapsed .af-sidebar ::deep .af-wordmark,
     html.af-nav-collapsed .af-sidebar ::deep .af-nav-label {
         position: absolute;
         width: 1px;

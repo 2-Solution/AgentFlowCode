@@ -4,8 +4,8 @@
    tokens only (no hardcoded colors, radii or spacing).
    ========================================================================== */
 
-:root,
-:root[data-theme="dark"] {
+:root {
+    color-scheme: dark;
     --bg: #0f0f13;
     --surface: #1a1a1f;
     --surface-raised: #232329;
@@ -56,35 +56,36 @@
     --sub: 56px;
 }
 
-@media (prefers-color-scheme: light) {
-    :root:not([data-theme="dark"]) {
-        --bg: #f4f2ec;
-        --surface: #ffffff;
-        --surface-raised: #faf9f5;
-        --border: #e0dccf;
-        --text: #1c1c1e;
-        --text-muted: #6e6e76;
+/* Light or dark, and which colours, stands at the root before the first paint
+   (js/sidebar.js, issue #85). */
+:root[data-scheme="light"] {
+    color-scheme: light;
+    --bg: #f4f2ec;
+    --surface: #ffffff;
+    --surface-raised: #faf9f5;
+    --border: #e0dccf;
+    --text: #1c1c1e;
+    --text-muted: #6e6e76;
 
-        --accent: #c6f04a;
-        --accent-hover: #d6f56f;
-        --accent-soft: rgba(198, 241, 74, 0.16);
-        --accent-glow: 0 0 12px rgba(198, 241, 74, 0.35);
-        --accent-text: #4f7a00;
-        --overlay: rgba(28, 28, 30, 0.45);
+    --accent: #c6f04a;
+    --accent-hover: #d6f56f;
+    --accent-soft: rgba(198, 241, 74, 0.16);
+    --accent-glow: 0 0 12px rgba(198, 241, 74, 0.35);
+    --accent-text: #4f7a00;
+    --overlay: rgba(28, 28, 30, 0.45);
 
-        --canvas-ground: #f8f6f0;
-        --canvas-dot: #e2ddcf;
-        --canvas-glow: rgba(79, 122, 0, 0.07);
-        --flow-mid: rgba(127, 176, 238, 0.6);
-        --flow-light: #1f5fbf;
-        --sweep-1: #5f9400;
-        --sweep-2: #0b7560;
-        --sweep-3: #b36b00;
-        --sweep-wait: #f0b04a;
-        --pulse-run: 0 0 22px 4px rgba(31, 95, 191, 0.25);
-        --pulse-wait: 0 0 22px 6px rgba(179, 107, 0, 0.28);
-        --pulse-fail: 0 0 22px 6px rgba(196, 55, 47, 0.28);
-    }
+    --canvas-ground: #f8f6f0;
+    --canvas-dot: #e2ddcf;
+    --canvas-glow: rgba(79, 122, 0, 0.07);
+    --flow-mid: rgba(127, 176, 238, 0.6);
+    --flow-light: #1f5fbf;
+    --sweep-1: #5f9400;
+    --sweep-2: #0b7560;
+    --sweep-3: #b36b00;
+    --sweep-wait: #f0b04a;
+    --pulse-run: 0 0 22px 4px rgba(31, 95, 191, 0.25);
+    --pulse-wait: 0 0 22px 6px rgba(179, 107, 0, 0.28);
+    --pulse-fail: 0 0 22px 6px rgba(196, 55, 47, 0.28);
 }
 
 /* ------------------------------------------------------------------ base */
@@ -1069,6 +1070,44 @@ h1 + .card:has(> .section-disclosure:only-child) {
     overflow-wrap: anywhere;
 }
 
+/* Logo and name (Brand.razor). */
+.af-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 600;
+    font-size: 18px;
+    color: var(--text);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.af-wordmark > span {
+    color: var(--accent-text);
+}
+
+.af-brand:hover,
+.af-brand:focus-visible {
+    color: var(--text);
+}
+
+.af-logo {
+    flex-shrink: 0;
+}
+
+.af-logo .logo-flow {
+    stroke: var(--text-muted);
+}
+
+.af-logo .logo-node {
+    fill: var(--text-muted);
+}
+
+.af-logo .logo-node-accent {
+    fill: var(--accent);
+    filter: drop-shadow(0 0 4px var(--accent));
+}
+
 /* Sign-in and account (issue #36). */
 .sign-in-page {
     min-height: 100vh;
@@ -1078,7 +1117,22 @@ h1 + .card:has(> .section-disclosure:only-child) {
 }
 
 .sign-in-card {
+    box-sizing: border-box;
     width: min(400px, 100%);
+}
+
+.sign-in-card .af-brand {
+    margin-bottom: var(--space-4);
+    font-size: 24px;
+}
+
+.sign-in-card .af-logo {
+    width: 38px;
+    height: 38px;
+}
+
+.sign-in-card h1:focus {
+    outline: none; /* Blazor moves the focus there for screen readers. */
 }
 
 .sign-in-card h1 {
@@ -1094,6 +1148,7 @@ h1 + .card:has(> .section-disclosure:only-child) {
 }
 
 .sign-in-card .btn {
+    justify-content: center;
     margin-top: var(--space-2);
     text-align: center;
 }

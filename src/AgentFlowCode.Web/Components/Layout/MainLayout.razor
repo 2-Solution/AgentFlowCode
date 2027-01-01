@@ -15,10 +15,7 @@
                       stroke-width="1.6" stroke-linecap="round" />
             </svg>
         </button>
-        <a class="af-brand" href="/" title="AgentFlowCode home">
-            @Logo
-            <span class="af-wordmark">AgentFlow <span>Code</span></span>
-        </a>
+        <Brand Href="/" />
         <AuthorizeView>
             <button type="button" class="af-hamburger af-talk-mobile" data-nav="talk" aria-controls="af-dock" aria-expanded="false" aria-label="Talk to the AI">
                 <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -30,10 +27,7 @@
 
     <aside class="af-sidebar" id="af-sidebar">
         <div class="af-sidebar-header">
-            <a class="af-brand" href="/" title="AgentFlowCode home">
-                @Logo
-                <span class="af-wordmark">AgentFlow <span>Code</span></span>
-            </a>
+            <Brand Href="/" />
         </div>
 
         <AuthorizeView><ProjectMenu /></AuthorizeView>
@@ -48,7 +42,6 @@
         </AuthorizeView>
 
         <div class="af-sidebar-footer">
-            <span class="af-version" title="AgentFlowCode version">v@(AppVersion.Value)</span>
             <button type="button" class="af-collapse-toggle"
                     aria-label="Collapse or expand the navigation sidebar"
                     aria-expanded="true"
@@ -104,45 +97,4 @@
         var words = (name ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return words.Length == 0 ? "?" : string.Concat(words.Take(1).Concat(words.Skip(1).TakeLast(1)).Select(w => char.ToUpperInvariant(w[0])));
     }
-
-    /// <summary>
-    /// The AgentFlowCode logo: three graph nodes (one source, one branch and
-    /// one accent target) connected by flow edges, colored through tokens.
-    /// </summary>
-    private static RenderFragment Logo => __builder =>
-    {
-        __builder.OpenElement(0, "svg");
-        __builder.AddAttribute(1, "class", "af-logo");
-        __builder.AddAttribute(2, "viewBox", "0 0 24 24");
-        __builder.AddAttribute(3, "width", "32");
-        __builder.AddAttribute(4, "height", "32");
-        __builder.AddAttribute(5, "aria-hidden", "true");
-        __builder.AddAttribute(6, "focusable", "false");
-        __builder.OpenElement(7, "path");
-        __builder.AddAttribute(8, "class", "logo-flow");
-        __builder.AddAttribute(9, "d", "M6.2 7.2l9 3.1M6.2 16.8l9-3.1");
-        __builder.AddAttribute(10, "fill", "none");
-        __builder.AddAttribute(11, "stroke-width", "1.6");
-        __builder.AddAttribute(12, "stroke-linecap", "round");
-        __builder.CloseElement();
-        __builder.OpenElement(13, "circle");
-        __builder.AddAttribute(14, "class", "logo-node");
-        __builder.AddAttribute(15, "cx", "5.5");
-        __builder.AddAttribute(16, "cy", "6");
-        __builder.AddAttribute(17, "r", "2.6");
-        __builder.CloseElement();
-        __builder.OpenElement(18, "circle");
-        __builder.AddAttribute(19, "class", "logo-node");
-        __builder.AddAttribute(20, "cx", "5.5");
-        __builder.AddAttribute(21, "cy", "18");
-        __builder.AddAttribute(22, "r", "2.6");
-        __builder.CloseElement();
-        __builder.OpenElement(23, "circle");
-        __builder.AddAttribute(24, "class", "logo-node-accent");
-        __builder.AddAttribute(25, "cx", "17.5");
-        __builder.AddAttribute(26, "cy", "12");
-        __builder.AddAttribute(27, "r", "3.2");
-        __builder.CloseElement();
-        __builder.CloseElement();
-    };
 }

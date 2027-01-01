@@ -50,29 +50,6 @@
         {
             <div class="validation-errors">@error</div>
         }
-        @if (_data.Records.Count > 0)
-        {
-            <details style="margin-top: var(--space-3);">
-                <summary>What ran where (@_data.Records.Count)</summary>
-                <table class="af-table">
-                    <thead><tr><th>When</th><th>Stage</th><th>What</th><th>Commit</th><th>Result</th><th>Approved by</th><th>Run</th></tr></thead>
-                    <tbody>
-                    @foreach (var record in _data.Records)
-                    {
-                        <tr>
-                            <td>@record.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
-                            <td>@_data.Stages.FirstOrDefault(s => s.Id == record.StageId)?.Name</td>
-                            <td>@record.Action</td>
-                            <td class="mono">@Short(record.Commit)</td>
-                            <td title="@record.Details">@(record.Succeeded ? "ok" : "failed")</td>
-                            <td>@(record.ApprovedBy ?? "-")</td>
-                            <td><a href="tasks/@record.TaskId">@record.TaskTitle</a></td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-            </details>
-        }
     }
 </div>
 @if (_open)

@@ -25,7 +25,7 @@
             @foreach (var repository in Project.Repositories) { <div class="over-line"><span>@repository.Name</span><ConnectionDot State="@_states.GetValueOrDefault(repository.Id)?.State" /></div> }
             @if (Project.Repositories.Count == 0) { <p class="hint">None yet: without one, agents have no code to work on.</p> }
             <h2><a href="projects/@Id/stages">Stages</a></h2>
-            @foreach (var stage in _stages) { <div class="over-line"><span>@stage.Name</span><span class="hint">@stage.Kind</span></div> }
+            @foreach (var stage in _stages) { <div class="over-line"><span>@stage.Name</span><span class="hint mono">@(_now.FirstOrDefault(n => n.StageId == stage.Id)?.Current is { } r ? r.Commit[..Math.Min(8, r.Commit.Length)] : "")</span></div> }
             @if (_loaded && _stages.Count == 0) { <p class="hint">None yet.</p> }
             <h2><a href="projects/@Id/settings">Workflow</a></h2>
             <div class="over-line"><span>@(_workflow ?? (_loaded ? "None chosen" : "..."))</span></div>
@@ -38,6 +38,7 @@
     private readonly Dictionary<Guid, ConnectionStateResponse?> _states = [];
     private IReadOnlyList<TaskDto> _tasks = [];
     private IReadOnlyList<StageDto> _stages = [];
+    private IReadOnlyList<StageNowDto> _now = [];
     private string? _workflow;
     private bool _loaded;
 
@@ -56,7 +57,7 @@
     {
         await Task.WhenAll(
             QuietAsync(() => ReadTasksAsync(default)),
-            QuietAsync(async () => _stages = (await Api.GetStagesAsync(Id))?.Stages ?? []),
+            QuietAsync(async () => (_stages, _now) = await Api.GetStagesAsync(Id) is { } all ? (all.Stages, all.Now ?? []) : ([], [])),
             QuietAsync(async () => _workflow = (await Api.ListWorkflowsAsync()).FirstOrDefault(w => w.Id == Project!.DefaultWorkflowId) is { } workflow ? workflow.Title ?? workflow.Name : null));
         _loaded = true;
         StateHasChanged();

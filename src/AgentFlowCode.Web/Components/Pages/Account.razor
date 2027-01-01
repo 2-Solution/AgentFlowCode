@@ -17,6 +17,8 @@
     @if (_error is not null && _open is null) { <p class="error-text" role="alert">@_error</p> }
     @if (_done is not null) { <p class="hint" role="status">@_done</p> }
 
+    <ThemeChoice />
+
     @if (_users is not null)
     {
         <h2 class="people-head">Users</h2>

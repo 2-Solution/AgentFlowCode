@@ -68,7 +68,8 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
                 var local = LocalRepositories.PathOf(repository.Repository, this.options.LocalRoot);
                 await RequireRepositoryAsync(local, cancellationToken);
                 var start = string.IsNullOrWhiteSpace(repository.BaseBranch) ? "HEAD" : repository.BaseBranch;
-                baseBranch = start == "HEAD" ? (await GitAsync(local, cancellationToken, "rev-parse", "--abbrev-ref", "HEAD")).Trim() : start;
+                baseBranch = start == "HEAD" ? (await GitAsync(local, cancellationToken, "rev-parse", "--abbrev-ref", "HEAD")).Trim()
+                    : GitAddress.IsCommit(start) ? await BranchWithAsync(local, "refs/heads/", start, cancellationToken) : start;
                 commit = (await GitAsync(local, cancellationToken, "rev-parse", "--verify", "--end-of-options", start + "^{commit}")).Trim();
                 source = this.options.CloneRoot.Length == 0 ? local : await this.CloneForRunAsync(this.SourceOf(local), local, commit, name, path, cancellationToken);
             }
@@ -139,6 +140,11 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         try
         {
             var branch = await this.UpdateAsync(source, repository, cancellationToken);
+            if (GitAddress.IsCommit(branch))
+            {
+                return (await BranchWithAsync(source, "refs/source/heads/", branch, cancellationToken), branch);
+            }
+
             var commit = (await GitAsync(source, cancellationToken, "for-each-ref", "--format=%(objectname)", $"refs/source/heads/{branch}")).Trim();
             return commit.Length is 40 or 64 ? (branch, commit) : throw new InvalidOperationException($"The repository has no branch '{branch}'.");
         }
@@ -146,6 +152,24 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         {
             turn.Release();
         }
+    }
+
+    /// <summary>A branch that has the commit, the default one before others.</summary>
+    private static async Task<string> BranchWithAsync(string repository, string branches, string commit, CancellationToken cancellationToken)
+    {
+        string found;
+        try
+        {
+            found = await GitAsync(repository, cancellationToken, "for-each-ref", "--contains", commit, "--format=%(refname)", branches);
+        }
+        catch (InvalidOperationException)
+        {
+            found = string.Empty; // Git does not know the commit at all.
+        }
+
+        var names = found.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(n => n[branches.Length..]).ToList();
+        return names.Find(n => n is "main" or "master") ?? names.FirstOrDefault()
+            ?? throw new InvalidOperationException($"No branch of the repository has the commit {commit[..7]}.");
     }
 
     /// <summary>Fetches every branch; the turn of the copy is taken already.</summary>

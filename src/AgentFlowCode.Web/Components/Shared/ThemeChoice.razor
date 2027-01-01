@@ -1,0 +1,27 @@
+@inject IJSRuntime Js
+@* The colours of the app, kept in this browser (issue #85, wwwroot/js/theme.js). *@
+<fieldset class="themes">
+    <legend>Colours</legend>
+    @foreach (var (id, name) in Themes)
+    {
+        <label class="theme is-@id"><input type="radio" name="theme" value="@id" checked="@(_theme == id)" @onchange="() => ChooseAsync(id)" /><span class="theme-look" aria-hidden="true"><i></i><i></i><i></i></span>@name</label>
+    }
+</fieldset>
+
+@code {
+    private static readonly (string, string)[] Themes = [("code", "AgentFlow Code"), ("light", "Light"), ("dark", "Dark")];
+    private string? _theme;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) { return; }
+        try { _theme = await Js.InvokeAsync<string?>("agentFlowTheme.get"); StateHasChanged(); }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException) { } // Nothing is marked, choosing still works.
+    }
+
+    private async Task ChooseAsync(string id)
+    {
+        _theme = id;
+        await Js.InvokeVoidAsync("agentFlowTheme.set", id);
+    }
+}

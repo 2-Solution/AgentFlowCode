@@ -1,0 +1,83 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inherits PanelForm
+@* Starts a release to a stage; it runs as a run like all work (issue #81). *@
+<SidePanel Title="New release" OnClose="OnClose">
+    <div class="wf-fields">
+        <div>
+            <label class="af-label" for="release-stage">To the stage</label>
+            <select id="release-stage" class="af-input" @bind="_to">
+                @foreach (var stage in Stages.Stages.Where(s => s.ReachedBy != "Address")) { <option value="@stage.Id">@stage.Name</option> }
+            </select>
+            <label class="af-label" for="release-from">What to release</label>
+            <select id="release-from" class="af-input" @bind="_what">
+                @if (From is not null) { <option value="@From">The release @Short(From) from before</option> }
+                @foreach (var other in Passed) { <option value="@other.Current!.Commit">What runs on @Stages.Stages.First(s => s.Id == other.StageId).Name: @Short(other.Current.Commit) @other.Current.TaskTitle</option> }
+                @if (_branches is null) { <option value="">The current state of the repository</option> }
+                @foreach (var branch in _branches ?? []) { <option value="@branch.Name">Branch @branch.Name: @Short(branch.Commit) @branch.Subject</option> }
+            </select>
+            @if (Project.Repositories.Count > 1 && Repository is not null) { <div class="hint">From the repository @Repository.Name.</div> }
+        </div>
+        <div>
+            @if (Target is { } to)
+            {
+                <ul class="release-rules">
+                    @if (to.NeedsPreviousStage && Stages.Stages.Where(s => s.Order < to.Order).MaxBy(s => s.Order) is { } before) { <li>It must have passed @before.Name.</li> }
+                    @if (to.NeedsApproval) { <li>@(to.ApproverIds.Count == 0 ? "A person" : string.Join(" or ", to.ApproverIds.Select(id => Stages.Approvers.FirstOrDefault(a => a.Id == id)?.Name ?? "a removed user"))) approves it in the run.</li> }
+                    <li>It runs as a run, which you can follow.</li>
+                </ul>
+            }
+        </div>
+    </div>
+    <FormErrors Errors="Errors" />
+    <div class="side-actions">
+        <button type="button" class="btn btn-primary" @onclick="StartAsync" disabled="@Busy">@(Busy ? "Starting ..." : "Start release")</button>
+        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+    </div>
+</SidePanel>
+
+@code {
+    private Guid _to;
+    private string _what = string.Empty;
+    private IReadOnlyList<BranchDto>? _branches;
+
+    [Parameter, EditorRequired] public ProjectDetailDto Project { get; set; } = null!;
+
+    [Parameter, EditorRequired] public StagesResponse Stages { get; set; } = null!;
+
+    [Parameter, EditorRequired] public StageDto Stage { get; set; } = null!;
+
+    /// <summary>A commit that was released before.</summary>
+    [Parameter] public string? From { get; set; }
+
+    private StageDto? Target => Stages.Stages.FirstOrDefault(s => s.Id == _to);
+
+    /// <summary>What was in order on an earlier stage; the nearest one first.</summary>
+    private IEnumerable<StageNowDto> Passed => Stages.Stages.Where(s => s.Order < (Target?.Order ?? 0)).OrderByDescending(s => s.Order)
+        .Select(s => Stages.Now?.FirstOrDefault(n => n.StageId == s.Id)).OfType<StageNowDto>().Where(n => n is { Current: not null, Passed: true } && n.Current.Commit != From);
+
+    /// <summary>The one a run works in, too.</summary>
+    private ProjectRepositoryDto? Repository => Project.Repositories.Where(r => !string.IsNullOrWhiteSpace(r.Location)).OrderBy(r => r.Name, StringComparer.Ordinal).FirstOrDefault();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _to = Stage.Id;
+        _what = From ?? Passed.FirstOrDefault()?.Current!.Commit ?? string.Empty;
+        if (Repository is null) { return; }
+        try
+        {
+            var found = (await Api.ListBranchesAsync(Project.Id, Repository.Id))?.Branches ?? [];
+            if (found.Count == 0) { return; }
+            _branches = [.. found.OrderByDescending(b => b.IsDefault)];
+            if (_what.Length == 0) { _what = _branches[0].Name; }
+        }
+        catch (HttpRequestException)
+        {
+            _branches = null; // The release still can start from the branch of the repository.
+        }
+    }
+
+    private Task StartAsync() => TryAsync(() => Api.StartReleaseAsync(Project.Id, _to, _what.Length == 0 ? null : _what));
+
+    private static string Short(string commit) => commit.Length > 8 ? commit[..8] : commit;
+}

@@ -36,6 +36,9 @@ public interface IRunPersistence
     /// <summary>The runs of a project with their tasks, newest first.</summary>
     Task<IReadOnlyList<ProjectRun>> ListProjectRunsAsync(Guid projectId, CancellationToken cancellationToken = default);
 
+    /// <summary>The runs of a project that have not ended, with the workflow they follow and how far each step is.</summary>
+    Task<IReadOnlyList<OpenRun>> ListOpenProjectRunsAsync(Guid projectId, CancellationToken cancellationToken = default);
+
     /// <summary>Every run there was, newest first, or those of one project. Without what the runs did.</summary>
     Task<IReadOnlyList<RunListEntry>> ListRunsAsync(Guid? projectId, CancellationToken cancellationToken = default);
 
@@ -85,3 +88,5 @@ public sealed record TaskProgress(RunState State, string? Step, DateTimeOffset S
 
 /// <summary>A run, without what it did.</summary>
 public sealed record ProjectRun(Guid RunId, Guid TaskId, string Title, RunState State, DateTimeOffset StartedAt);
+
+public sealed record OpenRun(Guid RunId, Guid TaskId, Guid WorkflowId, string Title, RunState State, string Yaml, IReadOnlyDictionary<string, NodeRunState> Steps);

@@ -2,12 +2,12 @@
    of the whole app; each page has a picture of its own. */
 
 /* The warm neutrals of the run page. */
-body:has(.talk, .ops) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1f1f1a; --border: #2c2b25; --text: #f4f2ea; --text-muted: #a19d90; background: var(--bg); }
-@media (prefers-color-scheme: light) {
-    body:has(.talk, .ops) { --bg: #f4f2ec; --surface: #ffffff; --surface-raised: #faf9f5; --border: #e0dccf; --text: #1c1b17; --text-muted: #6c6858; }
+body:has(.talk, .ops, .sign-in-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1f1f1a; --border: #2c2b25; --text: #f4f2ea; --text-muted: #a19d90; background: var(--bg); }
+:where(:root[data-scheme="light"]) {
+    body:has(.talk, .ops, .sign-in-page) { --bg: #f4f2ec; --surface: #ffffff; --surface-raised: #faf9f5; --border: #e0dccf; --text: #1c1b17; --text-muted: #6c6858; }
 }
 
-body:has(.talk, .ops) { font-family: "Inter Variable", Inter, system-ui, sans-serif; }
+body:has(.talk, .ops, .sign-in-page) { font-family: "Inter Variable", Inter, system-ui, sans-serif; }
 
 /* ------------------------------------------------------- start: a talk */
 .talk { max-width: 760px; min-height: calc(100vh - 2 * var(--space-6)); margin: 0 auto; display: flex; flex-direction: column; gap: 36px; font-size: 15px; }
@@ -116,7 +116,7 @@ html.af-talk-beside .af-page-bar { display: flex; }
 
 /* -------------------------------------------- AI, resources, account (ADR 0053) */
 :root { --flow-local: #2dd4bf; --flow-provider: #a78bfa; --flow-stub: #8b8b93; }
-@media (prefers-color-scheme: light) { :root { --flow-local: #0d9488; --flow-provider: #7c3aed; --flow-stub: #7d7d86; } }
+:root[data-scheme="light"] { --flow-local: #0d9488; --flow-provider: #7c3aed; --flow-stub: #7d7d86; }
 .ops { font-size: 14px; } .ops:not(.is-wide) > :not(.page-head, .page-sub) { max-width: 1240px; } .ops .hint, .side .hint { font-size: 13px; color: var(--text-muted); }
 .ops .mono, .side .mono { font-size: 12.5px; }
 .ops .harness-logo, .side .harness-logo { width: 28px; height: 28px; border-radius: 9px; flex: none; display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px var(--border); }
@@ -236,7 +236,7 @@ html.af-talk-beside .af-page-bar { display: flex; }
 
 /* ------------------------------------------------ menu: the project, and what is set up */
 .af-nav-head { margin: 14px 0 2px; padding: 14px var(--space-3) 2px; border-top: 1px solid var(--border); font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
-.af-nav > a[title=Settings] { margin-top: 14px; } .af-nav > a[title^="Back to"] { color: var(--text); font-weight: 600; }
+.af-nav > a[title=Settings] { margin-top: 14px; } .af-version { margin: auto 0 0; padding: 14px var(--space-3) 6px; font-size: 12px; color: var(--text-muted); } .af-nav > a[title^="Back to"] { color: var(--text); font-weight: 600; }
 .af-project { margin: 10px 0 4px; }
 .af-project summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; } .af-project summary::-webkit-details-marker { display: none; }
 .af-project summary:hover, .af-project[open] summary { background: var(--surface-raised); } .af-project summary .af-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .af-project summary svg { flex: none !important; }
@@ -271,6 +271,18 @@ html.af-page-narrow .work-row { grid-template-columns: minmax(0, 1fr) auto; } ht
 @media (max-width: 767.98px) { .work-row, html.af-page-narrow .work-row { grid-template-columns: minmax(0, 1fr); } .work-side { justify-content: flex-start; } }
 .more-rows { display: flex; align-items: center; gap: 12px; padding: 14px 12px; }
 
+/* ------------------------------------------------ stages: what runs where (issue #81) */
+.stages { list-style: none; margin: 0 0 32px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 28px; }
+.stage { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+.stage:not(:last-child)::after { content: ""; position: absolute; top: 24px; right: -19px; width: 8px; height: 8px; border: solid var(--text-muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.stage-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .stage-head h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.stage-state { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; color: var(--text-muted); white-space: nowrap; } .stage-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--status-pending); }
+.stage-state.is-ok i { background: var(--status-completed); } .stage-state.is-bad { color: var(--status-failed); } .stage-state.is-bad i { background: var(--status-failed); }
+.stage-now { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; line-height: 1.45; } .stage-now strong { font-size: 20px; } .stage-now a { color: var(--text); overflow-wrap: anywhere; } .stage-now a:hover { color: var(--accent-text); }
+.stage-coming.work-run { align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-raised); color: var(--text); font-size: 13px; line-height: 1.45; white-space: normal; } .stage-coming i { flex: none; margin-top: 6px; } .stage-coming span { min-width: 0; overflow-wrap: anywhere; }
+.ops :is(.stage-foot, .work-side) .btn { min-height: 0; padding: 4px 12px; line-height: 20px; } .stage-foot { display: flex; align-items: center; gap: 14px; margin-top: auto; padding-top: 4px; font-size: 13px; } .release-rules { margin: 20px 0 0; padding-left: 18px; color: var(--text-muted); font-size: 13.5px; line-height: 1.6; }
+@media (max-width: 767.98px) { .stage::after { display: none; } .stages { gap: 12px; } }
+
 /* ------------------------------------------------ backlog: list and board (issue #74) */
 .ops .list-filter { margin-bottom: 16px; } .ops .list-filter .af-input { max-width: 18rem; }
 .items, .item-row.is-short { font-size: 14px; }
@@ -297,3 +309,9 @@ html.af-page-narrow .item-row:not(.is-short) { grid-template-columns: minmax(0, 
 .runs-head .sort { all: unset; cursor: pointer; font-size: 13px; color: var(--text-muted); } .runs-head .sort:hover { color: var(--text); } .runs-head .sort:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 html.af-page-narrow :is(.runs-head, .runs-row), html.af-page-narrow .runs.has-project :is(.runs-head, .runs-row) { grid-template-columns: 230px minmax(0, 1fr) 100px; } html.af-page-narrow .runs :is(.runs-head, .runs-row) > :not(:nth-child(-n+2)):not(:last-child) { display: none; }
 @media (max-width: 767.98px) { .runs .runs-head { display: none; } .runs .runs-row, html.af-page-narrow .runs .runs-row, html.af-page-narrow .runs.has-project .runs-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* ------------------------------------------------ choice of colours (issue #85) */
+.themes { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 36px; padding: 0; border: 0; } .themes legend { margin-bottom: 12px; padding: 0; font-size: 17px; font-weight: 600; }
+.theme { display: flex; flex-direction: column; gap: 8px; width: 148px; padding: 8px 8px 10px; border: 1px solid var(--border); border-radius: 14px; font-size: 13.5px; cursor: pointer; } .theme:hover { border-color: var(--text-muted); } .theme:has(:checked) { border-color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-text); } .theme:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.theme input { position: absolute; opacity: 0; pointer-events: none; } .theme-look { --g: #0a0a09; --p: #1f1f1a; --a: #c6f04a; display: flex; align-items: flex-end; gap: 6px; height: 64px; padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--g); } .theme.is-light .theme-look { --g: #f4f5f7; --p: #dbdfe5; --a: #6f8cae; } .theme.is-dark .theme-look { --g: #17191c; --p: #353a41; --a: #a9b8cb; }
+.theme-look i { flex: 1; height: 100%; border-radius: 5px; background: var(--p); } .theme-look i:nth-child(2) { height: 60%; } .theme-look i:last-child { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--a); }

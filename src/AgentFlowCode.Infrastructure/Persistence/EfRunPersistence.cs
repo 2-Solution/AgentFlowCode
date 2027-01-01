@@ -83,6 +83,19 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         return [.. runs.OrderByDescending(r => r.StartedAt)];
     }
 
+    public async Task<IReadOnlyList<OpenRun>> ListOpenProjectRunsAsync(Guid projectId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var runs = await db.WorkflowRuns.AsNoTracking().Where(r => r.State != RunState.Completed && r.State != RunState.Failed)
+            .Join(db.Tasks.Where(t => t.ProjectId == projectId), r => r.TaskId, t => t.Id, (r, t) => new { r.Id, r.TaskId, t.WorkflowId, t.Title, r.State, r.WorkflowYaml })
+            .ToListAsync(cancellationToken);
+        var ids = runs.Select(r => r.Id).ToList();
+        var steps = (await db.NodeRuns.AsNoTracking().Where(n => ids.Contains(n.RunId)).Select(n => new { n.RunId, n.NodeId, n.State }).ToListAsync(cancellationToken))
+            .ToLookup(n => n.RunId);
+        return [.. runs.Select(r => new OpenRun(r.Id, r.TaskId, r.WorkflowId, r.Title, r.State, r.WorkflowYaml,
+            steps[r.Id].GroupBy(n => n.NodeId).ToDictionary(g => g.Key, g => g.Last().State)))];
+    }
+
     public async Task<IReadOnlyList<RunListEntry>> ListRunsAsync(Guid? projectId, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
