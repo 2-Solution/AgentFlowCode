@@ -19,6 +19,19 @@ public sealed class AgentQuestion
 
     public QuestionMode Mode { get; set; } = QuestionMode.Ask;
 
+    /// <summary>
+    /// Choice the agent recommends (ADR 0027), or null; always one of
+    /// <see cref="ChoicesJson"/>. Null for older runs (column added later).
+    /// </summary>
+    public string? RecommendedChoice { get; set; }
+
+    /// <summary>
+    /// True when the question accepts a typed free-text answer besides the
+    /// choices (ADR 0027). Questions without choices are free text by
+    /// definition and do not need this flag.
+    /// </summary>
+    public bool AllowFreeText { get; set; }
+
     /// <summary>The given answer (a choice), once answered.</summary>
     public string? Answer { get; set; }
 

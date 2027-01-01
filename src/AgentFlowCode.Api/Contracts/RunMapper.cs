@@ -20,7 +20,8 @@ public sealed record CreateTaskRequest(
 /// Answer-question request: a choice question is answered with
 /// <see cref="Choice"/> (one of the declared choices), a free-text question
 /// (ADR 0024) with <see cref="Answer"/> (typed text, trimmed, non-empty,
-/// at most 4000 characters). Exactly one of the two is used.
+/// at most 4000 characters). Exactly one of the two is used. A choice
+/// question with the free-text fallback (ADR 0027) accepts either field.
 /// </summary>
 public sealed record AnswerQuestionRequest(string? Choice, string? Answer = null);
 
@@ -55,7 +56,9 @@ public sealed record GraphNodeDto(
     string State,
     bool IsParallel = false,
     /// <summary>True when the node's question expects a typed answer (ADR 0024).</summary>
-    bool IsFreeTextQuestion = false);
+    bool IsFreeTextQuestion = false,
+    /// <summary>True when the node's choice question also accepts typed free text (ADR 0027).</summary>
+    bool AllowsFreeText = false);
 
 public sealed record GraphEdgeDto(string From, string To, string? Label, bool IsLoop);
 
@@ -80,6 +83,11 @@ public sealed record NodeRunDto(
     string? Output,
     string? ErrorMessage);
 
+/// <summary>
+/// A question of a run. <see cref="RecommendedChoice"/> is the choice the
+/// agent recommends (ADR 0027, null when none); <see cref="AllowsFreeText"/>
+/// true means the question accepts a typed answer besides its choices.
+/// </summary>
 public sealed record QuestionDto(
     Guid Id,
     string NodeId,
@@ -89,7 +97,13 @@ public sealed record QuestionDto(
     string? Answer,
     DateTimeOffset AskedAt,
     DateTimeOffset? AnsweredAt,
-    bool AutoAnswered);
+    bool AutoAnswered,
+    string? RecommendedChoice = null,
+    bool AllowsFreeText = false)
+{
+    /// <summary>True when the user may answer with typed text (ADR 0024/0026).</summary>
+    public bool AcceptsFreeText => this.Choices.Count == 0 || this.AllowsFreeText;
+}
 
 public sealed record RunEventDto(
     Guid Id,
@@ -166,7 +180,8 @@ public static class RunMapper
                 .Select(q => new QuestionDto(
                     q.Id, q.NodeId, q.Prompt,
                     System.Text.Json.JsonSerializer.Deserialize<IReadOnlyList<string>>(q.ChoicesJson) ?? [],
-                    q.Mode.ToString(), q.Answer, q.AskedAt, q.AnsweredAt, q.AutoAnswered))
+                    q.Mode.ToString(), q.Answer, q.AskedAt, q.AnsweredAt, q.AutoAnswered,
+                    q.RecommendedChoice, q.AllowFreeText))
                 .ToList(),
             run.Events
                 .OrderBy(e => e.Timestamp)
@@ -191,7 +206,7 @@ public static class RunMapper
                 .Select(n => new GraphNodeDto(
                     n.Id, n.Title, n.Role, n.AgentName, n.Harness, n.HasQuestion,
                     states?.GetValueOrDefault(n.Id).ToString() ?? NodeRunState.Pending.ToString(),
-                    n.IsParallel, n.IsFreeTextQuestion))
+                    n.IsParallel, n.IsFreeTextQuestion, n.AllowsFreeText))
                 .ToList(),
             graph.Edges
                 .Select(e => new GraphEdgeDto(e.From, e.To, e.Label, e.IsLoop))

@@ -665,6 +665,21 @@ label.af-label {
     flex-wrap: wrap;
 }
 
+/* Recommendation (ADR 0027): the prompt area names the answer the agent
+   recommends; the recommended choice button keeps the accent ring. */
+.question-modal .question-recommendation {
+    color: var(--text-muted);
+    margin-bottom: var(--space-2);
+}
+
+.question-modal .question-recommendation strong {
+    color: var(--accent);
+}
+
+.question-modal .btn.is-recommended {
+    box-shadow: 0 0 0 1px var(--accent);
+}
+
 /* Free-text question (ADR 0024): input field plus submit share the row. */
 .question-modal .question-answer {
     align-items: center;

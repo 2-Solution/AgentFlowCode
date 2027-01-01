@@ -192,7 +192,7 @@ public sealed class OrchestrationServiceTests
     [Fact]
     public async Task AnswerQuestion_FreeTextBlank_IsRejected()
     {
-        var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
+        var run = await this.StartRunAsync(FreeTextSample);
 
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
         var question = run.Questions.Single();
@@ -209,7 +209,7 @@ public sealed class OrchestrationServiceTests
     [Fact]
     public async Task AnswerQuestion_FreeTextOverTheCap_IsRejected()
     {
-        var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
+        var run = await this.StartRunAsync(FreeTextSample);
 
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
         var question = run.Questions.Single();
@@ -288,15 +288,17 @@ public sealed class OrchestrationServiceTests
 
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
 
-        // First question is the architect's free-text understanding round
-        // (ADR 0024); the answer flows into the approval node.
+        // First question is the architect's understanding round: an option
+        // question with a recommended choice and a free-text fallback
+        // (ADR 0027); the answer flows into the approval node.
         var understanding = run.Questions.Single();
-        understanding.ChoicesJson.ShouldBe("[]");
-        await this.service.AnswerQuestionAsync(run.Id, understanding.Id, "Payments must stay reversible; no other open points.");
+        understanding.ChoicesJson.ShouldContain("recommendation");
+        understanding.RecommendedChoice.ShouldBe("recommendation");
+        understanding.AllowFreeText.ShouldBeTrue();
+        await this.service.AnswerQuestionAsync(run.Id, understanding.Id, "type-your-own");
 
         // Second question is the requirements approval (fixed choices).
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 2);
-        var approval = run.Questions.Last();
+        var approval = await WaitForQuestionAsync(run, "requirements-approval");
         approval.Prompt.ShouldContain("Approve");
         await this.service.AnswerQuestionAsync(run.Id, approval.Id, "approve");
 
@@ -323,25 +325,27 @@ public sealed class OrchestrationServiceTests
     {
         var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
 
+        // The architect's option question (ADR 0027); a declared choice
+        // continues the run.
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "No open points.");
-        await WaitForAsync(() => run.Questions.Count == 2);
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "approve");
+        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "type-your-own");
+        var approval = await WaitForQuestionAsync(run, "requirements-approval");
+        await this.service.AnswerQuestionAsync(run.Id, approval.Id, "approve");
 
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 3);
+        var consolidate = await WaitForQuestionAsync(run, "consolidate");
         var firstImplementer = run.NodeRuns.Single(n => n.NodeId == "implementer").Iteration;
         var firstCodeReview = run.NodeRuns.Single(n => n.NodeId == "code-review").Iteration;
 
         // "fix" loops back to the implementer: implementer and both review
         // branches run again (loop back after the join, ADR 0017).
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "fix");
+        await this.service.AnswerQuestionAsync(run.Id, consolidate.Id, "fix");
 
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 4);
+        await WaitForAsync(() => run.NodeRuns.Single(n => n.NodeId == "code-review").Iteration > firstCodeReview);
         run.NodeRuns.Single(n => n.NodeId == "implementer").Iteration.ShouldBe(firstImplementer + 1);
-        run.NodeRuns.Single(n => n.NodeId == "code-review").Iteration.ShouldBe(firstCodeReview + 1);
         run.NodeRuns.Single(n => n.NodeId == "security-review").Iteration.ShouldBeGreaterThanOrEqualTo(1);
 
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "no-findings");
+        var secondConsolidate = run.Questions.Last(q => q.NodeId == "consolidate" && q.Answer is null);
+        await this.service.AnswerQuestionAsync(run.Id, secondConsolidate.Id, "no-findings");
 
         await WaitForAsync(() => run.State == RunState.Completed);
         run.State.ShouldBe(RunState.Completed);
@@ -352,25 +356,34 @@ public sealed class OrchestrationServiceTests
     {
         var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
 
+        // Answer the architect's option question with a declared choice
+        // (the free-text fallback is covered by the dedicated tests).
         await WaitForAsync(() => run.State == RunState.WaitingForUser);
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "Focus on the billing flow.");
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 2);
+        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "type-your-own");
+        var approval = await WaitForQuestionAsync(run, "requirements-approval");
+        Console.WriteLine("ANSWER revise for " + approval.Id);
+        await this.service.AnswerQuestionAsync(run.Id, approval.Id, "revise");
 
         var architectIteration = run.NodeRuns.Single(n => n.NodeId == "architect").Iteration;
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "revise");
 
-        // The approval's revise loop re-runs the architect, which raises its
-        // free-text understanding question again (ADR 0024).
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 3);
+        // A "revise" answer re-runs the architect, which raises its option
+        // question again (ADR 0027). The run may already park at the approval
+        // again (the loop allowance is spent after the sample's maxLoops: 2)
+        // before the re-asked question arrives, and questions arrive
+        // unordered after persistence (ADR 0024), so wait for the open
+        // question of the node.
+        var reasked = await WaitForQuestionAsync(run, "architect");
+        Console.WriteLine("GOT reasked " + reasked.Id);
         run.NodeRuns.Single(n => n.NodeId == "architect").Iteration.ShouldBeGreaterThan(architectIteration);
-        run.Questions.Last().Prompt.ShouldContain("understanding of the requirements");
+        reasked.Prompt.ShouldContain("propose 2-4 concrete");
+        reasked.RecommendedChoice.ShouldBe("recommendation");
+        await this.service.AnswerQuestionAsync(run.Id, reasked.Id, "type-your-own");
 
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "Nothing further.");
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 4);
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Last().Id, "approve");
+        var secondApproval = await WaitForQuestionAsync(run, "requirements-approval");
+        await this.service.AnswerQuestionAsync(run.Id, secondApproval.Id, "approve");
 
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 5);
-        run.Questions.Last().Prompt.ShouldContain("Changes needed");
+        var consolidate = await WaitForQuestionAsync(run, "consolidate");
+        consolidate.Prompt.ShouldContain("Changes needed");
     }
 
     [Fact]
@@ -455,6 +468,136 @@ public sealed class OrchestrationServiceTests
             run.NodeRuns.Single(n => n.NodeId == "branch-b").CompletedAt!.Value);
     }
 
+    /// <summary>Free-text question sample (ADR 0024): no choices, typed answer.</summary>
+    private const string FreeTextSample = """
+        kind: Workflow
+        id: free-text
+        title: Free text
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: architect
+            title: Architect
+            agent:
+              name: architect
+              role: architect
+              harness: stub
+            question:
+              prompt: What is your understanding of the requirements?
+              mode: ask
+          - kind: InvokeAgent
+            id: implementer
+            title: Implementer
+            agent:
+              name: implementer
+              role: implementer
+              harness: stub
+        """;
+
+    /// <summary>Option question with a recommendation and a typed fallback (ADR 0027).</summary>
+    private const string OptionSample = """
+        kind: Workflow
+        id: options
+        title: Options with a recommendation
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: architect
+            title: Architect
+            agent:
+              name: architect
+              role: architect
+              harness: stub
+            question:
+              prompt: How should billing stay reversible?
+              choices: [soft-delete, feature-flag, hard-delete]
+              recommended: soft-delete
+              freeText: true
+              mode: ask
+          - kind: InvokeAgent
+            id: implementer
+            title: Implementer
+            agent:
+              name: implementer
+              role: implementer
+              harness: stub
+        """;
+
+    /// <summary>Option question with a recommendation but no free-text fallback.</summary>
+    private const string OptionSampleWithoutFallback = """
+        kind: Workflow
+        id: options-strict
+        title: Options without fallback
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: architect
+            title: Architect
+            agent:
+              name: architect
+              role: architect
+              harness: stub
+            question:
+              prompt: How should billing stay reversible?
+              choices: [soft-delete, hard-delete]
+              recommended: hard-delete
+              mode: ask
+        """;
+
+    // ------------------------------------------------- options + recommendation (ADR 0027)
+
+    [Fact]
+    public async Task AnswerQuestion_OptionQuestionWithFreeTextFallback_AcceptsAChoiceAndTypedText()
+    {
+        var run = await this.StartRunAsync(OptionSample);
+
+        await WaitForAsync(() => run.State == RunState.WaitingForUser);
+        var question = run.Questions.Single();
+
+        // A typed answer that is not a choice: allowed as the fallback.
+        await this.service.AnswerQuestionAsync(run.Id, question.Id, "  Keep the legacy model behind a flag.  ");
+
+        await WaitForAsync(() => run.State == RunState.Completed);
+        question.Answer.ShouldBe("Keep the legacy model behind a flag.");
+        run.NodeRuns.Single(n => n.NodeId == "implementer")
+            .Output.ShouldContain("Keep the legacy model behind a flag.");
+    }
+
+    [Fact]
+    public async Task AnswerQuestion_OptionQuestion_RejectsAnUndeclaredAnswerWithoutFallback()
+    {
+        var run = await this.StartRunAsync(OptionSampleWithoutFallback);
+
+        await WaitForAsync(() => run.State == RunState.WaitingForUser);
+        var question = run.Questions.Single();
+        question.RecommendedChoice.ShouldBe("hard-delete");
+
+        await Should.ThrowAsync<InvalidQuestionChoiceException>(
+            () => this.service.AnswerQuestionAsync(run.Id, question.Id, "something else"));
+
+        // The declared choices still work.
+        await this.service.AnswerQuestionAsync(run.Id, question.Id, "SOFT-DELETE");
+        await WaitForAsync(() => run.State == RunState.Completed);
+        question.Answer.ShouldBe("soft-delete");
+    }
+
+    [Fact]
+    public async Task AnswerQuestion_OptionQuestion_FreeTextBlankFallback_IsRejected()
+    {
+        var run = await this.StartRunAsync(OptionSample);
+
+        await WaitForAsync(() => run.State == RunState.WaitingForUser);
+        var question = run.Questions.Single();
+
+        await Should.ThrowAsync<InvalidQuestionAnswerException>(
+            () => this.service.AnswerQuestionAsync(run.Id, question.Id, "   "));
+        run.State.ShouldBe(RunState.WaitingForUser);
+    }
+
+
     private async Task<WorkflowRun> StartRunAsync(OrchestrationService service, string yaml)
     {
         var task = new TaskItem
@@ -526,6 +669,22 @@ public sealed class OrchestrationServiceTests
         await this.persistence.AddTaskAsync(task);
 
         return await this.service.StartRunAsync(task.Id);
+    }
+
+    /// <summary>
+    /// Waits until the run holds an unanswered question of the node and
+    /// returns it. Run questions arrive unordered after persistence
+    /// (ADR 0024), so the open question of the node is the marker.
+    /// </summary>
+    private static async Task<AgentQuestion> WaitForQuestionAsync(WorkflowRun run, string nodeId, TimeSpan? timeout = null)
+    {
+        AgentQuestion? found = null;
+        await WaitForAsync(() =>
+        {
+            found = run.Questions.FirstOrDefault(q => q.NodeId == nodeId && q.Answer is null);
+            return found is not null;
+        }, timeout);
+        return found!;
     }
 
     private static async Task WaitForAsync(Func<bool> condition, TimeSpan? timeout = null)

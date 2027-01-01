@@ -87,6 +87,14 @@ as well.
   0024, `RunQuestionPanel`) renders an `af-input` answer field plus a
   primary submit button in `.question-answer` (input flexes, submit stays
   a control).
+- **Question recommendation** (ADR 0027): the recommended answer the agent
+  states is shown twice — a `.question-recommendation` line under the prompt
+  ("The agent recommends: **\<choice\>**", muted text, the choice in
+  `--accent`) and on the choice button itself: the button text carries the
+  suffix "(recommended)" plus the `is-recommended` class (1 px `--accent`
+  ring), so the marker is never color-only. A choice question with the
+  free-text fallback renders the `.question-answer` row (input + non-primary
+  "Send answer") below the choices.
 - `.event-log` — monospace, muted timestamps, one line per run event.
 - **Sidebar navigation** (ADR 0017, styled in `MainLayout.razor.css`) — a
   left `af-sidebar` (surface background, border, 240 px) with the logo +
@@ -127,7 +135,7 @@ stripped) and the footer renders `v<AppVersion.Value>`.
 - During a live run: the active node carries `is-active` — a pulsing accent
   ring plus elevation (`@keyframes flow-active`, 1.6 s, `--accent-glow` /
   `--accent-soft`) layered over the state animation, so the currently active
-  card is always visibly alive (ADR 0026); running nodes glow
+  card is always visibly alive (ADR 0027); running nodes glow
   (`--pulse-run`), waiting/paused and failed nodes pulse
   (`@keyframes flow-pulse`, 1.6 s, `--pulse-wait` / `--pulse-fail`); edges
   whose source is completed or running carry `flow-live` — an animated dash
@@ -135,7 +143,7 @@ stripped) and the footer renders `v<AppVersion.Value>`.
   soft glow (`--flow-mid`, `--flow-light`). The camera follows the active
   node (0.6 s eased transition); drag/wheel cancels it. All motion is gated
   by `prefers-reduced-motion`.
-- Interaction (ADR 0026): node cards are individually draggable (grab
+- Interaction (ADR 0027): node cards are individually draggable (grab
   cursor, no text selection); the viewport pans only from background
   presses; a drag suppresses the click that follows it; "Reset layout"
   (shown while any node was moved) restores the shared layout; wheel zoom

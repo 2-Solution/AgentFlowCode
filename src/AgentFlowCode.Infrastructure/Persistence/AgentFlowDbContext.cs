@@ -226,6 +226,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(q => q.ChoicesJson).HasMaxLength(2000);
             entity.Property(q => q.Mode).HasConversion<string>().HasMaxLength(16);
             entity.Property(q => q.Answer).HasMaxLength(200);
+            entity.Property(q => q.RecommendedChoice).HasMaxLength(200);
         });
 
         modelBuilder.Entity<RunEvent>(entity =>

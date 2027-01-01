@@ -113,7 +113,7 @@
                     }
                     @if (node.HasQuestion)
                     {
-                        <span class="flow-node-question">asks@(node.IsFreeTextQuestion ? " free text" : string.Empty)</span>
+                        <span class="flow-node-question">asks@(node.IsFreeTextQuestion ? " free text" : node.AllowsFreeText ? " choices + free text" : string.Empty)</span>
                     }
                     @if (node.IsParallel)
                     {

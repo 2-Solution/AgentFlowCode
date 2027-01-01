@@ -65,6 +65,13 @@ same `RequestPort` response as a choice and feeds the node's conversation.
 `mode` must be `ask` or `pause`. The writer round-trips the shape without
 `choices`/`default`.
 
+### Amendment 2027-01-01: recommended choice and free-text fallback
+
+A `question` with `choices` may carry `recommended: <choice>` — the answer
+the agent recommends — and `freeText: true`, which additionally accepts a
+typed answer beside the choices (ADR 0027). `recommended` must be one of the
+declared choices; both keys are rejected for a free-text question.
+
 ### Amendment 2027-01-01: parallel fork/join blocks
 
 Concurrent branches are declared with a top-level `Parallel` block
