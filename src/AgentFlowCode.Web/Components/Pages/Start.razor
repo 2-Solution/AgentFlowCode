@@ -7,7 +7,8 @@
 @implements IDisposable
 
 <PageTitle>AgentFlowCode</PageTitle>
-<div class="talk">
+@* Without a talk the input stands below the greeting; sidebar.js lets it glide down with the first letter. *@
+<div class="talk @(_talking switch { null => "is-unknown", true => "is-talking", _ => "is-fresh" })">
     <h1>@Greeting</h1>
 
     @if (_loaded)
@@ -66,7 +67,7 @@
             </section>
         }
 
-        @if (_ended.Count > 0 && !_talking)
+        @if (_ended.Count > 0 && _talking != true)
         {
             <section class="talk-turn" aria-label="Finished">
                 <p class="talk-says">@(_waiting.Count + _running.Count == 0 ? "Nothing is running. This came out last." : "This came out last.")</p>
@@ -82,7 +83,7 @@
         else if (_waiting.Count + _running.Count == 0)
         {
             <section class="talk-turn">
-                <p class="talk-says">@(_projects.Count == 0 ? "Let us begin with a project: it says where your code is." : "Nothing has been built yet. Say below what you would like to have.")</p>
+                <p class="talk-says">@(_projects.Count == 0 ? "Let us begin with a project: it says where your code is." : "Nothing has been built yet. Say what you would like to have.")</p>
                 @if (_projects.Count == 0) { <a class="btn btn-primary" href="projects">Create a project</a> }
             </section>
         }
@@ -108,7 +109,7 @@
     private string _answer = string.Empty;
     private string? _answerError;
     private bool _sending;
-    private bool _talking;
+    private bool? _talking;
 
     private string Greeting => _name is null ? "What shall we build?" : $"What shall we build, {_name}?";
 

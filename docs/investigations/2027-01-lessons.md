@@ -14,7 +14,7 @@ Faults, causes and wrong turns beyond the
 | Gemini CLI, OpenCode | Only against an imitated model. Locks for writing and commands held |
 | Conversation on a local model (35B, tools) | Answers in 2 to 4 s, in the language of the person, with live parts and a fitting suggestion |
 
-What has never been tried for real is listed in #51.
+What has never been tried for real is listed in the issue "Try it for real".
 
 ## Faults worth remembering
 
@@ -26,6 +26,7 @@ What has never been tried for real is listed in #51.
 | The lock against plugins of OpenCode would have passed silently | After runs were separated, the host process could no longer look into the worktree, and "cannot look" counted as "none there" | The check runs where it can look, and refuses when it cannot. Found in the merge of two branches that were green alone |
 | Runs were resumed before the tables existed | Recovery started before the migration | It waits for `ApplicationStarted` |
 | An old tab broke after an update | New markup called a script the tab had never loaded | Calls to scripts survive a missing function |
+| After an update the page AI showed huge black shapes, and a lone "AI x" stood in the corner of every page | Styles and scripts had the same address in every version and no word on how long to keep them, so the browser used its old copies. Our own checks always start with an empty browser | `MapStaticAssets`: an address per version. Checked by opening the new page with the old files |
 | Menu did not collapse | The layout is static, so Blazor handlers never run there | Plain script in `sidebar.js` |
 | Canvas did not redraw after a step was added | Its signature left parts of the graph out | Signature covers nodes, branches and edges |
 | The model saw a done suggestion as waiting | The history said only the state by name | The history says it as a sentence |

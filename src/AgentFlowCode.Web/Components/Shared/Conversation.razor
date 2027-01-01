@@ -6,6 +6,28 @@
 @* The talk with the AI (ADR 0052): on the start page, and at the side of every other page. *@
 
 <div class="chat">
+    @if (!OnStartPage || _talk?.Messages.Count > 0)
+    {
+        <header class="chat-head">
+            <span class="chat-who"><strong>Conversation</strong>@if (CanTalk) { <span>with @_talk!.Model</span> }</span>
+            @if (_talk?.Messages.Count > 0)
+            {
+                <button type="button" class="chat-tool" aria-expanded="@(_forgetting ? "true" : "false")" @onclick="() => _forgetting = !_forgetting">
+                    <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 3.500H4.500A1.500 1.500 0 0 0 3 5v8.500A1.500 1.500 0 0 0 4.500 15H13a1.500 1.500 0 0 0 1.500-1.500V10M13.200 2.800l2 2L9.500 10.500l-2.600.6.6-2.600z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    New chat
+                </button>
+            }
+            @HeadEnd
+        </header>
+    }
+    @if (_forgetting)
+    {
+        <div class="chat-fresh" role="group" aria-label="Start a new chat">
+            <p>Start a new chat? This one will be deleted. Tasks and everything else stay.</p>
+            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="ForgetAsync">Start new</button>
+            <button type="button" class="btn" @onclick="() => _forgetting = false">Keep this one</button>
+        </div>
+    }
     <div class="chat-lines" role="log" aria-label="Conversation">
         @if (_talk is { Messages.Count: 0 } && !OnStartPage)
         {
@@ -81,11 +103,7 @@
                     @foreach (var project in Projects) { <option value="@project.Id">@project.Name</option> }
                 </select></label>
             }
-            else if (_talk?.Messages.Count > 0)
-            {
-                <button type="button" class="chat-forget" @onclick="ForgetAsync">@(_forgetting ? "Really forget all of it?" : "New conversation")</button>
-            }
-            @if (CanTalk && Projects.Count == 0) { <span class="chat-hint">@_talk!.Model answers</span> }
+            else if (CanTalk) { <span class="chat-hint chat-keys">Alt + Enter for a new line</span> }
             <span class="chat-send">
                 @if (CanTalk && Projects.Count > 0)
                 {
@@ -98,7 +116,6 @@
             </span>
         </div>
         @if (_talk is not null && !CanTalk) { <p class="chat-hint">To talk to an AI here, <a href="ai">set up a model</a> and make it the default.</p> }
-        else if (Projects.Count > 0) { <p class="chat-hint">@_talk?.Model @(_talk is null ? "" : "answers. ") @if (_talk?.Messages.Count > 0) { <button type="button" class="chat-forget is-next" @onclick="ForgetAsync">@(_forgetting ? "Really forget all of it?" : "New conversation")</button> }</p> }
     </form>
 </div>
 
@@ -124,6 +141,9 @@
     [Parameter] public Func<Guid, string, Task<string?>>? Start { get; set; }
 
     [Parameter] public bool OnStartPage { get; set; }
+
+    /// <summary>What the place around it adds to the head, such as a button to hide it.</summary>
+    [Parameter] public RenderFragment? HeadEnd { get; set; }
 
     /// <summary>Tells the page whether there is a talk, so that it can step back.</summary>
     [Parameter] public EventCallback<bool> Talking { get; set; }
@@ -273,12 +293,6 @@
 
     private async Task ForgetAsync()
     {
-        if (!_forgetting)
-        {
-            _forgetting = true;
-            return;
-        }
-
         _forgetting = false;
         await DoAsync(() => Api.ForgetConversationAsync());
     }

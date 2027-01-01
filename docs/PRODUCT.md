@@ -20,14 +20,14 @@ for **coding**: resources, stages and models matter as far as a project needs th
 4. **Not everything the AI knows is shown.** Its own context stays quiet but can be
    found. What the person needs as shared truth is visible and can be changed.
 5. **The AI speaks up by itself, rarely.** When a workflow is risky or incomplete for a
-   project, when something contradicts what is recorded, when something can be removed (#44, #45).
+   project, when something contradicts what is recorded, when something can be removed.
 6. **Rules are sentences, not code.** What is helpful differs by person. The system
    collects facts ("not reachable for three weeks, was there daily before"), judges them
    by readable rules of that person, and learns from yes, no and "no, because". Absent
-   for a day is not gone (#46).
+   for a day is not gone.
 7. **One mould, different pictures.** Type, colours and buttons are shared, the main
    picture of a page is its own. The line drawing of the run page fits work that cannot
-   be seen; it is not the style of every page (ADR 0051, #48).
+   be seen; it is not the style of every page (ADR 0051).
 8. **Pictures before property lists,** technical detail folded away, whole sentences
    instead of field names.
 
@@ -54,4 +54,4 @@ for **coding**: resources, stages and models matter as far as a project needs th
   The run page is smooth with one diagram updated in place (ADR 0027, 0030).
 - **Agents are connected directly, not over ACP**, until it is clear that nothing is lost
   (limits per step, locked settings, sign-in). ACP connects us with agents, MCP connects
-  programs with tools; neither is a sandbox (#50).
+  programs with tools; neither is a sandbox.

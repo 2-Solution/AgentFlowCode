@@ -37,8 +37,6 @@ The page "AI" creates an access key and shows the command for Claude Code. Addre
 
 ## Update
 
-By hand until there is a pipeline (#53).
-
 1. **Build from the state that should run.** An old checkout has an old `compose.yaml` and
    would replace the new services.
 2. No run active:
@@ -62,7 +60,8 @@ started or moved since ADR 0050 are not found by an older version.
 - "Attach tasks automatically" in a project creates a task for every open backlog item as
   soon as the project is looked at.
 - Runs survive a restart (ADR 0039). An answer of the AI that is under way does not.
-- A browser tab from before an update keeps its old scripts until it is loaded again.
+- A browser tab from before an update keeps its old scripts until it is loaded again. Styles
+  and scripts carry their version in the address, so loading it once is enough.
 - `dotnet AgentFlowCode.Api.dll` in the process list of the host may be the one in the
   container. Stop an instance by the process id it was started with, never by name.
 - The file system of the worktrees needs access lists (ext4, xfs, btrfs).

@@ -118,6 +118,39 @@ public sealed class AiAndConversationTests : IDisposable
         this.context.Render<AgentFlowCode.Web.Components.Layout.TalkDock>().Find(".af-dock").ShouldNotBeNull();
     }
 
+    [Fact]
+    public void NewChat_AsksFirst_AndCanBeKept()
+    {
+        this.Talk("""{"id":1,"fromPerson":true,"text":"Hello","at":"2027-01-01T10:00:00Z","shows":[],"questions":[],"suggestions":[]}""");
+        this.backend.Answers["DELETE api/assistant"] = "{}";
+        var cut = this.context.Render<Conversation>();
+
+        cut.Find(".chat-head .chat-tool").Click();
+        cut.FindAll(".chat-fresh button")[1].Click();
+        cut.FindAll(".chat-fresh").ShouldBeEmpty();
+        this.backend.Sent.ShouldNotContain(s => s.StartsWith("DELETE", StringComparison.Ordinal));
+
+        cut.Find(".chat-head .chat-tool").Click();
+        cut.Find(".chat-fresh .btn-primary").Click();
+        this.backend.Sent.ShouldContain(s => s.StartsWith("DELETE api/assistant", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void StylesAndScripts_HaveAnAddressPerVersion()
+    {
+        // Regression: after an update browsers showed the new pages with the old styles they had kept.
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "AgentFlowCode.slnx")))
+        {
+            root = Path.GetDirectoryName(root.TrimEnd(Path.DirectorySeparatorChar))!;
+        }
+
+        var startup = File.ReadAllText(Path.Combine(root, "src", "AgentFlowCode.Web", "Startup.cs"));
+        startup.ShouldContain(".MapStaticAssets()");
+        startup.ShouldContain(".WithStaticAssets()");
+        startup.ShouldNotContain("UseStaticFiles");
+    }
+
     private void Talk(string message = "") =>
         this.backend.Answers["GET api/assistant"] = $$"""{"model":"house","isThinking":false,"problem":null,"messages":[{{message}}]}""";
 

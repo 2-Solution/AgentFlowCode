@@ -35,12 +35,57 @@
     window.agentFlowTalk = {
         follow: dotnet => { follower = dotnet; tell(); },
         page: () => location.pathname,
-        toEnd: element => {
-            const go = () => element?.isConnected && element.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-            go();
-            setTimeout(go, 900); // Shown parts load after the text and make it longer.
-        },
+        toEnd: end => end?.isConnected && follow(end.parentElement),
     };
+    const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Moves the talk up to what was said last. An answer longer than the window
+    // stops at the question, so it is read from its beginning. Shown parts load
+    // after the text: it follows them for a moment, unless the person scrolls.
+    let unfollow = () => { };
+    const follow = lines => {
+        unfollow();
+        const own = getComputedStyle(lines).overflowY === 'auto';
+        const go = () => {
+            const box = own ? lines : document.scrollingElement;
+            const asked = [...lines.querySelectorAll('.chat-line.is-person')].pop();
+            const edge = own ? lines.getBoundingClientRect().top + 8 : innerWidth < 768 ? 76 : 24;
+            const top = asked ? box.scrollTop + asked.getBoundingClientRect().top - edge : Infinity;
+            box.scrollTo({ top: Math.min(top, box.scrollHeight - box.clientHeight), behavior: calm() ? 'auto' : 'smooth' });
+        };
+        const watch = new ResizeObserver(go);
+        for (const child of lines.children) {
+            watch.observe(child);
+        }
+        const timer = setTimeout(() => unfollow(), 4000);
+        const stops = ['wheel', 'touchmove', 'pointerdown'];
+        unfollow = () => {
+            watch.disconnect();
+            clearTimeout(timer);
+            stops.forEach(name => removeEventListener(name, unfollow));
+            unfollow = () => { };
+        };
+        stops.forEach(name => addEventListener(name, unfollow, { passive: true }));
+        go();
+    };
+
+    // The input of the start page glides to the bottom once something is typed,
+    // and what stood below it moves up. The page keeps its place afterwards.
+    document.addEventListener('input', event => {
+        const page = event.target.matches?.('.talk-compose textarea') && event.target.closest('.talk.is-fresh:not([data-down])');
+        if (!page) {
+            return;
+        }
+        const parts = [...page.querySelectorAll(':scope > section, .talk-compose')];
+        const before = parts.map(part => part.getBoundingClientRect().top);
+        page.dataset.down = '';
+        if (!calm()) {
+            parts.forEach((part, i) => {
+                const by = before[i] - part.getBoundingClientRect().top;
+                part.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.22, .8, .24, 1)' });
+            });
+        }
+    });
 
     document.addEventListener('click', event => {
         const action = event.target.closest?.('[data-nav]')?.dataset.nav;
@@ -73,9 +118,16 @@
             apply();
         } else if (event.key === 'Escape' && event.target.closest?.('.af-dock')) {
             setTalk(false);
-        } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.target.matches?.('textarea[data-send]')) {
+        } else if (event.key === 'Enter' && !event.isComposing && event.target.matches?.('textarea[data-send]')) {
+            // Enter sends, Alt and Enter makes a new line; browsers do nothing for that by themselves.
             event.preventDefault();
-            event.target.form.requestSubmit();
+            if (event.altKey) {
+                const field = event.target;
+                field.setRangeText('\n', field.selectionStart, field.selectionEnd, 'end');
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            } else if (!event.repeat) {
+                event.target.form.requestSubmit();
+            }
         }
     });
 
