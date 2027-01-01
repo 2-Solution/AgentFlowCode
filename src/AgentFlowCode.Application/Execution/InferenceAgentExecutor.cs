@@ -54,6 +54,16 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     public override async ValueTask<FlowMessage> HandleAsync(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        var system = this.SystemPrompt(message.MayAsk);
+        var user = this.dossier?.BriefFor(this.Id, message) ?? message.Content;
+        var content = this.dossier is null
+            ? await this.AskAsync(system, user, cancellationToken)
+            : await this.dossier.RunStepAsync(this.Id, $"{system}\n\n{user}", () => this.AskAsync(system, user, cancellationToken));
+        return AgentAnswer.Read(this.Id, content, message, this.proposesChoices, this.reviews, this.role, this.dossier);
+    }
+
+    private async Task<string> AskAsync(string system, string user, CancellationToken cancellationToken)
+    {
         var apiKey = this.system.ApiKeyEnvVar is null
             ? null
             : Environment.GetEnvironmentVariable(this.system.ApiKeyEnvVar);
@@ -75,8 +85,8 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
                 model = this.system.DefaultModel,
                 messages = new object[]
                 {
-                    new { role = "system", content = this.SystemPrompt(message.MayAsk) },
-                    new { role = "user", content = this.dossier?.BriefFor(this.Id, message) ?? message.Content },
+                    new { role = "system", content = system },
+                    new { role = "user", content = user },
                 },
             }), Encoding.UTF8, "application/json"),
         };
@@ -97,10 +107,8 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         var completion = await JsonSerializer.DeserializeAsync<ChatCompletionDto>(stream, JsonOptions, cancellationToken)
             ?? throw new InvalidOperationException($"Inference system '{this.system.Name}' returned an empty completion for node '{this.Id}'.");
 
-        var content = completion.Choices?.FirstOrDefault()?.Message?.Content
+        return completion.Choices?.FirstOrDefault()?.Message?.Content
             ?? throw new InvalidOperationException($"Inference system '{this.system.Name}' returned no message content for node '{this.Id}'.");
-
-        return AgentAnswer.Read(this.Id, content, message, this.proposesChoices, this.reviews, this.role, this.dossier);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

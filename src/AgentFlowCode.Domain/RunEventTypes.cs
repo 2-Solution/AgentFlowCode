@@ -5,6 +5,8 @@ namespace AgentFlowCode.Domain;
 /// </summary>
 public static class RunEventTypes
 {
+    public const string RunResumed = "RunResumed";
+
     public const string RunStarted = "RunStarted";
     public const string NodeStarted = "NodeStarted";
     public const string NodeCompleted = "NodeCompleted";

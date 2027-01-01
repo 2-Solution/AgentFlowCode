@@ -1,0 +1,76 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* What each step of a run was given and what it handed on (issue #38). *@
+
+@if (_error is not null)
+{
+    <div class="alert error" role="alert">@_error</div>
+}
+else if (_steps is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_steps.Count == 0)
+{
+    <p class="muted">No step has finished yet. Runs from before this view have no context.</p>
+}
+else
+{
+    <p class="muted">Every step starts with a fresh agent. It knows only the briefing shown here.</p>
+    @foreach (var step in _steps)
+    {
+        <details class="context-step" @key="step.Id" open="@(step.Id == _steps[^1].Id)">
+            <summary>
+                <strong>@(Titles.GetValueOrDefault(step.NodeId) ?? step.NodeId)</strong>
+                @if (step.Number > 1)
+                {
+                    <span class="muted">round @step.Number</span>
+                }
+                <time class="muted" datetime="@step.CompletedAt.ToString("O")">@step.CompletedAt.ToLocalTime().ToString("HH:mm:ss")</time>
+            </summary>
+            <h4>Handed on</h4>
+            <pre>@step.HandOver</pre>
+            <details>
+                <summary>Was given (@Size(step.Briefing))</summary>
+                <pre>@step.Briefing</pre>
+            </details>
+            <details>
+                <summary>Whole answer (@Size(step.Answer))</summary>
+                <pre>@step.Answer</pre>
+            </details>
+        </details>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public RunDto Run { get; set; } = null!;
+
+    private IReadOnlyList<RunStepDto>? _steps;
+    private string? _error;
+    private (Guid Run, int Done) _shown;
+
+    private Dictionary<string, string> Titles => Run.Graph.Nodes.ToDictionary(n => n.Id, n => n.Title);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var now = (Run.Id, Run.Events.Count(e => e.Type == "NodeCompleted"));
+        if (now == _shown)
+        {
+            return;
+        }
+
+        _shown = now;
+        try
+        {
+            _steps = await Api.ListRunStepsAsync(Run.TaskId, Run.Id);
+            _error = null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _error = "The context could not be loaded; the API did not answer.";
+        }
+    }
+
+    private static string Size(string text) => text.Length < 1000 ? $"{text.Length} characters" : $"{text.Length / 1000.0:0.#} thousand characters";
+}

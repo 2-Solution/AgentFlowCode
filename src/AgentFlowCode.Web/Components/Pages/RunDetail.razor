@@ -61,7 +61,12 @@ else
                     {
                         <button type="button" class="primary" @onclick="() => ShowDetails(approval.Id)">Review @approval.Title</button>
                     }
-                    <button type="button" class="@(IsOver ? "primary" : "")" @onclick="StartNewRunAsync" disabled="@_starting">Start new run</button>
+                    @if (_run.State == "Failed")
+                    {
+                        <button type="button" class="primary" @onclick="ResumeAsync" disabled="@_starting"
+                                title="Repeats the failed step; finished steps are kept">Repeat failed step</button>
+                    }
+                    <button type="button" class="@(_run.State == "Completed" ? "primary" : "")" @onclick="StartNewRunAsync" disabled="@_starting">Start new run</button>
                 </div>
             </header>
 
@@ -381,6 +386,24 @@ else
 
         _selected = null;
         await RefreshAsync();
+    }
+
+    private async Task ResumeAsync()
+    {
+        _starting = true;
+        try
+        {
+            _answerError = await Api.ResumeRunAsync(TaskId, _run!.Id);
+            await RefreshAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _answerError = "The run could not go on; the API did not answer.";
+        }
+        finally
+        {
+            _starting = false;
+        }
     }
 
     private async Task StartNewRunAsync()

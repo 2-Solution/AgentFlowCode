@@ -43,6 +43,7 @@ gets one; cross-reference them instead of repeating.
 | [0036](0036-designer-selection-and-space.md) | Workflow designer: selection, standard zoom and use of the window (issues #31, #32, #33) |
 | [0037](0037-step-catalog.md) | One catalog of step types: palette, icons, sensible next steps (issue #34) |
 | [0038](0038-agent-container.md) | Coding agents run in a container of their own, sign-in by command (issue #29) |
+| [0039](0039-run-journal.md) | A journal of steps: runs survive a restart, their context can be read (issues #30, #38) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

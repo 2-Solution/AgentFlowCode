@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 /// 0033): the specialist who did the work says what the next ones must know.
 /// It costs no extra model call.
 /// </summary>
-internal static partial class Handoff
+public static partial class Handoff
 {
     public const int MaxLength = 4000;
 

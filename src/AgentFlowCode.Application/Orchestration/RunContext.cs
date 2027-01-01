@@ -33,6 +33,24 @@ internal sealed class RunContext
     /// <summary>The questions of the current request that have their answer.</summary>
     public List<Domain.AgentQuestion> Answered { get; } = [];
 
+    /// <summary>Starts and ends of steps that are known already and only played again (ADR 0039).</summary>
+    public Dictionary<(string NodeId, string Type), int> Replayed { get; } = [];
+
+    /// <summary>Questions of a resumed run, in the order they were asked.</summary>
+    public System.Collections.Immutable.ImmutableList<Domain.AgentQuestion> KnownQuestions { get; set; } = [];
+
+    /// <summary>Takes one known event of a step; false when this one is new.</summary>
+    public bool TakeReplayed(string nodeId, string type)
+    {
+        if (this.Replayed.GetValueOrDefault((nodeId, type)) is var left && left <= 0)
+        {
+            return false;
+        }
+
+        this.Replayed[(nodeId, type)] = left - 1;
+        return true;
+    }
+
     /// <summary>Serializes state mutations of the run aggregate.</summary>
     public SemaphoreSlim Lock { get; } = new(1, 1);
 

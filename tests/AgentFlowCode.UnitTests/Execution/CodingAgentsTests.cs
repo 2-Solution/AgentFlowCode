@@ -197,6 +197,22 @@ public sealed class CodingAgentsTests : IDisposable
         this.Git("worktree", "list").Trim().Split('\n').Length.ShouldBe(1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Worktree_IsFoundAgainAfterARestart(bool clone)
+    {
+        var run = new RunRepository(Guid.NewGuid(), this.Repo, "main");
+        var before = await this.Agents("copilot", "echo done", clone).OpenWorktreeAsync(run, this.token);
+        File.WriteAllText(Path.Combine(before.Path, "half.py"), "half\n");
+        this.Git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "later");
+
+        var after = await this.Agents("copilot", "echo done", clone).OpenWorktreeAsync(run, this.token);
+
+        after.ShouldBe(before);
+        File.Exists(Path.Combine(after.Path, "half.py")).ShouldBeTrue();
+    }
+
     [Fact]
     public void MissingContainer_SaysSo()
     {

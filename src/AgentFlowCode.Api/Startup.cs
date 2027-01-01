@@ -54,7 +54,9 @@ public sealed class Startup(IConfiguration configuration)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<IMafWorkflowFactory, MafWorkflowFactory>();
         services.AddSingleton<WorkflowLoader>();
-        services.AddSingleton<IOrchestrationService, OrchestrationService>();
+        services.AddSingleton<OrchestrationService>();
+        services.AddSingleton<IOrchestrationService>(provider => provider.GetRequiredService<OrchestrationService>());
+        services.AddHostedService<RunRecovery>();
         services.AddSingleton<IRunEventBroadcaster, SignalRunEventBroadcaster>();
 
         // Catalog stores (EF Core, ADR 0011).

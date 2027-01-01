@@ -53,6 +53,29 @@ public sealed class InMemoryRunPersistence : IRunPersistence
             .OrderByDescending(r => r.StartedAt)
             .FirstOrDefault());
 
+    private readonly List<RunStep> steps = [];
+
+    public Task<IReadOnlyList<Guid>> ListOpenRunsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([.. this.runs.Values.Where(r => r.State is not (RunState.Completed or RunState.Failed)).Select(r => r.Id)]);
+
+    public Task AddStepAsync(RunStep step, CancellationToken cancellationToken = default)
+    {
+        lock (this.steps)
+        {
+            this.steps.Add(step);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<RunStep>> ListStepsAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        lock (this.steps)
+        {
+            return Task.FromResult<IReadOnlyList<RunStep>>([.. this.steps.Where(s => s.RunId == runId)]);
+        }
+    }
+
     public Task SaveRunAsync(WorkflowRun run, CancellationToken cancellationToken = default)
     {
         if (!this.runs.TryGetValue(run.Id, out _))

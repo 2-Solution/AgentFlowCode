@@ -412,6 +412,45 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.ToTable("run_events", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.RunStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Briefing")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId", "NodeId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("run_steps", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.TaskItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -541,6 +580,10 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.Property<Guid>("TaskId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("WorkflowYaml")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TaskId");
@@ -627,6 +670,15 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                 {
                     b.HasOne("AgentFlowCode.Domain.WorkflowRun", null)
                         .WithMany("Events")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.RunStep", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.WorkflowRun", null)
+                        .WithMany()
                         .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

@@ -110,6 +110,18 @@ public sealed record QuestionDto(
     public bool AcceptsFreeText => this.Choices.Count == 0 || this.AllowsFreeText;
 }
 
+/// <summary>What a step was given and what it answered (ADR 0039).</summary>
+/// <param name="HandOver">The part of the answer meant for the next steps.</param>
+public sealed record RunStepDto(
+    Guid Id,
+    string NodeId,
+    int Number,
+    string Briefing,
+    string Answer,
+    string HandOver,
+    DateTimeOffset StartedAt,
+    DateTimeOffset CompletedAt);
+
 public sealed record RunEventDto(
     Guid Id,
     string? NodeId,

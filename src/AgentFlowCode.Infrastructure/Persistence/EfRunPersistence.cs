@@ -164,6 +164,30 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> ListOpenRunsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var open = await db.WorkflowRuns
+            .Where(r => r.State != RunState.Completed && r.State != RunState.Failed)
+            .Select(r => new { r.Id, r.StartedAt })
+            .ToListAsync(cancellationToken);
+        return [.. open.OrderBy(r => r.StartedAt).Select(r => r.Id)];
+    }
+
+    public async Task AddStepAsync(RunStep step, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.RunSteps.Add(step);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RunStep>> ListStepsAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var steps = await db.RunSteps.AsNoTracking().Where(s => s.RunId == runId).ToListAsync(cancellationToken);
+        return [.. steps.OrderBy(s => s.CompletedAt)];
+    }
+
     private static IQueryable<WorkflowRun> IncludeChildren(IQueryable<WorkflowRun> query) =>
         query
             .Include(r => r.NodeRuns)

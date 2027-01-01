@@ -24,19 +24,20 @@ internal sealed class CodingAgentExecutor(
         var worktree = await agents.OpenWorktreeAsync(repository, cancellationToken);
         var before = await agents.ChangesAsync(worktree, cancellationToken);
 
-        var answer = await agents.RunAsync(
-            new CodingStep(harness, worktree, this.Prompt(message, worktree, before), this.MayWrite, this.MayUseShell), cancellationToken);
+        var prompt = this.Prompt(message, worktree, before);
+        var answer = await dossier.RunStepAsync(this.Id, prompt, () => this.WorkAsync(worktree, prompt, cancellationToken));
+        return AgentAnswer.Read(this.Id, answer, message, proposesChoices, reviews, role, dossier);
+    }
 
-        if (this.MayWrite)
+    private async Task<string> WorkAsync(RunWorktree worktree, string prompt, CancellationToken cancellationToken)
+    {
+        var answer = await agents.RunAsync(new CodingStep(harness, worktree, prompt, this.MayWrite, this.MayUseShell), cancellationToken);
+        if (this.MayWrite && (await agents.CheckpointAsync(worktree, $"Checkpoint of {this.Id}", cancellationToken)).Length == 0)
         {
-            var changes = await agents.CheckpointAsync(worktree, $"Checkpoint of {this.Id}", cancellationToken);
-            if (changes.Length == 0)
-            {
-                throw new InvalidOperationException($"Node '{this.Id}' finished without changing a file; there is nothing to review.");
-            }
+            throw new InvalidOperationException($"Node '{this.Id}' finished without changing a file; there is nothing to review.");
         }
 
-        return AgentAnswer.Read(this.Id, answer, message, proposesChoices, reviews, role, dossier);
+        return answer;
     }
 
     private string Prompt(FlowMessage message, RunWorktree worktree, string changes)

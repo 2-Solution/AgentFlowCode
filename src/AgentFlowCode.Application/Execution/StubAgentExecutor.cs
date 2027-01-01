@@ -41,11 +41,6 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
     public override async ValueTask<FlowMessage> HandleAsync(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        if (this.options.Delay > TimeSpan.Zero)
-        {
-            await Task.Delay(this.options.Delay, cancellationToken);
-        }
-
         // The end of the input holds the latest answer; a stub quotes what it
         // got, so an uncapped quote would grow with every step of the run.
         var quoted = message.Content.Length <= MaxQuote ? message.Content : "…" + message.Content[^MaxQuote..];
@@ -65,6 +60,13 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
             content += $"\n\n{new ReviewVerdict(this.round <= this.options.BlockingReviewRounds ? [StubFinding] : []).ToBlock()}";
         }
 
+        async Task<string> Work()
+        {
+            await Task.Delay(this.options.Delay, cancellationToken);
+            return content;
+        }
+
+        content = this.dossier is null ? await Work() : await this.dossier.RunStepAsync(NodeId, this.dossier.BriefFor(NodeId, message), Work);
         return AgentAnswer.Read(NodeId, content, message, this.proposesChoices, this.reviews, this.role, this.dossier);
     }
 

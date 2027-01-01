@@ -432,6 +432,23 @@ public sealed class ApiClient(HttpClient http)
         return await response.Content.ReadFromJsonAsync<RunDto>(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<RunStepDto>> ListRunStepsAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<RunStepDto>>($"api/tasks/{taskId}/runs/{runId}/steps", cancellationToken) ?? [];
+
+    /// <summary>Repeats the failed step; returns the reason when that is not possible.</summary>
+    public async Task<string?> ResumeRunAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsync($"api/tasks/{taskId}/runs/{runId}/resume", content: null, cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>(cancellationToken);
+            return problem?.Errors.FirstOrDefault() ?? "The run cannot go on.";
+        }
+
+        response.EnsureSuccessStatusCode();
+        return null;
+    }
+
     public async Task<RunStartedResponse> StartRunAsync(Guid taskId, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsync($"api/tasks/{taskId}/runs", content: null, cancellationToken);

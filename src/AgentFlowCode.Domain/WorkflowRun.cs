@@ -9,6 +9,9 @@ public sealed class WorkflowRun
 
     public Guid TaskId { get; set; }
 
+    /// <summary>The workflow as it was when the run began; empty for runs from before ADR 0039.</summary>
+    public string WorkflowYaml { get; set; } = string.Empty;
+
     public RunState State { get; set; } = RunState.Pending;
 
     /// <summary>Node the run is currently waiting on or executing, if any.</summary>

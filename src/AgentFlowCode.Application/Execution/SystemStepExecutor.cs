@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Application.Execution;
 
+using System.Text.Json;
 using AgentFlowCode.Application.WorkflowModeling;
 using Microsoft.Agents.AI.Workflows;
 
@@ -23,6 +24,31 @@ internal sealed class SystemStepExecutor(
     public override async ValueTask<FlowMessage> HandleAsync(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
+        var briefing = $"run: {spec.Operation}\n{string.Join('\n', spec.Commands)}".TrimEnd();
+        var outcome = JsonSerializer.Deserialize<Outcome>(await dossier.RunStepAsync(
+            this.Id, briefing, async () => JsonSerializer.Serialize(await this.WorkAsync(cancellationToken))))!;
+
+        // Set here, not in the work: a step from the journal has them, too.
+        dossier.CheckedCommit = outcome.CheckedCommit ?? dossier.CheckedCommit;
+        dossier.PullRequest = outcome.PullRequest ?? dossier.PullRequest;
+        if (!outcome.Failed)
+        {
+            return new FlowMessage(this.Id, outcome.Text) { Decision = FindingsDecision.Continue };
+        }
+
+        this.failures++;
+        return new FlowMessage(this.Id, $"{outcome.Text} Fix the cause (round {this.failures} of {spec.MaxLoops}).\n\n{outcome.Output}")
+        {
+            Decision = FindingsDecision.Loop,
+            IsFollowUp = true,
+        };
+    }
+
+    /// <summary>What a step ended with, as the journal keeps it.</summary>
+    private sealed record Outcome(string Text, string? Output = null, bool Failed = false, string? CheckedCommit = null, PullRequest? PullRequest = null);
+
+    private async Task<Outcome> WorkAsync(CancellationToken cancellationToken)
+    {
         var repository = dossier.Repository
             ?? throw new InvalidOperationException($"Step '{this.Id}' needs a repository: add a local git repository to the project of the task.");
         var worktree = await agents.OpenWorktreeAsync(repository, cancellationToken);
@@ -37,8 +63,7 @@ internal sealed class SystemStepExecutor(
                     return this.Failed($"The checks failed for {Short(commit)}.", result.Output);
                 }
 
-                dossier.CheckedCommit = commit;
-                return this.Done($"The checks passed for {Short(commit)}.");
+                return new Outcome($"The checks passed for {Short(commit)}.", CheckedCommit: commit);
 
             case SystemOperation.OpenPullRequest:
                 if (commit == worktree.BaseCommit)
@@ -47,14 +72,14 @@ internal sealed class SystemStepExecutor(
                 }
 
                 var (title, body) = dossier.PullRequestText();
-                dossier.PullRequest = await pullRequests.OpenAsync(repository, worktree, title, body, cancellationToken);
-                return this.Done($"Pull request for {Short(commit)}: {dossier.PullRequest.Url}");
+                var opened = await pullRequests.OpenAsync(repository, worktree, title, body, cancellationToken);
+                return new Outcome($"Pull request for {Short(commit)}: {opened.Url}", PullRequest: opened);
 
             case SystemOperation.AwaitChecks:
                 var report = await this.AwaitChecksAsync(repository, commit, cancellationToken);
                 return report.State == CheckState.Failed
                     ? this.Failed($"Checks of the pull request failed for {Short(commit)}.", report.Details)
-                    : this.Done(report.State == CheckState.None
+                    : new Outcome(report.State == CheckState.None
                         ? $"The code host has no checks for {Short(commit)}."
                         : $"All checks of the pull request passed for {Short(commit)}.");
 
@@ -74,7 +99,7 @@ internal sealed class SystemStepExecutor(
                 }
 
                 await pullRequests.MergeAsync(repository, this.PullRequest, commit, cancellationToken);
-                return this.Done($"Merged {Short(commit)}: {this.PullRequest.Url}");
+                return new Outcome($"Merged {Short(commit)}: {this.PullRequest.Url}");
         }
     }
 
@@ -102,22 +127,10 @@ internal sealed class SystemStepExecutor(
         }
     }
 
-    private FlowMessage Done(string text) => new(this.Id, text) { Decision = FindingsDecision.Continue };
-
-    private FlowMessage Failed(string summary, string output)
-    {
-        this.failures++;
-        if (spec.OnFailure is null || this.failures > spec.MaxLoops)
-        {
-            throw new InvalidOperationException($"{summary} {output}".Trim());
-        }
-
-        return new FlowMessage(this.Id, $"{summary} Fix the cause (round {this.failures} of {spec.MaxLoops}).\n\n{output}")
-        {
-            Decision = FindingsDecision.Loop,
-            IsFollowUp = true,
-        };
-    }
+    private Outcome Failed(string summary, string output) =>
+        spec.OnFailure is null || this.failures >= spec.MaxLoops
+            ? throw new InvalidOperationException($"{summary} {output}".Trim())
+            : new Outcome(summary, output, Failed: true);
 
     private static string Short(string commit) => commit.Length > 10 ? commit[..10] : commit;
 }

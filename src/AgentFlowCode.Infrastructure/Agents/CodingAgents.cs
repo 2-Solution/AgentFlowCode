@@ -51,7 +51,20 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
             var name = repository.RunId.ToString("N")[..12];
             var path = Path.Combine(this.options.WorktreeRoot, name);
             Directory.CreateDirectory(this.options.WorktreeRoot);
+            if (Directory.Exists(path))
+            {
+                // The run goes on after a restart. What an interrupted step left
+                // behind stays; the step that is repeated finds it.
+                var common = (await GitAsync(source, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim();
+                return this.worktrees[repository.RunId] = new RunWorktree(
+                    path, $"agentflow/{name}", (await GitAsync(source, cancellationToken, "rev-parse", "--verify", $"refs/agentflow-base/{name}")).Trim(), baseBranch)
+                {
+                    GitDirectory = Path.Combine(common, "worktrees", name),
+                };
+            }
+
             await GitAsync(source, cancellationToken, "worktree", "add", "-b", $"agentflow/{name}", path, commit);
+            await GitAsync(source, cancellationToken, "update-ref", $"refs/agentflow-base/{name}", commit);
             return this.worktrees[repository.RunId] = new RunWorktree(path, $"agentflow/{name}", commit, baseBranch)
             {
                 // Asked before an agent can touch the link in the worktree.

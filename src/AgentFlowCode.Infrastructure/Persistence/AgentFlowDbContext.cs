@@ -29,6 +29,8 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
 
     public DbSet<AgentQuestion> AgentQuestions => this.Set<AgentQuestion>();
 
+    public DbSet<RunStep> RunSteps => this.Set<RunStep>();
+
     public DbSet<RunEvent> RunEvents => this.Set<RunEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -228,6 +230,15 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(q => q.Mode).HasConversion<string>().HasMaxLength(16);
             entity.Property(q => q.Answer).HasMaxLength(4000);
             entity.Property(q => q.RecommendedChoice).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<RunStep>(entity =>
+        {
+            entity.ToTable("run_steps");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.NodeId).HasMaxLength(200).IsRequired();
+            entity.HasOne<WorkflowRun>().WithMany().HasForeignKey(s => s.RunId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => new { s.RunId, s.NodeId, s.Number }).IsUnique();
         });
 
         modelBuilder.Entity<RunEvent>(entity =>

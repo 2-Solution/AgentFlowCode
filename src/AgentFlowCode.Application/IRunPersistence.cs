@@ -32,4 +32,13 @@ public interface IRunPersistence
 
     /// <summary>Persists changes of the run aggregate (state, node runs, questions, events).</summary>
     Task SaveRunAsync(WorkflowRun run, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs that have not ended, oldest first.</summary>
+    Task<IReadOnlyList<Guid>> ListOpenRunsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Keeps a finished step of a run (ADR 0039).</summary>
+    Task AddStepAsync(RunStep step, CancellationToken cancellationToken = default);
+
+    /// <summary>The finished steps of a run in the order they ended.</summary>
+    Task<IReadOnlyList<RunStep>> ListStepsAsync(Guid runId, CancellationToken cancellationToken = default);
 }

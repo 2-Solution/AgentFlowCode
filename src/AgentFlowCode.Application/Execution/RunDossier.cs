@@ -15,6 +15,13 @@ public sealed class RunDossier(string title, string description)
     /// <summary>The repository coding agents work on, if the project has one (ADR 0034).</summary>
     public RunRepository? Repository { get; init; }
 
+    /// <summary>The finished steps of the run; null where nothing is kept (ADR 0039).</summary>
+    public RunJournal? Journal { get; set; }
+
+    /// <summary>Does the work of a step, or takes its answer from the journal.</summary>
+    public Task<string> RunStepAsync(string nodeId, string briefing, Func<Task<string>> work) =>
+        this.Journal?.RunAsync(nodeId, briefing, work) ?? work();
+
     /// <summary>The commit whose commands passed in a check step of this run (ADR 0035).</summary>
     public string? CheckedCommit { get; set; }
 
