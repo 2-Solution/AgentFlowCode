@@ -63,6 +63,7 @@ body:has(.talk, .ops, .sign-in-page) { font-family: "Inter Variable", Inter, sys
 .chat { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; min-height: 0; }
 .chat-lines { display: flex; flex-direction: column; gap: 20px; padding-bottom: 32px; }
 .chat-end { margin-top: -20px; }
+.chat-new { display: none; position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); min-height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: #101008; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; } .chat[data-news] .chat-new { display: block; }
 .chat-head { display: flex; align-items: center; gap: 4px; min-height: 40px; }
 .chat-who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; } .chat-who strong { font-size: 15px; } .chat-who span { font-size: 13px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-tool { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--text-muted); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }

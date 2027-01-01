@@ -95,6 +95,7 @@
     </div>
 
     <form class="talk-compose" @onsubmit="SubmitAsync">
+        <button type="button" class="chat-new" data-nav="talk-end">New message</button>
         <textarea data-send aria-label="@Invitation" placeholder="@Invitation" rows="2" maxlength="8000" @bind="_text" @bind:event="oninput"></textarea>
         <div>
             @if (Projects.Count > 1)
@@ -127,6 +128,7 @@
     private long _asked;
     private long _seen = -1;
     private bool _scroll;
+    private bool _opens;
     private bool _expects;
     private string? _page;
     private bool _busy;
@@ -180,7 +182,9 @@
             _scroll = false;
             try
             {
-                await Js.InvokeVoidAsync("agentFlowTalk.toEnd", _end);
+                var opens = _opens;
+                _opens = false;
+                await Js.InvokeVoidAsync("agentFlowTalk.toEnd", _end, opens, _talk?.Messages.LastOrDefault()?.FromPerson == true);
                 if (_page is { } page)
                 {
                     _page = null;
@@ -227,8 +231,8 @@
                 _answers.Clear();
             }
 
-            // On the start page an old talk must not push what waits out of sight.
-            _scroll = (_seen >= 0 || !OnStartPage) && (last?.Id ?? 0) != _seen && last is not null;
+            _opens |= _seen < 0;
+            _scroll |= last is not null && last.Id != _seen;
             if (_expects && last is { FromPerson: false } && last.Id != _seen)
             {
                 // Only where the person talks: the same talk in another window leaves its page alone. Nor is a half-written text lost.
