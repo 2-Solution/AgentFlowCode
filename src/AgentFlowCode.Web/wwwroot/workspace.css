@@ -91,7 +91,7 @@ body:has(.talk, .ops) { font-family: "Inter Variable", Inter, system-ui, sans-se
 .af-dock { display: none; position: fixed; z-index: 38; inset: 0 auto 0 0; width: min(400px, 100vw); box-sizing: border-box; flex-direction: column; background: var(--bg); border-right: 1px solid var(--border); box-shadow: 0 0 40px var(--overlay); font-size: 14px; }
 @media (min-width: 768px) { .af-dock { left: 72px; } }
 html.af-talk-open .af-dock { display: flex; }
-.af-shell[data-moving] { overflow-x: clip; } .af-shell[data-moving] .af-main { background: var(--bg); position: relative; z-index: 1; } @media (min-width: 768px) { .af-sidebar { z-index: 2; } }
+.af-shell[data-moving] { overflow-x: clip; } .af-shell[data-moving] .af-sidebar { transition: none; } .af-shell[data-moving] .af-main { background: var(--bg); position: relative; z-index: 1; } @media (min-width: 768px) { .af-sidebar { z-index: 2; } }
 html.af-talk-beside .af-dock { position: sticky; top: 0; left: auto; z-index: 1; flex: none; width: 400px; height: 100vh; height: 100dvh; box-shadow: none; }
 .af-page-bar { display: none; position: sticky; top: 0; z-index: 25; align-items: center; height: 44px; padding: 0 calc(var(--space-6) - 8px); background: var(--bg); }
 html.af-talk-beside .af-page-bar { display: flex; } html.af-talk-beside .af-container { padding-top: 0; }
@@ -233,6 +233,7 @@ html.af-talk-beside .af-main { --page-bar: 44px; } html.af-talk-beside .af-main:
 
 /* ------------------------------------------------ menu: the project, and what is set up */
 .af-nav-head { margin: 14px 0 2px; padding: 14px var(--space-3) 2px; border-top: 1px solid var(--border); font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+.af-nav > a[title=Settings] { margin-top: 14px; } .af-nav > a[title^="Back to"] { color: var(--text); font-weight: 600; }
 .af-project { margin: 10px 0 4px; }
 .af-project summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; } .af-project summary::-webkit-details-marker { display: none; }
 .af-project summary:hover, .af-project[open] summary { background: var(--surface-raised); } .af-project summary .af-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .af-project summary svg { flex: none !important; }

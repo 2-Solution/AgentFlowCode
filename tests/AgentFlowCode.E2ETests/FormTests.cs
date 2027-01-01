@@ -60,8 +60,9 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         await Expect(page.Locator(".side")).ToHaveCountAsync(0);
         await Expect(page.Locator(".backlog-items-block")).ToContainTextAsync("Show opening hours");
 
-        await page.ClickAsync(".af-nav a[title='Project settings']");
+        await page.ClickAsync(".af-nav a[title=Settings]");
         await page.Locator("#project-workflow").SelectOptionAsync(new SelectOptionValue { Label = "AgentFlow default workflow" });
+        await page.ClickAsync(".af-nav a[title^='Back to']");
         await page.ClickAsync(".af-nav a[title=Runs]");
         await page.GetByRole(AriaRole.Button, new() { Name = "New run" }).ClickAsync();
         await Expect(page.Locator("#task-project option:checked")).ToHaveTextAsync(name); // The project of the menu.

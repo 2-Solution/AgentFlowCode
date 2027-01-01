@@ -66,11 +66,11 @@
     let leaving = null, running = [];
     const part = name => document.querySelector(name);
     const moved = x => ({ transform: `translateX(${x}px)` });
-    const glide = (element, from, to = { transform: 'none' }, stay = false) => {
+    const glide = (element, from, to = { transform: 'none' }, stay = false, duration = MS) => {
         if (!element) {
             return Promise.resolve();
         }
-        const way = element.animate([from, to], { duration: MS, easing: 'cubic-bezier(.22, .8, .24, 1)', fill: stay ? 'forwards' : 'none' });
+        const way = element.animate([from, to], { duration, easing: 'cubic-bezier(.22, .8, .24, 1)', fill: stay ? 'forwards' : 'none' });
         running.push(way);
         return way.finished.catch(() => { });
     };
@@ -81,8 +81,17 @@
         leaving = null;
         part('.af-shell')?.removeAttribute('data-moving');
     };
+    const middle = box => box.left + box.width / 2;
+    // The menu gets its new width at once as well; what it gained comes into sight while the rest moves.
+    const widen = change => {
+        const menu = part('.af-sidebar'), was = menu.getBoundingClientRect().width;
+        part('.af-shell')?.setAttribute('data-moving', '');
+        change();
+        const more = menu.getBoundingClientRect().width - was;
+        return more > 1 ? glide(menu, { clipPath: `inset(0 ${more}px 0 0)` }, { clipPath: 'inset(0)' }) : Promise.resolve();
+    };
     // change: shows or hides the talk, or has put another page in its place already.
-    // arrives: null when the page stays, 'start' when it came from the start page, else 'page'.
+    // arrives: null when the page stays, 'start' when the talk of the start page brought it, else 'page'.
     const move = (change, arrives = null) => {
         if (calm()) {
             return change();
@@ -92,10 +101,8 @@
         const was = dock?.getBoundingClientRect(), left = page?.getBoundingClientRect().left;
         const before = was?.width > 0;
         leaving = before ? () => { } : null; // What is said stays in sight until the talk is gone.
-        change();
+        const all = [widen(change)];
         const now = dock?.getBoundingClientRect();
-        part('.af-shell')?.setAttribute('data-moving', '');
-        const all = [];
         if (!before && now?.width > 0) {
             // From the start page it comes from the middle, where the talk just was.
             const from = arrives === 'start' ? (innerWidth + now.left) / 2 - now.width / 2 - now.left : -now.width;
@@ -113,7 +120,7 @@
         if (arrives === 'start') {
             all.push(glide(page, { ...moved(innerWidth - page.getBoundingClientRect().left), opacity: .5 }));
         } else if (arrives && before === now?.width > 0) {
-            all.push(glide(page, { ...moved(24), opacity: 0 }));
+            all.push(glide(page, { opacity: 0 }, { opacity: 1 }, false, 160)); // Chosen in the menu: it is just there.
         } else if (Math.abs(left - page.getBoundingClientRect().left) > 1) {
             all.push(glide(page, moved(left - page.getBoundingClientRect().left)));
         }
@@ -127,16 +134,13 @@
     };
     // Called once the next page stands there.
     const arrive = () => {
+        apply(); // The next page came without the classes; what is measured is how it stood.
         const from = path;
-        path = location.pathname;
-        rest();
-        if (path === '/') {
-            over = false;
-            apply();
-            if (!calm()) {
-                glide(part('.talk'), { opacity: 0 }, { opacity: 1 }).then(rest);
-            }
+        if (location.pathname === '/') {
+            settle();
         } else {
+            path = location.pathname;
+            rest();
             const alone = straight, here = path;
             path = from; // What is measured first is how it stood.
             move(() => {
@@ -146,24 +150,56 @@
                     keep(!alone);
                 }
                 apply();
-            }, from === '/' ? 'start' : 'page');
+            }, from === '/' && !alone ? 'start' : 'page');
         }
         straight = false;
     };
-    // The page leaves to the right, and the talk goes to the middle, where the start page has it.
-    const close = async () => {
+    // The start page stands there. A talk that was beside the page goes to the middle and turns into it on the way.
+    const settle = async () => {
+        const dock = part('.af-dock'), at = dock?.getBoundingClientRect(), page = part('.af-main');
+        const mine = running;
+        const show = () => {
+            path = '/';
+            over = false;
+            apply();
+        };
+        if (calm() || !at?.width) {
+            rest();
+            show();
+            if (!calm()) {
+                glide(page, { opacity: 0 }, { opacity: 1 }, false, 160).then(rest);
+            }
+            return;
+        }
+        // It stays where it is until the other one has something to show.
+        page.style.opacity = 0;
+        for (const until = performance.now() + 1500; part('.talk.is-unknown') && performance.now() < until;) {
+            await new Promise(requestAnimationFrame);
+        }
+        page.style.opacity = '';
+        if (mine !== running || location.pathname !== '/') {
+            return; // Something else was asked for meanwhile.
+        }
+        rest();
+        dock.style.cssText = `display:flex;position:fixed;top:0;bottom:0;left:${at.left}px;width:${at.width}px;z-index:1;pointer-events:none`;
+        leaving = () => dock.style.cssText = '';
+        const all = [widen(show)];
+        const by = middle(part('.talk').getBoundingClientRect()) - middle(at), its = running;
+        all.push(
+            glide(dock, { transform: 'none', opacity: 1 }, { ...moved(by), opacity: 0 }, true),
+            glide(page, { ...moved(-by), opacity: 0 }, { transform: 'none', opacity: 1 }));
+        Promise.all(all).then(() => {
+            if (its === running) {
+                rest();
+                tell();
+            }
+        });
+    };
+    // The page goes at once; the talk follows when the start page is there.
+    const close = () => {
         if (!calm()) {
             rest();
-            const dock = part('.af-dock'), at = dock.getBoundingClientRect();
-            part('.af-shell')?.setAttribute('data-moving', '');
-            const mine = running;
-            await Promise.all([
-                glide(part('.af-main'), { transform: 'none' }, { ...moved(innerWidth - at.right), opacity: 0 }, true),
-                glide(dock, { transform: 'none' }, moved((innerWidth + at.left) / 2 - at.width / 2 - at.left), true),
-            ]);
-            if (mine !== running) {
-                return; // Something else was asked for meanwhile.
-            }
+            glide(part('.af-main'), { opacity: 1 }, { opacity: 0 }, true, 160);
         }
         go('/');
     };

@@ -3,31 +3,42 @@
 @inject ApiClient Api
 @inject NavigationManager Navigation
 @* The menu: what is worked with, in the chosen project, and set apart what is set up (issue #60).
-   Rendered statically like its layout. The project is the one of the address, else the last one. *@
+   The settings have a menu of their own in its place (issue #71). Rendered statically like its layout. The project is the one of the address, else the last one. *@
 <nav class="af-nav" aria-label="Main navigation">
-    @Entry("", "Start", "M3 4.5h12v8H8l-3 2.5v-2.5H3z", true)
-    @if (_project is { } project)
+    @if (_settings)
     {
-        <details class="af-project">
-            <summary title="Choose the project, now @project.Name"><span class="af-project-mark" aria-hidden="true">@char.ToUpperInvariant(project.Name.Trim().Append('?').First())</span><span class="af-nav-label">@project.Name</span><svg class="af-nav-label" viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M5 7.500l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
-            <div class="af-projects">
-                @foreach (var other in _projects) { <a href="@($"projects/{other.Id}{_section}")" aria-current="@(other.Id == project.Id ? "true" : null)">@other.Name</a> }
-                <a class="af-projects-all" href="projects">All projects</a>
-                <a href="tasks">Runs of all projects</a>
-            </div>
-        </details>
-        @Entry($"projects/{project.Id}", "Overview", "M3 3h5v6H3zM10 3h5v3.5h-5zM10 8.500h5v6.500h-5zM3 11h5v4H3z", true)
-        @Entry($"projects/{project.Id}/backlog", "Backlog", "M6.500 4.500H15M6.500 9H15M6.500 13.500H15M3 4.500h.5M3 9h.5M3 13.500h.5")
-        @Entry($"projects/{project.Id}/repositories", "Repositories", "M5 5.500v7M5 5.500a1.500 1.500 0 1 0-.01 0M5 15.500a1.500 1.500 0 1 0-.01 0M13 7.500a1.500 1.500 0 1 0-.01 0M13 7.500c0 3-8 1.500-8 5")
-        @Entry($"projects/{project.Id}/runs", "Runs", "M6 3.500l8 5.500-8 5.500z")
-        @Entry($"projects/{project.Id}/stages", "Stages", "M3 12.500h3.500V9H10V5.500h5M12.500 3l2.500 2.500-2.500 2.500")
+        @Entry(_project is null ? "" : $"projects/{_project.Id}", _project is null ? "Back" : $"Back to {_project.Name}", "M15 9H4M8 4.500L3.500 9 8 13.500", true)
+        <h2 class="af-nav-head"><span class="af-nav-label">Settings</span></h2>
+        @if (_project is { } current)
+        {
+            @Entry($"projects/{current.Id}/settings", "Project settings", "M3 5h7M13.500 5H15M3 13h1.500M8 13h7M11.800 3.300v3.400M6.200 11.300v3.400")
+            @Entry($"projects/{current.Id}/stages", "Stages", "M3 12.500h3.500V9H10V5.500h5M12.500 3l2.500 2.500-2.500 2.500")
+        }
+        @Entry("workflows", "Workflows", "M4.5 3a2 2 0 1 0 .01 0M4.5 11a2 2 0 1 0 .01 0M13.5 6.600a2.400 2.400 0 1 0 .01 0M6.300 6.100l5.200 2M6.300 11.900l5.200-2")
+        @Entry("resources", "Resources", "M3 3h7.500v7H3zM4 13h5M6.500 10v3M12.500 6h4v8.500h-4z")
+        @Entry("ai", "AI", "M5.500 6h7a2 2 0 0 1 2 2v4.500a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 3v3M7 10v.5M11 10v.5M1.500 9.500v2M16.500 9.500v2")
     }
-    else if (_loaded) { @Entry("projects", "Create a project", "M9 4v10M4 9h10") }
-    <h2 class="af-nav-head"><span class="af-nav-label">Configuration</span></h2>
-    @if (_project is { } current) { @Entry($"projects/{current.Id}/settings", "Project settings", "M3 5h7M13.500 5H15M3 13h1.500M8 13h7M11.800 3.300v3.400M6.200 11.300v3.400") }
-    @Entry("workflows", "Workflows", "M4.5 3a2 2 0 1 0 .01 0M4.5 11a2 2 0 1 0 .01 0M13.5 6.600a2.400 2.400 0 1 0 .01 0M6.300 6.100l5.200 2M6.300 11.900l5.200-2")
-    @Entry("resources", "Resources", "M3 3h7.500v7H3zM4 13h5M6.500 10v3M12.500 6h4v8.500h-4z")
-    @Entry("ai", "AI", "M5.500 6h7a2 2 0 0 1 2 2v4.500a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 3v3M7 10v.5M11 10v.5M1.500 9.500v2M16.500 9.500v2")
+    else
+    {
+        @Entry("", "Start", "M3 4.5h12v8H8l-3 2.5v-2.5H3z", true)
+        @if (_project is { } project)
+        {
+            <details class="af-project">
+                <summary title="Choose the project, now @project.Name"><span class="af-project-mark" aria-hidden="true">@char.ToUpperInvariant(project.Name.Trim().Append('?').First())</span><span class="af-nav-label">@project.Name</span><svg class="af-nav-label" viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M5 7.500l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
+                <div class="af-projects">
+                    @foreach (var other in _projects) { <a href="@($"projects/{other.Id}{_section}")" aria-current="@(other.Id == project.Id ? "true" : null)">@other.Name</a> }
+                    <a class="af-projects-all" href="projects">All projects</a>
+                    <a href="tasks">Runs of all projects</a>
+                </div>
+            </details>
+            @Entry($"projects/{project.Id}", "Overview", "M3 3h5v6H3zM10 3h5v3.5h-5zM10 8.500h5v6.500h-5zM3 11h5v4H3z", true)
+            @Entry($"projects/{project.Id}/backlog", "Backlog", "M6.500 4.500H15M6.500 9H15M6.500 13.500H15M3 4.500h.5M3 9h.5M3 13.500h.5")
+            @Entry($"projects/{project.Id}/repositories", "Repositories", "M5 5.500v7M5 5.500a1.500 1.500 0 1 0-.01 0M5 15.500a1.500 1.500 0 1 0-.01 0M13 7.500a1.500 1.500 0 1 0-.01 0M13 7.500c0 3-8 1.500-8 5")
+            @Entry($"projects/{project.Id}/runs", "Runs", "M6 3.500l8 5.500-8 5.500z")
+        }
+        else if (_loaded) { @Entry("projects", "Create a project", "M9 4v10M4 9h10") }
+        @Entry(_project is null ? "resources" : $"projects/{_project.Id}/settings", "Settings", "M3 5h7M13.500 5H15M3 13h1.500M8 13h7M11.800 3.300v3.400M6.200 11.300v3.400")
+    }
 </nav>
 
 @code {
@@ -36,7 +47,7 @@
     private IReadOnlyList<ProjectSummaryDto> _projects = [];
     private ProjectSummaryDto? _project;
     private string _section = string.Empty;
-    private bool _loaded;
+    private bool _loaded, _settings;
 
     [CascadingParameter] private HttpContext? Http { get; set; }
 
@@ -51,6 +62,7 @@
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Split('/');
         var id = path is ["projects", var p, ..] && Guid.TryParse(p, out var inPath) ? inPath : (Guid?)null;
         _section = path is ["projects", _, var section] && Sections.Contains(section) ? "/" + section : string.Empty;
+        _settings = path is ["workflows" or "resources" or "ai" or "agents" or "inference-systems", ..] or ["projects", _, "settings" or "stages"];
         Remember(id);
         try
         {
