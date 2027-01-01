@@ -411,7 +411,11 @@ else
                                     <td>
                                         @if (item.TaskId is { } taskId)
                                         {
-                                            <span class="badge @(TaskBadgeClass(item.TaskState))">@TaskBadgeText(item.TaskState)</span>
+                                            <TaskStateBadge Run="item.Run" />
+                                            @if (item.Run is not null)
+                                            {
+                                                <a href="/tasks/@taskId">Open run</a>
+                                            }
                                             @if (item.TaskState == "Created")
                                             {
                                                 <button class="btn btn-small" @onclick="() => StartTaskAsync(taskId)">Start</button>
@@ -683,19 +687,6 @@ else
     }
 
     /// <summary>Status badge for the attached task's state (never color-only).</summary>
-    private static string TaskBadgeClass(string? taskState) => taskState switch
-    {
-        "Started" => "badge-running",
-        _ => "badge-pending",
-    };
-
-    private static string TaskBadgeText(string? taskState) => taskState switch
-    {
-        "Started" => "task started",
-        "Created" => "task created",
-        _ => "task attached",
-    };
-
     /// <summary>
     /// Refreshes the connection states: the items of every backlog (the GET
     /// already reports the source state, so the dots cost nothing extra)

@@ -134,7 +134,8 @@ public sealed class TasksController(
     public async Task<IActionResult> ListTasks(CancellationToken cancellationToken)
     {
         var tasks = await persistence.ListTasksAsync(cancellationToken);
-        return this.Ok(tasks.Select(RunMapper.ToTaskDto).ToList());
+        var progress = await persistence.ListProgressAsync(cancellationToken);
+        return this.Ok(tasks.Select(t => RunMapper.ToTaskDto(t) with { Run = RunMapper.ToDto(progress.GetValueOrDefault(t.Id)) }).ToList());
     }
 
     /// <summary>Get a task.</summary>

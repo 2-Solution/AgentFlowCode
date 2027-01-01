@@ -68,7 +68,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
     private void SetupItemsWithTasks(bool connected, params (string Id, string ExternalId, string Title, string TaskId, string TaskState)[] items)
     {
         var itemJson = string.Join(",", items.Select(item =>
-            $$"""{"id": "{{item.Id}}", "externalId": "{{item.ExternalId}}", "itemTypeName": "Issue", "title": "{{item.Title}}", "description": "d", "createdAt": "2027-01-01T10:00:00Z", "state": "Open", "taskId": {{(item.TaskId == "null" ? "null" : $"\"{item.TaskId}\"")}}, "taskState": {{(item.TaskState == "null" ? "null" : $"\"{item.TaskState}\"")}}}"""));
+            $$"""{"id": "{{item.Id}}", "externalId": "{{item.ExternalId}}", "itemTypeName": "Issue", "title": "{{item.Title}}", "description": "d", "createdAt": "2027-01-01T10:00:00Z", "state": "Open", "taskId": {{(item.TaskId == "null" ? "null" : $"\"{item.TaskId}\"")}}, "taskState": {{(item.TaskState == "null" ? "null" : $"\"{item.TaskState}\"")}}, "run": {{(item.TaskState == "Started" ? "{\"state\":\"WaitingForUser\",\"step\":\"Approval\",\"since\":\"2027-01-01T10:00:00Z\"}" : "null")}}}"""));
         this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/items"] =
             $$"""{"connected": {{(connected ? "true" : "false").ToLowerInvariant()}}, "state": "connected", "items": [{{itemJson}}]}""";
     }
@@ -289,7 +289,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
         var cut = context.Render<ProjectDetail>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
-        cut.Markup.ShouldContain("task created");
+        cut.Markup.ShouldContain("Not started");
         cut.Markup.ShouldNotContain("Create task");
 
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Start").Click();
@@ -310,7 +310,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
         var cut = context.Render<ProjectDetail>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
-        cut.Markup.ShouldContain("task started");
+        cut.Markup.ShouldContain("Waiting for you");
         cut.Markup.ShouldNotContain("Create task");
         cut.FindAll("button").ShouldNotContain(button => button.TextContent.Trim() == "Start");
     }

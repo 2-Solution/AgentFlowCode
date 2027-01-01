@@ -2,6 +2,7 @@ namespace AgentFlowCode.Api.Controllers;
 
 using System.Text.RegularExpressions;
 using AgentFlowCode.Api.Contracts;
+using AgentFlowCode.Application;
 using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.WorkflowDerivation;
 using AgentFlowCode.Application.WorkflowModeling;
@@ -25,6 +26,7 @@ public sealed partial class ProjectsController(
     IWorkflowStore workflowStore,
     IBacklogSourceFactory backlogSources,
     BacklogTaskAutomation taskAutomation,
+    IRunPersistence runs,
     IRepoFileAccess repoFiles,
     RepoWorkflowScanner workflowScanner,
     IWorkflowRefiner workflowRefiner,
@@ -425,10 +427,12 @@ public sealed partial class ProjectsController(
         }
 
         var outcomes = await taskAutomation.SyncAsync(project, backlog, result, cancellationToken);
+        var progress = await runs.ListProgressAsync(cancellationToken);
         var items = outcomes.Select(outcome => CatalogMapper.ToDto(outcome.Item) with
         {
             TaskId = outcome.TaskId,
             TaskState = outcome.TaskState?.ToString(),
+            Run = outcome.TaskId is { } task ? RunMapper.ToDto(progress.GetValueOrDefault(task)) : null,
         }).ToList();
         return this.Ok(new BacklogItemsResponse(result.Connected, result.State, items));
     }

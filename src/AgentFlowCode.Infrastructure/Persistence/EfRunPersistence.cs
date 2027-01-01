@@ -68,6 +68,27 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, TaskProgress>> ListProgressAsync(CancellationToken cancellationToken = default)
+    {
+        // Without outputs and events: this is read again every few seconds.
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var runs = await db.WorkflowRuns.AsNoTracking().Select(r => new WorkflowRun
+        {
+            Id = r.Id, TaskId = r.TaskId, State = r.State, CurrentNodeId = r.CurrentNodeId, StartedAt = r.StartedAt, CompletedAt = r.CompletedAt,
+        }).ToListAsync(cancellationToken);
+        var latest = runs.GroupBy(r => r.TaskId).Select(g => g.MaxBy(r => r.StartedAt)!).ToDictionary(r => r.Id);
+        var open = latest.Values.Where(r => r.State != RunState.Completed).Select(r => r.Id).ToList();
+        foreach (var node in await db.NodeRuns.AsNoTracking().Where(n => open.Contains(n.RunId)).Select(n => new NodeRun
+        {
+            RunId = n.RunId, NodeId = n.NodeId, Title = n.Title, State = n.State, StartedAt = n.StartedAt,
+        }).ToListAsync(cancellationToken))
+        {
+            latest[node.RunId].NodeRuns.Add(node);
+        }
+
+        return latest.Values.ToDictionary(r => r.TaskId, TaskProgress.Of);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(
         IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
     {

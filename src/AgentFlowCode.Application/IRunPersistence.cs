@@ -28,6 +28,9 @@ public interface IRunPersistence
     /// <summary>Returns the most recent run of a task, children included.</summary>
     Task<WorkflowRun?> GetLatestRunAsync(Guid taskId, CancellationToken cancellationToken = default);
 
+    /// <summary>Where the latest run of each task stands; a task without a run is missing.</summary>
+    Task<IReadOnlyDictionary<Guid, TaskProgress>> ListProgressAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Task and state of the latest run of each item that has a task.</summary>
     Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
 
@@ -47,4 +50,24 @@ public interface IRunPersistence
 
     /// <summary>The finished steps of a run in the order they ended.</summary>
     Task<IReadOnlyList<RunStep>> ListStepsAsync(Guid runId, CancellationToken cancellationToken = default);
+}
+
+/// <param name="Step">Titles of the steps that run, wait or failed.</param>
+/// <param name="Since">Start of that step, or the end of the run.</param>
+public sealed record TaskProgress(RunState State, string? Step, DateTimeOffset Since)
+{
+    public static TaskProgress Of(WorkflowRun run)
+    {
+        var failed = run.State == RunState.Failed;
+        var steps = run.NodeRuns.Where(n => failed ? n.State == NodeRunState.Failed : n.State is not (NodeRunState.Pending or NodeRunState.Completed or NodeRunState.Failed)).ToList();
+        if (steps.Count == 0)
+        {
+            steps = [.. run.NodeRuns.Where(n => n.NodeId == run.CurrentNodeId).TakeLast(1)];
+        }
+
+        return new TaskProgress(
+            run.State,
+            run.State == RunState.Completed || steps.Count == 0 ? null : string.Join(", ", steps.Select(n => n.Title).Distinct()),
+            run.CompletedAt ?? steps.Max(n => n.StartedAt) ?? run.StartedAt);
+    }
 }

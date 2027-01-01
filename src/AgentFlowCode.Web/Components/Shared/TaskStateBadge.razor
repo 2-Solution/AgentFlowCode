@@ -1,0 +1,41 @@
+@using AgentFlowCode.Api.Contracts
+@* Where the latest run of a task stands: state, step and since when. *@
+<span class="task-state">
+    <span class="badge @Look.Tone">@Look.Text</span>
+    @if (Run?.Step is { } step && Run.State != "Completed")
+    {
+        <span>@step</span>
+    }
+    @if (Run is not null)
+    {
+        <time class="hint" datetime="@Run.Since.ToString("O")" title="@Run.Since.ToLocalTime().ToString("g")">@Ago(DateTimeOffset.UtcNow - Run.Since)</time>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public TaskRunDto? Run { get; set; }
+
+    private (string Text, string Tone) Look => Run?.State switch
+    {
+        null => ("Not started", "badge-pending"),
+        "Pending" => ("Starting", "badge-pending"),
+        "Running" => ("Running", "badge-running"),
+        "WaitingForUser" => ("Waiting for you", "badge-waiting"),
+        "Paused" => ("Paused", "badge-paused"),
+        "Completed" => ("Completed", "badge-completed"),
+        "Failed" => ("Failed", "badge-failed"),
+        _ => (Run.State, "badge-pending"),
+    };
+
+    private string Ago(TimeSpan time)
+    {
+        var text = time switch
+        {
+            { TotalMinutes: < 1 } => null,
+            { TotalHours: < 1 } => $"{(int)time.TotalMinutes} min",
+            { TotalDays: < 1 } => $"{(int)time.TotalHours} h",
+            _ => $"{(int)time.TotalDays} d",
+        };
+        return text is null ? "just now" : Run!.State is "Completed" or "Failed" ? $"{text} ago" : $"for {text}";
+    }
+}

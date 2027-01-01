@@ -156,7 +156,8 @@ public sealed record BacklogItemDto(
     string? AssignedTo = null,
     Guid? WorkflowId = null,
     IReadOnlyList<Guid>? DependsOn = null,
-    IReadOnlyList<string>? Labels = null);
+    IReadOnlyList<string>? Labels = null,
+    TaskRunDto? Run = null);
 
 public sealed record CreateBacklogItemRequest(string Title, string? Description, string? ItemTypeName = null);
 
