@@ -332,7 +332,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
     [Fact]
     public void ConnectionDot_RendersClassAndTextPerState()
     {
-        using var context = new BunitContext();
+        using var context = NewContext();
 
         var connected = Render(context, "connected");
         connected.ShouldContain("conn-dot-connected");
@@ -405,5 +405,12 @@ public sealed class ProjectDetailComponentTests : IDisposable
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
+    }
+
+    private static BunitContext NewContext()
+    {
+        var context = new BunitContext();
+        CanvasTestInterop.StubViewportMeasurement(context);
+        return context;
     }
 }

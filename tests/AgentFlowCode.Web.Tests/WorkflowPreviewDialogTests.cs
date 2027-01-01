@@ -18,8 +18,7 @@ public sealed class WorkflowPreviewDialogTests
     [Fact]
     public void Render_WithDraft_ShowsGraphReportAndActions()
     {
-        using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        using var context = NewContext();
 
         var adoptCalls = 0;
         var exportCalls = 0;
@@ -33,7 +32,7 @@ public sealed class WorkflowPreviewDialogTests
 
         cut.Markup.ShouldContain("Derived workflow preview");
         cut.FindAll(".flow-node").Count.ShouldBe(2);
-        cut.FindAll("svg .flow-edge").Count.ShouldBe(1);
+        cut.FindAll("g.diagram-link").Count.ShouldBe(1);
         cut.FindAll(".af-table tbody tr").Count.ShouldBe(2);
         cut.Markup.ShouldContain("my-repo/.claude/skills/demo/SKILL.md");
         cut.Markup.ShouldContain("skill");
@@ -53,8 +52,7 @@ public sealed class WorkflowPreviewDialogTests
     [Fact]
     public void Render_WithoutDraft_DisablesActionsAndExplains()
     {
-        using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        using var context = NewContext();
 
         var adoptCalls = 0;
         var cut = context.Render<WorkflowPreviewDialog>(parameters => parameters
@@ -74,7 +72,7 @@ public sealed class WorkflowPreviewDialogTests
     [Fact]
     public void Render_WhileBusy_DisablesAllWorkflowButtons()
     {
-        using var context = new BunitContext();
+        using var context = NewContext();
 
         var cut = context.Render<WorkflowPreviewDialog>(parameters => parameters
             .Add(p => p.Preview, CreatePreview())
@@ -93,7 +91,7 @@ public sealed class WorkflowPreviewDialogTests
     [Fact]
     public void Render_WithRefinementNote_ShowsItAsHint()
     {
-        using var context = new BunitContext();
+        using var context = NewContext();
 
         var preview = CreatePreview() with
         {
@@ -146,4 +144,11 @@ public sealed class WorkflowPreviewDialogTests
         ],
         Edges: [new GraphEdgeDto("demo-skill", "contribution-gate", null, false)],
         Mermaid: "flowchart TD\n    n_demo[Demo skill]");
+
+    private static BunitContext NewContext()
+    {
+        var context = new BunitContext();
+        CanvasTestInterop.StubViewportMeasurement(context);
+        return context;
+    }
 }

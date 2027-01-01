@@ -26,7 +26,7 @@ public sealed class RunDetailComponentTests
         var handler = new StubRunHttpHandler();
         handler.Responses[$"api/tasks/{TaskId}/runs/latest"] = RunJson();
 
-        using var context = new BunitContext();
+        using var context = NewContext();
         context.Services.AddSingleton(new ApiClient(new HttpClient(handler)
         {
             BaseAddress = new Uri("http://localhost/"),
@@ -40,7 +40,7 @@ public sealed class RunDetailComponentTests
         // node-card stack below it.
         cut.FindAll(".flow-view").Count.ShouldBe(1);
         cut.FindAll(".flow-node").Count.ShouldBe(2);
-        cut.FindAll("svg .flow-edge").Count.ShouldBe(1);
+        cut.FindAll("g.diagram-link").Count.ShouldBe(1);
         cut.FindAll(".node-card").Count.ShouldBe(0);
         cut.FindAll(".node-cards").Count.ShouldBe(0);
         cut.Markup.ShouldContain("Events");
@@ -175,5 +175,12 @@ public sealed class RunDetailComponentTests
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         }
+    }
+
+    private static BunitContext NewContext()
+    {
+        var context = new BunitContext();
+        CanvasTestInterop.StubViewportMeasurement(context);
+        return context;
     }
 }

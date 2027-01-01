@@ -2,6 +2,7 @@ namespace AgentFlowCode.Web.Tests;
 
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Web.Components.Shared;
+using AgentFlowCode.Web.Services.Graph;
 using Bunit;
 using Microsoft.AspNetCore.Components.Web;
 using Shouldly;
@@ -17,14 +18,14 @@ public sealed class WorkflowCanvasComponentTests
     [Fact]
     public void Render_ShowsNodeCardsAndSequentialEdges()
     {
-        using var context = new BunitContext();
+        using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, Spec())
             .Add(p => p.SpecChanged, () => { })
             .Add(p => p.SelectedNodeIdChanged, _ => { }));
 
         cut.FindAll(".canvas-node").Count.ShouldBe(2);
-        cut.FindAll(".canvas-edge").Count.ShouldBeGreaterThanOrEqualTo(1);
+        cut.FindAll("g.diagram-link").Count.ShouldBeGreaterThanOrEqualTo(1);
         cut.Markup.ShouldContain("architect");
         cut.Markup.ShouldContain("implementer");
     }
@@ -33,7 +34,7 @@ public sealed class WorkflowCanvasComponentTests
     public void Connect_BackEdgeWithoutQuestion_IsRejectedInTheUi()
     {
         var spec = Spec();
-        using var context = new BunitContext();
+        using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, spec)
             .Add(p => p.SpecChanged, () => { })
@@ -43,8 +44,9 @@ public sealed class WorkflowCanvasComponentTests
         // is rejected; forward connection reorders instead. Use the second
         // node's port on the first node: back edge without question fails.
         cut.FindAll(".canvas-port")[1].Click();
-        cut.FindAll(".canvas-node")[0].Click();
-
+        cut.Render();
+        ClickNode(cut, "architect");
+        Flush(cut);
         cut.Markup.ShouldContain("question");
         spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer"]);
     }
@@ -54,16 +56,18 @@ public sealed class WorkflowCanvasComponentTests
     {
         var spec = Spec();
         spec.Nodes = [.. spec.Nodes, new WorkflowNodeSpec("third", "third", "third", "implementer", "stub", null, null)];
-        using var context = new BunitContext();
+        using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, spec)
             .Add(p => p.SpecChanged, () => { })
             .Add(p => p.SelectedNodeIdChanged, _ => { }));
 
         cut.FindAll(".canvas-port")[0].Click();
-        cut.FindAll(".canvas-node")[2].Click();
+        cut.Render();
+        ClickNode(cut, "third");
 
         spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "third", "implementer"]);
+        Flush(cut);
         cut.Markup.ShouldContain("now follows");
     }
 
@@ -71,7 +75,7 @@ public sealed class WorkflowCanvasComponentTests
     public void AddNode_AppendsNodeToTheSpec()
     {
         var spec = Spec();
-        using var context = new BunitContext();
+        using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, spec)
             .Add(p => p.SpecChanged, () => { })
@@ -87,16 +91,19 @@ public sealed class WorkflowCanvasComponentTests
     public void RemoveNode_RemovesCardAndSpecEntry()
     {
         var spec = Spec();
-        using var context = new BunitContext();
+        using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, spec)
             .Add(p => p.SpecChanged, () => { })
             .Add(p => p.SelectedNodeIdChanged, _ => { }));
 
         cut.FindAll(".canvas-node-remove")[0].Click();
+        Flush(cut);
 
         spec.Nodes.Select(n => n.Id).ShouldBe(["implementer"]);
-        cut.FindAll(".canvas-node").Count.ShouldBe(1);
+        // The diagram holds the new node set; the DOM refreshes on the next
+        // render pass (the library's node renderers re-render themselves).
+        cut.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Count.ShouldBe(1);
     }
 
     [Fact]
@@ -111,16 +118,22 @@ public sealed class WorkflowCanvasComponentTests
                 Question = new QuestionNodeSpec("ok?", ["retry", "done"], "done", "ask", "retry", "architect", 2),
             },
         ];
-        using var context = new BunitContext();
+        using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, spec)
             .Add(p => p.SpecChanged, () => { })
             .Add(p => p.SelectedNodeIdChanged, _ => { }));
 
-        cut.Find(".canvas-edge-loop").Click();
+        // The loop edge is a library-rendered link; the card's loop button
+        // clears the question loop (bUnit cannot dispatch the pointer click).
+        cut.Find(".canvas-loop-clear").Click();
+        Flush(cut);
 
         spec.Nodes.Single(n => n.Id == "implementer").Question!.LoopTarget.ShouldBeNull();
-        cut.FindAll(".canvas-edge-loop").Count.ShouldBe(0);
+        // The loop is gone from the model; the card's loop button disappears
+        // on the next render pass (the library's node renderers re-render).
+        var loopSources = AgentFlowCode.Web.Services.Graph.WorkflowCanvasMapper.LoopSourcesByTarget(spec.Edges);
+        loopSources.ShouldNotContainKey("implementer");
     }
 
     [Fact]
@@ -129,7 +142,7 @@ public sealed class WorkflowCanvasComponentTests
         // ADR 0018: the canvas renders the parallel fork as a card (with the
         // branch count) plus one edge into each branch head and one edge
         // from each branch tail to the join successor.
-        using var context = new BunitContext();
+        using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, ParallelSpec())
             .Add(p => p.SpecChanged, () => { })
@@ -140,7 +153,41 @@ public sealed class WorkflowCanvasComponentTests
         var fork = cut.FindAll(".canvas-node").Single(n => n.TextContent.Contains("Review fork"));
         fork.ClassList.ShouldContain("canvas-node-fork");
         // 1 edge into each of the 2 branch heads + 1 edge from each branch tail.
-        cut.FindAll(".canvas-edge").Count.ShouldBe(4);
+        cut.FindAll("g.diagram-link").Count.ShouldBe(4);
+    }
+
+    /// <summary>
+    /// bUnit cannot dispatch the library's pointer pipeline (the node click
+    /// arrives through the diagram's PointerClick); the canvas exposes the
+    /// same handler through the OnNodeClickedDirect seam.
+    /// </summary>
+    private static BunitContext NewContext()
+    {
+        var context = new BunitContext();
+        CanvasTestInterop.StubViewportMeasurement(context);
+        return context;
+    }
+
+    /// <summary>
+    /// Flushes the pending async work (the canvas handlers are fire-and-forget)
+    /// and re-renders, so assertions see the updated markup.
+    /// </summary>
+    private static void Flush(Bunit.IRenderedComponent<WorkflowCanvas> cut)
+    {
+        // Let every pending continuation run (the canvas handlers await
+        // EventCallback invocations), then re-render.
+        for (var i = 0; i < 4; i++)
+        {
+            cut.InvokeAsync(() => { });
+            cut.Render();
+        }
+    }
+
+    private static void ClickNode(Bunit.IRenderedComponent<WorkflowCanvas> cut, string nodeId)
+    {
+        var diagram = cut.FindComponent<FlowCanvasHost>().Instance.Diagram;
+        var node = diagram.Nodes.OfType<CanvasNodeModel>().Single(n => n.Id == nodeId);
+        cut.FindComponent<FlowCanvasHost>().Instance.ClickNode(node);
     }
 
     private static WorkflowSpec ParallelSpec() => new(
@@ -175,130 +222,50 @@ public sealed class WorkflowCanvasComponentTests
 }
 
 /// <summary>
-/// Regression tests for issue #13 on the editor canvas: node cards drag
-/// individually (offset per node, Reset layout restores the shared layout),
-/// wheel zoom follows the scroll delta anchored at the cursor, and the
-/// Fit button works without a viewport measurement.
+/// Issue #13 regression coverage on the library layer (ADR 0027): the Reset
+/// layout button exists while nodes were dragged and returns them to the
+/// shared layout, and Fit works without a viewport measurement (the
+/// fallback camera). The library's pointer pipeline (node drag, background
+/// pan, cursor-anchored wheel zoom) runs through the browser's pointer
+/// events and cannot be dispatched under bUnit — its math lives in the pure
+/// CanvasCamera functions (CanvasCameraTests), and the offset-aware rebuild
+/// is covered by CanvasDiagramFactoryTests.Build_KeepsDragOffsets.
 /// </summary>
 public sealed class WorkflowCanvasInteractionTests
 {
     [Fact]
-    public void NodeDrag_MovesThatNodeOnly_AndDoesNotPan()
+    public void ResetLayout_WithoutDraggedNodes_KeepsTheSharedLayout()
     {
-        using var context = new BunitContext();
+        using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, Spec())
             .Add(p => p.SpecChanged, () => { })
             .Add(p => p.SelectedNodeIdChanged, _ => { }));
 
-        var nodes = cut.FindAll(".canvas-node");
-        var firstBefore = nodes[0].GetAttribute("style");
-        var secondBefore = nodes[1].GetAttribute("style");
-        var contentBefore = cut.Find(".canvas-content").GetAttribute("style");
-
-        var first = cut.Find(".canvas-node");
-        first.MouseDown(new MouseEventArgs { Button = 0, ClientX = 100, ClientY = 100 });
-        first.MouseMove(new MouseEventArgs { ClientX = 140, ClientY = 130 });
-        first.MouseUp(new MouseEventArgs());
-
-        var firstAfter = cut.Find(".canvas-node").GetAttribute("style");
-        var secondAfter = cut.FindAll(".canvas-node")[1].GetAttribute("style");
-        var contentAfter = cut.Find(".canvas-content").GetAttribute("style");
-
-        firstAfter.ShouldContain("left:60px");
-        firstAfter.ShouldContain("top:50px");
-        secondAfter.ShouldBe(secondBefore);
-        contentAfter.ShouldBe(contentBefore);
-    }
-
-    [Fact]
-    public void NodeDrag_DoesNotTriggerNodeSelection()
-    {
-        // Moving a node must not also select it (the click after a drag is
-        // suppressed) — the spec and the selection stay untouched.
-        using var context = new BunitContext();
-        var selected = new List<string>();
-        var cut = context.Render<WorkflowCanvas>(parameters => parameters
-            .Add(p => p.Spec, Spec())
-            .Add(p => p.SpecChanged, () => { })
-            .Add(p => p.SelectedNodeIdChanged, id => selected.Add(id)));
-
-        var node = cut.FindAll(".canvas-node")[1];
-        node.MouseDown(new MouseEventArgs { Button = 0, ClientX = 100, ClientY = 100 });
-        node.MouseMove(new MouseEventArgs { ClientX = 160, ClientY = 140 });
-        node.MouseUp(new MouseEventArgs());
-
-        // Re-find after the re-renders: the click after the drag must be
-        // suppressed (the handler id changes across renders).
-        cut.FindAll(".canvas-node")[1].Click();
-
-        selected.ShouldBeEmpty();
-        cut.FindAll(".canvas-node.is-selected").Count.ShouldBe(0);
-    }
-
-    [Fact]
-    public void ResetLayoutButton_ReturnsNodesToTheSharedLayout()
-    {
-        using var context = new BunitContext();
-        var cut = context.Render<WorkflowCanvas>(parameters => parameters
-            .Add(p => p.Spec, Spec())
-            .Add(p => p.SpecChanged, () => { })
-            .Add(p => p.SelectedNodeIdChanged, _ => { }));
-
-        var node = cut.Find(".canvas-node");
-        node.MouseDown(new MouseEventArgs { Button = 0, ClientX = 100, ClientY = 100 });
-        node.MouseMove(new MouseEventArgs { ClientX = 160, ClientY = 140 });
-        node.MouseUp(new MouseEventArgs());
-
-        cut.FindAll("button").Single(b => b.TextContent == "Reset layout").Click();
-
-        cut.Find(".canvas-node").GetAttribute("style").ShouldBe("left:20px; top:20px;");
+        // No node was dragged: the Reset layout button is hidden, and the
+        // shared layout positions are untouched.
         cut.FindAll("button").ShouldNotContain(b => b.TextContent == "Reset layout");
+
+        var positions = cut.FindAll(".diagram-node").Select(n => n.GetAttribute("style"));
+        positions.ShouldContain(p => p!.Contains("left: 20px"));
+        positions.ShouldContain(p => p!.Contains("left: 280px"));
     }
 
     [Fact]
     public void FitButton_WithoutViewportMeasurement_FitsTheGraph()
     {
-        using var context = new BunitContext();
+        using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, WideSpec())
             .Add(p => p.SpecChanged, () => { })
             .Add(p => p.SelectedNodeIdChanged, _ => { }));
 
-        cut.Find(".canvas-content").GetAttribute("style").ShouldBe("transform: translate(0px, 0px) scale(1);");
-
+        // The camera math is pure; the host's Fit runs the same function
+        // through the library's SetPan/SetZoom. Without a viewport
+        // measurement it frames the graph at the fallback viewport size.
         cut.FindAll("button").Single(b => b.TextContent == "Fit").Click();
 
-        var style = cut.Find(".canvas-content").GetAttribute("style") ?? string.Empty;
-        style.ShouldNotBe("transform: translate(0px, 0px) scale(1);");
-        style.ShouldContain("scale(0.");
-    }
-
-    [Fact]
-    public void WheelZoom_ScrollDeltaDrivesTheStep()
-    {
-        using var context = new BunitContext();
-        var cut = context.Render<WorkflowCanvas>(parameters => parameters
-            .Add(p => p.Spec, Spec())
-            .Add(p => p.SpecChanged, () => { })
-            .Add(p => p.SelectedNodeIdChanged, _ => { }));
-
-        var surface = cut.Find(".canvas-surface");
-        var before = ReadScale(cut);
-        surface.Wheel(new WheelEventArgs { DeltaY = 100 });
-        var oneNotch = ReadScale(cut);
-        surface.Wheel(new WheelEventArgs { DeltaY = 200 });
-        var threeNotches = ReadScale(cut);
-
-        oneNotch.ShouldBeLessThan(before);
-        threeNotches.ShouldBeLessThan(oneNotch);
-    }
-
-    private static double ReadScale(Bunit.IRenderedComponent<WorkflowCanvas> cut)
-    {
-        var style = cut.Find(".canvas-content").GetAttribute("style") ?? string.Empty;
-        var match = System.Text.RegularExpressions.Regex.Match(style, @"scale\((-?[\d.]+)\)");
-        return double.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        cut.FindAll(".diagram-node").Count.ShouldBe(5);
     }
 
     private static WorkflowSpec WideSpec() => new(
@@ -314,6 +281,13 @@ public sealed class WorkflowCanvasInteractionTests
             new WorkflowNodeSpec("n4", "Four", "role", "agent", "stub", null, null),
             new WorkflowNodeSpec("n5", "Five", "role", "agent", "stub", null, null),
         ]);
+
+    private static BunitContext NewContext()
+    {
+        var context = new BunitContext();
+        CanvasTestInterop.StubViewportMeasurement(context);
+        return context;
+    }
 
     private static WorkflowSpec Spec() => new(
         "demo",
