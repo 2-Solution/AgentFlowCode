@@ -1,0 +1,79 @@
+# Running AgentFlowCode
+
+How to set up, update, go back and look for faults. Settings are explained in
+`compose.yaml`, the reasons in the ADRs named here.
+
+## Services
+
+| Service | Does | Reaches |
+|---|---|---|
+| `web` | UI | `api` |
+| `api` | REST, live events, `/mcp`, runs, all git work | database, code hosts, models |
+| `agents` | coding agents and check commands (ADR 0038, 0050) | allowed hosts through `agent-proxy` |
+| `agent-proxy` | list of allowed hosts (`docker/agents/allowed-hosts.txt`, `squid.conf`) | internet |
+| `stages` | deploys by SSH, Docker, Kubernetes (ADR 0043) | the stages |
+| `postgres` | database | nothing |
+
+## First start
+
+1. Keys belong in a file outside the repository that only its owner can read, passed with
+   `--env-file`. The database stores NAMES of variables, never keys (ADR 0012). A key that
+   lives only in a running container is lost with the next deploy.
+2. `docker compose up -d --wait`, then open the UI. The first administrator is created with
+   the setup code from the log of `api`. Do that at once: until then the code is enough.
+3. Sign in the agents that will be used:
+   `docker compose exec agents agent-login claude|codex|copilot|gemini|opencode`.
+   The page "AI" shows the state.
+4. Register a model on the page "AI". The default one also answers in the conversation,
+   so it has to support tools.
+5. Optional files next to `compose.yaml`, both ignored by git: `stages.env` (credentials of
+   stages), `notifications.env` (channels of the step "Notify").
+
+## Programs over MCP
+
+The page "AI" creates an access key and shows the command for Claude Code. Address:
+`http://<host>:5100/mcp`. Outside a trusted network put HTTPS before it and set
+`API_PUBLIC_URL`. Keys last 90 days and read only unless allowed more (ADR 0052).
+
+## Update
+
+By hand until there is a pipeline (#53).
+
+1. **Build from the state that should run.** An old checkout has an old `compose.yaml` and
+   would replace the new services.
+2. No run active:
+   `select "State", count(*) from workflow_runs group by 1;`
+3. Dump the database (`pg_dump -Fc`) and tag the current images as a way back.
+4. With a migration: try it on a copy of the dump first.
+5. `docker compose build api web agents stages`, then
+   `docker compose up -d --no-build --no-deps --wait api web agents stages`.
+   **`api` and `agents` always together** (ADR 0050).
+6. Check: all healthy, newest migration in `__EFMigrationsHistory`, `/health` 200,
+   `/api/tasks` and `/mcp` 401 without sign-in, no `ERR` in the logs, runs still there,
+   model reachable from inside `api`.
+
+Going back: the old images, and the dump as well when there was a migration. Runs that were
+started or moved since ADR 0050 are not found by an older version.
+
+## Good to know
+
+- Built-in workflows are copied into an **empty** catalog only. A changed or new sample does
+  not reach an existing installation; create or replace it there.
+- "Attach tasks automatically" in a project creates a task for every open backlog item as
+  soon as the project is looked at.
+- Runs survive a restart (ADR 0039). An answer of the AI that is under way does not.
+- A browser tab from before an update keeps its old scripts until it is loaded again.
+- `dotnet AgentFlowCode.Api.dll` in the process list of the host may be the one in the
+  container. Stop an instance by the process id it was started with, never by name.
+- The file system of the worktrees needs access lists (ext4, xfs, btrfs).
+
+## Faults
+
+| Seen | Likely cause |
+|---|---|
+| Forms fail after a restart of `web` | volume `web-keys` missing: the keys for forms are new each time |
+| The AI says the key was refused | variable empty in the container, or the name in the registry is another one |
+| An agent cannot reach its model | host missing in `allowed-hosts.txt`; plain HTTP needs a line in `squid.conf` |
+| Codex fails with its sandbox | it runs inside a second sandbox; agents belong into the container `agents` |
+| OpenCode is refused in a reading step | the repository brings plugins in `.opencode`, which would run (ADR 0049) |
+| Plan, no changes in the repository | the step runs on a model, which has no files; give it a coding agent |

@@ -4,22 +4,27 @@ This document is the system documentation of AgentFlowCode: what the
 components are, how they interact and which rules the code follows. Points
 to the ADRs instead of repeating them.
 
+- [PRODUCT.md](PRODUCT.md): what it should become and the principles behind it.
+- [OPERATIONS.md](OPERATIONS.md): set up, update, go back, look for faults.
+- [investigations/](investigations/): how faults were found, what we learned.
+
 ## System overview
 
-- **Web (Blazor Server)** — task list, create-task form with sample
-  templates, run page with SVG graph, node cards, question modal and
-  live event log. Talks to the API over HTTP and SignalR.
-- **Api (ASP.NET Core)** — REST endpoints (`/api/tasks`, run and answer
-  endpoints), the `/hubs/runs` SignalR hub, `/health`, Swagger in
-  development. Starts runs via the orchestration service.
-- **Application** — the core: YAML parsing and validation
-  (`WorkflowYamlParser`), graph model and mermaid export
-  (`WorkflowGraphBuilder`, `MermaidExporter`), the MAF workflow factory and
-  the `OrchestrationService` that turns engine events into domain state.
-- **Domain** — entities (`TaskItem`, `WorkflowDefinition`, `WorkflowRun`,
-  `NodeRun`, `AgentQuestion`, `RunEvent`) and the state enums.
-- **Infrastructure** — EF Core persistence behind the `IRunPersistence`
-  port (SQLite default, PostgreSQL optional; ADR 0005).
+- **Web (Blazor Server)** - start page as a talk, tasks, run page with the live
+  canvas, projects with backlogs and stages, workflow designer, resources, AI.
+  The layout is static, the pages are interactive. Talks to the API over HTTP
+  and SignalR.
+- **Api (ASP.NET Core)** - REST endpoints, the `/hubs/runs` SignalR hub, sign-in
+  (ADR 0040), the AI of the app and `/mcp` (ADR 0052), `/health`, Swagger in
+  development.
+- **AgentHost** (`src/AgentFlowCode.AgentHost`) - runs in the container of the
+  agents and starts programs the API asks for over a unix socket (ADR 0038).
+- **Application** - the core: YAML parsing and validation, the graph model
+  (ADR 0042), the MAF workflow factory, the `OrchestrationService` that turns
+  engine events into domain state, system steps, prompts and hand-overs.
+- **Domain** - entities and the state enums.
+- **Infrastructure** - EF Core persistence (ADR 0005), trackers and code hosts,
+  coding agents and worktrees, stages.
 
 Run lifecycle: `Pending → Running → (WaitingForUser | Paused) → Completed |
 Failed`; node runs: `Pending → Running → (WaitingForUser) → Completed |
@@ -27,8 +32,9 @@ Failed`, with `Iteration` counting loop re-runs.
 
 ## Containers and configuration
 
-- `compose.yaml` (repo root) is the dev stack: PostgreSQL 18, the API on
-  host port 5100 and the UI on 5152; images are built from
+- `compose.yaml` (repo root) is the whole stack, see
+  [OPERATIONS.md](OPERATIONS.md): PostgreSQL 18, the API on host port 5100, the
+  UI on 5152, agents, their proxy and stages. Api and Web are built from
   `src/AgentFlowCode.Api/Dockerfile` and `src/AgentFlowCode.Web/Dockerfile`
   (multi-stage, .NET 10 SDK/ASP.NET LTS images, non-root `app` user, see
   ADR 0005 for the database profile).
@@ -52,8 +58,9 @@ Failed`, with `Iteration` counting loop re-runs.
 
 ## Architecture decisions and tests
 
-How faults were found and fixed is written down in `docs/investigations/`,
-newest: [live flow and default workflow](investigations/2027-01-live-flow-and-default-workflow.md).
+How faults were found and fixed is written down in `docs/investigations/`:
+[lessons of January 2027](investigations/2027-01-lessons.md) and
+[live flow and default workflow](investigations/2027-01-live-flow-and-default-workflow.md).
 
 Every architecture decision is an ADR in `docs/adr/`; start at
 `docs/adr/README.md`.

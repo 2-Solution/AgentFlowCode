@@ -3,7 +3,9 @@
 Declarative agent-orchestration workflows on the Microsoft Agent Framework:
 YAML defines agent roles, review loops and questions; the engine runs them,
 the Blazor UI shows them live. Read `README.md` for the run commands and
-`docs/adr/README.md` for the decisions.
+`docs/adr/README.md` for the decisions, `docs/PRODUCT.md` for the direction and
+the principles of the UI, `docs/OPERATIONS.md` before a deploy and
+`docs/investigations/2027-01-lessons.md` for known pitfalls.
 
 ## Commands
 
@@ -16,6 +18,7 @@ the Blazor UI shows them live. Read `README.md` for the run commands and
     host over the TestHost with a throwaway SQLite file
   - `dotnet test --project tests/AgentFlowCode.Web.Tests` — bUnit component
     tests
+- All tests at once: `tools/test.sh`
 - Warning scan: `tools/warnings.sh` (informational, never fails on
   findings; see ADR 0010)
 - Run: `dotnet run --project src/AgentFlowCode.Api` (http://localhost:5000)
@@ -45,7 +48,8 @@ the Blazor UI shows them live. Read `README.md` for the run commands and
 - **Database:** schema changes go through EF migrations, one assembly per
   provider (`dotnet tool run dotnet-ef -- migrations add <Name> --project
   src/AgentFlowCode.Migrations.<Sqlite|Npgsql> --startup-project
-  src/AgentFlowCode.Api`); the API applies them at startup
+  src/AgentFlowCode.Api`; for Npgsql with `AGENTFLOW_DB_PROVIDER=Postgres` and
+  `AGENTFLOW_DB_CONNECTION` set); the API applies them at startup
   (`Database.Migrate()`, ADR 0005). Keep SQLite and PostgreSQL both working.
 - **Tests:** every reported bug gets a regression test in the same change
   (red without the fix, green with); orchestration tests run the real MAF
