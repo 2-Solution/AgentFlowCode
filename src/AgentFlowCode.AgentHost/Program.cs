@@ -51,7 +51,9 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 var app = builder.Build();
 var processes = new LocalAgentProcesses(options);
 
-app.MapGet("/status", (string? harness) => processes.WhyUnavailable(string.IsNullOrEmpty(harness) ? null : harness) ?? string.Empty);
+app.MapPost("/status", (AgentQuestion question) => processes.WhyUnavailable(question.Harness, question.Connection) ?? string.Empty);
+
+app.MapPost("/probe", async (AgentQuestion question, CancellationToken cancellationToken) => await processes.ProbeAsync(question.Connection!, cancellationToken) ?? string.Empty);
 
 app.MapGet("/sign-ins", (CancellationToken cancellationToken) => processes.SignInsAsync(cancellationToken));
 

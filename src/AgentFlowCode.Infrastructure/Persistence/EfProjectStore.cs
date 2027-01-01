@@ -115,6 +115,7 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         tracked.Location = repository.Location;
         tracked.DefaultBranch = repository.DefaultBranch;
         tracked.TokenEnvVar = repository.TokenEnvVar;
+        tracked.ConnectionId = repository.ConnectionId;
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -127,6 +128,12 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         if (tracked is null)
         {
             return false;
+        }
+
+        // Not every database clears the links itself (ADR 0056).
+        foreach (var backlog in await db.Set<ProjectBacklog>().Include(b => b.Repositories).Where(b => b.Repositories.Any(r => r.Id == repositoryId)).ToListAsync(cancellationToken))
+        {
+            backlog.Repositories.Remove(tracked);
         }
 
         db.Set<ProjectRepository>().Remove(tracked);
@@ -166,6 +173,7 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         tracked.BaseUrl = backlog.BaseUrl;
         tracked.ProjectKey = backlog.ProjectKey;
         tracked.TokenEnvVar = backlog.TokenEnvVar;
+        tracked.ConnectionId = backlog.ConnectionId;
         tracked.DefaultWorkflowId = backlog.DefaultWorkflowId;
         tracked.WritesBack = backlog.WritesBack;
         await db.SaveChangesAsync(cancellationToken);
@@ -180,6 +188,12 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         if (tracked is null)
         {
             return false;
+        }
+
+        // Not every database does this itself (ADR 0056).
+        foreach (var task in await db.Tasks.Where(t => t.BacklogId == backlogId).ToListAsync(cancellationToken))
+        {
+            task.BacklogId = null;
         }
 
         db.Set<ProjectBacklog>().Remove(tracked);

@@ -1,11 +1,25 @@
 namespace AgentFlowCode.Application.Execution;
 
+using AgentFlowCode.Domain;
+
 /// <summary>The repository a run works on.</summary>
 /// <param name="RunId">Names the worktree and the branch.</param>
-/// <param name="Repository">Directory of the local repository.</param>
-/// <param name="BaseBranch">Branch to start from; null for the one checked out.</param>
+/// <param name="Repository">Address, or the path of a repository on this server.</param>
+/// <param name="BaseBranch">Branch to start from and to go back to; null for the default one.</param>
 /// <param name="TokenEnvVar">NAME of the variable with the token of the code host (ADR 0012).</param>
-public sealed record RunRepository(Guid RunId, string Repository, string? BaseBranch, string? TokenEnvVar = null);
+public sealed record RunRepository(Guid RunId, string Repository, string? BaseBranch, string? TokenEnvVar = null)
+{
+    public RepositorySourceType Source { get; init; } = RepositorySourceType.LocalGit;
+
+    public Guid? ConnectionId { get; init; }
+
+    public static RunRepository Of(Guid runId, ProjectRepository repository, string? baseBranch = null) =>
+        new(runId, repository.Location.Trim(), string.IsNullOrWhiteSpace(baseBranch) ? repository.DefaultBranch : baseBranch.Trim(), repository.TokenEnvVar)
+        {
+            Source = repository.SourceType,
+            ConnectionId = repository.ConnectionId,
+        };
+}
 
 /// <summary>The git worktree of a run.</summary>
 public sealed record RunWorktree(string Path, string Branch, string BaseCommit, string BaseBranch)
@@ -23,8 +37,17 @@ public sealed record RunWorktree(string Path, string Branch, string BaseCommit, 
 public sealed record CodingStep(string Harness, RunWorktree Worktree, string Prompt, bool MayWrite, bool MayUseShell = true);
 
 /// <param name="Problem">Why it cannot run here at all.</param>
-/// <param name="By">"subscription", "API key", or null when it is not signed in.</param>
-public sealed record AgentSignIn(string Harness, string? Problem, string? By);
+/// <param name="By">"subscription", "API key", "own server", or null when it has no access to a model.</param>
+public sealed record AgentSignIn(string Harness, string? Problem, string? By)
+{
+    /// <summary>What the server could use: "subscription", "API key", "own server".</summary>
+    public IReadOnlyList<string> Ways { get; init; } = [];
+
+    /// <summary>What was chosen for it; null when nobody set it up.</summary>
+    public AgentAccess? Access { get; init; }
+
+    public InferenceSystem? Endpoint { get; init; }
+}
 
 /// <summary>Result of the commands of a check step.</summary>
 public sealed record CommandResult(bool Passed, string Output);
@@ -74,6 +97,10 @@ public static class CodingHarness
     public const string Claude = "claude";
     public const string Codex = "codex";
     public const string Copilot = "copilot";
+    public const string Gemini = "gemini";
+    public const string OpenCode = "opencode";
 
-    public static bool IsKnown(string harness) => harness.ToLowerInvariant() is Claude or Codex or Copilot;
+    public static IReadOnlyList<string> All { get; } = [Claude, Codex, Copilot, Gemini, OpenCode];
+
+    public static bool IsKnown(string harness) => All.Contains(harness.ToLowerInvariant());
 }

@@ -1,0 +1,82 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inherits PanelForm
+@* Who acts when for a resource (ADR 0055): several people can share a duty. *@
+@if (Data is not null)
+{
+    <section class="duties" aria-label="Who takes care of @Name">
+        <h3>Who takes care@(Titled ? $" of {Name}" : "")</h3>
+        @if (_form)
+        {
+            @foreach (var duty in Shown)
+            {
+                <fieldset>
+                    <legend>@When(duty)</legend>
+                    @foreach (var person in Data.People) { <label class="side-check"><input type="checkbox" checked="@_chosen.Contains((duty, person.Id))" @onchange="e => Choose(duty, person.Id, (bool)e.Value!)" /> @person.Name</label> }
+                </fieldset>
+            }
+            @if (IsConnection) { <p class="hint">Whoever takes care of address and credential may change them here. Whoever is asked for its use decides which projects get it.</p> }
+            <FormErrors Errors="Errors" />
+            <div class="side-actions"><button type="button" class="btn btn-primary btn-small" disabled="@Busy" @onclick="SaveAsync">Save</button><button type="button" class="btn btn-small" @onclick="() => _form = false">Cancel</button></div>
+        }
+        else
+        {
+            <dl>
+                @foreach (var duty in Shown)
+                {
+                    <dt class="@(Now == duty ? "is-now" : null)">@When(duty)</dt><dd class="@(Now == duty ? "is-now" : null)">@Who(duty)</dd>
+                }
+            </dl>
+            @if (Data.MayChange) { <button type="button" class="btn btn-small" @onclick="Edit">Change who</button> }
+        }
+    </section>
+}
+
+@code {
+    private HashSet<(string Duty, Guid Person)> _chosen = [];
+    private bool _form;
+
+    [Parameter] public ResponsibilitiesResponse? Data { get; set; }
+
+    [Parameter, EditorRequired] public Guid ResourceId { get; set; }
+
+    [Parameter] public string Name { get; set; } = string.Empty;
+
+    /// <summary>Several resources stand in one panel.</summary>
+    [Parameter] public bool Titled { get; set; }
+
+    /// <summary>For a connection the duties also give the right to change it.</summary>
+    [Parameter] public bool IsConnection { get; set; }
+
+    /// <summary>The duty that is called for right now, such as Outage.</summary>
+    [Parameter] public string? Now { get; set; }
+
+    private string[] Shown => IsConnection ? ["Outage", "Access", "Use"] : ["Outage", "Access"];
+
+    private static string When(string duty) => duty switch
+    {
+        "Outage" => "It does not answer",
+        "Access" => "Address or credential must change",
+        _ => "A project wants to use it",
+    };
+
+    private string Who(string duty)
+    {
+        string Names(IEnumerable<Guid> ids) => string.Join(", ", Data!.People.Where(p => ids.Contains(p.Id)).Select(p => p.Name));
+        var named = Names([.. Data!.Responsibilities.Where(r => r.ResourceId == ResourceId && r.Duty == duty).Select(r => r.UserId)]);
+        return named.Length > 0 ? named : $"Nobody named, so the administrators: {Names(Data.Administrators)}";
+    }
+
+    private void Edit() => (_chosen, _form) = ([.. Data!.Responsibilities.Where(r => r.ResourceId == ResourceId).Select(r => (r.Duty, r.UserId))], true);
+
+    private void Choose(string duty, Guid person, bool on)
+    {
+        if (on) { _chosen.Add((duty, person)); } else { _chosen.Remove((duty, person)); }
+    }
+
+    private Task SaveAsync() => TryAsync(async () =>
+    {
+        await Api.SetResponsibilitiesAsync(ResourceId, [.. _chosen.Select(c => new ResponsibilityDto(ResourceId, c.Duty, c.Person))]);
+        _form = false;
+    });
+}

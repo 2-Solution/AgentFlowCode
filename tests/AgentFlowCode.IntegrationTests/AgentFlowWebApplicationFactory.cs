@@ -1,10 +1,13 @@
 namespace AgentFlowCode.IntegrationTests;
 
 using AgentFlowCode.Api;
+using AgentFlowCode.Api.Assistant;
 using AgentFlowCode.Api.Security;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 
 /// <summary>
 /// Boots the real API over the in-memory test host. Each factory instance
@@ -31,7 +34,7 @@ public sealed class AgentFlowWebApplicationFactory : WebApplicationFactory<Agent
     private bool anonymous;
 
     /// <summary>One file also for the hosts WithWebHostBuilder derives, so the session holds there.</summary>
-    private readonly string databaseFile = Path.Combine( Path.GetTempPath(), $"agentflow-test-{Guid.NewGuid():N}.db");
+    private readonly string databaseFile = Path.Combine( Path.GetTempPath(), $"afc-{Guid.NewGuid():N}.db");
 
     public AgentFlowWebApplicationFactory() => this.session = new Lazy<string>(() => Task.Run(async () =>
     {
@@ -59,9 +62,16 @@ public sealed class AgentFlowWebApplicationFactory : WebApplicationFactory<Agent
     {
         Directory.CreateDirectory(this.ReposRoot);
 
-        builder.UseSetting("Database:Provider", "Sqlite");
-        builder.UseSetting("ConnectionStrings:Sqlite", $"Data Source={this.databaseFile}");
+        // tools/test-databases.sh runs the same tests on the other databases (ADR 0056).
+        var provider = Environment.GetEnvironmentVariable("AFC_TEST_DATABASE") is { Length: > 0 } other ? other : "Sqlite";
+        builder.UseSetting("Database:Provider", provider);
+        builder.UseSetting($"ConnectionStrings:{provider}", provider == "Sqlite" ? $"Data Source={this.databaseFile}"
+            : $"{Environment.GetEnvironmentVariable("AFC_TEST_CONNECTION")};Database={Path.GetFileNameWithoutExtension(this.databaseFile).Replace('-', '_')}");
         builder.UseSetting("Filesystem:Root", this.ReposRoot);
         builder.UseEnvironment("Development");
+
+        // The tools of the AI call the API itself, and the test host has no port.
+        builder.ConfigureTestServices(services => services.AddHttpClient(ToolRunner.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(p => ((TestServer)p.GetRequiredService<IServer>()).CreateHandler()));
     }
 }

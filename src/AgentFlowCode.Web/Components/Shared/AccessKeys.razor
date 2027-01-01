@@ -1,0 +1,85 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject IConfiguration Configuration
+@inject NavigationManager Navigation
+@* Access keys for programs that speak MCP (ADR 0052). *@
+
+@if (_created is not null)
+{
+    <div class="ops-panel key-new" role="status">
+        <strong>The key for @_created.Key.Name. You see it only now.</strong>
+        <CopyText Text="@_created.Token" />
+        <span>Claude Code, on your computer:</span>
+        <CopyText Text="@($"claude mcp add --transport http agentflowcode {Address} --header \"Authorization: Bearer {_created.Token}\"")" />
+        <span class="hint">Any other MCP client: Streamable HTTP, header "Authorization: Bearer" with the key.</span>
+        <button type="button" class="btn" @onclick="() => _created = null">I have kept it</button>
+    </div>
+}
+<div class="mcp-head"><span class="hint">MCP server, Streamable HTTP</span><CopyText Text="@Address" /></div>
+<div class="picks mcp-keys">
+    @foreach (var key in _keys)
+    {
+        var left = Math.Max(0, (int)(key.ExpiresAt - DateTimeOffset.UtcNow).TotalDays);
+        <article class="mcp-key" @key="key.Id">
+            <span class="mcp-ring" style="--left:@(Math.Min(100, left * 100 / 90))%" title="Valid until @key.ExpiresAt.ToLocalTime().ToString("yyyy-MM-dd")"><span>@left d</span></span>
+            <strong>@key.Name</strong>
+            <span class="hint">@(key.MayChange ? "read and write" : "read only") · @(key.LastUsedAt is { } used ? $"used {used.ToLocalTime():yyyy-MM-dd}" : "never used")</span>
+            <button type="button" class="btn btn-small" @onclick="() => TryAsync(() => Api.RemoveAccessKeyAsync(key.Id))">Revoke</button>
+        </article>
+    }
+    @if (_loaded) { <button type="button" class="pick key-add" @onclick="() => _open = true"><strong>Connect a client</strong><span class="hint">Claude Code, an IDE or any MCP client</span></button> }
+</div>
+@if (_open)
+{
+    <SidePanel Title="Connect a client" OnClose="() => _open = false">
+        <form class="key-form" @onsubmit="CreateAsync">
+            <label for="key-name">Client</label>
+            <input id="key-name" class="af-input" placeholder="Claude Code on my laptop" maxlength="100" @bind="_name" @bind:event="oninput" />
+            <label class="side-check"><input type="checkbox" @bind="_mayChange" /> May also change things and start runs</label>
+            <p class="hint">It gets your rights, but cannot approve or delete. The key is valid for 90 days.</p>
+            <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(_name)">Create key</button></div>
+        </form>
+    </SidePanel>
+}
+@if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
+
+@code {
+    private IReadOnlyList<AccessKeyDto> _keys = [];
+    private AccessKeyCreatedDto? _created;
+    private string _name = string.Empty;
+    private bool _mayChange;
+    private bool _open;
+    private bool _loaded;
+    private string? _error;
+
+    /// <summary>Programs talk to the API, which listens next to the UI unless it is set otherwise.</summary>
+    private string Address => (Configuration["Api:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : $"http://{new Uri(Navigation.BaseUri).Host}:5100") + "/mcp";
+
+    protected override Task OnInitializedAsync() => TryAsync(() => Task.CompletedTask);
+
+    private Task CreateAsync() => TryAsync(async () =>
+    {
+        _created = await Api.CreateAccessKeyAsync(new CreateAccessKeyRequest(_name.Trim(), _mayChange));
+        (_name, _mayChange, _open) = (string.Empty, false, false);
+    });
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        _error = null;
+        try
+        {
+            await action();
+            _keys = await Api.ListAccessKeysAsync();
+            _loaded = true;
+        }
+        catch (WorkflowValidationException e)
+        {
+            _error = string.Join(" ", e.Errors);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "The server does not answer.";
+        }
+    }
+}

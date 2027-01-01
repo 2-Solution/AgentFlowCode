@@ -108,6 +108,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(r => r.Location).HasMaxLength(500).IsRequired();
             entity.Property(r => r.DefaultBranch).HasMaxLength(200);
             entity.Property(r => r.TokenEnvVar).HasMaxLength(200);
+            entity.HasOne<Connection>().WithMany().HasForeignKey(r => r.ConnectionId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ProjectBacklog>(entity =>
@@ -119,6 +120,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(b => b.BaseUrl).HasMaxLength(500);
             entity.Property(b => b.ProjectKey).HasMaxLength(100);
             entity.Property(b => b.TokenEnvVar).HasMaxLength(200);
+            entity.HasOne<Connection>().WithMany().HasForeignKey(b => b.ConnectionId).OnDelete(DeleteBehavior.Restrict);
             entity.Property(b => b.DefaultWorkflowId);
             entity.HasMany(b => b.Repositories)
                 .WithMany()
@@ -188,6 +190,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             task.HasKey(t => t.Id);
             task.Property(t => t.Title).HasMaxLength(300).IsRequired();
             task.Property(t => t.Description).HasMaxLength(2000);
+            task.Property(t => t.BaseBranch).HasMaxLength(200);
             // Lifecycle of the attached task (ADR 0023) and the one-task-per-
             // backlog-item invariant: manual tasks have no item (NULL is
             // distinct in the unique index of both providers).
@@ -292,6 +295,59 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<Connection>(entity =>
+        {
+            entity.ToTable("connections");
+            entity.Property(c => c.Name).HasMaxLength(200).IsRequired();
+            entity.Property(c => c.Kind).HasConversion<string>().HasMaxLength(16);
+            entity.Property(c => c.Address).HasMaxLength(500);
+            entity.Property(c => c.CredentialEnvVar).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<Responsibility>(entity =>
+        {
+            entity.ToTable("responsibilities");
+            entity.HasKey(r => new { r.ResourceId, r.Duty, r.UserId });
+            entity.Property(r => r.Duty).HasConversion<string>().HasMaxLength(16);
+            entity.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AgentAccess>(entity =>
+        {
+            entity.ToTable("agent_access");
+            entity.HasKey(a => a.Harness);
+            entity.Property(a => a.Harness).HasMaxLength(32);
+            entity.Property(a => a.By).HasConversion<string>().HasMaxLength(16);
+            entity.Property(a => a.Model).HasMaxLength(200);
+            entity.HasOne<InferenceSystem>().WithMany().HasForeignKey(a => a.InferenceSystemId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<AccessKey>(entity =>
+        {
+            entity.ToTable("access_keys");
+            entity.Property(k => k.Name).HasMaxLength(100);
+            entity.Property(k => k.TokenHash).HasMaxLength(64);
+            entity.HasIndex(k => k.TokenHash).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(k => k.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ConversationMessage>(entity =>
+        {
+            entity.ToTable("conversation_messages");
+            entity.HasIndex(m => m.UserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Suggestion>(entity =>
+        {
+            entity.ToTable("suggestions");
+            entity.Property(s => s.Tool).HasMaxLength(64);
+            entity.Property(s => s.State).HasConversion<string>().HasMaxLength(16);
+            entity.HasIndex(s => s.UserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ConversationMessage>().WithMany().HasForeignKey(s => s.MessageId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<ProjectStage>(entity =>
         {
             entity.ToTable("project_stages");
@@ -300,6 +356,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(s => s.Kind).HasConversion<string>().HasMaxLength(16);
             entity.Property(s => s.ReachedBy).HasConversion<string>().HasMaxLength(16);
             entity.HasOne<Project>().WithMany().HasForeignKey(s => s.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Connection>().WithMany().HasForeignKey(s => s.ConnectionId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(s => new { s.ProjectId, s.Name }).IsUnique();
         });
 
@@ -331,5 +388,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(e => e.PayloadJson);
             entity.HasIndex(e => new { e.RunId, e.Timestamp });
         });
+
+        DatabaseProvider.Adapt(modelBuilder, this.Database.ProviderName);
     }
 }

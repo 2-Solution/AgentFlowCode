@@ -27,6 +27,9 @@ public sealed class ProjectStage
     /// <summary>NAME of the variable with the ssh key or the kubeconfig (ADR 0012).</summary>
     public string? CredentialEnvVar { get; set; }
 
+    /// <summary>The connection it uses (ADR 0055); address and credential above are copies of it.</summary>
+    public Guid? ConnectionId { get; set; }
+
     /// <summary>Where the application answers.</summary>
     public string? Address { get; set; }
 

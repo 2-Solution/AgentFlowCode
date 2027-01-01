@@ -40,27 +40,6 @@ public sealed class CatalogPagesComponentTests : IDisposable
     }
 
     [Fact]
-    public void InferenceSystems_ShowsRegistryEntries()
-    {
-        this.handler.Responses["api/inference-systems"] =
-            """
-            [
-                {"id": "00000000-0000-0000-0000-000000000002", "name": "local-aipc", "type": "openai-compatible", "baseUrl": "http://localhost/v1", "defaultModel": "qwen3", "models": ["qwen3"], "apiKeyEnvVar": "LOCALAI_API_KEY", "notes": null, "isDefault": true}
-            ]
-            """;
-
-        using var context = new BunitContext();
-        context.Services.AddSingleton(new ApiClient(new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
-
-        var cut = context.Render<InferenceSystems>();
-
-        cut.FindAll("table.af-table tbody tr").Count.ShouldBe(1);
-        cut.Markup.ShouldContain("local-aipc");
-        cut.Markup.ShouldContain("LOCALAI_API_KEY");
-        cut.Markup.ShouldContain("yes");
-    }
-
-    [Fact]
     public void Projects_ShowsProjectsAndDefaultCounts()
     {
         this.handler.Responses["api/projects"] =
@@ -107,41 +86,7 @@ public sealed class CatalogPagesComponentTests : IDisposable
 
         cut.Markup.ShouldContain("Demo repository");
         cut.Markup.ShouldContain("Demo backlog");
-        cut.Markup.ShouldContain("LocalGit");
-    }
-
-    [Fact]
-    public void ProjectDetail_ShowsRepositoryDirectoryPickerForLocalGit()
-    {
-        // Regression (issue #2, ADR 0015): localGit repositories pick the
-        // location from the server's directory listing instead of free text.
-        // Issue #7: the create form is hidden until "New repository" is clicked.
-        this.handler.Responses["api/workflows"] = "[]";
-        this.handler.Responses["api/filesystem/directories"] =
-            """{"path": "", "directories": [{"name": "AgentFlowCode", "relativePath": "AgentFlowCode"}]}""";
-        this.handler.Responses["api/projects/00000000-0000-0000-0000-000000000003"] =
-            """
-            {
-                "id": "00000000-0000-0000-0000-000000000003",
-                "name": "Demo project",
-                "description": "desc",
-                "createdAt": "2027-01-01T10:00:00Z",
-                "repositories": [],
-                "backlogs": []
-            }
-            """;
-
-        using var context = new BunitContext();
-        context.Services.AddSingleton(new ApiClient(new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
-
-        var cut = context.Render<ProjectDetail>(parameters => parameters
-            .Add(p => p.Id, Guid.Parse("00000000-0000-0000-0000-000000000003")));
-
-        cut.Markup.ShouldNotContain("directory-picker");
-        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New repository").Click();
-        cut.Markup.ShouldContain("directory-picker");
-        cut.Markup.ShouldContain("AgentFlowCode");
-        cut.Markup.ShouldContain("Use this directory");
+        cut.Markup.ShouldContain("Git on this server");
     }
 
     public void Dispose()

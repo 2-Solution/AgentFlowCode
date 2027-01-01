@@ -17,7 +17,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/projects/{projectId:guid}/stages")]
 [Produces("application/json")]
-public sealed class StagesController(IStageStore stages, IStageAccess access, IProjectStore projects, IUserStore users) : ControllerBase
+public sealed class StagesController(IStageStore stages, IStageAccess access, IProjectStore projects, IUserStore users, Connections connections) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List(Guid projectId, CancellationToken cancellationToken)
@@ -64,6 +64,7 @@ public sealed class StagesController(IStageStore stages, IStageAccess access, IP
         }
 
         await stages.AddAsync(stage, cancellationToken);
+        await connections.AdoptAsync(cancellationToken);
         return this.Ok(ToDto(stage));
     }
 
@@ -72,8 +73,18 @@ public sealed class StagesController(IStageStore stages, IStageAccess access, IP
     public async Task<IActionResult> Update(Guid projectId, Guid stageId, [FromBody] StageDto request, CancellationToken cancellationToken)
     {
         var (stage, errors) = await this.ReadAsync(projectId, stageId, request, cancellationToken);
-        return errors.Count > 0 ? this.BadRequest(new ValidationProblemDto(errors))
-            : await stages.UpdateAsync(stage, cancellationToken) ? this.Ok(ToDto(stage)) : this.NotFound();
+        if (errors.Count > 0)
+        {
+            return this.BadRequest(new ValidationProblemDto(errors));
+        }
+
+        if (!await stages.UpdateAsync(stage, cancellationToken))
+        {
+            return this.NotFound();
+        }
+
+        await connections.AdoptAsync(cancellationToken);
+        return this.Ok(ToDto(stage));
     }
 
     [HttpDelete("{stageId:guid}")]
@@ -114,6 +125,12 @@ public sealed class StagesController(IStageStore stages, IStageAccess access, IP
             ApproverIds = [.. (request.ApproverIds ?? []).Distinct()],
             NeedsPreviousStage = request.NeedsPreviousStage,
         };
+        ConnectionKind? server = Enum.TryParse<ConnectionKind>(reach.ToString(), out var parsed) ? parsed : null;
+        if (await connections.ChooseAsync(projectId, request.ConnectionId, server, null, null, true, errors, cancellationToken) is { } connection)
+        {
+            (stage.ConnectionId, stage.Target, stage.CredentialEnvVar) = (connection.Id, connection.Address, connection.CredentialEnvVar);
+        }
+
         if (stage.Name.Length is 0 or > 100)
         {
             errors.Add("A stage needs a name of at most 100 characters.");
@@ -158,5 +175,5 @@ public sealed class StagesController(IStageStore stages, IStageAccess access, IP
 
     private static StageDto ToDto(ProjectStage s) => new(
         s.Id, s.Name, s.Order, s.Kind.ToString(), s.ReachedBy.ToString(), s.Target, s.DeployCommand, s.RollbackCommand, s.CredentialEnvVar,
-        s.Address, s.HealthAddress, s.VersionAddress, s.NeedsApproval, s.ApproverIds, s.NeedsPreviousStage);
+        s.Address, s.HealthAddress, s.VersionAddress, s.NeedsApproval, s.ApproverIds, s.NeedsPreviousStage, s.ConnectionId);
 }

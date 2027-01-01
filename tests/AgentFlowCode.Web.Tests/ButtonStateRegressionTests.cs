@@ -35,7 +35,7 @@ public sealed class ButtonStateRegressionTests
     }
 
     [Fact]
-    public void InferenceSystems_EditButton_ClickReactsAndOpensTheEditForm()
+    public void Ai_EditButton_ClickReactsAndOpensTheEditForm()
     {
         using var context = new BunitContext();
         var handler = new FakeHttp();
@@ -46,8 +46,10 @@ public sealed class ButtonStateRegressionTests
             ]
             """;
         context.Services.AddSingleton(new ApiClient(Client(handler)));
-        var cut = context.Render<InferenceSystems>();
+        context.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var cut = context.Render<Ai>();
 
+        cut.Find(".flow-exec").Click();
         var edit = cut.FindAll("button.btn-small").First(b => b.TextContent.Trim() == "Edit");
         edit.Click();
 
@@ -61,7 +63,14 @@ public sealed class ButtonStateRegressionTests
         context.Services.AddSingleton(new ApiClient(Client()));
         var cut = context.Render<Tasks>();
 
-        cut.Find("button.btn-primary").GetAttribute("disabled").ShouldBeNull();
+        // The form opens at the side, only when asked for.
+        cut.FindAll("#task-title").ShouldBeEmpty();
+        cut.Find(".page-head .btn-primary").Click();
+        cut.Find(".side #task-title");
+
+        cut.Find(".side button.btn-primary").GetAttribute("disabled").ShouldBeNull();
+        cut.Find(".side-close").Click();
+        cut.FindAll(".side").ShouldBeEmpty();
     }
 
     /// <summary>

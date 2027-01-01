@@ -55,7 +55,6 @@ public sealed class Startup(IConfiguration configuration)
             app.UseDeveloperExceptionPage();
         }
 
-        app.UseStaticFiles();
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -63,8 +62,12 @@ public sealed class Startup(IConfiguration configuration)
 
         app.UseEndpoints(endpoints =>
         {
+            // Every version of a file has an address of its own: a browser must never
+            // show new pages with the styles and scripts it kept from before an update.
+            endpoints.MapStaticAssets();
             endpoints.MapRazorComponents<Components.App>()
                 .AddInteractiveServerRenderMode()
+                .WithStaticAssets()
                 .RequireAuthorization();
             WebSignIn.Map(endpoints);
             ResultPages.Map(endpoints);

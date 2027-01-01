@@ -96,7 +96,8 @@ public sealed class BacklogDesk(
 
         var add = labels.ToList();
         var remove = new List<string>();
-        if (Writes(backlog))
+        var hasLabels = !Writes(backlog) || backlog.SourceType.HasLabels();
+        if (Writes(backlog) && hasLabels)
         {
             var wave = planned is null ? null : WavePrefix + planned;
             var (by, not) = entry.By == BacklogWorker.Person ? (PersonLabel, AgentsLabel) : (AgentsLabel, PersonLabel);
@@ -108,7 +109,8 @@ public sealed class BacklogDesk(
         string? problem = null;
         if (isRemote && (Writes(backlog) ? add.Count + remove.Count > 0 : add.Count > 0))
         {
-            problem = Writes(backlog)
+            problem = !hasLabels ? "the tracker has no labels"
+                : Writes(backlog)
                 ? await this.TryAsync(() => trackers.For(backlog).ChangeLabelsAsync(item.ExternalId!, add, remove, cancellationToken))
                 : "labels belong to the tracker, and writing there is switched off";
             changes.Add(Change(

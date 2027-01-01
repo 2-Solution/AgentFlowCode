@@ -1,0 +1,98 @@
+@page "/ai"
+@page "/agents"
+@page "/inference-systems"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@* Which work runs on which agent or model (ADR 0053). *@
+
+<PageTitle>AI</PageTitle>
+<div class="ops">
+    <header class="page-head">
+        <div><h1>AI</h1><p>@(_clients ? "Programs that use AgentFlowCode from outside." : "Which work runs on what, and where its data goes.")</p></div>
+        <div class="ops-actions">
+            <div class="ops-switch" role="group" aria-label="View">
+                <button type="button" aria-pressed="@(_clients ? "false" : "true")" @onclick="() => _clients = false">Routing</button>
+                <button type="button" aria-pressed="@(_clients ? "true" : "false")" @onclick="() => (_clients, _open) = (true, null)">MCP access</button>
+            </div>
+            @if (!_clients) { <button type="button" class="btn btn-primary" @onclick="@(() => _open = Add)">Add</button> }
+        </div>
+    </header>
+
+    @if (_clients) { <AccessKeys /> }
+    <div hidden="@_clients"><AiFlow @ref="_flow" Chosen="@_open" ChosenChanged="e => _open = e.Key" Found="Keep" /></div>
+</div>
+
+@if (_open == Add)
+{
+    <SidePanel Title="Add" OnClose="Close" @key="Add">
+        <h3>Coding agents</h3>
+        <div class="picks">
+            @foreach (var agent in _found.Agents.Where(a => !a.IsSetUp))
+            {
+                <button type="button" class="pick" @key="agent.Harness" @onclick="@(() => _open = "agent:" + agent.Harness)"><HarnessLogo Harness="@agent.Harness" /><strong>@Surroundings.AgentName(agent.Harness)</strong></button>
+            }
+            @if (_found.Agents.Count > 0 && _found.Agents.All(a => a.IsSetUp)) { <p class="hint">All of them are set up.</p> }
+        </div>
+        <h3>Models</h3>
+        <div class="picks"><button type="button" class="pick" @onclick="() => _open = New"><HarnessLogo Harness="inference" /><strong>Model endpoint</strong></button></div>
+        <p class="hint">Other agents over ACP (Agent Client Protocol) cannot be connected yet.</p>
+    </SidePanel>
+}
+else if (_open == New)
+{
+    <EndpointPanel IsFirst="@(_found.Models.Count == 0)" OnClose="Close" OnChanged="ReloadAsync" @key="New" />
+}
+else if (_open is not null && _found.Agents.FirstOrDefault(a => "agent:" + a.Harness == _open) is { } chosen)
+{
+    <AgentPanel Agent="chosen" Models="_found.Models" States="_found.States" OnClose="Close" OnChanged="LoadAsync" OnNewEndpoint="() => _open = New" @key="_open">@Uses</AgentPanel>
+}
+else if (_open is not null && _found.Models.FirstOrDefault(m => "model:" + m.Name == _open) is { } model)
+{
+    <EndpointPanel Model="model" Live="_found.States.GetValueOrDefault(model.Id)" OnClose="Close" OnChanged="ReloadAsync" @key="_open">@Uses</EndpointPanel>
+}
+else if (_open is not null && _found.Executors.FirstOrDefault(e => e.Key == _open) is { } other)
+{
+    <SidePanel Title="@other.Name" OnClose="Close" @key="_open">
+        <p>@(other.Key == "stub" ? "These steps run without a model and give fixed answers. Choose an agent or a model for them in the workflow." : "A workflow names it, but it is not set up here.")</p>
+        @Uses
+    </SidePanel>
+}
+
+@code {
+    private const string Add = "add";
+    private const string New = "new";
+
+    private AiFlow? _flow;
+    private AiFound _found = AiFound.Nothing;
+    private string? _open;
+    private bool _clients;
+
+    [SupplyParameterFromQuery] public string? Show { get; set; }
+
+    private RenderFragment Uses => __builder =>
+    {
+        var flows = _found.Flows.Where(f => f.Executor == _open).ToList();
+        if (flows.Count > 0)
+        {
+            <h3>Used by</h3>
+            <ul class="side-uses">
+                @foreach (var flow in flows) { <li>@if (flow.Href is null) { <strong>@flow.Source</strong> } else { <a href="@flow.Href">@flow.Source</a> }<span class="hint">@string.Join(", ", flow.Steps.Distinct())</span></li> }
+            </ul>
+        }
+    };
+
+    protected override void OnInitialized() => _open = Show;
+
+    private void Close() => _open = null;
+
+    private void Keep(AiFound found) => _found = found;
+
+    private Task LoadAsync() => _flow!.LoadAsync();
+
+    private Task ReloadAsync()
+    {
+        _open = null;
+        return LoadAsync();
+    }
+}

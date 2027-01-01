@@ -25,7 +25,11 @@ services:
       context: .
       dockerfile: src/AgentFlowCode.Api/Dockerfile
     environment:
-      Database__Provider: Postgres
+      # Postgres from this file, or an own SqlServer, MySql or MariaDb with its connection string (ADR 0056).
+      Database__Provider: ${DATABASE_PROVIDER:-Postgres}
+      ConnectionStrings__SqlServer: ${DATABASE_CONNECTION:-}
+      ConnectionStrings__MySql: ${DATABASE_CONNECTION:-}
+      ConnectionStrings__MariaDb: ${DATABASE_CONNECTION:-}
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=agentflow;Username=agentflow;Password=CHANGE_ME"
       ASPNETCORE_ENVIRONMENT: Production
       # Inference systems (ADR 0012): the registered system references this
@@ -49,19 +53,22 @@ services:
       # Commands on stages run in the service "stages" (ADR 0043).
       Stages__Socket: /work/stages/stages.sock
       Results__Root: /work/results
+      # Keys that encrypt the tokens of connections (ADR 0055); back them up with the database.
+      DataProtection__Path: /var/lib/agentflow/keys
     env_file:
       # Channels of the step "notify" (ADR 0047); not in the repository.
       - path: notifications.env
         required: false
     volumes:
-      # Host repositories, read-only: the directory picker (ADR 0015) lists
-      # LocalGit repository locations below this root.
-      - ${REPOS_ROOT:-/home/np/github}:/workspace/repos:ro
+      # Repositories on this server, which an administrator may name by their path
+      # below this root (ADR 0015, 0058). REPOS_ACCESS=rw lets the system merge there.
+      - ${REPOS_ROOT:-/home/np/github}:/workspace/repos:${REPOS_ACCESS:-ro}
       - agent-trees:/work/trees
       - agent-repos:/work/repos
       - agent-socket:/work/socket
       - stage-socket:/work/stages
       - run-results:/work/results
+      - api-keys:/var/lib/agentflow/keys
     group_add:
       - "1700" # Group of the worktrees.
     ports:
@@ -87,6 +94,8 @@ services:
     environment:
       # The UI reaches the API through the compose service name.
       Api__BaseUrl: "http://api:8080"
+      # Address of the API for programs that use MCP (ADR 0052); empty: this host, port 5100.
+      Api__PublicUrl: ${API_PUBLIC_URL:-}
       Authentication__Oidc__Authority: ${OIDC_AUTHORITY:-}
       Authentication__Oidc__ClientId: ${OIDC_CLIENT_ID:-}
       Authentication__Oidc__ClientSecretEnvVar: OIDC_CLIENT_SECRET
@@ -110,9 +119,10 @@ services:
       retries: 6
       start_period: 15s
 
-  # Claude, Codex and Copilot, and the commands of check steps. The container
+  # The coding agents, and the commands of check steps. The container
   # is their sandbox: no way to API or database, internet through the proxy.
-  # Sign in: docker compose exec agents agent-login claude|codex|copilot
+  # An agent needs no account: choose one of your model endpoints for it on the page AI.
+  # Sign in with one: docker compose exec agents agent-login claude|codex|copilot|gemini|opencode
   agents:
     build:
       context: .
@@ -129,6 +139,11 @@ services:
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       CODEX_API_KEY: ${CODEX_API_KEY:-}
       COPILOT_GITHUB_TOKEN: ${COPILOT_GITHUB_TOKEN:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # OpenCode needs a model (ADR 0049): provider/model, or with the address of
+      # an own server (http://aipc-localai-engine:8080/v1) its name there.
+      CodingAgents__Harnesses__opencode__Model: ${OPENCODE_MODEL:-}
+      CodingAgents__Harnesses__opencode__BaseUrl: ${OPENCODE_BASE_URL:-}
       LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
     volumes:
       - agent-trees:/work/trees
@@ -196,6 +211,7 @@ volumes:
   run-results:
   postgres-data:
   web-keys:
+  api-keys:
 
 networks:
   # No way out except through the proxy.

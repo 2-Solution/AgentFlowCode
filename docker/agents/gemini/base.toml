@@ -1,0 +1,10 @@
+# Every step (ADR 0049): nothing but reading the worktree.
+[[rule]]
+toolName = "*"
+decision = "deny"
+priority = 100
+
+[[rule]]
+toolName = ["glob", "grep_search", "list_directory", "read_file", "read_many_files", "write_todos", "update_topic", "complete_task"]
+decision = "allow"
+priority = 900

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Makes the homes an older volume does not have yet. Root may not give files
+# away in this container, so each user makes its own; no agent runs by now.
+for name in claude codex copilot checks gemini opencode; do
+    [ -d "/homes/$name" ] && continue
+    chmod 1777 /homes
+    setpriv --reuid="agent-$name" --regid=1700 --clear-groups --no-new-privs mkdir -m 700 "/homes/$name"
+done
+chmod 755 /homes

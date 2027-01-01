@@ -1,0 +1,25 @@
+#!/usr/bin/python3 -IS
+"""Runs a program that cannot signal processes outside its own step (ADR 0050).
+
+Steps of two runs can have the same system user, so the kernel would let one
+end the other. Landlock forbids it from Linux 6.12 on; an older kernel does not
+know the rule, and the program runs without it.
+"""
+import ctypes, errno, os, signal, struct, sys
+
+CREATE_RULESET, RESTRICT_SELF = 444, 446
+SCOPE_ABSTRACT_UNIX_SOCKET, SCOPE_SIGNAL = 1, 2
+
+libc = ctypes.CDLL(None, use_errno=True)
+rules = struct.pack("QQQ", 0, 0, SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL)
+ruleset = libc.syscall(ctypes.c_long(CREATE_RULESET), rules, ctypes.c_size_t(len(rules)), ctypes.c_uint(0))
+if ruleset >= 0:
+    if libc.syscall(ctypes.c_long(RESTRICT_SELF), ctypes.c_int(ruleset), ctypes.c_uint(0)) != 0:
+        sys.exit("confine: " + os.strerror(ctypes.get_errno()))
+    os.close(ruleset)
+elif ctypes.get_errno() not in (errno.ENOSYS, errno.EOPNOTSUPP, errno.E2BIG, errno.EINVAL):
+    sys.exit("confine: " + os.strerror(ctypes.get_errno()))
+
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # Python ignores them, and that would be inherited.
+signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+os.execv(sys.argv[1], sys.argv[1:])

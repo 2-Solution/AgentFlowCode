@@ -10,6 +10,12 @@ using AgentFlowCode.Application.Execution;
 /// </summary>
 internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? StandardInput, Func<string, string> ReadAnswer)
 {
+    /// <summary>Settings the program takes from its environment; never a secret.</summary>
+    public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Variables of the program that take the value of a variable of ours, or a filler when that is null.</summary>
+    public IReadOnlyDictionary<string, string?> Secrets { get; init; } = new Dictionary<string, string?>();
+
     private const string ClaudeSandbox =
         """{"sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}""";
 
@@ -18,24 +24,37 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
     /// 0038): the sandbox of the program cannot start there.
     /// </param>
     /// <param name="extra">Arguments from the configuration.</param>
-    public static HarnessCommand For(CodingStep step, string? model, bool contained = false, IReadOnlyList<string>? extra = null) => step.Harness.ToLowerInvariant() switch
+    /// <param name="server">Own model endpoint in place of the account of the maker.</param>
+    public static HarnessCommand For(CodingStep step, string? model, bool contained = false, IReadOnlyList<string>? extra = null, OwnServer? server = null) => step.Harness.ToLowerInvariant() switch
     {
         CodingHarness.Claude => new(
             [
                 "-p", "--output-format", "json", "--strict-mcp-config",
-                .. contained ? Array.Empty<string>() : ["--settings", ClaudeSandbox],
+                .. contained ? new[] { "--no-session-persistence" } : ["--settings", ClaudeSandbox], // Runs share the home there.
                 .. contained && step.MayUseShell ? ["--allowedTools", "Bash"] : Array.Empty<string>(),
                 "--permission-mode", step.MayWrite ? "acceptEdits" : "default",
                 .. Denied(step),
                 .. Model("--model", model), .. extra ?? [],
             ],
             step.Prompt,
-            ReadClaude),
+            ReadClaude)
+        {
+            Environment = server is null ? new Dictionary<string, string>() : new()
+            {
+                ["ANTHROPIC_BASE_URL"] = server.Root,
+                // Side tasks would ask for models that the endpoint does not have.
+                ["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = model ?? string.Empty,
+                ["CLAUDE_CODE_SUBAGENT_MODEL"] = model ?? string.Empty,
+                ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1",
+            },
+            // Always set: otherwise it would send the sign-in of its home there.
+            Secrets = Secret("ANTHROPIC_AUTH_TOKEN", server),
+        },
         CodingHarness.Codex => new(
             [
                 "exec", "--json", "--ephemeral", "--sandbox",
                 contained ? "danger-full-access" : step.MayWrite ? "workspace-write" : "read-only",
-                .. Model("--model", model), .. extra ?? [], "-",
+                .. Model("--model", model), .. CodexProvider(server), .. extra ?? [], "-",
             ],
             step.Prompt,
             ReadCodex),
@@ -46,9 +65,30 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
                 .. Model("--model", model), .. extra ?? [],
             ],
             null,
-            output => output.Trim()),
+            output => output.Trim())
+        {
+            Environment = server is null ? new Dictionary<string, string>() : new()
+            {
+                ["COPILOT_PROVIDER_TYPE"] = "openai",
+                ["COPILOT_PROVIDER_BASE_URL"] = server.BaseUrl,
+                ["COPILOT_OFFLINE"] = "true",
+            },
+            Secrets = Secret("COPILOT_PROVIDER_API_KEY", server),
+        },
+        CodingHarness.Gemini => GeminiCommand.For(step, Model("--model", model), extra, server) with { Secrets = Secret("GEMINI_API_KEY", server) },
+        CodingHarness.OpenCode => OpenCodeCommand.For(step, model, extra, server),
         _ => throw new InvalidOperationException($"Unknown coding agent '{step.Harness}'."),
     };
+
+    private static Dictionary<string, string?> Secret(string name, OwnServer? server) => server is null ? [] : new() { [name] = server.KeyVariable };
+
+    /// <summary>It reads the key from our variable itself. The values are TOML, whose strings are those of JSON.</summary>
+    private static string[] CodexProvider(OwnServer? server) => server is null ? [] :
+    [
+        "-c", "model_provider=\"own\"", "-c", "model_providers.own.name=\"own\"", "-c", "model_providers.own.wire_api=\"responses\"",
+        "-c", $"model_providers.own.base_url={JsonSerializer.Serialize(server.BaseUrl)}",
+        .. string.IsNullOrWhiteSpace(server.KeyVariable) ? Array.Empty<string>() : ["-c", $"model_providers.own.env_key={JsonSerializer.Serialize(server.KeyVariable)}"],
+    ];
 
     private static string[] Denied(CodingStep step)
     {

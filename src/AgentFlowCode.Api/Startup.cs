@@ -1,6 +1,8 @@
 namespace AgentFlowCode.Api;
 
+using AgentFlowCode.Api.Assistant;
 using AgentFlowCode.Api.Security;
+using AgentFlowCode.Application.Assistant;
 using AgentFlowCode.Application.Users;
 using AgentFlowCode.Infrastructure.Backlogs;
 using AgentFlowCode.Infrastructure.Users;
@@ -24,6 +26,7 @@ using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Infrastructure;
 using AgentFlowCode.Infrastructure.Notifications;
 using AgentFlowCode.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -47,9 +50,20 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IUserStore, EfUserStore>();
         services.AddSingleton<ILdapDirectory, LdapDirectory>();
         services.AddSingleton<SignInService>();
+        services.AddSingleton<IAccessKeyStore, EfAccessKeyStore>();
         services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
         services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+        // The AI in the app, and the same tools for programs over MCP (ADR 0052).
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IConversationStore, EfConversationStore>();
+        services.AddSingleton<IAssistantModel, AssistantModel>();
+        services.AddSingleton<ToolRunner>();
+        services.AddSingleton<ConversationService>();
+        services.AddHttpClient(ToolRunner.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
+        McpTools.Add(services);
 
         services.AddSignalR();
         services.AddEndpointsApiExplorer();
@@ -61,6 +75,10 @@ public sealed class Startup(IConfiguration configuration)
             TimeSpan.FromSeconds(this.Configuration.GetValue("StubAgents:DelaySeconds", 0.0)),
             this.Configuration.GetValue("StubAgents:BlockingReviewRounds", 0)));
         services.Configure<CodingAgentOptions>(this.Configuration.GetSection(CodingAgentOptions.SectionName));
+        services.PostConfigure<CodingAgentOptions>(o => o.LocalRoot = this.Configuration.GetSection(FilesystemOptions.SectionName).Get<FilesystemOptions>()?.Root ?? new FilesystemOptions().Root);
+        services.AddSingleton<IGitRemotes>(p => p.GetRequiredService<PullRequests>());
+        services.AddSingleton<IRepositoryReader, RepositoryReader>();
+        services.AddSingleton<IAgentAccessStore, EfAgentAccessStore>();
         services.AddSingleton<ICodingAgents, CodingAgents>();
         services.Configure<PullRequestOptions>(this.Configuration.GetSection(PullRequestOptions.SectionName));
         services.Configure<ResultOptions>(this.Configuration.GetSection(ResultOptions.SectionName));
@@ -72,6 +90,12 @@ public sealed class Startup(IConfiguration configuration)
         // Stages (ADR 0043).
         services.Configure<StageOptions>(this.Configuration.GetSection(StageOptions.SectionName));
         services.AddSingleton<IStageStore, EfStageStore>();
+        services.AddSingleton<IConnectionStore, EfConnectionStore>();
+        services.AddSingleton<IResponsibilityStore, EfResponsibilityStore>();
+        services.AddSingleton<Connections>();
+        // Tokens of connections are encrypted with these keys (ADR 0055); losing them means entering the tokens again.
+        services.AddDataProtection().SetApplicationName("AgentFlowCode.Api").PersistKeysToFileSystem(new DirectoryInfo(
+            this.Configuration.GetValue<string>("DataProtection:Path") ?? Path.Combine(Path.GetTempPath(), "agentflowcode-api-keys")));
         services.AddSingleton<IStageAccess, StageAccess>();
         services.AddSingleton<StageTools>();
         var stageOptions = this.Configuration.GetSection(StageOptions.SectionName).Get<StageOptions>() ?? new StageOptions();
@@ -134,7 +158,7 @@ public sealed class Startup(IConfiguration configuration)
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd("AgentFlowCode");
             client.Timeout = TimeSpan.FromSeconds(20);
-        });
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }); // A redirect would carry the token elsewhere.
 
         // Repo-derived workflow preview (ADR 0020): heuristic scanner, the
         // optional LLM refinement pass over the configured default inference
@@ -143,10 +167,14 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IWorkflowRefiner, InferenceWorkflowRefiner>();
         services.AddSingleton<IRepoFileAccess, RepoFileAccess>();
 
-        // Infrastructure (EF Core: SQLite default, PostgreSQL via Database:Provider).
+        // Infrastructure (EF Core: SQLite by default, others by Database:Provider, ADR 0056).
         var provider = this.Configuration.GetValue<string>("Database:Provider") ?? "Sqlite";
-        var connectionString = this.Configuration.GetConnectionString(provider)
-            ?? throw new InvalidOperationException($"No connection string configured for database provider '{provider}'.");
+        var connectionString = this.Configuration.GetConnectionString(provider);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException($"No connection string ConnectionStrings:{provider} is set for Database:Provider '{provider}' (one of: {string.Join(", ", DatabaseProvider.Names)}).");
+        }
+
         services.AddAgentFlowInfrastructure(provider, connectionString);
 
         services.Configure<ApiBehaviorOptions>(options =>
@@ -172,6 +200,7 @@ public sealed class Startup(IConfiguration configuration)
         // the migrations under the per-provider migrations assemblies, so
         // SQLite and PostgreSQL stay on one definition.
         this.MigrateDatabase(app);
+        app.ApplicationServices.GetRequiredService<Connections>().StartAsync(CancellationToken.None).GetAwaiter().GetResult();
 
         app.ApplicationServices.GetRequiredService<SignInService>().AnnounceSetupAsync(CancellationToken.None).GetAwaiter().GetResult();
 
@@ -193,6 +222,7 @@ public sealed class Startup(IConfiguration configuration)
         {
             endpoints.MapControllers();
             endpoints.MapHub<RunsHub>("/hubs/runs");
+            endpoints.MapMcp(McpTools.Path);
             endpoints.MapHealthChecks("/health").AllowAnonymous();
         });
     }

@@ -52,6 +52,34 @@ public sealed class ApiClient
         response.EnsureSuccessStatusCode();
     }
 
+    // ------------------------------------------------------------ the AI
+
+    public async Task<ConversationDto> GetConversationAsync(CancellationToken cancellationToken = default) =>
+        (await http.GetFromJsonAsync<ConversationDto>("api/assistant", cancellationToken))!;
+
+    public Task SayAsync(SayRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync("api/assistant/messages", request, cancellationToken));
+
+    public Task DecideAsync(Guid suggestionId, bool yes, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsync($"api/assistant/suggestions/{suggestionId}/{(yes ? "accept" : "decline")}", null, cancellationToken));
+
+    public Task ForgetConversationAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(http.DeleteAsync("api/assistant", cancellationToken));
+
+    public async Task<IReadOnlyList<AccessKeyDto>> ListAccessKeysAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<AccessKeyDto>>("api/access-keys", cancellationToken) ?? [];
+
+    public async Task<AccessKeyCreatedDto> CreateAccessKeyAsync(CreateAccessKeyRequest request, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/access-keys", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<AccessKeyCreatedDto>(cancellationToken))!;
+    }
+
+    public Task RemoveAccessKeyAsync(Guid id, CancellationToken cancellationToken = default) =>
+        SendAsync(http.DeleteAsync($"api/access-keys/{id}", cancellationToken));
+
     // ------------------------------------------------------------ catalog
 
     public async Task<IReadOnlyList<WorkflowSummaryDto>> ListWorkflowsAsync(CancellationToken cancellationToken = default)
@@ -163,23 +191,6 @@ public sealed class ApiClient
             ?? throw new InvalidOperationException("Empty render response.");
     }
 
-    public async Task<DirectoryListingDto?> ListDirectoriesAsync(
-        string? path = null, CancellationToken cancellationToken = default)
-    {
-        var url = string.IsNullOrWhiteSpace(path)
-            ? "api/filesystem/directories"
-            : $"api/filesystem/directories?path={Uri.EscapeDataString(path)}";
-        var response = await http.GetAsync(url, cancellationToken);
-        await EnsureNotValidationProblemAsync(response);
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            return null;
-        }
-
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<DirectoryListingDto>(cancellationToken);
-    }
-
     public async Task<IReadOnlyList<InferenceSystemDto>> ListInferenceSystemsAsync(CancellationToken cancellationToken = default)
     {
         var systems = await http.GetFromJsonAsync<List<InferenceSystemDto>>("api/inference-systems", cancellationToken);
@@ -262,8 +273,51 @@ public sealed class ApiClient
     public async Task<IReadOnlyList<AgentSignInDto>> ListAgentsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<AgentSignInDto>>("api/agents", cancellationToken) ?? [];
 
+    public Task SaveAgentAccessAsync(string harness, SaveAgentAccessRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PutAsJsonAsync($"api/agents/{harness}/access", request, cancellationToken));
+
+    public Task RemoveAgentAccessAsync(string harness, CancellationToken cancellationToken = default) =>
+        SendAsync(http.DeleteAsync($"api/agents/{harness}/access", cancellationToken));
+
+    public Task<InferenceStateDto?> GetInferenceStateAsync(Guid id, CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<InferenceStateDto>($"api/inference-systems/{id}/state", cancellationToken);
+
     public async Task<IReadOnlyList<string>> ListNotificationChannelsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<string>>("api/notification-channels", cancellationToken) ?? [];
+
+    public async Task<ConnectionsResponse?> ListConnectionsAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<ConnectionsResponse>("api/connections", cancellationToken);
+
+    public async Task<StageStateDto?> GetConnectionStateAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<StageStateDto>($"api/connections/{id}/state", cancellationToken);
+
+    /// <returns>Its id.</returns>
+    public async Task<Guid> SaveConnectionAsync(SaveConnectionRequest request, Guid? id, CancellationToken cancellationToken = default)
+    {
+        var response = id is null
+            ? await http.PostAsJsonAsync("api/connections", request, cancellationToken)
+            : await http.PutAsJsonAsync($"api/connections/{id}", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<PersonDto>(cancellationToken))!.Id;
+    }
+
+    public async Task DeleteConnectionAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync($"api/connections/{id}", cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<ResponsibilitiesResponse?> ListResponsibilitiesAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<ResponsibilitiesResponse>("api/responsibilities", cancellationToken);
+
+    public async Task SetResponsibilitiesAsync(Guid resourceId, IReadOnlyList<ResponsibilityDto> responsibilities, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/responsibilities/{resourceId}", responsibilities, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
 
     public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
@@ -530,6 +584,18 @@ public sealed class ApiClient
         return tasks ?? [];
     }
 
+    public async Task<TaskDto?> GetTaskAsync(Guid taskId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.GetAsync($"api/tasks/{taskId}", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<TaskDto>(cancellationToken);
+    }
+
     public async Task<RunDto?> GetLatestRunAsync(Guid taskId, CancellationToken cancellationToken = default)
     {
         var response = await http.GetAsync($"api/tasks/{taskId}/runs/latest", cancellationToken);
@@ -559,9 +625,9 @@ public sealed class ApiClient
         return null;
     }
 
-    public async Task<RunStartedResponse> StartRunAsync(Guid taskId, CancellationToken cancellationToken = default)
+    public async Task<RunStartedResponse> StartRunAsync(Guid taskId, string? baseBranch = null, CancellationToken cancellationToken = default)
     {
-        var response = await http.PostAsync($"api/tasks/{taskId}/runs", content: null, cancellationToken);
+        var response = await http.PostAsync($"api/tasks/{taskId}/runs{(string.IsNullOrWhiteSpace(baseBranch) ? string.Empty : "?baseBranch=" + Uri.EscapeDataString(baseBranch.Trim()))}", content: null, cancellationToken);
         await EnsureNotValidationProblemAsync(response);
         return await response.Content.ReadFromJsonAsync<RunStartedResponse>(cancellationToken)
             ?? throw new InvalidOperationException("Empty response while starting a run.");

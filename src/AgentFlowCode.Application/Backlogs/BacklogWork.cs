@@ -28,6 +28,9 @@ public sealed class BacklogWork(
 {
     public string Briefing => briefing;
 
+    /// <summary>The repositories its tickets are about.</summary>
+    public IReadOnlyList<Guid> RepositoryIds { get; } = [.. backlog.Repositories.Select(r => r.Id)];
+
     /// <summary>Keeps the proposal in the answer of a triage.</summary>
     public async Task ProposeAsync(string answer, CancellationToken cancellationToken)
     {

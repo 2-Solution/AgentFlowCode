@@ -44,6 +44,16 @@ public sealed class RunDossier(string title, string description)
 
     public bool IsMerged { get; set; }
 
+    /// <summary>
+    /// False when something changed after the last review, null when no step reviews.
+    /// A resumed run comes to the same result, as its steps play in the same order.
+    /// </summary>
+    public bool? IsReviewed { get; private set; }
+
+    public void NoteReview() => this.IsReviewed = true;
+
+    public void NoteChange() => this.IsReviewed = this.IsReviewed is null ? null : false;
+
     /// <summary>True when a step of the workflow works with several implementers.</summary>
     public bool SplitsWork { get; set; }
 
@@ -73,7 +83,7 @@ public sealed class RunDossier(string title, string description)
             [
                 ("Approved plan", this.Plan),
                 ("Result", work?.Summary),
-                ("Pull request", this.PullRequest is { } pull ? this.IsMerged ? $"{pull.Url} (merged)" : pull.Url : null),
+                (this.PullRequest?.IsBranch == true ? "Branch" : "Pull request", this.PullRequest is { } pull ? this.IsMerged ? $"{pull.Url} (merged)" : pull.Url : null),
             ];
             var open = all.Where(p => !string.IsNullOrWhiteSpace(p.Text))
                 .Select(p => (p.Heading, Text: p.Text!.Trim(), Key: p.Heading + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(p.Text!.Trim())))[..12]))

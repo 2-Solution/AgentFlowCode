@@ -1,6 +1,6 @@
 # 0015 — Directory picker: one read-only allow-listed root
 
-- Status: Accepted
+- Status: Accepted; the picker was replaced by ADR 0058, the root stays
 - Date: 2027-01-01
 
 ## Context

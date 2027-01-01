@@ -12,6 +12,13 @@ chatgpt.com
 github.com
 api.github.com
 .githubcopilot.com
+# Gemini: with a key, and with a Google account
+generativelanguage.googleapis.com
+cloudcode-pa.googleapis.com
+oauth2.googleapis.com
+www.googleapis.com
+# OpenCode uses the hosts of the provider of its model: add those not listed here.
+# The models hosted by its makers (opencode.ai) are left out on purpose.
 # Packages
 registry.npmjs.org
 api.nuget.org

@@ -1,0 +1,207 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@* Which work goes to which agent or model, and where its data goes (ADR 0053).
+   On the page AI, and in the talk as a live part. *@
+
+@if (_failed) { <div class="validation-errors" role="alert">The API does not answer.</div> }
+else if (!_loaded) { <p class="hint" role="status">Reading workflows and endpoints ...</p> }
+else
+{
+    <div class="flow-map">
+        <div class="flow-heads" aria-hidden="true"><span>Work</span><span>Runs on</span><span>Data to</span></div>
+        <div class="flow-plane" style="height:@(_height)px">
+            <svg viewBox="0 0 1000 @_height" preserveAspectRatio="none" aria-hidden="true">
+                @foreach (var band in _bands)
+                {
+                    <path class="flow-band @band.Look @(band.Executor == Chosen || (Chosen is null && !band.IsIdle) ? "is-lit" : null)" d="@band.Path" stroke-width="@band.Width" @key="(band.From, band.Executor, band.IsOut)"><title>@band.Title</title></path>
+                }
+                @foreach (var band in _bands.Where(b => !b.IsIdle && (Chosen is null || b.Executor == Chosen)))
+                {
+                    <path class="flow-packets @band.Look" d="@band.Path" @key="@(("p", band.From, band.Executor, band.IsOut))" />
+                }
+            </svg>
+            @foreach (var (source, top, height, count, href) in _sources)
+            {
+                <a class="flow-node flow-source" style="top:@(top)px;height:@(height)px" href="@(href ?? "/")" @key="(source, href)"><strong>@source</strong><span>@(count == 0 ? "" : count == 1 ? "1 step" : $"{count} steps")</span></a>
+            }
+            @foreach (var (executor, top, height, count) in _boxes)
+            {
+                <button type="button" class="flow-node flow-exec is-@executor.State.ToString().ToLowerInvariant() @Look(executor) @(count == 0 ? "is-idle" : null)" style="top:@(top)px;height:@(height)px"
+                        aria-pressed="@(executor.Key == Chosen ? "true" : "false")" @key="executor.Key" @onclick="() => ChooseAsync(executor)">
+                    <HarnessLogo Harness="@(executor.IsAgent ? executor.Key[6..] : executor.Model is null ? null : "inference")" />
+                    <strong>@executor.Name</strong>
+                    <span class="net-state"><span class="led is-@executor.State.ToString().ToLowerInvariant()"></span>@executor.StateText</span>
+                    <span class="flow-sub mono">@executor.Sub</span>
+                </button>
+            }
+            @foreach (var (place, top, height, isLocal) in _places)
+            {
+                <div class="flow-node flow-place @(isLocal ? "is-local" : "is-provider")" style="top:@(top)px;height:@(height)px" @key="(place, isLocal)"><strong>@place</strong><span>@(isLocal ? "private address" : "provider sees it")</span></div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private const int Gap = 12;
+
+    private sealed record Band(string From, string Executor, bool IsOut, bool IsIdle, string Look, string Path, double Width, string Title);
+
+    private List<Band> _bands = [];
+    private List<(string Name, double Top, double Height, int Count, string? Href)> _sources = [];
+    private List<(Executor Executor, double Top, double Height, int Count)> _boxes = [];
+    private List<(string Name, double Top, double Height, bool IsLocal)> _places = [];
+    private double _height;
+    private bool _loaded;
+    private bool _failed;
+
+    /// <summary>As a part of the talk: a click leads to the page.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    [Parameter] public string? Chosen { get; set; }
+
+    [Parameter] public EventCallback<Executor> ChosenChanged { get; set; }
+
+    /// <summary>What was found, for the page around it.</summary>
+    [Parameter] public EventCallback<AiFound> Found { get; set; }
+
+    private static string Look(Executor executor) => executor.Key == "stub" ? "is-stub" : executor.IsLocal ? "is-local" : "is-provider";
+
+    private Task ChooseAsync(Executor executor)
+    {
+        if (Compact)
+        {
+            Navigation.NavigateTo($"ai?show={Uri.EscapeDataString(executor.Key)}");
+            return Task.CompletedTask;
+        }
+
+        return ChosenChanged.InvokeAsync(executor);
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    public async Task LoadAsync()
+    {
+        try
+        {
+            var agents = QuietAsync<IReadOnlyList<AgentSignInDto>>(async () => await Api.ListAgentsAsync());
+            var models = await Api.ListInferenceSystemsAsync();
+            var specs = (await Task.WhenAll((await QuietAsync<IReadOnlyList<WorkflowSummaryDto>>(async () => await Api.ListWorkflowsAsync()) ?? []).Select(async w => (w, Spec: await SpecAsync(w.Id)))))
+                .Where(x => x.Spec is not null).Select(x => (x.w.Id, x.w.Title is { Length: > 0 } title ? title : x.w.Name, x.Spec!)).ToList();
+            var states = new Dictionary<Guid, InferenceStateDto?>();
+            await ShowAsync(await agents ?? [], models, states, specs);
+            _loaded = true;
+            StateHasChanged();
+
+            foreach (var (id, state) in await Task.WhenAll(models.Select(async m => (m.Id, await QuietAsync(() => Api.GetInferenceStateAsync(m.Id)))))) { states[id] = state; }
+            await ShowAsync(await agents ?? [], models, states, specs);
+            _failed = false;
+        }
+        catch (HttpRequestException)
+        {
+            _failed = true;
+        }
+    }
+
+    private async Task ShowAsync(IReadOnlyList<AgentSignInDto> agents, IReadOnlyList<InferenceSystemDto> models, Dictionary<Guid, InferenceStateDto?> states, List<(Guid, string, WorkflowSpec)> specs)
+    {
+        var (executors, flows) = AiRouting.Of(agents, models, states, specs);
+        // In the talk only what has work; the page also offers the rest.
+        Lay(Compact ? [.. executors.Where(e => flows.Any(f => f.Executor == e.Key))] : executors, flows);
+        await Found.InvokeAsync(new AiFound(executors, flows, agents, models, states));
+    }
+
+    /// <summary>A band is as wide as it carries steps. All three columns are centred on each other.</summary>
+    private void Lay(IReadOnlyList<Executor> executors, IReadOnlyList<WorkFlow> flows)
+    {
+        static double Width(int steps) => steps == 0 ? 2 : Math.Min(30, 4 + steps * 3);
+        static double Tall(double inside, double least) => Math.Max(least, inside + 20);
+
+        var sources = flows.GroupBy(f => (f.Source, f.Href)).Select(g => (g.Key, Flows: g.ToList(), Height: Tall(g.Sum(f => Width(f.Steps.Count)), 54))).ToList();
+        var boxes = executors.Select(e => (Executor: e, Flows: flows.Where(f => f.Executor == e.Key).ToList()))
+            .Select(x => (x.Executor, x.Flows, Height: Tall(x.Flows.Sum(f => Width(f.Steps.Count)), 62))).ToList();
+        var places = boxes.Where(b => b.Executor.Place is not null).GroupBy(b => (Name: b.Executor.Place!, b.Executor.IsLocal))
+            .OrderBy(g => !g.Key.IsLocal).Select(g => (g.Key, Boxes: g.ToList(), Height: Tall(g.Sum(b => Width(b.Flows.Sum(f => f.Steps.Count))), 54))).ToList();
+
+        double Sum(IEnumerable<double> heights) => heights.DefaultIfEmpty(0).Sum(h => h + Gap) - Gap;
+        _height = Math.Ceiling(Math.Max(Sum(sources.Select(s => s.Height)), Math.Max(Sum(boxes.Select(b => b.Height)), Sum(places.Select(p => p.Height)))));
+        (_sources, _boxes, _places, _bands) = ([], [], [], []);
+
+        // Where the next band leaves or arrives at a box.
+        var arrive = new Dictionary<string, double>();
+        var leave = new Dictionary<string, double>();
+        var y = (_height - Sum(boxes.Select(b => b.Height))) / 2;
+        foreach (var box in boxes)
+        {
+            var total = box.Flows.Sum(f => f.Steps.Count);
+            _boxes.Add((box.Executor, y, box.Height, total));
+            arrive[box.Executor.Key] = y + (box.Height - box.Flows.Sum(f => Width(f.Steps.Count))) / 2;
+            leave[box.Executor.Key] = y + box.Height / 2;
+            y += box.Height + Gap;
+        }
+
+        y = (_height - Sum(sources.Select(s => s.Height))) / 2;
+        foreach (var source in sources)
+        {
+            _sources.Add((source.Key.Source, y, source.Height, source.Key.Source == AiRouting.Conversation ? 0 : source.Flows.Sum(f => f.Steps.Count), source.Key.Href));
+            var at = y + (source.Height - source.Flows.Sum(f => Width(f.Steps.Count))) / 2;
+            foreach (var flow in source.Flows.Where(f => arrive.ContainsKey(f.Executor)))
+            {
+                var width = Width(flow.Steps.Count);
+                _bands.Add(new Band(source.Key.ToString(), flow.Executor, false, false, Look(executors.First(e => e.Key == flow.Executor)),
+                    Curve(250, at + width / 2, 375, arrive[flow.Executor] + width / 2), width, $"{flow.Source}: {string.Join(", ", flow.Steps)}"));
+                at += width;
+                arrive[flow.Executor] += width;
+            }
+
+            y += source.Height + Gap;
+        }
+
+        y = (_height - Sum(places.Select(p => p.Height))) / 2;
+        foreach (var place in places)
+        {
+            _places.Add((place.Key.Name, y, place.Height, place.Key.IsLocal));
+            var at = y + (place.Height - place.Boxes.Sum(b => Width(b.Flows.Sum(f => f.Steps.Count)))) / 2;
+            foreach (var box in place.Boxes)
+            {
+                var steps = box.Flows.Sum(f => f.Steps.Count);
+                var width = Width(steps);
+                _bands.Add(new Band(box.Executor.Key, box.Executor.Key, true, steps == 0, Look(box.Executor),
+                    Curve(680, leave[box.Executor.Key], 785, at + width / 2), width, $"{box.Executor.Name}: {place.Key.Name}"));
+                at += width;
+            }
+
+            y += place.Height + Gap;
+        }
+    }
+
+    private static string Curve(double x1, double y1, double x2, double y2) =>
+        FormattableString.Invariant($"M{x1} {y1:0.#}C{(x1 + x2) / 2} {y1:0.#} {(x1 + x2) / 2} {y2:0.#} {x2} {y2 + 0.01:0.##}");
+
+    private async Task<WorkflowSpec?> SpecAsync(Guid id)
+    {
+        try
+        {
+            return await QuietAsync(() => Api.GetWorkflowSpecAsync(id));
+        }
+        catch (WorkflowValidationException)
+        {
+            return null; // It cannot run as it is, so it uses nobody.
+        }
+    }
+
+    private static async Task<T?> QuietAsync<T>(Func<Task<T?>> ask) where T : class
+    {
+        try
+        {
+            return await ask();
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
+    }
+}

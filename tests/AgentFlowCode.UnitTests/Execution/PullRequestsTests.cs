@@ -5,7 +5,10 @@ using System.Net;
 using System.Text;
 using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Infrastructure.Agents;
+using AgentFlowCode.Application.Stores;
+using AgentFlowCode.Domain;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 using Shouldly;
 using Xunit;
 
@@ -19,11 +22,13 @@ public sealed class PullRequestsTests : IDisposable
     private readonly string root = Directory.CreateTempSubdirectory("afc-pr-").FullName;
     private readonly CancellationToken token = TestContext.Current.CancellationToken;
     private readonly FakeHost host = new();
+    private readonly IConnectionStore connections = Substitute.For<IConnectionStore>();
     private readonly RunWorktree worktree;
 
     public PullRequestsTests()
     {
         Environment.SetEnvironmentVariable(TokenVariable, "secret-token");
+        this.connections.ListAsync(Arg.Any<CancellationToken>()).Returns([]);
         Directory.CreateDirectory(this.Repo);
         this.Git("init", "-q", "-b", "main");
         this.Git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "start");
@@ -224,6 +229,81 @@ public sealed class PullRequestsTests : IDisposable
         report.Comments.ShouldBe(expected == ReviewState.ChangesRequested ? [new ReviewComment("4-1", "Mia", "a.py:3", "Rename")] : []);
     }
 
+    private const string Cloud = "https://api.bitbucket.org/2.0/repositories/team/web";
+
+    [Fact]
+    public async Task Bitbucket_OpensAndRunsItsPipeline()
+    {
+        this.Remote("git@bitbucket.org:team/web.git", "https://bitbucket.org/team/web.git");
+        this.host.Answer("GET", $"{Cloud}/pullrequests", """{"values":[]}""");
+        this.host.Answer("POST", $"{Cloud}/pullrequests", """{"id":7,"links":{"html":{"href":"https://web/7"}}}""");
+        (await this.PullRequests().OpenAsync(this.Repository, this.worktree, "T", "B", this.token)).ShouldBe(new PullRequest("7", "https://web/7"));
+
+        this.host.Answer("POST", $"{Cloud}/pipelines/", """{"uuid":"{p1}","build_number":4}""");
+        this.host.Answer("GET", $"{Cloud}/pipelines/%7Bp1%7D", """{"state":{"name":"COMPLETED","result":{"name":"FAILED"}}}""");
+        var run = await this.PullRequests().StartAsync(this.Repository, "deploy", "main", new Dictionary<string, string> { ["stage"] = "test" }, this.token);
+        run.ShouldBe(new PipelineRun("{p1}", "https://bitbucket.org/team/web/pipelines/results/4"));
+        this.host.Bodies[^1].ShouldContain("""{"key":"AGENTFLOW_STAGE","value":"test"}""");
+        (await this.PullRequests().StateAsync(this.Repository, run, this.token)).ShouldBe(CheckState.Failed);
+    }
+
+    [Theory]
+    [InlineData("REVIEWER", "changes_requested", "2027-01-01T12:00:00Z", ReviewState.ChangesRequested)]
+    [InlineData("REVIEWER", "approved", "2027-01-01T12:00:00Z", ReviewState.Approved)]
+    [InlineData("REVIEWER", "approved", "2027-01-01T10:00:00Z", ReviewState.Waiting)]
+    [InlineData("PARTICIPANT", "approved", "2027-01-01T12:00:00Z", ReviewState.Waiting)]
+    public async Task Bitbucket_Review(string role, string word, string given, ReviewState expected)
+    {
+        const string pull = $"{Cloud}/pullrequests/7";
+        this.Remote("https://bitbucket.org/team/web", "https://bitbucket.org/team/web.git");
+        this.host.Answer("GET", pull, $$$"""{"state":"OPEN","participants":[{"role":"{{{role}}}","state":"{{{word}}}","user":{"uuid":"{m}","display_name":"Mia"}}]}""");
+        this.host.Answer("GET", $"{pull}/comments", """{"values":[{"id":1,"user":{"uuid":"{m}","display_name":"Mia"},"inline":{"path":"a.py","to":3},"content":{"raw":"Rename"}},{"id":2,"user":{"uuid":"{x}","display_name":"X"},"content":{"raw":"Ignore"}}]}""");
+        this.host.Answer("GET", $"{pull}/activity", $$$"""
+            {"values":[{"approval":{"date":"{{{given}}}","user":{"uuid":"{m}"} } },{"update":{"date":"2027-01-01T11:00:00Z","source":{"commit":{"hash":"abcdef123456"} } } }]}
+            """);
+
+        var report = await this.PullRequests().ReviewAsync(this.Repository, new PullRequest("7", "u"), "abcdef1234567890", this.token);
+
+        report.State.ShouldBe(expected);
+        report.Comments.ShouldBe(expected == ReviewState.ChangesRequested ? [new ReviewComment("1", "Mia", "a.py:3", "Rename")] : []);
+    }
+
+    [Fact]
+    public async Task Bitbucket_MergesOnlyTheCheckedCommit()
+    {
+        this.Remote("https://bitbucket.org/team/web", "https://bitbucket.org/team/web.git");
+        this.host.Answer("GET", $"{Cloud}/pullrequests/7", """{"state":"MERGED","source":{"commit":{"hash":"abcdef123456"}}}""");
+        this.host.Answer("POST", $"{Cloud}/pullrequests/7/merge", "{}");
+
+        await Should.ThrowAsync<InvalidOperationException>(() => this.PullRequests().MergeAsync(this.Repository, new PullRequest("7", "u"), "ffffff1234567890", this.token));
+        this.host.Requests.ShouldNotContain($"POST {Cloud}/pullrequests/7/merge");
+        await this.PullRequests().MergeAsync(this.Repository, new PullRequest("7", "u"), "abcdef1234567890", this.token);
+        this.host.Requests.ShouldContain($"POST {Cloud}/pullrequests/7/merge");
+    }
+
+    /// <summary>An own server is known from its connection, also below a path and without encryption.</summary>
+    [Theory]
+    [InlineData("https://code.example/git/scm/PRO/web.git", "https://code.example/git")]
+    [InlineData("ssh://git@code.example:7999/PRO/web.git", "https://code.example/git")]
+    [InlineData("http://code.example:7990/scm/PRO/web.git", "http://code.example:7990")]
+    public async Task BitbucketServer_IsFoundByItsConnection(string remote, string address)
+    {
+        this.connections.ListAsync(Arg.Any<CancellationToken>()).Returns(
+            [new Connection { Kind = ConnectionKind.Jira, Address = "https://code.example/jira" }, new Connection { Kind = ConnectionKind.Bitbucket, Address = address }]);
+        this.Remote(remote, $"{address}/scm/PRO/web.git");
+        var api = $"{address}/rest/api/latest/projects/PRO/repos/web/pull-requests";
+        this.host.Answer("GET", api, """{"values":[],"isLastPage":true}""");
+        this.host.Answer("POST", api, """{"id":7,"links":{"self":[{"href":"https://web/7"}]}}""");
+        (await this.PullRequests().OpenAsync(this.Repository, this.worktree, "T", "B", this.token)).ShouldBe(new PullRequest("7", "https://web/7"));
+
+        this.host.Answer("GET", $"{api}/7", """{"state":"OPEN","version":3,"fromRef":{"latestCommit":"c1"},"reviewers":[{"user":{"name":"mia"},"status":"APPROVED","lastReviewedCommit":"c1"}]}""");
+        (await this.PullRequests().ReviewAsync(this.Repository, new PullRequest("7", "u"), "c1", this.token)).State.ShouldBe(ReviewState.Approved);
+        (await this.PullRequests().ReviewAsync(this.Repository, new PullRequest("7", "u"), "c2", this.token)).State.ShouldBe(ReviewState.Waiting);
+        this.host.Answer("GET", $"{address}/rest/build-status/latest/commits/c1", """{"values":[{"key":"b","state":"INPROGRESS"}],"isLastPage":true}""");
+        (await this.PullRequests().ChecksAsync(this.Repository, new PullRequest("7", "u"), "c1", this.token)).State.ShouldBe(CheckState.Pending);
+        await Should.ThrowAsync<InvalidOperationException>(() => this.PullRequests().MergeAsync(this.Repository, new PullRequest("7", "u"), "c2", this.token));
+    }
+
     [Fact]
     public async Task Merge_NamesTheCheckedCommit()
     {
@@ -255,7 +335,7 @@ public sealed class PullRequestsTests : IDisposable
         Directory.Delete(this.root, recursive: true);
     }
 
-    private PullRequests PullRequests() => new(this.host, Options.Create(new PullRequestOptions()));
+    private PullRequests PullRequests() => new(this.host, Options.Create(new PullRequestOptions()), this.connections);
 
     /// <summary>git sends what goes to <paramref name="push"/> to a repository on this disk.</summary>
     private void Remote(string remote, string push)

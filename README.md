@@ -5,16 +5,21 @@ Framework](https://learn.microsoft.com/agent-framework/) (MAF): a workflow is
 a small YAML document describing agent roles, review loops and the questions
 an agent may ask a human; the engine runs it, the Blazor UI shows it live.
 
-First slice: stub agents (deterministic, no LLM or CLI calls), so the whole
-pipeline — definition, engine, human-in-the-loop, live UI — is verifiable
-without any model.
+Steps are done by coding agents (Claude Code, Codex, GitHub Copilot, Gemini CLI,
+OpenCode) in a container of their own, by a model, or by the system itself (git,
+pull requests, checks, deploys). Stub agents answer without any model, so
+definition, engine, questions and UI can be tried without one.
+
+People talk to the AI on every page; programs reach the same tools over MCP.
+Where this is going: [docs/PRODUCT.md](docs/PRODUCT.md). What works only on paper
+so far is in the open issues.
 
 ## Stack
 
 - .NET 10 (LTS), C#, Blazor Server
 - Microsoft Agent Framework (`Microsoft.Agents.AI.Workflows` 1.29.0) as the
   workflow runtime
-- EF Core: PostgreSQL (Npgsql) with a SQLite fallback for single-user runs
+- EF Core: PostgreSQL, SQL Server, MySQL or MariaDB; SQLite for trying out and tests
 - SignalR for live run events, Serilog for logging, Swagger for the API
 - xUnit v3 (Microsoft.Testing.Platform), Shouldly, NSubstitute, bUnit,
   ArchUnitNET
@@ -26,11 +31,11 @@ src/AgentFlowCode.Domain          entities: TaskItem, WorkflowRun, NodeRun,
                                   AgentQuestion, RunEvent, states
 src/AgentFlowCode.Application     workflow YAML parser, graph model, MAF
                                   workflow factory, orchestration service
-src/AgentFlowCode.Infrastructure  EF Core persistence (SQLite / PostgreSQL)
+src/AgentFlowCode.Infrastructure  EF Core persistence (five databases, ADR 0056)
 src/AgentFlowCode.Api             REST + SignalR hub, Swagger, health
-src/AgentFlowCode.Web             Blazor Server UI (tasks, run graph,
-                                  question modal, live event log)
-tests/…                           unit, integration, web (bUnit) tests
+src/AgentFlowCode.AgentHost       starts programs in the container of the agents
+src/AgentFlowCode.Web             Blazor Server UI
+tests/…                           unit, integration, web (bUnit), browser (Playwright) tests
 samples/                          ready-to-use workflow YAMLs
 docs/adr/                         architecture decision records
 ```
@@ -52,12 +57,15 @@ dotnet run --project src/AgentFlowCode.Web   # UI on http://localhost:5052
   statuses and events update live.
 - Database: SQLite by default (`agentflow.db` in the API directory). For
   PostgreSQL run the API with `--environment Postgres` or set
-  `Database:Provider=Postgres` and the `ConnectionStrings:Postgres` value.
+  `Database:Provider=Postgres` and the `ConnectionStrings:Postgres` value;
+  the same with `SqlServer`, `MySql` and `MariaDb` (ADR 0056).
 
 ## Run in Docker
 
-The dev stack is `compose.yaml` at the repository root: PostgreSQL 18
-(LTS), the API and the Blazor UI, each on a free port of this machine
+First start, updates, going back and faults: [docs/OPERATIONS.md](docs/OPERATIONS.md).
+
+The stack is `compose.yaml` at the repository root: PostgreSQL 18, the API, the
+Blazor UI, the coding agents with their proxy and the stages; ports of the host
 (5000/5052 are occupied by other services; the stack uses **5100/5152**).
 
 ```sh
@@ -89,10 +97,16 @@ docker compose down       # stop (data stays in the postgres-data volume)
 ## Tests
 
 ```sh
+tools/test.sh                                                # all four, side by side
+tools/test-trackers.sh                                       # the connectors on real Gitea, Forgejo, Redmine and OpenProject (Docker)
+tools/test-databases.sh                                      # the API tests on PostgreSQL, SQL Server, MySQL and MariaDB (Docker)
 dotnet test --project tests/AgentFlowCode.UnitTests          # parser, orchestration, architecture rules
 dotnet test --project tests/AgentFlowCode.IntegrationTests   # API end-to-end (TestHost + SQLite file)
 dotnet test --project tests/AgentFlowCode.Web.Tests          # bUnit component tests
+dotnet test --project tests/AgentFlowCode.E2ETests           # the whole product in a browser
 ```
+
+How to choose the level and write a good case: `.claude/skills/test/SKILL.md`.
 
 `dotnet test` runs on the Microsoft.Testing.Platform runner (selected via
 `global.json`), which xUnit v3 requires on the .NET 10 SDK.

@@ -1,0 +1,9 @@
+@using AgentFlowCode.Api.Contracts
+@* The steps of a run as a row of small bars. *@
+<span class="talk-progress" role="img" aria-label="@Run.Graph.Nodes.Count(n => n.State == "Completed") of @Run.Graph.Nodes.Count steps done">
+    @foreach (var node in Run.Graph.Nodes) { <span class="is-@node.State.ToLowerInvariant()" title="@node.Title"></span> }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public RunDto Run { get; set; } = default!;
+}

@@ -27,6 +27,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
 
     private BunitContext ContextWith(BunitContext context)
     {
+        context.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         context.Services.AddSingleton(new ApiClient(
             new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
         return context;
@@ -91,6 +92,29 @@ public sealed class ProjectDetailComponentTests : IDisposable
 
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "New backlog").Click();
         cut.Find("#backlog-name").ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void NewItem_OpensAtTheSide_OneFormAtATime()
+    {
+        this.SetupProject();
+        this.SetupItems(connected: true, state: "connected");
+        using var context = this.ContextWith(new BunitContext());
+        var cut = context.Render<ProjectDetail>(parameters => parameters
+            .Add(p => p.Id, Guid.Parse(ProjectId)));
+
+        cut.FindAll("#item-title").ShouldBeEmpty();
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New item").Click();
+        cut.Find(".side #item-title").Change("Cart loses items");
+        cut.Find(".side form").Submit();
+
+        this.handler.Requests.ShouldContain(r => r.Method == "POST" && r.Path.EndsWith("/items", StringComparison.Ordinal) && r.Body.Contains("Cart loses items", StringComparison.Ordinal));
+        cut.FindAll(".side").ShouldBeEmpty();
+
+        // One form at a time.
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New item").Click();
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New backlog").Click();
+        cut.FindAll(".side").ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -160,8 +184,6 @@ public sealed class ProjectDetailComponentTests : IDisposable
     {
         this.SetupProject();
         this.SetupItems(connected: true, state: "connected");
-        this.handler.Responses["api/filesystem/directories"] =
-            """{"path": "", "directories": [{"name": "AgentFlowCode", "relativePath": "AgentFlowCode"}]}""";
         this.handler.Responses[$"api/projects/{ProjectId}/repositories/{RepositoryId}/state"] =
             """{"state": "connected"}""";
         this.handler.Responses[$"api/projects/{ProjectId}/repositories/{RepositoryId}"] =
@@ -172,7 +194,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         var repositoryRow = cut.FindAll("table.af-table tbody tr")
-            .Single(row => row.TextContent.Contains("Demo repository") && row.TextContent.Contains("LocalGit"));
+            .Single(row => row.TextContent.Contains("Demo repository") && row.TextContent.Contains("Git on this server"));
         repositoryRow.QuerySelectorAll("button").Single(button => button.TextContent.Trim() == "Edit").Click();
 
         var nameInput = cut.Find("#repo-name");
@@ -184,6 +206,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
         var put = this.handler.Requests.Single(request => request.Method == "PUT"
             && request.Path == $"api/projects/{ProjectId}/repositories/{RepositoryId}");
         put.Body.ShouldContain("Renamed repository");
+        put.Body.ShouldContain("\"sourceType\":\"git\"");
         cut.Markup.ShouldNotContain("id=\"repo-name\"");
     }
 

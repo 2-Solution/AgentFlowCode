@@ -151,6 +151,33 @@ public sealed class RepoWorkflowScannerTests
     }
 
     [Fact]
+    public void Derive_BitbucketAndForgejo_FindTheirSteps()
+    {
+        var files = new Dictionary<string, string>
+        {
+            ["my-repo/.forgejo/workflows/ci.yml"] = "jobs:\n  lint:\n    runs-on: x\n",
+            ["my-repo/bitbucket-pipelines.yml"] = """
+                pipelines:
+                  default:
+                    - step: { name: Build, script: [make] }
+                    - parallel:
+                        - step: { name: Unit tests, script: [make test] }
+                  branches:
+                    main:
+                      - step: { name: Build, script: [make] }
+                      - stage:
+                          name: Ship
+                          steps:
+                            - step: { name: Deploy, script: [make deploy] }
+                """,
+        };
+
+        var result = new RepoWorkflowScanner(new FakeRepoFileAccess(files)).Derive("my-repo");
+
+        result.Draft.Nodes.Select(n => n.Role).ShouldBe(["lint", "build", "unit-tests", "deploy"]);
+    }
+
+    [Fact]
     public void Derive_MoreThanTwelveSignals_TruncatesAndNotes()
     {
         var files = new Dictionary<string, string>();

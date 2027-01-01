@@ -81,7 +81,7 @@ internal sealed class SystemStepExecutor(
         }
 
         var repository = dossier.Repository
-            ?? throw new InvalidOperationException($"Step '{this.Id}' needs a repository: add a local git repository to the project of the task.");
+            ?? throw new InvalidOperationException($"Step '{this.Id}' needs a repository: add a repository to the project of the task.");
         var worktree = await agents.OpenWorktreeAsync(repository, cancellationToken);
         var commit = await agents.HeadAsync(worktree, cancellationToken);
 
@@ -104,7 +104,7 @@ internal sealed class SystemStepExecutor(
 
                 var (title, body) = dossier.PullRequestText();
                 var opened = await pullRequests.OpenAsync(repository, worktree, title, body, cancellationToken);
-                return new Outcome($"Pull request for {Short(commit)}: {opened.Url}", PullRequest: opened);
+                return new Outcome(opened.IsBranch ? $"Pushed {Short(commit)} as {opened.Url}; this repository has no pull requests." : $"Pull request for {Short(commit)}: {opened.Url}", PullRequest: opened);
 
             case SystemOperation.EndToEndTests:
                 return await this.EndToEndAsync(worktree, commit, cancellationToken);
@@ -126,13 +126,18 @@ internal sealed class SystemStepExecutor(
                 return report.State == CheckState.Failed
                     ? this.Failed($"Checks of the pull request failed for {Short(commit)}.", report.Details)
                     : new Outcome(report.State == CheckState.None
-                        ? $"The code host has no checks for {Short(commit)}."
+                        ? $"The code host has no checks for {Short(commit)}." + (dossier.CheckedCommit == commit ? string.Empty : " The system merges only what was checked: add a 'checks' step, or a check at the code host.")
                         : $"All checks of the pull request passed for {Short(commit)}.");
 
             default:
                 if (dossier.IsMerged)
                 {
                     return new Outcome($"{this.PullRequest.Url} is merged already.");
+                }
+
+                if (dossier.IsReviewed == false)
+                {
+                    throw new InvalidOperationException($"Merge refused: {Short(commit)} was changed after the last review. Put the review after the last step that changes files.");
                 }
 
                 // The rule holds here, whatever the workflow did before: what is
@@ -149,7 +154,7 @@ internal sealed class SystemStepExecutor(
                     throw new InvalidOperationException($"Merge refused: nothing checked {Short(commit)}. Add a 'checks' step or a check at the code host.");
                 }
 
-                await pullRequests.MergeAsync(repository, this.PullRequest, commit, cancellationToken);
+                await pullRequests.MergeAsync(repository with { BaseBranch = worktree.BaseBranch }, this.PullRequest, commit, cancellationToken);
                 return new Outcome($"Merged {Short(commit)}: {this.PullRequest.Url}", Merged: true);
         }
     }
@@ -435,7 +440,7 @@ internal sealed class SystemStepExecutor(
         {
             var report = await pullRequests.ChecksAsync(repository, this.PullRequest, commit, cancellationToken);
             var waited = DateTimeOffset.UtcNow - started;
-            if (report.State is CheckState.Passed or CheckState.Failed || (report.State == CheckState.None && waited >= options.NoCheckGrace))
+            if (report.State is CheckState.Passed or CheckState.Failed || (report.State == CheckState.None && (this.PullRequest.IsBranch || waited >= options.NoCheckGrace)))
             {
                 return report;
             }

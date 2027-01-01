@@ -55,6 +55,12 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
             .FirstOrDefaultAsync(t => t.BacklogItemId == backlogItemId, cancellationToken);
     }
 
+    public async Task SetBaseBranchAsync(Guid taskId, string? branch, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await db.Tasks.Where(t => t.Id == taskId).ExecuteUpdateAsync(s => s.SetProperty(t => t.BaseBranch, branch), cancellationToken);
+    }
+
     public async Task UpdateTaskStateAsync(Guid taskId, TaskItemState state, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);

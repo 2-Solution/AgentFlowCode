@@ -65,5 +65,6 @@ public sealed class EfUserStore(IDbContextFactory<AgentFlowDbContext> contextFac
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         await db.UserSessions.Where(s => s.UserId == userId && s.TokenHash != exceptTokenHash).ExecuteDeleteAsync(cancellationToken);
+        await db.Set<AccessKey>().Where(k => k.UserId == userId).ExecuteDeleteAsync(cancellationToken); // Programs are out as well.
     }
 }

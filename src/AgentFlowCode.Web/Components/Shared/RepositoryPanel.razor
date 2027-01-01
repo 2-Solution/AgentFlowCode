@@ -1,0 +1,78 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inherits PanelForm
+@* A repository of a project, on its page and among the resources (ADR 0058). *@
+<SidePanel Title="@(Repository is null ? "New repository" : $"Edit {Repository.Name}")" OnClose="OnClose">
+    <label class="af-label" for="repo-type">Source</label>
+    <select id="repo-type" class="af-input" @bind="_source" @bind:after="() => _connection = Guid.Empty">
+        @foreach (var source in new[] { "github", "gitlab", "azureDevOps", "bitbucket", "gitea", "git" }) { <option value="@source">@KindName(source)</option> }
+    </select>
+    <label class="af-label" for="repo-location">Address</label>
+    <input id="repo-location" class="af-input mono" @bind="_location" @bind:event="oninput" @bind:after="NameIt" placeholder="@AddressForm" />
+    @if (_source == "git") { <div class="hint">By https or ssh. An administrator may also name a repository on this server, by its path below the directory for repositories.</div> }
+    @if (!IsPath) { <ConnectionSelect Id="repo-connection" ProjectId="ProjectId" Kind="@_source" @bind-Value="_connection" @key="_source" /> }
+    <div class="hint">@(_source == "git" ? "There are no pull requests here: reviewers compare the branches, and the system merges them." : "Pull requests need a connection with a token that may write.")</div>
+    <label class="af-label" for="repo-name">Name</label>
+    <input id="repo-name" class="af-input" @bind="_name" @bind:after="() => _named = true" />
+    <label class="af-label" for="repo-branch">Default branch</label>
+    <input id="repo-branch" class="af-input mono" @bind="_branch" placeholder="the one of the repository" />
+    <FormErrors Errors="Errors" />
+    <div class="side-actions">
+        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? "Saving..." : Repository is null ? "Add repository" : "Save repository")</button>
+        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+    </div>
+</SidePanel>
+
+@code {
+    private string _name = "", _source = "github", _location = "", _branch = "";
+    private Guid _connection;
+    private bool _named;
+
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+
+    /// <summary>Null makes a new one.</summary>
+    [Parameter] public ProjectRepositoryDto? Repository { get; set; }
+
+    private bool IsPath => _source == "git" && _location.Trim().Length > 0 && !_location.Contains(':');
+
+    private string AddressForm => _source switch
+    {
+        "gitlab" => "https://gitlab.com/group/project",
+        "azureDevOps" => "https://dev.azure.com/organization/project/_git/repository",
+        "bitbucket" => "https://bitbucket.org/team/repository",
+        "gitea" => "https://git.example.com/owner/repository",
+        "git" => "https://git.example.com/shop.git or git@server:shop.git",
+        _ => "https://github.com/owner/repository",
+    };
+
+    protected override void OnInitialized()
+    {
+        if (Repository is { } r)
+        {
+            (_name, _source, _location, _branch, _connection, _named) = (r.Name, r.SourceType == "LocalGit" ? "git" : Spelled(r.SourceType), r.Location, r.DefaultBranch ?? "", r.ConnectionId ?? Guid.Empty, true);
+        }
+    }
+
+    /// <summary>A name from the address, until somebody chose one.</summary>
+    private void NameIt()
+    {
+        if (!_named)
+        {
+            var last = _location.Trim().TrimEnd('/').Split('/', ':')[^1];
+            _name = last.EndsWith(".git", StringComparison.Ordinal) ? last[..^4] : last;
+        }
+    }
+
+    private Task SaveAsync() => TryAsync(async () =>
+    {
+        var request = new SaveRepositoryRequest(_name, _source, _location, Text(_branch), null, IsPath || _connection == Guid.Empty ? null : _connection);
+        if (Repository is null)
+        {
+            await Api.AddRepositoryAsync(ProjectId, request);
+        }
+        else
+        {
+            await Api.UpdateRepositoryAsync(ProjectId, Repository.Id, request);
+        }
+    });
+}

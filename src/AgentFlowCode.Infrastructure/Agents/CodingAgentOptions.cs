@@ -34,6 +34,9 @@ public sealed class CodingAgentOptions
     /// <summary>Directory for copies of the repositories; empty puts the worktrees into the repository itself.</summary>
     public string CloneRoot { get; set; } = string.Empty;
 
+    /// <summary>The only directory of repositories on this server; a location is relative to it.</summary>
+    public string LocalRoot { get; set; } = string.Empty;
+
     /// <summary>Without bubblewrap: system user of the commands of check steps.</summary>
     public int? CheckUserId { get; set; }
 
@@ -43,6 +46,9 @@ public sealed class CodingAgentOptions
     /// <summary>A step that runs longer is stopped.</summary>
     /// <summary>Answers "status" with a line "name: signed in" per agent.</summary>
     public string LoginProgram { get; set; } = "/usr/local/bin/agent-login";
+
+    /// <summary>Without bubblewrap: starts a program so that it cannot signal those of other runs (ADR 0050).</summary>
+    public string ConfineProgram { get; set; } = "/usr/local/bin/confine";
 
     public int StepTimeoutMinutes { get; set; } = 60;
 
@@ -56,6 +62,12 @@ public sealed class HarnessOptions
     public string Command { get; set; } = string.Empty;
 
     public string? Model { get; set; }
+
+    /// <summary>OpenCode only: own model server with the interface of OpenAI, such as LocalAI; Model is then its name there.</summary>
+    public string? BaseUrl { get; set; }
+
+    /// <summary>NAME of the variable with the key of that server.</summary>
+    public string? BaseUrlKeyVariable { get; set; }
 
     /// <summary>Further arguments, such as the provider of the model.</summary>
     public List<string> Arguments { get; set; } = [];
