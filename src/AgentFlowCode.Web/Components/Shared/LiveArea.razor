@@ -1,0 +1,29 @@
+@inject IJSRuntime Js
+@* What changes in here by itself glides to its place and lights up (ADR 0061, wwwroot/js/live.js). *@
+<div class="live-area @Class" @ref="_area">@ChildContent</div>
+
+@code {
+    private ElementReference _area;
+    private int _shown;
+
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>Counted up with everything that arrived by itself; the same number means the person at the page did it.</summary>
+    [Parameter, EditorRequired] public int Arrived { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var lit = _shown != Arrived;
+        _shown = Arrived;
+        try
+        {
+            await Js.InvokeVoidAsync("agentFlowLive.settle", _area, lit);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Without it the page shows the same, only at once.
+        }
+    }
+}

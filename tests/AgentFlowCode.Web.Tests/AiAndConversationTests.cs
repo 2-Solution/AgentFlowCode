@@ -46,7 +46,7 @@ public sealed class AiAndConversationTests : IDisposable
         cut.FindAll(".flow-exec")[0].Click();
         cut.Find(".side-uses").TextContent.ShouldContain("Architect");
 
-        cut.Find(".ops-actions .btn-primary").Click();
+        cut.Find(".page-sub .btn-primary").Click();
         cut.FindAll(".side .pick strong").Select(h => h.TextContent).ShouldBe(["Codex", "Inference server"]);
     }
 
@@ -61,7 +61,7 @@ public sealed class AiAndConversationTests : IDisposable
         this.backend.Answers["PUT api/agents/claude/access"] = "{}";
         var cut = this.context.Render<Ai>();
 
-        cut.Find(".ops-actions .btn-primary").Click();
+        cut.Find(".page-sub .btn-primary").Click();
         cut.FindAll(".side .pick")[0].Click();
         cut.FindAll(".way input")[0].Change(true);
         cut.Markup.ShouldNotContain("does not offer");
@@ -69,7 +69,7 @@ public sealed class AiAndConversationTests : IDisposable
         this.backend.Sent.ShouldContain(s => s.StartsWith("PUT api/agents/claude/access", StringComparison.Ordinal) && s.Contains(House, StringComparison.Ordinal));
 
         cut.Find(".side-close").Click();
-        cut.Find(".ops-actions .btn-primary").Click();
+        cut.Find(".page-sub .btn-primary").Click();
         cut.FindAll(".side .pick")[1].Click();
         cut.FindAll(".way input")[0].Change(true);
         cut.Find(".side form").TextContent.ShouldContain("does not offer");
@@ -83,8 +83,8 @@ public sealed class AiAndConversationTests : IDisposable
         this.backend.Answers["GET api/users"] = $"[{Me}]";
         var cut = this.context.Render<Account>();
 
-        cut.FindAll("input").ShouldBeEmpty();
-        cut.Find(".me .btn").Click();
+        cut.FindAll(".side").ShouldBeEmpty();
+        cut.Find(".page-sub .btn").Click();
         cut.FindAll("input[type=password]").Count.ShouldBe(2);
     }
 

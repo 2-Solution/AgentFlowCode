@@ -2,6 +2,7 @@
 @page "/projects/{ProjectId:guid}/runs"
 @rendermode InteractiveServer
 @using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 @inject NavigationManager Navigation
@@ -9,73 +10,59 @@
 
 <PageTitle>Runs</PageTitle>
 <div class="ops is-wide">
-<header class="page-head"><div><h1>Runs</h1><p>@(ProjectId is null ? "All projects" : Project?.Name)</p></div><div class="ops-actions"><button type="button" class="btn btn-primary" @onclick="OpenFormAsync">New run</button></div></header>
-
-<div class="card">
-    @{ var shown = _view.Apply(_tasks); }
-    @if (_tasks.Count == 0)
+<PageHead Title="Runs" Note="@(ProjectId is null ? "All projects" : Project?.Name)">
+    @if (_list?.All > 0)
     {
-        <p>Nothing has run yet.</p>
+        <input class="af-input" type="search" placeholder="Search" aria-label="Search runs" value="@_view.Search" @oninput="e => ShowAsync(_view with { Search = Value(e) })" />
+        <select class="af-input" aria-label="State" value="@(_view.State ?? "")" @onchange="e => ShowAsync(_view with { State = Value(e) })">
+            <option value="">All states</option>
+            @foreach (var (key, text) in RunListView.States) { <option value="@key">@text (@_list.States.GetValueOrDefault(key))</option> }
+        </select>
+        @if (ProjectId is null)
+        {
+            <select class="af-input" aria-label="Project of the runs" value="@(_view.Project ?? "")" @onchange="e => ShowAsync(_view with { Project = Value(e) })">
+                <option value="">All projects</option>
+                @foreach (var name in Names(_list.Projects, _view.Project)) { <option value="@name">@name</option> }
+            </select>
+        }
+        <select class="af-input" aria-label="Workflow of the runs" value="@(_view.Workflow ?? "")" @onchange="e => ShowAsync(_view with { Workflow = Value(e) })">
+            <option value="">All workflows</option>
+            @foreach (var name in Names(_list.Workflows, _view.Workflow)) { <option value="@name">@name</option> }
+        </select>
+        @if (_view.IsFiltered) { <button type="button" class="btn btn-small" @onclick="() => ShowAsync(new RunListView(Sort: _view.Sort, Descending: _view.Descending))">Clear</button> }
+        <span class="hint" role="status">@_list.Found of @_list.All</span>
     }
+    <button type="button" class="btn btn-primary page-sub-end" @onclick="OpenFormAsync">New run</button>
+</PageHead>
+
+@if (_list is null) { <p class="hint" role="status">Reading the runs ...</p> }
+else if (_list.All == 0) { <p>Nothing has run yet.@if (ProjectId is not null) { <text> Start with an item of the <a href="projects/@ProjectId/backlog">backlog</a>.</text> }</p> }
+else
+{
+    @if (_list.Found == 0) { <p>No run matches the filter.</p> }
     else
     {
-        <div class="list-filter" role="search">
-            <input class="af-input" type="search" placeholder="Search" aria-label="Search tasks" value="@_view.Search" @oninput="e => Show(_view with { Search = Value(e) })" />
-            <select class="af-input" aria-label="State" value="@(_view.State ?? "")" @onchange="e => Show(_view with { State = Value(e) })">
-                <option value="">All states</option>
-                @foreach (var (key, text) in TaskListView.States)
-                {
-                    <option value="@key">@text (@_tasks.Count(t => TaskListView.StateOf(t) == key))</option>
-                }
-            </select>
-            @if (ProjectId is null) {
-            <select class="af-input" aria-label="Project of the tasks" value="@(_view.Project ?? "")" @onchange="e => Show(_view with { Project = Value(e) })">
-                <option value="">All projects</option>
-                @foreach (var name in Names(t => t.ProjectName, _view.Project)) { <option value="@name">@name</option> }
-            </select>
-            }
-            <select class="af-input" aria-label="Workflow of the tasks" value="@(_view.Workflow ?? "")" @onchange="e => Show(_view with { Workflow = Value(e) })">
-                <option value="">All workflows</option>
-                @foreach (var name in Names(TaskListView.WorkflowOf, _view.Workflow)) { <option value="@name">@name</option> }
-            </select>
-            @if (_view.IsFiltered)
-            {
-                <button type="button" class="btn btn-small" @onclick="() => Show(new TaskListView(Sort: _view.Sort, Descending: _view.Descending))">Clear</button>
-            }
-            <span class="hint" role="status">@shown.Count of @_tasks.Count</span>
-        </div>
-        @if (shown.Count == 0)
-        {
-            <p>No task matches the filter.</p>
-        }
-        <table class="af-table">
-            <thead>
-            <tr>
+        <LiveArea Arrived="_arrived" Class="@($"runs{(ProjectId is null ? " has-project" : "")}")">
+            <div class="runs-head">
                 @foreach (var (column, text) in Columns.Where(c => ProjectId is null || c.Column != "project"))
                 {
-                    <th aria-sort="@(_view.Sort != column ? "none" : _view.Descending ? "descending" : "ascending")">
-                        <button type="button" class="sort" @onclick="() => Show(_view.SortBy(column))">@text<span aria-hidden="true">@(_view.Sort != column ? "" : _view.Descending ? " ↓" : " ↑")</span></button>
-                    </th>
+                    <button type="button" class="sort" title="Sort by @text.ToLowerInvariant()" @onclick="() => ShowAsync(_view.SortBy(column))">@text<span aria-hidden="true">@(_view.Sort != column ? "" : _view.Descending ? " ↓" : " ↑")</span>@if (_view.Sort == column) { <span class="sr-only">@(_view.Descending ? "descending" : "ascending")</span> }</button>
                 }
-                <th></th>
-            </tr>
-            </thead>
-            <tbody>
-            @foreach (var task in shown)
+            </div>
+            @foreach (var run in _list.Runs)
             {
-                <tr @key="task.Id">
-                    <td><TaskStateBadge Run="task.Run" /></td>
-                    <td>@task.Title</td>
-                    @if (ProjectId is null) { <td>@task.ProjectName</td> }
-                    <td><span class="mono">@(task.WorkflowTitle ?? task.WorkflowName)</span></td>
-                    <td>@task.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
-                    <td>@if (task.Run is not null) { <a href="tasks/@task.Id">Open run</a> }</td>
-                </tr>
+                <div class="runs-row" @key="run.RunId" data-live="@run.RunId" data-mark="@($"{run.Run.State} {run.Run.Step}")">
+                    <span><TaskStateBadge Run="run.Run" /></span>
+                    <span><a href="tasks/@run.TaskId?run=@run.RunId">@run.Title</a> @if (run.Item is not null) { <span class="hint mono">@run.Item</span> } @if (run.Of > 1) { <span class="work-tag">Run @run.Number of @run.Of</span> }</span>
+                    @if (ProjectId is null) { <span>@run.Project</span> }
+                    <span>@run.Workflow</span>
+                    <time datetime="@run.StartedAt.ToString("O")" title="@run.StartedAt.ToLocalTime().ToString("g")">@When.Ago(run.StartedAt)</time>
+                </div>
             }
-            </tbody>
-        </table>
+        </LiveArea>
+        <MoreRows Shown="_list.Runs.Count" Total="Math.Min(_list.Found, Most)" OnMore="MoreAsync" />
     }
-</div>
+}
 </div>
 
 @if (_formOpen)
@@ -156,16 +143,30 @@
 }
 
 @code {
-    private static readonly (string Column, string Text)[] Columns = [("state", "State"), ("title", "Title"), ("project", "Project"), ("workflow", "Workflow"), ("created", "Created")];
+    private const int Most = 500; // The server gives no more at once; the filter finds the rest.
+    private static readonly (string Column, string Text)[] Columns = [("state", "State"), ("title", "Title"), ("project", "Project"), ("workflow", "Workflow"), ("started", "Started")];
 
-    private TaskListView _view = new();
+    private RunListView _view = new();
+    private RunListDto? _list;
+    private int _take = MoreRows.Step, _arrived;
 
     /// <summary>The project whose runs are shown; without one those of all.</summary>
     [Parameter] public Guid? ProjectId { get; set; }
 
     private ProjectSummaryDto? Project => _projects.FirstOrDefault(p => p.Id == ProjectId);
 
-    private async Task ReadAsync(CancellationToken stop = default) => _tasks = [.. (await Api.ListTasksAsync(stop)).Where(t => ProjectId is null || t.ProjectId == ProjectId)];
+    private async Task ReadAsync(CancellationToken stop = default)
+    {
+        var (view, take) = (_view, _take);
+        var list = await Api.ListRunsAsync(ProjectId, view, take, stop);
+        if (view == _view && take == _take) { _list = list; } // An older answer may come last.
+    }
+
+    private Task MoreAsync()
+    {
+        _take = Math.Min(Most, _take + MoreRows.Step);
+        return ReadAsync();
+    }
 
     private async Task OpenFormAsync()
     {
@@ -189,20 +190,19 @@
 
     private static string? Value(ChangeEventArgs e) => string.IsNullOrWhiteSpace((string?)e.Value) ? null : (string)e.Value!;
 
-    private IEnumerable<string> Names(Func<TaskDto, string?> name, string? chosen) =>
-        _tasks.Select(name).Append(chosen).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!).Distinct().Order(StringComparer.CurrentCultureIgnoreCase);
+    private static IEnumerable<string> Names(IReadOnlyList<string> names, string? chosen) => chosen is null || names.Contains(chosen) ? names : names.Append(chosen);
 
-    private void Show(TaskListView view)
+    private Task ShowAsync(RunListView view)
     {
-        _view = view;
+        (_view, _take) = (view, MoreRows.Step);
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
             ["q"] = view.Search, ["state"] = view.State, ["project"] = view.Project, ["workflow"] = view.Workflow,
-            ["sort"] = view is { Sort: "created", Descending: true } ? null : view.Descending ? "-" + view.Sort : view.Sort,
+            ["sort"] = view is { Sort: "started", Descending: true } ? null : view.Descending ? "-" + view.Sort : view.Sort,
         }), replace: true);
+        return ReadAsync();
     }
 
-    private List<TaskDto> _tasks = [];
     private List<ProjectSummaryDto> _projects = [];
     private List<ProjectBacklogDto> _backlogs = [];
     private List<BacklogItemDto> _backlogItems = [];
@@ -222,7 +222,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _view = new TaskListView(Search, State, ProjectName, WorkflowName, Sort?.TrimStart('-') ?? "created", Sort?.StartsWith('-') ?? true);
+        _view = new RunListView(Search, State, ProjectName, WorkflowName, Sort?.TrimStart('-') ?? "started", Sort?.StartsWith('-') ?? true);
         _shown = ProjectId;
         await ReadAsync();
         _projects = [.. await Api.ListProjectsAsync()];
@@ -235,7 +235,7 @@
     {
         if (_shown != ProjectId)
         {
-            _shown = ProjectId;
+            (_shown, _list, _take) = (ProjectId, null, MoreRows.Step);
             await ReadAsync();
         }
     }
@@ -261,6 +261,7 @@
                 try
                 {
                     await ReadAsync(stop);
+                    _arrived++;
                     await InvokeAsync(StateHasChanged);
                 }
                 catch (HttpRequestException)

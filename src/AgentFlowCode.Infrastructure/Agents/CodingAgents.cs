@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 /// done here; the programs run where <see cref="IAgentProcesses"/> puts them
 /// (ADR 0038). Prompts and answers are never logged.
 /// </summary>
-public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger, IAgentAccessStore? access = null, IGitRemotes? remotes = null) : ICodingAgents
+public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger, IAgentAccessStore? access = null, IGitRemotes? remotes = null) : ICodingAgents, IRepositoryBranches
 {
     private readonly CodingAgentOptions options = options.Value;
     private readonly IAgentProcesses processes = options.Value.Socket.Length > 0
@@ -68,7 +68,8 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
                 var local = LocalRepositories.PathOf(repository.Repository, this.options.LocalRoot);
                 await RequireRepositoryAsync(local, cancellationToken);
                 var start = string.IsNullOrWhiteSpace(repository.BaseBranch) ? "HEAD" : repository.BaseBranch;
-                baseBranch = start == "HEAD" ? (await GitAsync(local, cancellationToken, "rev-parse", "--abbrev-ref", "HEAD")).Trim() : start;
+                baseBranch = start == "HEAD" ? (await GitAsync(local, cancellationToken, "rev-parse", "--abbrev-ref", "HEAD")).Trim()
+                    : GitAddress.IsCommit(start) ? await BranchWithAsync(local, "refs/heads/", start, cancellationToken) : start;
                 commit = (await GitAsync(local, cancellationToken, "rev-parse", "--verify", "--end-of-options", start + "^{commit}")).Trim();
                 source = this.options.CloneRoot.Length == 0 ? local : await this.CloneForRunAsync(this.SourceOf(local), local, commit, name, path, cancellationToken);
             }
@@ -138,18 +139,12 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         await turn.WaitAsync(cancellationToken);
         try
         {
-            using var remote = await (remotes ?? throw new InvalidOperationException("Repositories elsewhere are not set up here.")).FindAsync(repository, cancellationToken);
-            await PrepareSourceAsync(source, cancellationToken);
-            var branch = repository.BaseBranch?.Trim();
-            if (string.IsNullOrEmpty(branch))
+            var branch = await this.UpdateAsync(source, repository, cancellationToken);
+            if (GitAddress.IsCommit(branch))
             {
-                const string Mark = "ref: refs/heads/";
-                branch = (await GitAsync(source, remote.Variables, cancellationToken, "ls-remote", "--symref", "--", remote.Url, "HEAD")).Split('\n')
-                    .FirstOrDefault(l => l.StartsWith(Mark, StringComparison.Ordinal))?[Mark.Length..].Split('\t')[0]
-                    ?? throw new InvalidOperationException("The repository is empty or names no default branch; enter one at the repository of the project.");
+                return (await BranchWithAsync(source, "refs/source/heads/", branch, cancellationToken), branch);
             }
 
-            await GitAsync(source, remote.Variables, cancellationToken, "fetch", "-q", "--no-tags", "--prune", "--", remote.Url, "+refs/heads/*:refs/source/heads/*");
             var commit = (await GitAsync(source, cancellationToken, "for-each-ref", "--format=%(objectname)", $"refs/source/heads/{branch}")).Trim();
             return commit.Length is 40 or 64 ? (branch, commit) : throw new InvalidOperationException($"The repository has no branch '{branch}'.");
         }
@@ -157,6 +152,43 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         {
             turn.Release();
         }
+    }
+
+    /// <summary>A branch that has the commit, the default one before others.</summary>
+    private static async Task<string> BranchWithAsync(string repository, string branches, string commit, CancellationToken cancellationToken)
+    {
+        string found;
+        try
+        {
+            found = await GitAsync(repository, cancellationToken, "for-each-ref", "--contains", commit, "--format=%(refname)", branches);
+        }
+        catch (InvalidOperationException)
+        {
+            found = string.Empty; // Git does not know the commit at all.
+        }
+
+        var names = found.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(n => n[branches.Length..]).ToList();
+        return names.Find(n => n is "main" or "master") ?? names.FirstOrDefault()
+            ?? throw new InvalidOperationException($"No branch of the repository has the commit {commit[..7]}.");
+    }
+
+    /// <summary>Fetches every branch; the turn of the copy is taken already.</summary>
+    /// <returns>The branch work starts from.</returns>
+    private async Task<string> UpdateAsync(string source, RunRepository repository, CancellationToken cancellationToken)
+    {
+        using var remote = await (remotes ?? throw new InvalidOperationException("Repositories elsewhere are not set up here.")).FindAsync(repository, cancellationToken);
+        await PrepareSourceAsync(source, cancellationToken);
+        var branch = repository.BaseBranch?.Trim();
+        if (string.IsNullOrEmpty(branch))
+        {
+            const string Mark = "ref: refs/heads/";
+            branch = (await GitAsync(source, remote.Variables, cancellationToken, "ls-remote", "--symref", "--", remote.Url, "HEAD")).Split('\n')
+                .FirstOrDefault(l => l.StartsWith(Mark, StringComparison.Ordinal))?[Mark.Length..].Split('\t')[0]
+                ?? throw new InvalidOperationException("The repository is empty or names no default branch; enter one at the repository of the project.");
+        }
+
+        await GitAsync(source, remote.Variables, cancellationToken, "fetch", "-q", "--no-tags", "--prune", "--", remote.Url, "+refs/heads/*:refs/source/heads/*");
+        return branch;
     }
 
     private static async Task PrepareSourceAsync(string source, CancellationToken cancellationToken)

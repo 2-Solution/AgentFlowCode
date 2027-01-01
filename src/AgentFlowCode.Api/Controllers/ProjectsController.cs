@@ -477,9 +477,15 @@ public sealed partial class ProjectsController(
             return this.BadRequest(new ValidationProblemDto(["Title is required."]));
         }
 
+        if (request.ParentId is { } parent && (await store.GetBacklogItemAsync(parent, cancellationToken))?.BacklogId != backlogId)
+        {
+            return this.BadRequest(new ValidationProblemDto(["An item can only be a part of another one of the same backlog."]));
+        }
+
         var item = new BacklogItem
         {
             BacklogId = backlogId,
+            ParentId = request.ParentId,
             ItemTypeName = string.IsNullOrWhiteSpace(request.ItemTypeName)
                 ? "Story"
                 : request.ItemTypeName.Trim(),

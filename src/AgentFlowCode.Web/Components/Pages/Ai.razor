@@ -8,16 +8,13 @@
 
 <PageTitle>AI</PageTitle>
 <div class="ops">
-    <header class="page-head">
-        <div><h1>AI</h1><p>@(_clients ? "Programs that use AgentFlowCode from outside." : "Which work runs on what, and where its data goes.")</p></div>
-        <div class="ops-actions">
+    <PageHead Title="AI" Note="@(_clients ? "Programs that use AgentFlowCode from outside." : "Which work runs on what, and where its data goes.")">
             <div class="ops-switch" role="group" aria-label="View">
                 <button type="button" aria-pressed="@(_clients ? "false" : "true")" @onclick="() => _clients = false">Routing</button>
                 <button type="button" aria-pressed="@(_clients ? "true" : "false")" @onclick="() => (_clients, _open) = (true, null)">MCP access</button>
             </div>
-            @if (!_clients) { <button type="button" class="btn btn-primary" @onclick="@(() => _open = Add)">Add</button> }
-        </div>
-    </header>
+            @if (!_clients) { <button type="button" class="btn btn-primary page-sub-end" @onclick="@(() => _open = Add)">Add</button> }
+        </PageHead>
 
     @if (_clients) { <AccessKeys /> }
     <div hidden="@_clients"><AiFlow @ref="_flow" Chosen="@_open" ChosenChanged="e => _open = e.Key" Found="Keep" /></div>

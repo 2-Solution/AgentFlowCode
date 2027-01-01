@@ -79,6 +79,32 @@ public sealed class RepositoryTests : IDisposable
         (await Should.ThrowAsync<InvalidOperationException>(() => this.Agents(clone).OpenWorktreeAsync(this.Elsewhere("gone"), this.token))).Message.ShouldContain("no branch 'gone'");
     }
 
+    /// <summary>Branches come, move and go, and a run is seen before it pushes (issue #75, ADR 0061).</summary>
+    [Fact]
+    public async Task Branches_AreThoseOfTheServer_AndOfRunsThatStillWork()
+    {
+        this.Git(this.Work, "checkout", "-q", "-b", "feature/x");
+        this.Commit("x.txt", "x\n");
+        this.Git(this.Work, "push", "-q", "origin", "feature/x");
+        this.Git(this.Work, "checkout", "-q", "trunk");
+        this.Commit("a.txt", "two\n");
+        this.Git(this.Work, "push", "-q", "origin", "trunk");
+        var run = this.Elsewhere(null);
+        var agents = this.Agents(true);
+        var tree = await agents.OpenWorktreeAsync(run, this.token);
+
+        var branches = await agents.ListAsync(run, [run.RunId, Guid.NewGuid()], this.token);
+
+        branches.Select(b => b.Name).ShouldBe(["trunk", "feature/x", "release/1", tree.Branch], ignoreOrder: true);
+        branches[0].ShouldSatisfyAllConditions(b => b.Name.ShouldBe("trunk"), b => b.IsDefault.ShouldBeTrue());
+        branches.Single(b => b.Name == "feature/x").ShouldSatisfyAllConditions(b => (b.Ahead, b.Behind).ShouldBe((1, 1)), b => b.IsPushed.ShouldBeTrue());
+        branches.Single(b => b.Name == tree.Branch).ShouldSatisfyAllConditions(b => b.IsPushed.ShouldBeFalse(), b => b.Name.ShouldBe(RepositoryBranch.Of(run.RunId)));
+
+        // Gone at the server, gone here. Another copy of the service asks anew; this one waits some seconds.
+        this.Git(this.Work, "push", "-q", "origin", "--delete", "feature/x");
+        (await this.Agents(true).ListAsync(run, [], this.token)).Select(b => b.Name).ShouldBe(["trunk", "release/1"]);
+    }
+
     [Fact]
     public async Task WithoutPullRequests_TheSystemPushesAndMerges()
     {

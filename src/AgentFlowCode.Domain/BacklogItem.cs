@@ -40,6 +40,15 @@ public sealed class BacklogItem
     /// <summary>Items of the same backlog that come first.</summary>
     public List<Guid> DependsOn { get; set; } = [];
 
+    /// <summary>The larger item of the same backlog it is a part of.</summary>
+    public Guid? ParentId { get; set; }
+
+    /// <summary>Keys of the tickets its tracker links it with; they may be ones this backlog does not hold.</summary>
+    public List<string> LinkKeys { get; set; } = [];
+
+    /// <summary>Only on the way from a tracker: the key <see cref="ParentId"/> is found with. Not stored.</summary>
+    public string? ParentKey { get; set; }
+
     public BacklogWorker WorkedBy { get; set; } = BacklogWorker.Agents;
 
     /// <summary>The person who does it, as free text.</summary>

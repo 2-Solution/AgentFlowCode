@@ -1,0 +1,123 @@
+@page "/projects/{Id:guid}/settings/repositories"
+@rendermode InteractiveServer
+@inherits ProjectPage
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+
+<ProjectFrame Title="Connected repositories" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions><button type="button" class="btn btn-primary" @onclick="() => (_adding, _edit) = (true, null)">New repository</button></Actions>
+    <ChildContent>
+        <div class="card">
+            @if (Project!.Repositories.Count == 0) { <p>No repository yet. Add the first one: agents get a copy of it for their work.</p> }
+            else
+            {
+                <table class="af-table">
+                    <thead><tr><th>Name</th><th>Kind</th><th>Location</th><th>Branch</th><th>Connection</th><th>State</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var repository in Project.Repositories)
+                    {
+                        <tr @key="repository.Id">
+                            <td>@repository.Name</td>
+                            <td>@PanelForm.KindName(repository.SourceType)</td>
+                            <td class="mono">@repository.Location</td>
+                            <td class="mono">@(repository.DefaultBranch ?? "default")</td>
+                            <td>@if (_connections.FirstOrDefault(c => c.Id == repository.ConnectionId) is { } connection) { <a href="resources?show=connection:@connection.Id">@connection.Name</a> } else { <text>-</text> }</td>
+                            <td><ConnectionDot State="@_states.GetValueOrDefault(repository.Id)?.State" /></td>
+                            <td class="row-actions">
+                                <button type="button" class="btn btn-small" disabled="@_reading" title="Reads skills, guidelines and pipelines of the repository and suggests a workflow that fits" @onclick="() => PreviewAsync(repository)">Suggest a workflow</button>
+                                <button type="button" class="btn btn-small" @onclick="() => _edit = repository">Edit</button>
+                                <button type="button" class="btn btn-small" @onclick="() => DeleteAsync(repository)">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+        @if (_reading) { <p class="hint" role="status">Reading the repository ...</p> }
+        @if (_preview is { } preview)
+        {
+            <WorkflowPreviewDialog Preview="preview" WorkflowName="@_name" WorkflowNameChanged="name => _name = name" Busy="_busy" Adopt="AdoptAsync" Export="ExportAsync" CancelCallback="() => _preview = null" />
+        }
+        @if (_adding || _edit is not null) { <RepositoryPanel ProjectId="Id" Repository="_edit" OnClose="Close" OnChanged="SavedAsync" @key="_edit" /> }
+    </ChildContent>
+</ProjectFrame>
+
+@code {
+    private readonly Dictionary<Guid, ConnectionStateResponse?> _states = [];
+    private IReadOnlyList<ConnectionDto> _connections = [];
+    private ProjectRepositoryDto? _edit;
+    private bool _adding, _reading, _busy;
+    private WorkflowPreviewResponseDto? _preview;
+    private string _name = string.Empty;
+
+    protected override async Task LoadAsync()
+    {
+        _connections = await ConnectionsAsync();
+        await Task.WhenAll(Project!.Repositories.Select(CheckAsync));
+    }
+
+    private async Task CheckAsync(ProjectRepositoryDto repository)
+    {
+        try { _states[repository.Id] = await Api.GetRepositoryStateAsync(Id, repository.Id); }
+        catch (HttpRequestException) { _states[repository.Id] = null; }
+        StateHasChanged();
+    }
+
+    private async Task SavedAsync()
+    {
+        Close();
+        await ReloadAsync();
+        await TryAsync(LoadAsync);
+    }
+
+    private void Close() => (_adding, _edit) = (false, null);
+
+    private Task DeleteAsync(ProjectRepositoryDto repository) => TryAsync(async () =>
+    {
+        await Api.DeleteRepositoryAsync(Id, repository.Id);
+        await ReloadAsync();
+    });
+
+    private async Task PreviewAsync(ProjectRepositoryDto repository)
+    {
+        (_reading, _preview) = (true, null);
+        await TryAsync(async () =>
+        {
+            if (await Api.PreviewRepositoryWorkflowAsync(Id, repository.Id) is { } draft)
+            {
+                _preview = draft;
+                _name = draft.HasDraft ? draft.Draft.Title.Replace("Derived workflow: ", string.Empty) + " workflow" : string.Empty;
+            }
+        });
+        _reading = false;
+    }
+
+    private async Task AdoptAsync()
+    {
+        _busy = true;
+        await TryAsync(async () =>
+        {
+            if (await Api.AdoptWorkflowAsync(Id, Save()) is { } adopted)
+            {
+                (Project, _preview) = (adopted.Project, null);
+                Notice = "The workflow is saved and used for this project.";
+            }
+        });
+        _busy = false;
+    }
+
+    private async Task ExportAsync()
+    {
+        _busy = true;
+        await TryAsync(async () =>
+        {
+            var backlog = Project!.Backlogs.FirstOrDefault(b => b.SourceType == "Local") ?? throw new WorkflowValidationException(["The project has no backlog of its own to put the ticket into."]);
+            var ticket = await Api.ExportWorkflowTaskAsync(Id, backlog.Id, new ExportWorkflowTaskRequest(Save().Name, Save().Yaml));
+            Notice = $"\"{ticket?.Title}\" is in {backlog.Name} now.";
+        });
+        _busy = false;
+    }
+
+    private SaveProjectWorkflowRequest Save() => new(string.IsNullOrWhiteSpace(_name) ? _preview!.Draft.Title : _name.Trim(), _preview!.Yaml ?? string.Empty);
+}

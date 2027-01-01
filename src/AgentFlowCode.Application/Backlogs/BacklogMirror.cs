@@ -29,6 +29,7 @@ public sealed class BacklogMirror(IBacklogItemStore itemStore, IBacklogSourceFac
             kept.Add(await this.MirrorItemAsync(backlogId, item, cancellationToken));
         }
 
+        await this.LinkParentsAsync(backlogId, kept, cancellationToken);
         if (result.IsComplete)
         {
             var open = kept.Select(i => i.Id).ToHashSet();
@@ -41,6 +42,26 @@ public sealed class BacklogMirror(IBacklogItemStore itemStore, IBacklogSourceFac
         }
 
         return [.. kept.OrderBy(i => i.Wave ?? int.MaxValue).ThenBy(i => i.Rank ?? int.MaxValue)];
+    }
+
+    /// <summary>After all of them are here: a part may be listed before the whole.</summary>
+    private async Task LinkParentsAsync(Guid backlogId, List<BacklogItem> kept, CancellationToken cancellationToken)
+    {
+        if (!kept.Exists(i => i.ExternalId is not null && (i.ParentKey is not null || i.ParentId is not null)))
+        {
+            return;
+        }
+
+        var ids = (await itemStore.ListAsync(backlogId, cancellationToken)).Where(i => i.ExternalId is not null).ToDictionary(i => i.ExternalId!, i => i.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var item in kept.Where(i => i.ExternalId is not null))
+        {
+            var parent = item.ParentKey is { } key && ids.TryGetValue(key, out var id) && id != item.Id ? id : (Guid?)null;
+            if (item.ParentId != parent)
+            {
+                item.ParentId = parent;
+                await itemStore.UpdateAsync(item, [], cancellationToken);
+            }
+        }
     }
 
     /// <summary>
@@ -72,8 +93,9 @@ public sealed class BacklogMirror(IBacklogItemStore itemStore, IBacklogSourceFac
             return fetched;
         }
 
+        existing.ParentKey = fetched.ParentKey;
         if (existing.Title == fetched.Title && existing.Description == fetched.Description && existing.ItemTypeName == fetched.ItemTypeName
-            && existing.State == fetched.State && existing.Labels.SequenceEqual(fetched.Labels))
+            && existing.State == fetched.State && existing.Labels.SequenceEqual(fetched.Labels) && existing.LinkKeys.SequenceEqual(fetched.LinkKeys))
         {
             return existing;
         }
@@ -83,6 +105,7 @@ public sealed class BacklogMirror(IBacklogItemStore itemStore, IBacklogSourceFac
         existing.ItemTypeName = fetched.ItemTypeName;
         existing.State = fetched.State;
         existing.Labels = fetched.Labels;
+        existing.LinkKeys = fetched.LinkKeys;
         await itemStore.UpdateAsync(existing, [], cancellationToken);
         return existing;
     }

@@ -74,7 +74,7 @@ public static class Surroundings
                 failed is not null ? NodeState.Bad : states.Any(s => s?.IsHealthy == true) ? NodeState.Good : NodeState.Unknown,
                 failed is not null ? "unhealthy" : states.Any(s => s?.IsHealthy == true) ? "healthy" : "not checked",
                 first.Target ?? first.Address ?? first.Name, "api", StageLink(first),
-                [.. stages.Select(x => ($"{x.Project.Name} / {x.Stage.Name}", $"projects/{x.Project.Id}/stages"))],
+                [.. stages.Select(x => ($"{x.Project.Name} / {x.Stage.Name}", $"projects/{x.Project.Id}/settings/stages"))],
                 [.. stages.SelectMany(x => new[]
                 {
                     (x.Stage.Name, $"{x.Stage.Kind}, by {x.Stage.ReachedBy}"), ("Target", x.Stage.Target), ("URL", x.Stage.Address), ("Health check", x.Stage.HealthAddress),

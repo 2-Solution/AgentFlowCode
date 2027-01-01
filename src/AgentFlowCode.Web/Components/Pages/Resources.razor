@@ -6,12 +6,7 @@
 
 <PageTitle>Resources</PageTitle>
 <div class="ops">
-    <header class="page-head">
-        <div>
-            <h1>Resources</h1>
-            <p>What the projects work with, who may use it, and whether it answers.@(_checkedAt is { } at ? $" Checked at {at:HH:mm:ss}." : "")</p>
-        </div>
-        <div class="ops-actions">
+    <PageHead Title="Resources" Note="@("What the projects work with, who may use it, and whether it answers." + (_checkedAt is { } at ? $" Checked at {at:HH:mm:ss}." : ""))">
             <select class="af-input net-filter" aria-label="Show" @bind="_scope">
                 <option value="">Everything</option>
                 <option value="all">For all projects</option>
@@ -22,9 +17,8 @@
                 <button type="button" aria-pressed="@(_list ? "true" : "false")" @onclick="() => _list = true">List</button>
             </div>
             <button type="button" class="btn" disabled="@_busy" @onclick="CheckAsync">@(_busy ? "Checking ..." : "Check all")</button>
-            <button type="button" class="btn btn-primary" @onclick="() => _map?.StartAdding()">Add</button>
-        </div>
-    </header>
+            <button type="button" class="btn btn-primary page-sub-end" @onclick="() => _map?.StartAdding()">Add</button>
+        </PageHead>
     <ResourceMap @ref="_map" List="_list" Show="@Show" Add="@Add" Scope="@_scope" Checked="Done" />
 </div>
 

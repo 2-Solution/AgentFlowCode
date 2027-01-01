@@ -325,6 +325,20 @@ public sealed class ApiClient
     public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
 
+    public Task<DashboardDto?> GetDashboardAsync(Guid? projectId, CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<DashboardDto>($"api/dashboard{(projectId is null ? string.Empty : $"?projectId={projectId}")}", cancellationToken);
+
+    /// <summary>What runs on the stages, and the releases that were there, newest first.</summary>
+    public Task<StagesResponse?> GetReleasesAsync(Guid projectId, Guid stageId, int take, CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages?onlyReleases=true&take={take}{(stageId == Guid.Empty ? string.Empty : $"&stageId={stageId}")}", cancellationToken);
+
+    public async Task StartReleaseAsync(Guid projectId, Guid stageId, string? from, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync($"api/projects/{projectId}/stages/{stageId}/releases", new StartReleaseRequest(from), cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<StageStateDto?> GetStageStateAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StageStateDto>($"api/projects/{projectId}/stages/{stageId}/state", cancellationToken);
 
@@ -372,6 +386,29 @@ public sealed class ApiClient
     /// "connected", "unreachable" (localGit directory missing) or
     /// "not_checked" (repository types without a connector yet).
     /// </summary>
+    /// <summary>All items as they are kept, also the closed ones; asks no tracker.</summary>
+    public async Task<IReadOnlyList<BacklogItemDto>> ListKeptItemsAsync(Guid projectId, Guid backlogId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<BacklogItemDto>>($"api/projects/{projectId}/backlogs/{backlogId}/items/kept", cancellationToken) ?? [];
+
+    public Task<BacklogItemDto> SaveBacklogItemAsync(Guid projectId, Guid backlogId, Guid itemId, SaveBacklogItemRequest request, CancellationToken cancellationToken = default) =>
+        ReadAsync<BacklogItemDto>(http.PutAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}", request, cancellationToken));
+
+    public Task<RunListDto?> ListRunsAsync(Guid? projectId, Application.RunListView view, int take, CancellationToken cancellationToken = default)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["projectId"] = projectId?.ToString(), ["search"] = view.Search, ["state"] = view.State, ["project"] = view.Project, ["workflow"] = view.Workflow,
+            ["sort"] = view.Sort, ["descending"] = view.Descending ? "true" : "false", ["take"] = take.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        return http.GetFromJsonAsync<RunListDto>("api/runs?" + string.Join('&', query.Where(q => q.Value is not null).Select(q => $"{q.Key}={Uri.EscapeDataString(q.Value!)}")), cancellationToken);
+    }
+
+    public Task<BranchesResponse?> ListBranchesAsync(Guid projectId, Guid repositoryId, CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<BranchesResponse>($"api/projects/{projectId}/repositories/{repositoryId}/branches", cancellationToken);
+
+    public async Task<IReadOnlyList<RepositoryPullRequestsDto>> ListPullRequestsAsync(Guid projectId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<RepositoryPullRequestsDto>>($"api/projects/{projectId}/pull-requests", cancellationToken) ?? [];
+
     public async Task<ConnectionStateResponse?> GetRepositoryStateAsync(
         Guid projectId, Guid repositoryId, CancellationToken cancellationToken = default)
     {
@@ -599,9 +636,10 @@ public sealed class ApiClient
         return await response.Content.ReadFromJsonAsync<TaskDto>(cancellationToken);
     }
 
-    public async Task<RunDto?> GetLatestRunAsync(Guid taskId, CancellationToken cancellationToken = default)
+    /// <param name="runId">An older run; without it the latest.</param>
+    public async Task<RunDto?> GetRunAsync(Guid taskId, Guid? runId = null, CancellationToken cancellationToken = default)
     {
-        var response = await http.GetAsync($"api/tasks/{taskId}/runs/latest", cancellationToken);
+        var response = await http.GetAsync($"api/tasks/{taskId}/runs/{runId?.ToString() ?? "latest"}", cancellationToken);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             return null;

@@ -64,6 +64,8 @@ gets one; cross-reference them instead of repeating.
 | [0057](0057-more-trackers-and-code-hosts.md) | More trackers and code hosts, and an inbox for all others |
 | [0058](0058-code-from-git-and-separate-runners.md) | Code comes from git repositories; control, distributor and runner are separate |
 | [0059](0059-project-in-the-menu.md) | The menu keeps a project, and work stands apart from configuration |
+| [0061](0061-work-that-changes-by-itself.md) | Branches, pull requests, tickets and runs are shown where the work is, as they change |
+| [0062](0062-releases-from-the-app.md) | Releases are runs, also when a person starts them |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

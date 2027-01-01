@@ -21,12 +21,15 @@ public sealed class ProjectPagesTests : IDisposable
 {
     private const string ProjectId = "00000000-0000-0000-0000-000000000003";
     private const string RepositoryId = "00000000-0000-0000-0000-000000000004";
+    private const string Whole = "00000000-0000-0000-0000-000000000009";
+    private const string Part = "00000000-0000-0000-0000-00000000000a";
     private const string BacklogId = "00000000-0000-0000-0000-000000000005";
 
     private readonly RecordingHttpHandler handler = new();
 
     private BunitContext ContextWith(BunitContext context)
     {
+        context.JSInterop.Mode = JSRuntimeMode.Loose; // The glide of what changed is for the browser.
         context.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         context.Services.AddSingleton(new ApiClient(
             new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
@@ -62,6 +65,8 @@ public sealed class ProjectPagesTests : IDisposable
     {
         var itemJson = string.Join(",", items.Select(item =>
             $$"""{"id": "{{item.Id}}", "externalId": "{{item.ExternalId}}", "itemTypeName": "Issue", "title": "{{item.Title}}", "description": "d", "createdAt": "2027-01-01T10:00:00Z", "state": "Open", "taskId": null, "taskState": null}"""));
+        this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/items/kept"] = $"[{itemJson}]";
+        this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/changes"] = "[]";
         this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/items"] =
             $$"""{"connected": {{(connected ? "true" : "false").ToLowerInvariant()}}, "state": "{{state}}", "items": [{{itemJson}}]}""";
     }
@@ -70,6 +75,8 @@ public sealed class ProjectPagesTests : IDisposable
     {
         var itemJson = string.Join(",", items.Select(item =>
             $$"""{"id": "{{item.Id}}", "externalId": "{{item.ExternalId}}", "itemTypeName": "Issue", "title": "{{item.Title}}", "description": "d", "createdAt": "2027-01-01T10:00:00Z", "state": "Open", "taskId": {{(item.TaskId == "null" ? "null" : $"\"{item.TaskId}\"")}}, "taskState": {{(item.TaskState == "null" ? "null" : $"\"{item.TaskState}\"")}}, "run": {{(item.TaskState == "Started" ? "{\"state\":\"WaitingForUser\",\"step\":\"Approval\",\"since\":\"2027-01-01T10:00:00Z\"}" : "null")}}}"""));
+        this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/items/kept"] = $"[{itemJson}]";
+        this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/changes"] = "[]";
         this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/items"] =
             $$"""{"connected": {{(connected ? "true" : "false").ToLowerInvariant()}}, "state": "connected", "items": [{{itemJson}}]}""";
     }
@@ -80,19 +87,19 @@ public sealed class ProjectPagesTests : IDisposable
         this.SetupProject();
         using var context = this.ContextWith(new BunitContext());
 
-        var repositories = context.Render<ProjectRepositories>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
+        var repositories = context.Render<ProjectRepositorySettings>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
         repositories.FindAll("#repo-name").ShouldBeEmpty();
         repositories.FindAll("button").Single(button => button.TextContent.Trim() == "New repository").Click();
         repositories.Find("#repo-name").ShouldNotBeNull();
 
-        var backlog = context.Render<ProjectBacklog>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
+        var backlog = context.Render<ProjectBacklogSettings>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
         backlog.FindAll("#backlog-name").ShouldBeEmpty();
         backlog.FindAll("button").Single(button => button.TextContent.Trim() == "New backlog").Click();
         backlog.Find("#backlog-name").ShouldNotBeNull();
     }
 
     [Fact]
-    public void NewItem_OpensAtTheSide_OneFormAtATime()
+    public void NewItem_OpensAtTheSide()
     {
         this.SetupProject();
         this.SetupItems(connected: true, state: "connected");
@@ -107,11 +114,6 @@ public sealed class ProjectPagesTests : IDisposable
 
         this.handler.Requests.ShouldContain(r => r.Method == "POST" && r.Path.EndsWith("/items", StringComparison.Ordinal) && r.Body.Contains("Cart loses items", StringComparison.Ordinal));
         cut.FindAll(".side").ShouldBeEmpty();
-
-        // One form at a time.
-        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New item").Click();
-        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New backlog").Click();
-        cut.FindAll(".side").ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -122,7 +124,7 @@ public sealed class ProjectPagesTests : IDisposable
         this.handler.Responses[$"api/projects/{ProjectId}/repositories/{RepositoryId}/state"] =
             """{"state": "connected"}""";
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectRepositories>(parameters => parameters
+        var cut = context.Render<ProjectRepositorySettings>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "New repository").Click();
@@ -139,7 +141,7 @@ public sealed class ProjectPagesTests : IDisposable
         this.handler.Responses[$"api/projects/{ProjectId}/backlogs"] =
             $$"""{"id": "{{BacklogId}}", "name": "New backlog", "sourceType": "local", "baseUrl": null, "projectKey": null, "tokenEnvVar": null, "repositoryIds": []}""";
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectBacklog>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
+        var cut = context.Render<ProjectBacklogSettings>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "New backlog").Click();
         cut.Find("#backlog-name").Change("New backlog");
@@ -160,14 +162,10 @@ public sealed class ProjectPagesTests : IDisposable
             $$"""{"id": "{{BacklogId}}", "name": "Renamed backlog", "sourceType": "github", "baseUrl": null, "projectKey": "2-Solution/AgentFlowCode", "tokenEnvVar": null, "repositoryIds": []}""";
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectBacklog>(parameters => parameters
+        var cut = context.Render<ProjectBacklogSettings>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
-        // The connected backlog's items are visible without any click.
-        cut.Markup.ShouldContain("Fix login");
-        cut.Markup.ShouldContain("#1");
-
-        var backlogRow = cut.FindAll(".backlog-items-block").Single(block => block.TextContent.Contains("Demo backlog"));
+        var backlogRow = cut.FindAll(".backlog-row").Single(block => block.TextContent.Contains("Demo backlog"));
         backlogRow.QuerySelectorAll("button").Single(button => button.TextContent.Trim() == "Edit").Click();
 
         var nameInput = cut.Find("#backlog-name");
@@ -194,7 +192,7 @@ public sealed class ProjectPagesTests : IDisposable
             $$"""{"id": "{{RepositoryId}}", "name": "Renamed repository", "sourceType": "LocalGit", "location": "/tmp/repo", "defaultBranch": "main", "tokenEnvVar": null}""";
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectRepositories>(parameters => parameters
+        var cut = context.Render<ProjectRepositorySettings>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         var repositoryRow = cut.FindAll("table.af-table tbody tr")
@@ -215,31 +213,54 @@ public sealed class ProjectPagesTests : IDisposable
     }
 
     [Fact]
-    public void ConnectedBacklog_ShowsItemsAndCreatesTasksWithoutNavigation()
+    public void Backlog_ShowsPartsBelowTheWhole_AndFoldsThem()
+    {
+        this.SetupProject();
+        this.SetupItems(connected: true, state: "connected", (Whole, "#1", "Checkout"), (Part, "#2", "Ask for the address once"));
+        var kept = $"api/projects/{ProjectId}/backlogs/{BacklogId}/items/kept";
+        this.handler.Responses[kept] = this.handler.Responses[kept].Replace("\"title\": \"Ask", $"\"parentId\": \"{Whole}\", \"title\": \"Ask", StringComparison.Ordinal);
+        using var context = this.ContextWith(new BunitContext());
+        var cut = context.Render<ProjectBacklog>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
+
+        cut.FindAll(".item-title a").Select(a => a.TextContent).ShouldBe(["Checkout", "Ask for the address once"]);
+        cut.FindAll(".item-row")[1].GetAttribute("style").ShouldBe("--depth: 1");
+        cut.Find(".item-title a").GetAttribute("href").ShouldBe($"projects/{ProjectId}/backlog/{Whole}"); // A page of its own, no panel.
+
+        cut.Find("button.item-fold").Click();
+        cut.FindAll(".item-row").ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void Board_MovesACard_WithTheKeyboard()
+    {
+        this.SetupProject();
+        this.SetupItems(connected: true, state: "connected", (Whole, "#1", "Checkout"));
+        this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/items/{Whole}/state"] = "{}";
+        using var context = this.ContextWith(new BunitContext());
+        context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo($"projects/{ProjectId}/backlog?view=board");
+        var cut = context.Render<ProjectBacklog>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
+
+        cut.FindAll(".board-lane h2").Select(h => h.TextContent.Trim()).ShouldBe(["To do 1", "In progress 0", "Done 0"]);
+        cut.Find(".board-card a").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "ArrowRight", ShiftKey = true });
+
+        this.handler.Requests.Single(r => r.Method == "PUT").Body.ShouldContain("InProgress");
+    }
+
+    [Fact]
+    public void Item_IsAPageOfItsOwn_WhereItsRunStarts()
     {
         this.SetupProject(sourceType: "GitHub", projectKey: "2-Solution/AgentFlowCode");
-        this.SetupItems(connected: true, state: "connected",
-            ("00000000-0000-0000-0000-000000000009", "#1", "Fix login"));
-        this.handler.Responses["api/tasks"] = """
-            {
-                "task": {"id": "00000000-0000-0000-0000-000000000010", "title": "Fix login", "description": "d", "createdAt": "2027-01-01T10:00:00Z", "projectId": "PROJECTID", "workflowCatalogId": "00000000-0000-0000-0000-000000000011", "backlogItemId": "00000000-0000-0000-0000-000000000009", "projectName": "Demo project", "workflowName": "flow", "workflowId": "flow", "workflowTitle": "Flow"},
-                "runId": "00000000-0000-0000-0000-000000000012",
-                "runState": "Running"
-            }
-            """.Replace("PROJECTID", ProjectId);
-
+        this.SetupItems(connected: true, state: "connected", (Whole, "#1", "Fix login"));
+        this.handler.Responses["api/tasks"] = """{"task": {"id": "00000000-0000-0000-0000-000000000010", "title": "Fix login", "description": "d", "createdAt": "2027-01-01T10:00:00Z"}, "runId": "00000000-0000-0000-0000-000000000012", "runState": "Running"}""";
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectBacklog>(parameters => parameters
-            .Add(p => p.Id, Guid.Parse(ProjectId)));
+        var cut = context.Render<BacklogItemPage>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)).Add(p => p.Item, Guid.Parse(Whole)));
 
-        cut.Markup.ShouldContain("Fix login");
-        cut.Markup.ShouldContain("Create task");
+        cut.Find("h1").TextContent.ShouldBe("Fix login");
+        cut.Find(".item-text").TextContent.ShouldBe("d");
+        cut.FindAll("button").ShouldNotContain(b => b.TextContent.Trim() == "Edit"); // Its text belongs to the tracker.
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Start the run").Click();
 
-        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Create task").Click();
-
-        var post = this.handler.Requests.Single(request => request.Method == "POST" && request.Path == "api/tasks");
-        post.Body.ShouldContain("\"backlogItemId\":\"00000000-0000-0000-0000-000000000009\"");
-        cut.Markup.ShouldContain("run started");
+        this.handler.Requests.Single(r => r.Method == "POST" && r.Path == "api/tasks").Body.ShouldContain($"\"backlogItemId\":\"{Whole}\"");
     }
 
     [Fact]
@@ -253,7 +274,7 @@ public sealed class ProjectPagesTests : IDisposable
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.Markup.ShouldContain("http_401");
-        cut.Markup.ShouldNotContain("Create task");
+        cut.Find(".error-text a").GetAttribute("href").ShouldBe($"projects/{ProjectId}/settings/backlogs");
     }
 
     [Fact]
@@ -300,7 +321,7 @@ public sealed class ProjectPagesTests : IDisposable
     }
 
     [Fact]
-    public void AttachedTask_ShowsStateBadgeAndStartInsteadOfCreateButton()
+    public void AttachedTask_IsStarted_InsteadOfMadeAgain()
     {
         this.SetupProject();
         this.SetupItemsWithTasks(connected: true,
@@ -313,13 +334,10 @@ public sealed class ProjectPagesTests : IDisposable
             """;
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectBacklog>(parameters => parameters
-            .Add(p => p.Id, Guid.Parse(ProjectId)));
+        var cut = context.Render<BacklogItemPage>(parameters => parameters
+            .Add(p => p.Id, Guid.Parse(ProjectId)).Add(p => p.Item, Guid.Parse(Whole)));
 
-        cut.Markup.ShouldContain("Not started");
-        cut.Markup.ShouldNotContain("Create task");
-
-        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Start").Click();
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Start the run").Click();
 
         var post = this.handler.Requests.Single(request => request.Method == "POST"
             && request.Path == "api/tasks/00000000-0000-0000-0000-000000000010/runs");
@@ -327,7 +345,7 @@ public sealed class ProjectPagesTests : IDisposable
     }
 
     [Fact]
-    public void StartedTask_ShowsTheStartedBadgeWithoutStartButton()
+    public void StartedTask_ShowsTheStartedBadge()
     {
         this.SetupProject();
         this.SetupItemsWithTasks(connected: true,
@@ -338,22 +356,7 @@ public sealed class ProjectPagesTests : IDisposable
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.Markup.ShouldContain("Waiting for you");
-        cut.Markup.ShouldNotContain("Create task");
-        cut.FindAll("button").ShouldNotContain(button => button.TextContent.Trim() == "Start");
-    }
-
-    [Fact]
-    public void UnattachedItem_KeepsTheCreateTaskButton()
-    {
-        this.SetupProject();
-        this.SetupItemsWithTasks(connected: true,
-            ("00000000-0000-0000-0000-000000000009", "#1", "Fix login", "null", "null"));
-
-        using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectBacklog>(parameters => parameters
-            .Add(p => p.Id, Guid.Parse(ProjectId)));
-
-        cut.Markup.ShouldContain("Create task");
+        cut.Find(".item-row").GetAttribute("data-mark")!.ShouldContain("WaitingForUser"); // Lights up when that changes.
     }
 
     [Fact]

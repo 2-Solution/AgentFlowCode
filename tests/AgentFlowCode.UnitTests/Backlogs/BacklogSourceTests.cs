@@ -69,6 +69,8 @@ public sealed class BacklogSourceTests
     /// <summary>Minimal item store for the source tests.</summary>
     private sealed class InMemoryBacklogItemStore : IBacklogItemStore
     {
+        public Task<IReadOnlyDictionary<(Guid BacklogId, BacklogItemState State), int>> CountAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public List<BacklogItem> Items { get; } = [];
 
         public Task<IReadOnlyList<BacklogItem>> ListAsync(Guid backlogId, CancellationToken cancellationToken = default) =>

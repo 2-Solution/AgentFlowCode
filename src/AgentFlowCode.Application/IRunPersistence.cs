@@ -33,6 +33,18 @@ public interface IRunPersistence
     /// <summary>Where the latest run of each task stands; a task without a run is missing.</summary>
     Task<IReadOnlyDictionary<Guid, TaskProgress>> ListProgressAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>The runs of a project with their tasks, newest first.</summary>
+    Task<IReadOnlyList<ProjectRun>> ListProjectRunsAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>The runs of a project that have not ended, with the workflow they follow and how far each step is.</summary>
+    Task<IReadOnlyList<OpenRun>> ListOpenProjectRunsAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>Every run there was, newest first, or those of one project. Without what the runs did.</summary>
+    Task<IReadOnlyList<RunListEntry>> ListRunsAsync(Guid? projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>The steps of these runs that work, wait or failed.</summary>
+    Task<IReadOnlyDictionary<Guid, TaskProgress>> ListRunProgressAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken = default);
+
     /// <summary>Task and state of the latest run of each item that has a task.</summary>
     Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
 
@@ -73,3 +85,8 @@ public sealed record TaskProgress(RunState State, string? Step, DateTimeOffset S
             run.CompletedAt ?? steps.Max(n => n.StartedAt) ?? run.StartedAt);
     }
 }
+
+/// <summary>A run, without what it did.</summary>
+public sealed record ProjectRun(Guid RunId, Guid TaskId, string Title, RunState State, DateTimeOffset StartedAt);
+
+public sealed record OpenRun(Guid RunId, Guid TaskId, Guid WorkflowId, string Title, RunState State, string Yaml, IReadOnlyDictionary<string, NodeRunState> Steps);

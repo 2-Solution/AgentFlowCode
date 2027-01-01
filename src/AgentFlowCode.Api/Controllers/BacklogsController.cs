@@ -102,7 +102,64 @@ public sealed class BacklogsController(
         await backlogs.Projects.GetBacklogAsync(projectId, backlogId, cancellationToken) is null
             ? this.NotFound()
             : this.Ok((await backlogs.Desk.Plans.ListChangesAsync(backlogId, cancellationToken))
-                .Select(c => new BacklogChangeDto(c.At, c.ItemTitle, c.By, c.RunId is not null, c.What, c.Before, c.After, c.Problem)));
+                .Select(c => new BacklogChangeDto(c.At, c.ItemTitle, c.By, c.RunId is not null, c.What, c.Before, c.After, c.Problem, c.ItemId)));
+
+    /// <summary>
+    /// All items as they are kept here, also the closed ones, with what links them. Asks no
+    /// tracker and starts nothing, so a page may read it every few seconds (ADR 0061).
+    /// </summary>
+    [HttpGet("projects/{projectId:guid}/backlogs/{backlogId:guid}/items/kept")]
+    public async Task<IActionResult> Kept(Guid projectId, Guid backlogId, CancellationToken cancellationToken)
+    {
+        if (await backlogs.Projects.GetBacklogAsync(projectId, backlogId, cancellationToken) is not { } backlog)
+        {
+            return this.NotFound();
+        }
+
+        var items = await backlogs.Items.ListAsync(backlogId, cancellationToken);
+        var related = BacklogLinks.Of(items);
+        var tasks = await backlogs.Runs.ListItemRunsAsync([.. items.Select(i => i.Id)], cancellationToken);
+        var progress = await backlogs.Runs.ListProgressAsync(cancellationToken);
+        return this.Ok(items.Select(i =>
+        {
+            var task = tasks.TryGetValue(i.Id, out var found) ? found.TaskId : (Guid?)null;
+            var run = task is { } id ? RunMapper.ToDto(progress.GetValueOrDefault(id)) : null;
+            return CatalogMapper.ToDto(i) with
+            {
+                TaskId = task, TaskState = task is null ? null : (run is null ? TaskItemState.Created : TaskItemState.Started).ToString(), Run = run,
+                Related = [.. related[i.Id]], Url = BacklogLinks.AddressOf(backlog, i),
+            };
+        }));
+    }
+
+    /// <summary>A person changes the text of an item, or what it is a part of.</summary>
+    [HttpPut("projects/{projectId:guid}/backlogs/{backlogId:guid}/items/{itemId:guid}")]
+    public async Task<IActionResult> Edit(Guid projectId, Guid backlogId, Guid itemId, [FromBody] SaveBacklogItemRequest request, CancellationToken cancellationToken)
+    {
+        if (await this.FindAsync(projectId, backlogId, itemId, cancellationToken) is not var (backlog, item))
+        {
+            return this.NotFound();
+        }
+
+        if (backlog.SourceType != BacklogSourceType.Local)
+        {
+            return this.Conflict(new ValidationProblemDto(["This item belongs to its tracker; change it there."]));
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > 300 || request.Description?.Length > 4000 || request.ItemTypeName?.Length > 100)
+        {
+            return this.BadRequest(new ValidationProblemDto(["An item needs a title of up to 300 characters; its description has up to 4000."]));
+        }
+
+        if (request.ParentId is { } parent && !BacklogLinks.MayBePartOf(item.Id, parent, await backlogs.Items.ListAsync(backlogId, cancellationToken)))
+        {
+            return this.BadRequest(new ValidationProblemDto(["An item can only be a part of another one of the same backlog, and not of its own parts."]));
+        }
+
+        await backlogs.Desk.EditAsync(
+            item, request.Title.Trim(), request.Description, string.IsNullOrWhiteSpace(request.ItemTypeName) ? item.ItemTypeName : request.ItemTypeName.Trim(), request.ParentId, this.Actor(item), cancellationToken);
+        return this.Ok(CatalogMapper.ToDto(item));
+    }
 
     /// <summary>The items of a run over a backlog and how far each one is.</summary>
     [HttpGet("tasks/{taskId:guid}/backlog")]

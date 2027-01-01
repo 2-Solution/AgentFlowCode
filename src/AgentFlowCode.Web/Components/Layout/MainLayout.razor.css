@@ -41,40 +41,6 @@
     min-height: 34px;
 }
 
-.af-brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-weight: 600;
-    font-size: 15px;
-    color: var(--text);
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.af-brand:hover,
-.af-brand:focus-visible {
-    color: var(--text);
-}
-
-/* The logo is a render fragment: its elements carry no scope attribute. */
-::deep .af-logo {
-    flex-shrink: 0;
-}
-
-::deep .af-logo .logo-flow {
-    stroke: var(--text-muted);
-}
-
-::deep .af-logo .logo-node {
-    fill: var(--text-muted);
-}
-
-::deep .af-logo .logo-node-accent {
-    fill: var(--accent);
-    filter: drop-shadow(0 0 4px var(--accent));
-}
-
 ::deep .af-nav {
     display: flex;
     flex-direction: column;
@@ -135,13 +101,6 @@
     padding-top: var(--space-3);
 }
 
-.af-version {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11px;
-    color: var(--text-muted);
-    white-space: nowrap;
-}
-
 .af-collapse-toggle {
     display: inline-flex;
     align-items: center;
@@ -178,7 +137,7 @@
         gap: var(--space-2);
     }
 
-    html.af-nav-collapsed .af-sidebar .af-wordmark,
+    html.af-nav-collapsed .af-sidebar ::deep .af-wordmark,
     html.af-nav-collapsed .af-sidebar ::deep .af-nav-label {
         position: absolute;
         width: 1px;
@@ -255,9 +214,6 @@
         background: var(--overlay);
     }
 
-    .af-main {
-        padding: var(--space-4);
-    }
 }
 
 /* -------------------------------------------------------- main content */
@@ -273,14 +229,43 @@
     outline-offset: 2px;
 }
 
-/* Who is signed in (issue #36). */
-.af-user {
-    flex-shrink: 0;
+/* Help, account and sign out, at the right of every header (issue #36, #80). The title comes from the page. */
+.af-top {
+    position: sticky;
+    top: 0;
+    z-index: 25;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: var(--space-2);
-    padding-bottom: var(--space-2);
+    height: var(--head);
+    margin-bottom: calc(-1 * var(--head));
+    padding-inline: var(--space-6);
+    pointer-events: none;
+}
+
+.af-top > * {
+    pointer-events: auto;
+}
+
+.af-help,
+.af-sign-out {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.af-help:hover,
+.af-sign-out:hover {
+    color: var(--text);
+    background: var(--surface-raised);
 }
 
 .af-user-name {
@@ -288,15 +273,22 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
+    padding: 4px;
+    border-radius: var(--radius-pill);
     color: var(--text);
     font-size: 13px;
     text-decoration: none;
 }
 
-.af-user-name ::deep .af-nav-label {
+.af-account {
+    max-width: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+html.af-page-narrow .af-account {
+    display: none;
 }
 
 .af-avatar {
@@ -310,28 +302,6 @@
     color: var(--accent-text);
     font-size: 11px;
     font-weight: 600;
-}
-
-.af-sign-out {
-    display: flex;
-    padding: 6px;
-    border: none;
-    border-radius: var(--radius-control);
-    background: none;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-
-.af-sign-out:hover,
-.af-sign-out:focus-visible {
-    color: var(--text);
-    background: var(--surface-raised);
-}
-
-@media (min-width: 901px) {
-    html.af-nav-collapsed .af-sidebar .af-user {
-        flex-direction: column;
-    }
 }
 
 /* The way to the AI, on every page (ADR 0052). */

@@ -161,9 +161,15 @@ public sealed record BacklogItemDto(
     Guid? WorkflowId = null,
     IReadOnlyList<Guid>? DependsOn = null,
     IReadOnlyList<string>? Labels = null,
-    TaskRunDto? Run = null);
+    TaskRunDto? Run = null,
+    Guid? ParentId = null,
+    IReadOnlyList<Guid>? Related = null,
+    string? Url = null);
 
-public sealed record CreateBacklogItemRequest(string Title, string? Description, string? ItemTypeName = null);
+public sealed record CreateBacklogItemRequest(string Title, string? Description, string? ItemTypeName = null, Guid? ParentId = null);
+
+/// <summary>What a person changes on an item of an own backlog.</summary>
+public sealed record SaveBacklogItemRequest(string Title, string? Description, string? ItemTypeName, Guid? ParentId);
 
 /// <summary>One backlog-item-type-to-workflow wiring of a backlog (ADR 0013).</summary>
 public sealed record BacklogWorkflowMappingDto(
@@ -345,7 +351,8 @@ public static class CatalogMapper
         AssignedTo: item.AssignedTo,
         WorkflowId: item.WorkflowId,
         DependsOn: item.DependsOn,
-        Labels: item.Labels);
+        Labels: item.Labels,
+        ParentId: item.ParentId);
 }
 
 /// <summary>Validate-YAML request (no persistence).</summary>

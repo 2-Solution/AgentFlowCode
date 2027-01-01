@@ -148,6 +148,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(i => i.State).HasConversion<string>().HasMaxLength(16);
             entity.Property(i => i.WorkedBy).HasConversion<string>().HasMaxLength(16).HasDefaultValue(BacklogWorker.Agents);
             entity.Property(i => i.AssignedTo).HasMaxLength(200);
+            entity.Ignore(i => i.ParentKey);
             // Stable item identity for remote sources: one mirrored row per
             // (backlog, external id); NULL external ids (local items) are
             // distinct in both providers.

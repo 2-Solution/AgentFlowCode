@@ -6,7 +6,7 @@ using AgentFlowCode.Application.Execution;
 /// <summary>A git server, or a repository on this server, without pull requests (ADR 0058).</summary>
 public sealed partial class PullRequests
 {
-    private sealed class PlainHost(HttpClient http, Func<GitRemote> remote) : CodeHost(http, string.Empty, null, string.Empty)
+    private sealed partial class PlainHost(HttpClient http, Func<GitRemote> remote) : CodeHost(http, string.Empty, null, string.Empty)
     {
         public override GitRemote Remote() => remote();
 

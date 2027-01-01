@@ -144,6 +144,35 @@ public sealed class BacklogDesk(
         return problem;
     }
 
+    /// <summary>A person changes what an item of an own backlog says; that of a tracker is changed there.</summary>
+    public async Task EditAsync(BacklogItem item, string title, string? description, string type, Guid? parent, BacklogActor actor, CancellationToken cancellationToken)
+    {
+        var changes = new List<BacklogChange>();
+        if (item.Title != title)
+        {
+            changes.Add(Change(item, actor, "title", item.Title, title));
+        }
+
+        if (item.Description != description)
+        {
+            changes.Add(Change(item, actor, "description", null, $"{description?.Length ?? 0} characters"));
+        }
+
+        if (item.ItemTypeName != type)
+        {
+            changes.Add(Change(item, actor, "type", item.ItemTypeName, type));
+        }
+
+        if (item.ParentId != parent)
+        {
+            var names = (await items.ListAsync(item.BacklogId, cancellationToken)).ToDictionary(i => i.Id, BacklogPlan.KeyOf);
+            changes.Add(Change(item, actor, "part of", item.ParentId is { } before ? names.GetValueOrDefault(before) : null, parent is { } after ? names.GetValueOrDefault(after) : null));
+        }
+
+        (item.Title, item.Description, item.ItemTypeName, item.ParentId) = (title, description, type, parent);
+        await items.UpdateAsync(item, changes, cancellationToken);
+    }
+
     /// <summary>Sets the state of a ticket and comments on it.</summary>
     /// <returns>What did not work, or null.</returns>
     public async Task<string?> UpdateTicketAsync(

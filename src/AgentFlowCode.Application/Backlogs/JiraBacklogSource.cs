@@ -32,7 +32,7 @@ public sealed class JiraBacklogSource(IHttpClientFactory httpClientFactory) : IB
 
         var search = $"{backlog.BaseUrl.Trim().TrimEnd('/')}/rest/api/2/search{(IsCloud(backlog) ? "/jql" : string.Empty)}"
             + $"?jql={Uri.EscapeDataString($"project = \"{key}\" AND statusCategory != Done ORDER BY created ASC")}"
-            + $"&fields=summary,description,issuetype,labels,status&maxResults={PageSize}";
+            + $"&fields=summary,description,issuetype,labels,status,parent,issuelinks&maxResults={PageSize}";
         var items = new List<BacklogItem>();
         var next = string.Empty;
         for (var page = 0; page < MaxPages; page++)
@@ -58,6 +58,8 @@ public sealed class JiraBacklogSource(IHttpClientFactory httpClientFactory) : IB
                 Title = issue.Fields?.Summary ?? string.Empty,
                 Description = issue.Fields?.Description,
                 State = BacklogItemStateMapping.FromJira(issue.Fields?.Status?.StatusCategory?.Key),
+                ParentKey = issue.Fields?.Parent?.Key,
+                LinkKeys = [.. (issue.Fields?.Issuelinks ?? []).Select(l => (l.InwardIssue ?? l.OutwardIssue)?.Key).OfType<string>().Distinct()],
             }));
             var isLast = IsCloud(backlog) ? string.IsNullOrEmpty(found.NextPageToken) : found.Issues.Count == 0 || items.Count >= found.Total;
             if (isLast)
@@ -75,7 +77,11 @@ public sealed class JiraBacklogSource(IHttpClientFactory httpClientFactory) : IB
 
     private sealed record Issue(string Key, Fields? Fields);
 
-    private sealed record Fields(string? Summary, string? Description, Named? Issuetype, List<string>? Labels, Status? Status);
+    private sealed record Fields(string? Summary, string? Description, Named? Issuetype, List<string>? Labels, Status? Status, Keyed? Parent = null, List<Link>? Issuelinks = null);
+
+    private sealed record Keyed(string Key);
+
+    private sealed record Link(Keyed? InwardIssue, Keyed? OutwardIssue);
 
     private sealed record Named(string? Name);
 

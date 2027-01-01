@@ -69,7 +69,7 @@ public static class StepCatalog
         new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [AwaitReview, Approval, Merge, Deploy, Done, UpdateTicket]),
         new(AwaitReview, "Wait for review", "A person reviews the pull request; what they ask for goes back to the implementer.", "People", [AwaitChecks, Merge, Deploy, Done, UpdateTicket]),
         new(Merge, "Merge pull request", "The system merges what passed its checks.", "Deliver", [Deploy, Done, UpdateTicket]),
-        new(Deploy, "Deploy", "The system brings the commit to a stage of the project.", "Deliver", [VerifyStage, Done]),
+        new(Deploy, "Release to a stage", "The system brings the commit to a stage of the project; its rules hold.", "Deliver", [VerifyStage, Done]),
         new(VerifyStage, "Verify stage", "The system waits until the stage answers and runs the commit.", "Deliver", [EndToEnd, LoadTest, Approval, Deploy, Merge, Rollback, Done, UpdateTicket]),
         new(Rollback, "Roll back", "The system brings back the last commit that passed the stage.", "Deliver", [Done]),
         new(Decision, "Decision", "Picks the way on by facts: type, label, answer, findings or changed files.", "Flow",

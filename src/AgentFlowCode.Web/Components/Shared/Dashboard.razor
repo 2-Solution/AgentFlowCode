@@ -1,0 +1,212 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@implements IDisposable
+@inject ApiClient Api
+@* What matters now: first what a person has to do, then what runs, then how it stands (issue #87). Without a project, of all of them. *@
+@if (_data is null) { <p class="hint" role="status">@(_failed ? "The server does not answer. It is asked again." : "Loading ...")</p> }
+else
+{
+    <LiveArea Arrived="_arrived">
+        @if (_data.NeedsYou.Count + Broken.Count > 0)
+        {
+            <section class="dash-part">
+                <h2>Needs you <span class="hint">@(_data.NeedsYou.Count + Broken.Count)</span></h2>
+                @foreach (var (key, text, hint, link) in Broken)
+                {
+                    <a class="dash-row" href="@link" @key="key" data-live="@key"><strong>@text</strong><span class="badge badge-failed">@hint</span></a>
+                }
+                @foreach (var run in _data.NeedsYou.Take(_all ? int.MaxValue : Few)) { @Row(run) }
+                @if (!_all && _data.NeedsYou.Count > Few) { <button type="button" class="btn btn-small" @onclick="() => _all = true">Show all @_data.NeedsYou.Count</button> }
+            </section>
+        }
+        else { <p class="dash-calm">Nothing waits for you.</p> }
+        @if (_data.Running.Count > 0)
+        {
+            <section class="dash-part"><h2>Running <span class="hint">@_data.Running.Count</span></h2>@foreach (var run in _data.Running.Take(20)) { @Row(run) }</section>
+        }
+        @if (_pulls.Count > 0)
+        {
+            <section class="dash-part">
+                <h2><a href="projects/@ProjectId/pull-requests">Open pull requests</a> <span class="hint">@_pulls.Count</span></h2>
+                @foreach (var (repository, pull) in _pulls.Take(Few))
+                {
+                    <a class="dash-row" href="@pull.Url" target="_blank" rel="noopener" @key="@($"{repository} {pull.Id}")" data-live="@($"pull-{repository}-{pull.Id}")" data-mark="@Standing(pull).Text">
+                        <strong>@pull.Title</strong><span class="hint">@repository</span>
+                        <span>@if (Standing(pull) is { Text.Length: > 0 } standing) { <span class="badge @standing.Css">@standing.Text</span> }</span>
+                    </a>
+                }
+            </section>
+        }
+        @if (ProjectId is null && _data.Projects.Count > 0)
+        {
+            <section class="dash-part">
+                <h2>Projects</h2>
+                @foreach (var project in _data.Projects.Take(_projects))
+                {
+                    <div class="dash-project" @key="project.Id" data-live="@project.Id" data-mark="@($"{project.NeedsYou} {project.Running} {project.InProgress} {project.Done} {string.Join(' ', project.Stages.Select(s => s.Commit))}")">
+                        <a class="dash-name" href="projects/@project.Id">@project.Name</a>
+                        <div class="dash-work">
+                            @if (project.ToDo + project.InProgress + project.Done > 0) { @Progress(project) }
+                            else { <span class="hint">No tickets yet</span> }
+                        </div>
+                        <div class="dash-facts">
+                            @if (project.NeedsYou > 0) { <a href="projects/@project.Id/runs">@project.NeedsYou @(project.NeedsYou == 1 ? "needs you" : "need you")</a> }
+                            @if (project.Running > 0) { <a href="projects/@project.Id/runs">@project.Running running</a> }
+                        </div>
+                        <div class="dash-stages">@foreach (var stage in project.Stages) { @Stage(project, stage) }</div>
+                    </div>
+                }
+                <MoreRows Shown="Math.Min(_projects, _data.Projects.Count)" Total="_data.Projects.Count" OnMore="() => _projects += MoreRows.Step" />
+            </section>
+        }
+        else if (_data.Projects is [{ } one])
+        {
+            <div class="dash-pair">
+                @if (one.ToDo + one.InProgress + one.Done > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/backlog">Progress</a></h2>@Progress(one)</section> }
+                @if (one.Stages.Count > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/stages">Stages</a></h2><div class="dash-stages">@foreach (var stage in one.Stages) { @Stage(one, stage) }</div></section> }
+            </div>
+        }
+        @if (_data.Days.Any(d => d.Finished + d.Failed > 0))
+        {
+            <section class="dash-part">
+                <h2><a href="@Runs">Finished runs</a> <span class="hint">last @_data.Days.Count days</span></h2>
+                <div class="dash-legend"><span class="is-finished">@_data.Days.Sum(d => d.Finished) finished</span><span class="is-failed">@_data.Days.Sum(d => d.Failed) failed</span></div>
+                <div class="dash-days" role="table" aria-label="Runs that ended, by day">
+                    @{ var most = Math.Max(1, _data.Days.Max(d => d.Finished + d.Failed)); }
+                    @foreach (var day in _data.Days)
+                    {
+                        <div class="dash-day" role="row" tabindex="0" @key="day.Day">
+                            <div class="dash-bar" aria-hidden="true">
+                                @if (day.Failed > 0) { <i class="is-failed" style="height: @Share(day.Failed, most)"></i> }
+                                @if (day.Finished > 0) { <i class="is-finished" style="height: @Share(day.Finished, most)"></i> }
+                            </div>
+                            <span class="dash-date" role="rowheader">@day.Day.Day.</span>
+                            <span class="dash-tip" role="cell"><b>@day.Day.ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture)</b> @day.Finished finished, @day.Failed failed</span>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+        @if (_data.Done.Count > 0)
+        {
+            <section class="dash-part"><h2>Done lately</h2>@foreach (var run in _data.Done) { @Row(run) }</section>
+        }
+        @if (ProjectId is null && _data.Projects.Count == 0) { <p>No project yet. <a href="projects">Create the first one</a>.</p> }
+    </LiveArea>
+}
+
+@code {
+    private const int Few = 8;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Dictionary<Guid, StageStateDto?> _states = [];
+    private IReadOnlyList<(ConnectionDto Connection, StageStateDto? State)> _connections = [];
+    private IReadOnlyList<(string Repository, PullRequestDto Pull)> _pulls = [];
+    private DashboardDto? _data;
+    private DateTimeOffset _looked;
+    private int _arrived, _projects = 20;
+    private bool _all, _failed, _looking, _following;
+
+    /// <summary>Null shows all projects.</summary>
+    [Parameter] public Guid? ProjectId { get; set; }
+
+    private string Runs => ProjectId is { } id ? $"projects/{id}/runs" : "tasks";
+
+    /// <summary>Servers that do not do what they should, with the way to them.</summary>
+    private IReadOnlyList<(string Key, string Text, string Hint, string Link)> Broken =>
+    [
+        .. _data!.Projects.SelectMany(p => p.Stages.Where(s => _states.GetValueOrDefault(s.Id)?.IsHealthy == false)
+            .Select(s => ($"stage-{s.Id}", ProjectId is null ? $"{s.Name} of {p.Name}" : s.Name, "Does not answer", $"projects/{p.Id}/stages"))),
+        .. _connections.Where(c => c.State?.IsHealthy == false).Select(c => ($"connection-{c.Connection.Id}", c.Connection.Name, "Not reached", "resources")),
+    ];
+
+    protected override Task OnInitializedAsync() => ReadAsync();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!_following && (_data is not null || _failed)) { _following = true; _ = FollowAsync(); }
+    }
+
+    private async Task ReadAsync()
+    {
+        try { (_data, _failed) = (await Api.GetDashboardAsync(ProjectId, _stop.Token), false); }
+        catch (HttpRequestException) { _failed = true; } // What is shown stays until it answers again.
+    }
+
+    private async Task FollowAsync()
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            do
+            {
+                if (_data is not null && !_looking && DateTimeOffset.UtcNow - _looked > TimeSpan.FromSeconds(60)) { _ = InvokeAsync(LookAsync); }
+                await timer.WaitForNextTickAsync(_stop.Token);
+                await InvokeAsync(async () => { await ReadAsync(); _arrived++; StateHasChanged(); });
+            }
+            while (true);
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { } // The page is closed.
+    }
+
+    /// <summary>Asks the servers themselves, each on its own: a slow one holds up no other.</summary>
+    private async Task LookAsync()
+    {
+        _looking = true;
+        try
+        {
+            var connections = (await Api.ListConnectionsAsync(_stop.Token))?.Connections.Where(c => ProjectId is null || c.ForAllProjects || c.Projects.Any(p => p.Id == ProjectId)).ToList() ?? [];
+            await Task.WhenAll([
+                .. ProjectId is { } project ? [NoteAsync(async () => _pulls = [.. (await Api.ListPullRequestsAsync(project, _stop.Token))
+                    .SelectMany(r => r.PullRequests.Where(p => p.State == "Open").Select(p => (r.Repository, p))).OrderByDescending(x => x.p.Changed)])] : Array.Empty<Task>(),
+                .. _data!.Projects.SelectMany(p => p.Stages.Where(s => s.IsWatched).Select(s => NoteAsync(async () => _states[s.Id] = await Api.GetStageStateAsync(p.Id, s.Id, _stop.Token)))),
+                .. connections.Select(c => NoteAsync(async () => { var state = await Api.GetConnectionStateAsync(c.Id, _stop.Token); _connections = [.. _connections.Where(x => x.Connection.Id != c.Id), (c, state)]; }))]);
+            _looked = DateTimeOffset.UtcNow;
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException) { }
+        finally { _looking = false; }
+    }
+
+    private async Task NoteAsync(Func<Task> ask)
+    {
+        try { await ask(); _arrived++; StateHasChanged(); }
+        catch (HttpRequestException) { } // Not known is not broken.
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+
+    /// <summary>What holds a pull request up, else how far it is.</summary>
+    private static (string Text, string Css) Standing(PullRequestDto pull) => pull switch
+    {
+        { HasConflicts: true } => ("Conflicts", "badge-failed"),
+        { Checks: "Failed" } => ("Checks failed", "badge-failed"),
+        { Review: "ChangesRequested" } => ("Changes requested", "badge-waiting"),
+        { IsDraft: true } => ("Draft", "badge-pending"),
+        { Checks: "Pending" } => ("Checks run", "badge-running"),
+        { Review: "Approved" } => ("Approved", "badge-completed"),
+        { Review: "Waiting" } => ("Waits for review", "badge-waiting"),
+        _ => (string.Empty, string.Empty),
+    };
+
+    private static string Share(int part, int most) => FormattableString.Invariant($"{100.0 * part / most:0.#}%");
+
+    private RenderFragment Row(DashboardRunDto run) =>
+        @<a class="dash-row" href="tasks/@run.TaskId?run=@run.RunId" @key="run.RunId" data-live="@run.RunId" data-mark="@($"{run.Run.State} {run.Run.Step}")">
+            <strong>@run.Title</strong>@if (ProjectId is null && run.Project is not null) { <span class="hint">@run.Project</span> }<TaskStateBadge Run="run.Run" />
+        </a>;
+
+    private static RenderFragment Progress(DashboardProjectDto project) =>
+        @<a class="dash-progress" href="projects/@project.Id/backlog">
+            <span class="dash-track" aria-hidden="true"><i class="is-done" style="flex-grow: @project.Done"></i><i class="is-doing" style="flex-grow: @project.InProgress"></i><i style="flex-grow: @project.ToDo"></i></span>
+            <span>@project.Done done, @project.InProgress in progress, @project.ToDo to do</span>
+        </a>;
+
+    private RenderFragment Stage(DashboardProjectDto project, DashboardStageDto stage) => __builder =>
+    {
+        var tone = _states.GetValueOrDefault(stage.Id)?.IsHealthy switch { true => "is-ok", false => "is-bad", _ => "" };
+        <a class="stage-state @tone" href="projects/@project.Id/stages" title="@(stage.Title is null ? "Nothing released yet" : $"{stage.Title}, {When.Ago(stage.At!.Value)}")"><i aria-hidden="true"></i>@stage.Name @if (stage.Commit is { } commit) { <span class="mono">@commit[..Math.Min(7, commit.Length)]</span> }</a>
+    };
+}

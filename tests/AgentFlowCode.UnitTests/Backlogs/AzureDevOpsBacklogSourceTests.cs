@@ -297,7 +297,7 @@ public sealed class AzureDevOpsBacklogSourceTests
     [InlineData("User Story", "Story")]
     [InlineData("Product Backlog Item", "Story")]
     [InlineData("Feature", "Feature")]
-    [InlineData("Epic", "Task")]
+    [InlineData("Epic", "Epic")]
     [InlineData("Issue", "Issue")]
     [InlineData("Task", "Task")]
     [InlineData("Custom Type", "Task")]

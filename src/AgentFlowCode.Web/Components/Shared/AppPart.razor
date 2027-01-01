@@ -85,7 +85,7 @@ else if (Kind == "resources")
             {
                 case "task":
                     _task = await Api.GetTaskAsync(id, _stop.Token);
-                    _run = _task is null ? null : await Api.GetLatestRunAsync(id, _stop.Token);
+                    _run = _task is null ? null : await Api.GetRunAsync(id, null, _stop.Token);
                     break;
                 case "project" or "backlog" or "repositories" or "runs" or "stages":
                     _project = await Api.GetProjectAsync(id, _stop.Token);

@@ -6,6 +6,7 @@
 @inject ApiClient Api
 @inject RunEventClient RunEvents
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 @* The run page (ADR 0030): AgentFlow's task page - header, live canvas with
    the question dialog over it, activity panel, details drawer, live activity. *@
 
@@ -36,23 +37,17 @@ else
 
     <div class="run-page af-look">
         <div class="task-fold">
-            <header class="task-head">
-                <div class="task-head__text">
-                    <div class="task-head__title">
-                        <h1>@(_task?.Title ?? _run.Graph.Title)</h1>
+            <PageHead Title="@(_task?.Title ?? _run.Graph.Title)" Note="@_task?.ProjectName">
+                <Beside>
                         <span class="status-pill @PillTone"><i class="pulse-dot"></i>@Phase(cards)</span>
-                        @if (_task?.ProjectName is { } project)
-                        {
-                            <span class="status-pill">@project</span>
-                        }
-                    </div>
-                    <p class="task-head__meta muted">
+                </Beside>
+                <ChildContent>
+                    <span class="task-head__meta muted">
                         @_run.Graph.Title · <span class="mono branch">run @_run.Id.ToString()[..8]</span>
                         · iteration @(cards.Max(c => c.Iteration) + 1)
                         · <ElapsedTime Since="_run.StartedAt" Until="@(IsOver ? _run.CompletedAt ?? _run.StartedAt : null)" />
-                    </p>
-                </div>
-                <div class="task-head__actions">
+                    </span>
+                    <div class="task-head__actions page-sub-end">
                     <button type="button" class="@(_detailsOpen ? "active" : "")" aria-pressed="@(_detailsOpen ? "true" : "false")" @onclick="() => _detailsOpen = !_detailsOpen">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4" /><path d="M15 4v16" /></svg>
                         Details
@@ -68,7 +63,8 @@ else
                     }
                     <button type="button" class="@(_run.State == "Completed" ? "primary" : "")" @onclick="StartNewRunAsync" disabled="@_starting">Start new run</button>
                 </div>
-            </header>
+                </ChildContent>
+            </PageHead>
 
             @if (_loadError is not null)
             {
@@ -151,9 +147,13 @@ else
 @code {
     [Parameter] public Guid TaskId { get; set; }
 
+    /// <summary>An older run of the task; without it the latest is shown.</summary>
+    [SupplyParameterFromQuery(Name = "run")] public Guid? RunId { get; set; }
+
     private RunDto? _run;
     private TaskDto? _task;
     private Guid _loadedTask;
+    private Guid? _loadedRun;
     private string? _joinedRun;
     private string? _selected;
     private string? _answerError;
@@ -185,7 +185,7 @@ else
     {
         RunEvents.RunEventReceived += OnRunEvent;
         RunEvents.Reconnected += OnReconnected;
-        _loadedTask = TaskId;
+        (_loadedTask, _loadedRun) = (TaskId, RunId);
 
         // Connect first: a run can only be joined on an open connection.
         try
@@ -239,9 +239,9 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loadedTask != TaskId)
+        if (_loadedTask != TaskId || _loadedRun != RunId)
         {
-            _loadedTask = TaskId;
+            (_loadedTask, _loadedRun) = (TaskId, RunId);
             _task = null;
             _selected = null;
             await RefreshAsync();
@@ -323,7 +323,7 @@ else
     {
         try
         {
-            _run = await Api.GetLatestRunAsync(TaskId);
+            _run = await Api.GetRunAsync(TaskId, RunId);
             _notFound = _run is null;
             _loadError = null;
             if (_run is not null && !_isOffline && _joinedRun != _run.Id.ToString())
@@ -424,6 +424,12 @@ else
             await Api.StartRunAsync(TaskId);
             _selected = null;
             _answerError = null;
+            if (RunId is not null)
+            {
+                Navigation.NavigateTo($"tasks/{TaskId}"); // The new one is the latest.
+                return;
+            }
+
             await RefreshAsync();
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)

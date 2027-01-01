@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="@Assets["agentflow-look.css"]" />
     <link rel="stylesheet" href="@Assets["workspace.css"]" />
     <link rel="stylesheet" href="@Assets["AgentFlowCode.Web.styles.css"]" />
+    <link rel="stylesheet" href="@Assets["themes.css"]" />
+    <script src="@Assets["js/theme.js"]"></script>
     <script src="@Assets["js/sidebar.js"]"></script>
     <ImportMap />
     <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
@@ -21,6 +23,7 @@
 <body>
     <Routes />
     <ReconnectModal />
+    <script src="@Assets["js/live.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     @* Z.Blazor.Diagrams viewport measurement (ADR 0026): the library's own
        module, loaded once for every canvas. *@

@@ -67,6 +67,7 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
                             Description = issue.Body,
                             // Internal state vocabulary (ADR 0023), mapped in one place.
                             State = BacklogItemStateMapping.FromGitHub(issue.State, labels),
+                            ParentKey = ParentOf(issue.ParentIssueUrl, owner, repository),
                         };
                     }));
                 if (issues.Count < PageSize)
@@ -95,6 +96,11 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
         Uri.TryCreate(backlog.BaseUrl?.Trim(), UriKind.Absolute, out var uri) && uri.Host is not ("github.com" or "www.github.com" or "api.github.com")
             ? uri.GetLeftPart(UriPartial.Authority) + "/api/v3/"
             : DefaultApiBase;
+
+    /// <summary>A parent in another repository is not part of this backlog.</summary>
+    private static string? ParentOf(string? address, string owner, string repository) =>
+        address?.Split('/') is [.., var o, var r, "issues", var number] && o.Equals(owner, StringComparison.OrdinalIgnoreCase) && r.Equals(repository, StringComparison.OrdinalIgnoreCase)
+            ? $"#{number}" : null;
 
     private static bool TryParseRepository(string? projectKey, out string owner, out string repository)
     {
@@ -132,6 +138,9 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
 
         /// <summary>Issue lifecycle state ("open"/"closed"); mapped onto the internal vocabulary (ADR 0023).</summary>
         public string? State { get; set; }
+
+        [JsonPropertyName("parent_issue_url")]
+        public string? ParentIssueUrl { get; set; }
 
         /// <summary>Present on pull requests; pull requests are not backlog items.</summary>
         [JsonPropertyName("pull_request")]

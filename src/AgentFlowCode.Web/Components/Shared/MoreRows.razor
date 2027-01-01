@@ -1,0 +1,29 @@
+@inject IJSRuntime Js
+@* The end of a list that goes on: more is loaded when it comes into view, or with the button (issue #78). *@
+@if (Shown < Total)
+{
+    <div class="more-rows" @ref="_end"><button type="button" class="btn btn-small" @onclick="OnMore">Show more</button><span class="hint">@Shown of @Total</span></div>
+}
+
+@code {
+    /// <summary>How many lines a list shows first, and how many come at a time.</summary>
+    public const int Step = 50;
+
+    private ElementReference _end;
+    private int _watched;
+
+    [Parameter, EditorRequired] public int Shown { get; set; }
+
+    [Parameter, EditorRequired] public int Total { get; set; }
+
+    [Parameter] public EventCallback OnMore { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Shown >= Total) { _watched = 0; return; }
+        if (_watched == Shown) { return; }
+        _watched = Shown;
+        try { await Js.InvokeVoidAsync("agentFlowLive.more", _end); }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException) { } // The button still does it.
+    }
+}

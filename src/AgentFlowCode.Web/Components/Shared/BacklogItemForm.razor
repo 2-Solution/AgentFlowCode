@@ -1,0 +1,65 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* A new item of an own backlog, or the text of one that is there. *@
+<SidePanel Title="@(Item is null ? "New item" : "Edit item")" OnClose="OnClose">
+    <form @onsubmit="SaveAsync">
+        <label for="item-title">Title</label>
+        <input id="item-title" class="af-input" maxlength="300" @bind="_title" />
+        <label for="item-description">Description</label>
+        <textarea id="item-description" class="af-input" rows="9" maxlength="4000" @bind="_description" placeholder="What should change, and how do you see that it is done?"></textarea>
+        <label for="item-type">Type</label>
+        <input id="item-type" class="af-input" list="item-types" maxlength="100" @bind="_type" placeholder="Story" />
+        <datalist id="item-types">@foreach (var type in Types) { <option value="@type"></option> }</datalist>
+        <label for="item-parent">Part of</label>
+        <select id="item-parent" class="af-input" @bind="_parent">
+            <option value="@Guid.Empty">Nothing larger</option>
+            @foreach (var other in Items.Where(i => i.Id != Item?.Id && (i.State is "Open" or "InProgress" || i.Id == _parent))) { <option value="@other.Id">@other.Title</option> }
+        </select>
+        @if (_errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in _errors) { <div>@error</div> }</div> }
+        <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_busy">@(Item is null ? "Add item" : "Save")</button></div>
+    </form>
+</SidePanel>
+
+@code {
+    private string _title = string.Empty, _description = string.Empty, _type = string.Empty;
+    private Guid _parent;
+    private bool _busy;
+    private IReadOnlyList<string> _errors = [];
+
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+
+    [Parameter, EditorRequired] public Guid BacklogId { get; set; }
+
+    [Parameter] public BacklogItemDto? Item { get; set; }
+
+    /// <summary>The larger item a new one starts in.</summary>
+    [Parameter] public Guid? Parent { get; set; }
+
+    /// <summary>All items of the backlog.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<BacklogItemDto> Items { get; set; } = [];
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private IEnumerable<string> Types => Items.Select(i => i.ItemTypeName).Concat(["Story", "Bug", "Task", "Feature", "Epic"]).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    protected override void OnInitialized() =>
+        (_title, _description, _type, _parent) = (Item?.Title ?? string.Empty, Item?.Description ?? string.Empty, Item?.ItemTypeName ?? string.Empty, Item?.ParentId ?? Parent ?? default);
+
+    private async Task SaveAsync()
+    {
+        (_busy, _errors) = (true, []);
+        var (type, parent) = (string.IsNullOrWhiteSpace(_type) ? null : _type.Trim(), _parent == default ? (Guid?)null : _parent);
+        try
+        {
+            if (Item is null) { await Api.AddBacklogItemAsync(ProjectId, BacklogId, new CreateBacklogItemRequest(_title, _description, type, parent)); }
+            else { await Api.SaveBacklogItemAsync(ProjectId, BacklogId, Item.Id, new SaveBacklogItemRequest(_title, _description, type, parent)); }
+            await OnSaved.InvokeAsync();
+        }
+        catch (WorkflowValidationException e) { _errors = [.. e.Errors]; }
+        catch (HttpRequestException) { _errors = ["The server did not do it. Try again; if it stays so, look into its log."]; }
+        _busy = false;
+    }
+}
