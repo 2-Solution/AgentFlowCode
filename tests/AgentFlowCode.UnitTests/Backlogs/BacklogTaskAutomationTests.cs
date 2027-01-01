@@ -74,6 +74,25 @@ public sealed class BacklogTaskAutomationTests
     }
 
     [Fact]
+    public async Task OversizedRemoteContent_IsClampedToThePersistenceLimits()
+    {
+        // GitHub issue bodies easily exceed the mirrored item (4000) and the
+        // attached task (2000) description columns; a real deployment
+        // returned HTTP 500 (Npgsql 22001) before the clamp (2027-01-01).
+        var item = FetchedItem("#long");
+        item.Description = new string('x', BacklogTaskAutomation.MaxItemDescriptionLength + 5000);
+        item.Title = new string('t', BacklogTaskAutomation.MaxItemTitleLength + 50);
+
+        var outcomes = await this.automation.SyncAsync(this.Project(), Backlog(), [item]);
+
+        var task = outcomes.Single().TaskId.ShouldNotBeNull();
+        var stored = (await this.persistence.ListTasksAsync()).Single(t => t.Id == task);
+        stored.Description.Length.ShouldBe(BacklogTaskAutomation.MaxTaskDescriptionLength);
+        stored.Title.Length.ShouldBe(BacklogTaskAutomation.MaxTaskTitleLength);
+        this.itemStore.Items.ShouldContain(i => i.Description!.Length == BacklogTaskAutomation.MaxItemDescriptionLength);
+    }
+
+    [Fact]
     public async Task Refetch_NeverCreatesDuplicates()
     {
         var backlog = Backlog();

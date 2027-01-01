@@ -92,8 +92,8 @@ public sealed class BacklogTaskAutomation(
 
         var task = new TaskItem
         {
-            Title = item.Title,
-            Description = item.Description ?? string.Empty,
+            Title = Truncate(item.Title, MaxTaskTitleLength),
+            Description = Truncate(item.Description, MaxTaskDescriptionLength) ?? string.Empty,
             ProjectId = project.Id,
             WorkflowId = catalogWorkflowId,
             BacklogItemId = item.Id,
@@ -144,6 +144,13 @@ public sealed class BacklogTaskAutomation(
             return fetched;
         }
 
+        // Remote bodies are unlimited (GitHub issue bodies reach tens of
+        // thousands of characters); the mirrored row and the attached task
+        // have finite columns, so clamp both here — the single place where
+        // remote content enters the local store.
+        fetched.Title = Truncate(fetched.Title, MaxItemTitleLength)!;
+        fetched.Description = Truncate(fetched.Description, MaxItemDescriptionLength);
+
         var existing = await itemStore.FindAsync(backlogId, fetched.ExternalId, cancellationToken);
         if (existing is null)
         {
@@ -158,4 +165,19 @@ public sealed class BacklogTaskAutomation(
         await itemStore.UpdateAsync(existing, cancellationToken);
         return existing;
     }
+
+    /// <summary>Persistence limit of <c>backlog_items.title</c>.</summary>
+    internal const int MaxItemTitleLength = 300;
+
+    /// <summary>Persistence limit of <c>backlog_items.description</c>.</summary>
+    internal const int MaxItemDescriptionLength = 4000;
+
+    /// <summary>Persistence limit of <c>tasks.title</c>.</summary>
+    internal const int MaxTaskTitleLength = 300;
+
+    /// <summary>Persistence limit of <c>tasks.description</c>.</summary>
+    internal const int MaxTaskDescriptionLength = 2000;
+
+    private static string? Truncate(string? value, int maxLength) =>
+        string.IsNullOrEmpty(value) || value.Length <= maxLength ? value : value[..maxLength];
 }
