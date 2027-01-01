@@ -5,6 +5,7 @@ using Blazor.Diagrams.Core.Geometry;
 using Blazor.Diagrams.Core.Models;
 using Blazor.Diagrams.Core.Models.Base;
 using Blazor.Diagrams.Components;
+using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Web.Services;
 using AgentFlowCode.Web.Components.Shared;
 
@@ -41,6 +42,15 @@ public class CanvasNodeModel : NodeModel
     /// the loop's target — the card then offers "Remove the loop edge".
     /// </summary>
     public string? LoopFrom { get; set; }
+
+    /// <summary>Key of the step type, for the icon (ADR 0037).</summary>
+    public string? StepType { get; set; }
+
+    /// <summary>Editor canvas: types to offer behind this step while it is the chosen one.</summary>
+    public IReadOnlyList<StepType> Next { get; set; } = [];
+
+    /// <summary>Editor canvas: the step type being dragged does not belong behind this step.</summary>
+    public bool Dimmed { get; set; }
 
     /// <summary>The browser measured another height; <paramref name="before"/> is the old one.</summary>
     public virtual void OnHeightChanged(double before)

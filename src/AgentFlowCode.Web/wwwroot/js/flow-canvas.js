@@ -69,10 +69,20 @@ export function attach(viewport, host) {
     };
     window.addEventListener('keydown', onKey);
 
+    // Firefox starts a drag only when it carries data.
+    const onDrag = event => {
+        if (event.target.closest?.('.step-palette')) {
+            event.dataTransfer.setData('text/plain', '');
+            event.dataTransfer.effectAllowed = 'copy';
+        }
+    };
+    document.addEventListener('dragstart', onDrag);
+
     return {
         dispose() {
             surface.removeEventListener('wheel', onWheel, { capture: true });
             window.removeEventListener('keydown', onKey);
+            document.removeEventListener('dragstart', onDrag);
             sizes.disconnect();
             cards.disconnect();
         }

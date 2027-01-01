@@ -23,10 +23,10 @@ public sealed class WorkflowCanvasOpsTests
     public void AddNode_AppendsNode_AndSurvivesYamlRoundTrip()
     {
         var spec = this.Spec();
-        var node = WorkflowCanvasOps.AddNode(spec);
+        var node = StepCatalog.Insert(spec, StepCatalog.Implementer, spec.Nodes[^1].Id);
 
-        node.Id.ShouldBe("node-4");
-        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "code-reviewer", "node-4"]);
+        node.Id.ShouldBe("implementer-2");
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "code-reviewer", "implementer-2"]);
 
         var parsed = this.RoundTrip(spec);
         parsed.Nodes.Select(n => n.Id).ShouldBe(spec.Nodes.Select(n => n.Id));
@@ -111,20 +111,20 @@ public sealed class WorkflowCanvasOpsTests
     {
         var spec = this.Spec();
         // "implementer" has no question, so a back edge cannot be expressed.
-        WorkflowCanvasOps.AddNode(spec);
+        StepCatalog.Insert(spec, StepCatalog.Implementer, spec.Nodes[^1].Id);
 
-        var result = WorkflowCanvasOps.Connect(spec, "node-4", "architect");
+        var result = WorkflowCanvasOps.Connect(spec, "implementer-2", "architect");
 
         result.Success.ShouldBeFalse();
         result.Message.ShouldContain("question");
-        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "code-reviewer", "node-4"]);
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "code-reviewer", "implementer-2"]);
     }
 
     [Fact]
     public void Connect_BackEdge_WithQuestion_SetsLoop_AndSurvivesYamlRoundTrip()
     {
         var spec = this.Spec();
-        var newId = WorkflowCanvasOps.AddNode(spec).Id;
+        var newId = StepCatalog.Insert(spec, StepCatalog.Implementer, spec.Nodes[^1].Id).Id;
         var nodes = spec.Nodes.ToList();
         nodes[^1] = nodes[^1] with
         {
@@ -308,9 +308,9 @@ public sealed class WorkflowCanvasOpsTests
     {
         var spec = this.ParallelSpec();
 
-        var node = WorkflowCanvasOps.AddNode(spec);
+        var node = StepCatalog.Insert(spec, StepCatalog.Implementer, spec.Nodes[^1].Id);
 
-        node.Id.ShouldBe("node-11");
+        node.Id.ShouldBe("implementer-2");
         this.RoundTrip(spec).Nodes.Select(n => n.Id).ShouldContain(node.Id);
     }
 

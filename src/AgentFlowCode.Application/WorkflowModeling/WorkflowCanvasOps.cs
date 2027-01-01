@@ -11,16 +11,6 @@ public sealed record CanvasConnectResult(bool Success, string Message);
 /// </summary>
 public static class WorkflowCanvasOps
 {
-    /// <summary>Adds a node at the end of the sequence and returns it.</summary>
-    public static WorkflowNodeSpec AddNode(WorkflowSpec spec)
-    {
-        var baseId = $"node-{CountNodes(spec) + 1}";
-        var id = UniqueId(spec, baseId);
-        var node = new WorkflowNodeSpec(id, id, id, "implementer", "stub", null, null);
-        spec.Nodes = [.. spec.Nodes, node];
-        return node;
-    }
-
     /// <summary>
     /// Removes a node from the sequence (question loop sources vanish with
     /// it). A branch member is removed from its branch; when a branch runs
@@ -256,10 +246,6 @@ public static class WorkflowCanvasOps
         return -1;
     }
 
-    /// <summary>Total node count including parallel branch members (used for unique ids).</summary>
-    private static int CountNodes(WorkflowSpec spec) =>
-        spec.Nodes.Count + spec.Nodes.Sum(n => n.Branches?.Sum(b => b.Count) ?? 0);
-
     /// <summary>True when the node sits inside a parallel branch instead of the top-level sequence.</summary>
     private static bool BelongsToBranch(WorkflowSpec spec, string nodeId) =>
         spec.Nodes.Any(n => n.Branches?.Any(b => b.Any(m => IdEquals(m.Id, nodeId))) is true);
@@ -267,7 +253,7 @@ public static class WorkflowCanvasOps
     private static bool IdEquals(string a, string b) =>
         string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    private static string UniqueId(WorkflowSpec spec, string baseId)
+    internal static string UniqueId(WorkflowSpec spec, string baseId)
     {
         if (AllNodes(spec).All(n => !string.Equals(n.Id, baseId, StringComparison.OrdinalIgnoreCase)))
         {

@@ -1,0 +1,206 @@
+namespace AgentFlowCode.Application.WorkflowModeling;
+
+/// <summary>A type of step the designer offers.</summary>
+/// <param name="Key">Key of the type, and the id of its first step.</param>
+/// <param name="Title">Name a person reads.</param>
+/// <param name="Hint">What the step does, in one sentence.</param>
+/// <param name="Group">Group of the palette.</param>
+/// <param name="Next">Types that can sensibly follow, the most likely one first.</param>
+public sealed record StepType(string Key, string Title, string Hint, string Group, IReadOnlyList<string> Next);
+
+/// <summary>
+/// The types of steps and the order that makes sense (ADR 0037). The designer
+/// takes palette, icons and suggestions from here. It is advice: a workflow
+/// with another order stays valid.
+/// </summary>
+public static class StepCatalog
+{
+    public const string Architect = "architect";
+    public const string Approval = "approval";
+    public const string Orchestrator = "orchestrator";
+    public const string Implementer = "implementer";
+    public const string Reviews = "review-fork";
+    public const string CodeReview = "code-review";
+    public const string SecurityReview = "security-review";
+    public const string Consolidate = "consolidate";
+    public const string Verification = "final-architect";
+    public const string Checks = "checks";
+    public const string OpenPullRequest = "open-pull-request";
+    public const string AwaitChecks = "await-checks";
+    public const string Merge = "merge-pull-request";
+    public const string Done = "done";
+
+    public static readonly IReadOnlyList<StepType> All =
+    [
+        new(Architect, "Architect", "Works out requirements and plan, and asks if something is unclear.", "Plan", [Approval, Orchestrator, Implementer]),
+        new(Orchestrator, "Orchestrator", "Splits the approved plan into work packages.", "Plan", [Implementer]),
+        new(Approval, "Approval", "A person approves or sends the work back.", "People",
+            [Orchestrator, Implementer, OpenPullRequest, Merge, Done]),
+        new(Implementer, "Implementer", "Changes the code.", "Build",
+            [Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest]),
+        new(Checks, "Checks", "The system runs build and tests; a failure goes back to the implementer.", "Build",
+            [Reviews, CodeReview, SecurityReview, Verification, Approval, OpenPullRequest, Merge, Done]),
+        new(Reviews, "Parallel reviews", "Code review and security review at the same time.", "Review", [Consolidate]),
+        new(CodeReview, "Code review", "Looks for defects in the change.", "Review", [Consolidate, SecurityReview, Verification, Approval, OpenPullRequest, Done]),
+        new(SecurityReview, "Security review", "Looks for security problems in the change.", "Review", [Consolidate, CodeReview, Verification, Approval, OpenPullRequest, Done]),
+        new(Consolidate, "Consolidate findings", "Sends blocking findings back to the implementer, else goes on.", "Review",
+            [Verification, Checks, Approval, OpenPullRequest, Done]),
+        new(Verification, "Final verification", "The architect compares the result with the plan.", "Review", [Approval, OpenPullRequest, Merge, Done]),
+        new(OpenPullRequest, "Open pull request", "The system pushes the branch and opens a pull request.", "Deliver", [AwaitChecks, Approval, Merge, Done]),
+        new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [Approval, Merge, Done]),
+        new(Merge, "Merge pull request", "The system merges what passed its checks.", "Deliver", [Done]),
+        new(Done, "Done", "A person confirms the result; the run ends.", "People", []),
+    ];
+
+    /// <summary>A workflow begins with one of these.</summary>
+    private static readonly string[] First = [Architect, Implementer];
+
+    public static StepType Get(string key) => All.First(t => t.Key == key);
+
+    /// <summary>The type of a step; null for a role the catalog does not know.</summary>
+    public static StepType? TypeOf(WorkflowNodeSpec node)
+    {
+        if (node.Branches is not null)
+        {
+            return Get(Reviews);
+        }
+
+        var key = node.System?.Operation switch
+        {
+            SystemOperation.Checks => Checks,
+            SystemOperation.OpenPullRequest => OpenPullRequest,
+            SystemOperation.AwaitChecks => AwaitChecks,
+            SystemOperation.MergePullRequest => Merge,
+            _ => node.Role.Trim().ToLowerInvariant() switch
+            {
+                // The architect has two jobs; without a question of its own it verifies.
+                "architect" when node.Question is null && !node.Id.StartsWith(Architect, StringComparison.OrdinalIgnoreCase) => Verification,
+                "architect" => Architect,
+                "approval" => Approval,
+                "orchestrator" => Orchestrator,
+                "implementer" => Implementer,
+                "code-reviewer" or "reviewer" => CodeReview,
+                "security-reviewer" => SecurityReview,
+                "consolidate" or "consolidator" => Consolidate,
+                "terminal" => Done,
+                _ => null,
+            },
+        };
+        return key is null ? null : Get(key);
+    }
+
+    /// <summary>
+    /// The types to offer right behind a step; null asks for the first step.
+    /// Types that also fit what comes next are first.
+    /// </summary>
+    public static IReadOnlyList<StepType> NextFor(WorkflowSpec spec, string? afterId)
+    {
+        var index = afterId is null ? -1 : IndexOf(spec, afterId);
+        if (afterId is not null && index < 0)
+        {
+            return []; // Inside a parallel block; its branches are edited as YAML.
+        }
+
+        var current = index < 0 ? null : TypeOf(spec.Nodes[index]);
+        var allowed = afterId is null ? [.. First.Select(Get)]
+            : current is null ? All.ToList()
+            : current.Next.Select(Get).ToList();
+        allowed.RemoveAll(t => !Possible(spec, index, t));
+        var following = index + 1 < spec.Nodes.Count ? TypeOf(spec.Nodes[index + 1]) : null;
+        return following is null
+            ? allowed
+            : [.. allowed.Where(t => t.Next.Contains(following.Key)), .. allowed.Where(t => !t.Next.Contains(following.Key) && t.Key != Done)];
+    }
+
+    /// <summary>Steps in an order that makes little sense, as sentences for a person.</summary>
+    public static IReadOnlyList<string> Unusual(WorkflowSpec spec)
+    {
+        var found = new List<string>();
+        for (var i = 1; i < spec.Nodes.Count; i++)
+        {
+            if (TypeOf(spec.Nodes[i - 1]) is { } before && TypeOf(spec.Nodes[i]) is { } after && !before.Next.Contains(after.Key))
+            {
+                found.Add($"{after.Title} ({spec.Nodes[i].Id}) usually does not follow {before.Title} ({spec.Nodes[i - 1].Id}).");
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Inserts a step of a type behind another one (null: at the start) and returns it.</summary>
+    public static WorkflowNodeSpec Insert(WorkflowSpec spec, string key, string? afterId)
+    {
+        var at = afterId is null ? 0 : IndexOf(spec, afterId) + 1;
+        if (at == 0 && afterId is not null)
+        {
+            at = spec.Nodes.Count;
+        }
+
+        var node = Create(spec, key, at);
+        spec.Nodes = [.. spec.Nodes.Take(at), node, .. spec.Nodes.Skip(at)];
+        return node;
+    }
+
+    /// <summary>Waiting for or merging a pull request needs one; findings need a step to go back to.</summary>
+    private static bool Possible(WorkflowSpec spec, int index, StepType type)
+    {
+        var before = spec.Nodes.Take(index + 1).Select(n => TypeOf(n)?.Key).ToList();
+        return type.Key switch
+        {
+            AwaitChecks or Merge => before.Contains(OpenPullRequest),
+            OpenPullRequest => !before.Contains(OpenPullRequest) && before.Contains(Implementer),
+            Consolidate => before.Contains(Implementer),
+            _ => true,
+        };
+    }
+
+    private static WorkflowNodeSpec Create(WorkflowSpec spec, string key, int at)
+    {
+        var type = Get(key);
+        var id = WorkflowCanvasOps.UniqueId(spec, key);
+        var harness = spec.Nodes.LastOrDefault(n => n.System is null && n.Branches is null)?.Harness ?? "stub";
+        string? Earlier(params string[] keys) => spec.Nodes.Take(at).LastOrDefault(n => TypeOf(n) is { } t && keys.Contains(t.Key))?.Id;
+        WorkflowNodeSpec Agent(string stepId, string title, string role, QuestionNodeSpec? question = null) =>
+            new(stepId, title, role, role, harness, null, question);
+        WorkflowNodeSpec System(string operation, string? onFailure = null) =>
+            new(id, type.Title, operation, "system", "system", null, null) { System = new SystemSpec(operation, [], onFailure, 3) };
+
+        return key switch
+        {
+            Architect => Agent(id, type.Title, "architect", new QuestionNodeSpec(
+                "The Architect has an open question; see its output. What should it know?", [], string.Empty, "ask", null, null, 1)
+            {
+                AgentChoices = true,
+                AllowFreeText = true,
+            }),
+            Approval => Earlier(Implementer, Architect) is { } target
+                ? Agent(id, type.Title, "approval", new QuestionNodeSpec(
+                    "Approve the result, or say what should change?", ["approve", "revise"], "approve", "ask", "revise", target, 3) { LoopFeedback = true })
+                : Agent(id, type.Title, "approval", new QuestionNodeSpec("Approve the result?", ["approve"], "approve", "ask", null, null, 1)),
+            Reviews => new WorkflowNodeSpec(id, type.Title, string.Empty, "parallel", "parallel", null, null)
+            {
+                Branches =
+                [
+                    [Agent(WorkflowCanvasOps.UniqueId(spec, CodeReview), Get(CodeReview).Title, "code-reviewer")],
+                    [Agent(WorkflowCanvasOps.UniqueId(spec, SecurityReview), Get(SecurityReview).Title, "security-reviewer")],
+                ],
+            },
+            CodeReview => Agent(id, type.Title, "code-reviewer"),
+            SecurityReview => Agent(id, type.Title, "security-reviewer"),
+            Consolidate => Agent(id, type.Title, "consolidate", Earlier(Implementer) is { } implementer
+                ? new QuestionNodeSpec(
+                    "Fix them in another round or accept the result as it is?", ["fix", "accept"], "accept", "ask", "fix", implementer, 4) { ByFindings = true }
+                : null),
+            Verification => Agent(id, type.Title, "architect"),
+            Checks => System(SystemOperation.Checks, Earlier(Implementer)),
+            OpenPullRequest => System(SystemOperation.OpenPullRequest),
+            AwaitChecks => System(SystemOperation.AwaitChecks, Earlier(Implementer)),
+            Merge => System(SystemOperation.MergePullRequest),
+            Done => Agent(id, type.Title, "terminal", new QuestionNodeSpec("Confirm the result.", ["approve"], "approve", "ask", null, null, 1)),
+            _ => Agent(id, type.Title, key),
+        };
+    }
+
+    private static int IndexOf(WorkflowSpec spec, string id) =>
+        spec.Nodes.Select((n, i) => (n, i)).Where(x => string.Equals(x.n.Id, id, StringComparison.OrdinalIgnoreCase)).Select(x => x.i).FirstOrDefault(-1);
+}

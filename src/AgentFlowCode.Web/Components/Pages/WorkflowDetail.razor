@@ -92,6 +92,7 @@ else
                     {
                         <p class="hint">Choose a step to edit it here.</p>
                         @WorkflowFields(_spec)
+                        @Order
                     }
                     else if (_selectedNode is null || _selectedNode.Id != _canvasSelectedNode)
                     {
@@ -124,7 +125,7 @@ else
                                     @* For the keyboard; its click reaches the row. *@
                                     <button class="btn btn-small" aria-pressed="@(index == _selectedNodeIndex ? "true" : "false")">@node.Id</button>
                                 </td>
-                                <td>@node.Role / <span class="mono">@node.Harness</span></td>
+                                <td><StepIcon Type="@StepCatalog.TypeOf(node)?.Key" Size="14" /> @node.Role / <span class="mono">@node.Harness</span></td>
                                 <td @onclick:stopPropagation="true">
                                     <button class="btn btn-small" title="Move up" aria-label="Move up" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">↑</button>
                                     <button class="btn btn-small" title="Move down" aria-label="Move down" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">↓</button>
@@ -134,8 +135,13 @@ else
                         }
                         </tbody>
                     </table>
-                    <button class="btn" @onclick="AddNode">Add node</button>
-                    <button class="btn" @onclick="AddSystemStep">Add system step</button>
+                    <select class="af-input" aria-label="Add a step behind the chosen one" value="" @onchange="e => AddStep((string)e.Value!)">
+                        <option value="">Add a step behind the chosen one…</option>
+                        @foreach (var type in StepCatalog.All)
+                        {
+                            <option value="@type.Key">@type.Title</option>
+                        }
+                    </select>
                     <details class="wf-edges">
                         <summary>Connections (@_edges.Count)</summary>
                         <ul class="mono">
@@ -177,6 +183,14 @@ else
         <label class="af-label" for="spec-inference">Default inference system</label>
         <input id="spec-inference" class="af-input" @bind="_spec.InferenceDefault"
             placeholder="(registry default)" />
+    </div>;
+
+    /// <summary>Advice only; the order of a workflow is free (ADR 0037).</summary>
+    private RenderFragment Order => @<div>
+        @foreach (var note in StepCatalog.Unusual(_spec!))
+        {
+            <p class="hint">@note</p>
+        }
     </div>;
 
     private RenderFragment NodeFields(WorkflowNodeSpec node) => @<div @key="node">
@@ -304,14 +318,6 @@ else
 
     private static void SetTool(WorkflowNodeSpec node, string tool, bool allowed) =>
         node.Tools = [.. AgentTool.All.Where(t => t == tool ? allowed : ToolsOf(node).Contains(t))];
-
-    private void AddSystemStep()
-    {
-        AddNode();
-        var node = _spec!.Nodes[^1];
-        node.Title = "Checks";
-        node.System = new SystemSpec(SystemOperation.Checks, [], null, 3);
-    }
 
     private enum EditorMode
     {
@@ -541,16 +547,15 @@ else
         };
     }
 
-    private void AddNode()
+    private void AddStep(string key)
     {
-        if (_spec is null)
+        if (_spec is null || key.Length == 0)
         {
             return;
         }
 
-        var id = $"node-{_spec.Nodes.Count + 1}";
-        _spec.Nodes = [.. _spec.Nodes, new WorkflowNodeSpec(id, id, id, "implementer", "stub", null, null)];
-        SelectNode(_spec.Nodes.Count - 1);
+        var node = StepCatalog.Insert(_spec, key, _selectedNode?.Id);
+        SelectNode(_spec.Nodes.ToList().IndexOf(node));
     }
 
     private void RemoveNode(int index)

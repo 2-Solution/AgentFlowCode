@@ -8,9 +8,9 @@
    itself carries no click handlers — the canvas discriminates click from
    drag through the diagram's pointer events. *@
 
-<div class="canvas-node @Node.Id @(Node.Data.IsFork ? "canvas-node-fork" : "") @(Node.Selected ? "is-selected" : "")"
+<div class="canvas-node @Node.Id @(Node.Data.IsFork ? "canvas-node-fork" : "") @(Node.Selected ? "is-selected" : "") @(Node.Dimmed ? "is-dimmed" : "")"
      title="@string.Join('\n', Node.Data.Meta.Prepend(Node.Data.Title))">
-    <div class="canvas-node-title">@Node.Data.Title</div>
+    <div class="canvas-node-title"><StepIcon Type="@Node.StepType" Size="14" /> @Node.Data.Title</div>
     @if (Node.LoopFrom is not null)
     {
         <span class="canvas-edge-loop" title="Question loop — click the card's loop button to remove it">↻</span>
@@ -31,6 +31,17 @@
     }
     @if (NodeActions is not null)
     {
+        @if (Node.Selected && Node.Next.Count > 0)
+        {
+            <div class="canvas-next" role="group" aria-label="Add the next step" @onpointerdown:stopPropagation="true">
+                @foreach (var type in Node.Next)
+                {
+                    <button type="button" title="@($"Add {type.Title}: {type.Hint}")" aria-label="@($"Add {type.Title}")"
+                        @onclick="() => NodeActions.Raise(new CanvasNodeAction(CanvasNodeActionKind.AddNext, Node.Id, type.Key))"
+                        @onclick:stopPropagation="true"><StepIcon Type="@type.Key" Size="16" /></button>
+                }
+            </div>
+        }
         <button class="canvas-port" title="Connect from this node"
             @onclick="() => NodeActions.Raise(new CanvasNodeAction(CanvasNodeActionKind.Connect, Node.Id))"
             @onclick:stopPropagation="true">→</button>

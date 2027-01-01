@@ -248,6 +248,13 @@
         }
     }
 
+    /// <summary>The graph point under a point of the browser window.</summary>
+    public async Task<(double X, double Y)> PointAt(double clientX, double clientY)
+    {
+        await MeasureOriginAsync();
+        return ((clientX - _origin.Left - Diagram.Pan.X) / Diagram.Zoom, (clientY - _origin.Top - Diagram.Pan.Y) / Diagram.Zoom);
+    }
+
     private void SetSelection(IReadOnlyList<string> ids)
     {
         Selection = ids;

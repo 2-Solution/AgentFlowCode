@@ -72,19 +72,56 @@ public sealed class WorkflowCanvasComponentTests
     }
 
     [Fact]
-    public void AddNode_AppendsNodeToTheSpec()
+    public void Palette_AddsBehindTheChosenStep_WithASpeakingUniqueId()
+    {
+        // Issue #34.
+        var spec = Spec();
+        using var context = NewContext();
+        string? chosen = null;
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, spec).Add(p => p.SelectedNodeId, "implementer").Add(p => p.SelectedNodeIdChanged, id => chosen = id));
+
+        cut.FindAll(".step-palette button").Count.ShouldBe(StepCatalog.All.Count);
+        cut.FindAll(".step-palette button").Single(b => b.TextContent.Trim() == "Implementer").Click();
+        cut.FindAll(".step-palette button").Single(b => b.TextContent.Trim() == "Checks").Click();
+
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "implementer-2", "checks"]);
+        chosen.ShouldBe("checks");
+        cut.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Count.ShouldBe(4);
+        cut.FindAll(".canvas-node").Count.ShouldBe(4);
+        cut.Find(".canvas-node.is-selected").TextContent.ShouldContain("Checks");
+    }
+
+    [Fact]
+    public void ChosenStep_OffersWhatCanFollow_AndAddsItThere()
     {
         var spec = Spec();
         using var context = NewContext();
-        var cut = context.Render<WorkflowCanvas>(parameters => parameters
-            .Add(p => p.Spec, spec)
-            .Add(p => p.SpecChanged, () => { })
-            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec).Add(p => p.SelectedNodeId, "architect"));
 
-        cut.Find(".canvas-toolbar button").Click();
+        cut.FindAll(".canvas-next").Count.ShouldBe(1);
+        cut.FindAll(".canvas-next button").Select(b => b.GetAttribute("aria-label")).ShouldBe(["Add Approval", "Add Orchestrator", "Add Implementer"]);
+        cut.Find(".canvas-next button[aria-label='Add Approval']").Click();
 
-        spec.Nodes.Count.ShouldBe(3);
-        spec.Nodes[2].Id.ShouldBe("node-3");
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "approval", "implementer"]);
+        spec.Nodes[1].Question!.LoopTarget.ShouldBe("architect");
+    }
+
+    [Fact]
+    public async Task Drop_InsertsWhereTheCardLands()
+    {
+        var spec = Spec();
+        using var context = NewContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec));
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        var second = host.Diagram.Nodes.Last();
+        var x = host.Pan.X + ((second.Position.X + 20) * host.Scale);
+        var y = host.Pan.Y + ((second.Position.Y + 20) * host.Scale);
+
+        cut.FindAll(".step-palette button").Single(b => b.TextContent.Trim() == "Orchestrator").DragStart();
+        await cut.Find(".canvas-surface").DropAsync(new DragEventArgs { ClientX = x, ClientY = y });
+
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "orchestrator", "implementer"]);
     }
 
     [Fact]

@@ -41,6 +41,7 @@ gets one; cross-reference them instead of repeating.
 | [0034](0034-coding-agents-in-a-worktree.md) | Coding agents run as command line programs in a git worktree (issue #25) |
 | [0035](0035-system-steps-and-limited-tools.md) | The system runs checks, opens and merges pull requests; a step gets only its tools (issue #26) |
 | [0036](0036-designer-selection-and-space.md) | Workflow designer: selection, standard zoom and use of the window (issues #31, #32, #33) |
+| [0037](0037-step-catalog.md) | One catalog of step types: palette, icons, sensible next steps (issue #34) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`
