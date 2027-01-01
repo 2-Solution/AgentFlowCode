@@ -226,3 +226,12 @@ public sealed record WorkflowValidationDto(
     GraphDto? Graph,
     string? WorkflowId,
     string? Title);
+
+/// <summary>Result of rendering a structured spec: the YAML plus the validation outcome.</summary>
+public sealed record WorkflowRenderDto(
+    string Yaml,
+    bool IsValid,
+    IReadOnlyList<string> Errors,
+    GraphDto? Graph,
+    string? WorkflowId = null,
+    string? Title = null);

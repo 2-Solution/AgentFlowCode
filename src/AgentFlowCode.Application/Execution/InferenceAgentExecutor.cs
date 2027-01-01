@@ -1,0 +1,114 @@
+namespace AgentFlowCode.Application.Execution;
+
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using AgentFlowCode.Domain;
+using Microsoft.Agents.AI.Workflows;
+
+/// <summary>
+/// Agent node executed on a registered inference system: sends the node's
+/// role prompt plus the incoming message to the OpenAI-compatible
+/// chat-completions endpoint and returns the answer as the node output.
+/// The API key is read from the environment variable NAMED by the inference
+/// system at execution time — no secret is ever stored or logged (ADR 0012).
+/// </summary>
+internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage>
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+    };
+
+    private readonly InferenceSystem system;
+    private readonly HttpClient httpClient;
+    private readonly string role;
+    private readonly string harness;
+
+    /// <param name="id">Executor id, equal to the workflow node id.</param>
+    /// <param name="role">Agent role (architect, implementer, ...).</param>
+    /// <param name="harness">Agent harness identifier (e.g. openai-compatible).</param>
+    /// <param name="system">The bound inference system (registry entry).</param>
+    public InferenceAgentExecutor(string id, string role, string harness, InferenceSystem system)
+        : this(id, role, harness, system, new HttpClient())
+    {
+    }
+
+    /// <param name="httpClient">Client for the system's endpoint (from <see cref="IInferenceClientFactory"/>).</param>
+    public InferenceAgentExecutor(
+        string id, string role, string harness, InferenceSystem system, HttpClient httpClient)
+        : base(id)
+    {
+        this.system = system;
+        this.httpClient = httpClient;
+        this.role = role;
+        this.harness = harness;
+    }
+
+    public override async ValueTask<FlowMessage> HandleAsync(
+        FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
+    {
+        var apiKey = this.system.ApiKeyEnvVar is null
+            ? null
+            : Environment.GetEnvironmentVariable(this.system.ApiKeyEnvVar);
+
+        if (this.system.ApiKeyEnvVar is not null && string.IsNullOrEmpty(apiKey))
+        {
+            throw new InvalidOperationException(
+                $"Environment variable '{this.system.ApiKeyEnvVar}' (API key of inference system '{this.system.Name}') is not set; cannot execute node '{this.Id}'.");
+        }
+
+        // HttpClient treats the base URL's last segment as the "file"; join
+        // with an explicit slash so a base like http://host/v1 keeps its path.
+        var endpoint = new Uri(new Uri(this.system.BaseUrl.TrimEnd('/') + "/"), "chat/completions");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new
+            {
+                model = this.system.DefaultModel,
+                messages = new object[]
+                {
+                    new { role = "system", content = $"You are the {this.role} ({this.harness})." },
+                    new { role = "user", content = message.Content },
+                },
+            }), Encoding.UTF8, "application/json"),
+        };
+
+        if (!string.IsNullOrEmpty(apiKey))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        }
+
+        using var response = await this.httpClient.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"Inference system '{this.system.Name}' answered HTTP {(int)response.StatusCode} for node '{this.Id}'.");
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var completion = await JsonSerializer.DeserializeAsync<ChatCompletionDto>(stream, JsonOptions, cancellationToken)
+            ?? throw new InvalidOperationException($"Inference system '{this.system.Name}' returned an empty completion for node '{this.Id}'.");
+
+        var content = completion.Choices?.FirstOrDefault()?.Message?.Content
+            ?? throw new InvalidOperationException($"Inference system '{this.system.Name}' returned no message content for node '{this.Id}'.");
+
+        return new FlowMessage(this.Id, content);
+    }
+
+    private sealed class ChatCompletionDto
+    {
+        public List<ChoiceDto>? Choices { get; set; }
+    }
+
+    private sealed class ChoiceDto
+    {
+        public MessageDto? Message { get; set; }
+    }
+
+    private sealed class MessageDto
+    {
+        public string? Content { get; set; }
+    }
+}

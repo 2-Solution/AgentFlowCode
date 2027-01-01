@@ -1,0 +1,10 @@
+﻿<Project>
+  <ItemGroup>
+    <StaticWebAssetEndpoint Include="_content/Microsoft.AspNetCore.Components.WebAssembly.Authentication/AuthenticationService.js">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\AuthenticationService.js'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"integrity","Value":"sha256-itxgC9CUXgA0s57EK2bjpHhRABlrtO8ndt\u002BThYI7Lus="}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Cache-Control","Value":"no-cache"},{"Name":"Content-Length","Value":"292119"},{"Name":"Content-Type","Value":"text/javascript"},{"Name":"ETag","Value":"\u0022itxgC9CUXgA0s57EK2bjpHhRABlrtO8ndt\u002BThYI7Lus=\u0022"},{"Name":"Last-Modified","Value":"Fri, 20 Nov 2026 00:52:38 GMT"},{"Name":"Vary","Value":"Accept-Encoding"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+  </ItemGroup>
+</Project>

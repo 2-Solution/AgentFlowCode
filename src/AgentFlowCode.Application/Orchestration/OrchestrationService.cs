@@ -2,6 +2,7 @@ namespace AgentFlowCode.Application.Orchestration;
 
 using System.Collections.Concurrent;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Domain;
 using Microsoft.Agents.AI.Workflows;
@@ -16,6 +17,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public sealed class OrchestrationService(
     IMafWorkflowFactory workflowFactory,
+    IInferenceSystemRegistry inferenceRegistry,
     IRunPersistence persistence,
     IRunEventBroadcaster broadcaster,
     ILogger<OrchestrationService> logger) : IOrchestrationService
@@ -34,7 +36,11 @@ public sealed class OrchestrationService(
             throw new InvalidOperationException($"Task '{taskId}' has no workflow assigned.");
         }
 
-        var load = new WorkflowLoader(workflowFactory).Load(task.Workflow.Yaml);
+        var resolution = new InferenceResolution(
+            await inferenceRegistry.LoadAllAsync(cancellationToken),
+            await inferenceRegistry.GetDefaultAsync(cancellationToken));
+
+        var load = new WorkflowLoader(workflowFactory).Load(task.Workflow.Yaml, resolution);
 
         var run = new WorkflowRun
         {

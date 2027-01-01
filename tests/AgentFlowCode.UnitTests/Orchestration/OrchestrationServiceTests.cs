@@ -23,7 +23,8 @@ public sealed class OrchestrationServiceTests
     public OrchestrationServiceTests()
     {
         this.service = new OrchestrationService(
-            new MafWorkflowFactory(),
+            new MafWorkflowFactory(new StubInferenceClientFactory()),
+            new EmptyInferenceRegistry(),
             this.persistence,
             this.broadcaster,
             NullLogger<OrchestrationService>.Instance);

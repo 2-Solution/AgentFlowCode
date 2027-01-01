@@ -1,6 +1,7 @@
 namespace AgentFlowCode.Application.WorkflowModeling;
 
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Application.Inference;
 using Microsoft.Agents.AI.Workflows;
 
 /// <summary>
@@ -29,11 +30,12 @@ public sealed class WorkflowLoader
     /// <summary>The factory used to build the executable MAF workflow.</summary>
     public IMafWorkflowFactory WorkflowFactory { get; }
 
-    public WorkflowLoadResult Load(string yaml)
+    /// <summary>Parses, validates and builds the executable workflow with the given inference bindings.</summary>
+    public WorkflowLoadResult Load(string yaml, InferenceResolution? inference = null)
     {
         var model = new WorkflowYamlParser().Parse(yaml);
         var graph = WorkflowGraphBuilder.Build(model);
-        var workflow = this.WorkflowFactory.Build(model);
+        var workflow = this.WorkflowFactory.Build(model, inference);
 
         return new WorkflowLoadResult(model, graph, workflow);
     }

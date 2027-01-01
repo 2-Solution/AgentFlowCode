@@ -1,6 +1,7 @@
 namespace AgentFlowCode.Api.Controllers;
 
 using AgentFlowCode.Api.Contracts;
+using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Domain;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.Mvc;
 [Produces("application/json")]
 public sealed class ProjectsController(
     IProjectStore store,
+    IBacklogSourceFactory backlogSources,
     ILogger<ProjectsController> logger) : ControllerBase
 {
     // ---------------------------------------------------------------- project
@@ -313,14 +315,16 @@ public sealed class ProjectsController(
             return this.NotFound();
         }
 
-        if (backlog.SourceType != BacklogSourceType.Local)
+        try
+        {
+            var result = await backlogSources.Create(backlog.SourceType).GetItemsAsync(backlog, cancellationToken);
+            return this.Ok(new BacklogItemsResponse(
+                result.Connected, result.State, result.Items.Select(CatalogMapper.ToDto).ToList()));
+        }
+        catch (ConnectorNotConnectedException)
         {
             return this.Ok(new BacklogItemsResponse(false, "not_connected_yet", []));
         }
-
-        var items = await store.ListBacklogItemsAsync(backlogId, cancellationToken);
-        return this.Ok(new BacklogItemsResponse(
-            true, "connected", items.Select(CatalogMapper.ToDto).ToList()));
     }
 
     /// <summary>Add an item to a backlog (local backlogs only this slice).</summary>

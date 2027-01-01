@@ -1,8 +1,11 @@
 namespace AgentFlowCode.Api;
 
 using AgentFlowCode.Api.Hubs;
+using AgentFlowCode.Api.Services;
 using AgentFlowCode.Application;
+using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.Orchestration;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.WorkflowModeling;
@@ -44,6 +47,13 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IWorkflowStore, EfWorkflowStore>();
         services.AddSingleton<IInferenceSystemStore, EfInferenceSystemStore>();
         services.AddSingleton<IProjectStore, EfProjectStore>();
+
+        // Inference resolution and backlog sources (ADR 0011/0012).
+        services.AddHttpClient();
+        services.AddSingleton<IInferenceClientFactory, InferenceClientFactory>();
+        services.AddSingleton<IInferenceSystemRegistry, InferenceSystemRegistry>();
+        services.AddSingleton<IBacklogItemStore, EfBacklogItemStore>();
+        services.AddSingleton<IBacklogSourceFactory, BacklogSourceFactory>();
 
         // Infrastructure (EF Core: SQLite default, PostgreSQL via Database:Provider).
         var provider = this.Configuration.GetValue<string>("Database:Provider") ?? "Sqlite";

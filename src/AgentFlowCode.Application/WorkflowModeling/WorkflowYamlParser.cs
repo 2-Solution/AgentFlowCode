@@ -16,7 +16,14 @@ public static class WorkflowYaml
         [YamlMember(Alias = "title")] public string? Title { get; set; }
         [YamlMember(Alias = "description")] public string? Description { get; set; }
         [YamlMember(Alias = "trigger")] public Trigger? Trigger { get; set; }
+        [YamlMember(Alias = "inference")] public InferenceDto? Inference { get; set; }
         [YamlMember(Alias = "actions")] public List<ActionDto>? Actions { get; set; }
+    }
+
+    /// <summary>Inference-system bindings: the default system agent nodes use.</summary>
+    public sealed class InferenceDto
+    {
+        [YamlMember(Alias = "default")] public string? Default { get; set; }
     }
 
     public sealed class Trigger
@@ -38,6 +45,9 @@ public static class WorkflowYaml
         [YamlMember(Alias = "name")] public string? Name { get; set; }
         [YamlMember(Alias = "role")] public string? Role { get; set; }
         [YamlMember(Alias = "harness")] public string? Harness { get; set; }
+
+        /// <summary>Inference system this node binds to (overrides the default binding).</summary>
+        [YamlMember(Alias = "inference")] public string? Inference { get; set; }
     }
 
     public sealed class QuestionDto
@@ -100,6 +110,7 @@ public sealed class WorkflowYamlParser
 
         var id = RequireText(root.Id, "id", errors);
         var triggerKind = RequireText(root.Trigger?.Kind, "trigger.kind", errors);
+        var inferenceDefault = OptionalText(root.Inference?.Default, "inference.default", errors);
         List<WorkflowYaml.ActionDto>? actions;
         if (root.Actions is { Count: > 0 })
         {
@@ -134,6 +145,7 @@ public sealed class WorkflowYamlParser
                 var agentName = RequireText(action.Agent?.Name, $"action '{actionId}'.agent.name", errors);
                 var role = RequireText(action.Agent?.Role, $"action '{actionId}'.agent.role", errors);
                 var harness = RequireText(action.Agent?.Harness, $"action '{actionId}'.agent.harness", errors);
+                var inference = OptionalText(action.Agent?.Inference, $"action '{actionId}'.agent.inference", errors);
 
                 QuestionSpec? question = null;
                 if (action.Question is not null)
@@ -147,7 +159,7 @@ public sealed class WorkflowYamlParser
                         "InvokeAgent",
                         actionId,
                         action.Title ?? actionId,
-                        new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?"),
+                        new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference),
                         question));
                 }
             }
@@ -164,6 +176,7 @@ public sealed class WorkflowYamlParser
             root.Title ?? id!,
             root.Description ?? string.Empty,
             new WorkflowTrigger(triggerKind!),
+            inferenceDefault,
             modelActions);
     }
 
@@ -240,5 +253,22 @@ public sealed class WorkflowYamlParser
         }
 
         return value;
+    }
+
+    /// <summary>Returns the trimmed value when present, collects a validation error when it is blank.</summary>
+    private static string? OptionalText(string? value, string field, List<string> errors)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            errors.Add($"'{field}' must not be empty.");
+            return null;
+        }
+
+        return value.Trim();
     }
 }

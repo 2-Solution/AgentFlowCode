@@ -1,0 +1,146 @@
+namespace AgentFlowCode.Application.WorkflowModeling;
+
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
+
+/// <summary>
+/// Writes a structured <see cref="WorkflowSpec"/> back to declarative YAML
+/// (inverse of <see cref="WorkflowYamlParser"/>). The output is canonical
+/// (regenerated from the spec), so it is parseable without warnings but does
+/// not preserve comments or formatting of hand-written YAML.
+/// </summary>
+public static class WorkflowYamlWriter
+{
+    private static readonly ISerializer Serializer = new SerializerBuilder()
+        .WithNamingConvention(CamelCaseNamingConvention.Instance)
+        .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull | DefaultValuesHandling.OmitEmptyCollections)
+        .Build();
+
+    public static string Write(WorkflowSpec spec)
+    {
+        var root = new Root
+        {
+            Kind = "Workflow",
+            Id = spec.Id,
+            Title = spec.Title,
+            Description = spec.Description,
+            Trigger = new Trigger { Kind = spec.TriggerKind },
+            Inference = spec.InferenceDefault is null ? null : new Inference { Default = spec.InferenceDefault },
+            Actions = [.. spec.Nodes.Select(ToAction)],
+        };
+
+        return Serializer.Serialize(root);
+    }
+
+    /// <summary>Maps a parsed model to its structured spec (nodes in declaration order).</summary>
+    public static WorkflowSpec ToSpec(WorkflowDefinitionModel model) => new(
+        model.Id,
+        model.Title,
+        model.Description,
+        model.Trigger.Kind,
+        model.InferenceDefault,
+        [.. model.Actions.Select(ToNode)]);
+
+    private static WorkflowNodeSpec ToNode(WorkflowAction action) => new(
+        action.Id,
+        action.Title,
+        action.Agent.Name,
+        action.Agent.Role,
+        action.Agent.Harness,
+        action.Agent.InferenceSystem,
+        action.Question is null
+            ? null
+            : new QuestionNodeSpec(
+                action.Question.Prompt,
+                action.Question.Choices,
+                action.Question.Default,
+                action.Question.Mode,
+                action.Question.LoopChoice,
+                action.Question.LoopTarget,
+                action.Question.MaxLoops));
+
+    // YAML DTOs for the writer (serializer side only; the parser has its own).
+    public sealed class Root
+    {
+        public string Kind { get; set; } = "Workflow";
+        public string? Id { get; set; }
+        public string? Title { get; set; }
+        public string? Description { get; set; }
+        public Trigger? Trigger { get; set; }
+        public Inference? Inference { get; set; }
+        public List<ActionDto> Actions { get; set; } = [];
+    }
+
+    public sealed class Trigger
+    {
+        public string? Kind { get; set; }
+    }
+
+    public sealed class Inference
+    {
+        public string? Default { get; set; }
+    }
+
+    public sealed class ActionDto
+    {
+        public string Kind { get; set; } = "InvokeAgent";
+        public string? Id { get; set; }
+        public string? Title { get; set; }
+        public AgentDto? Agent { get; set; }
+        public QuestionDto? Question { get; set; }
+    }
+
+    public sealed class AgentDto
+    {
+        public string? Name { get; set; }
+        public string? Role { get; set; }
+        public string? Harness { get; set; }
+        public string? Inference { get; set; }
+    }
+
+    public sealed class QuestionDto
+    {
+        public string? Prompt { get; set; }
+        public List<string> Choices { get; set; } = [];
+        public string? Default { get; set; }
+        public string? Mode { get; set; }
+        public LoopDto? Loop { get; set; }
+    }
+
+    public sealed class LoopDto
+    {
+        public string? Choice { get; set; }
+        public string? Target { get; set; }
+        public int MaxLoops { get; set; } = 1;
+    }
+
+    private static ActionDto ToAction(WorkflowNodeSpec node) => new()
+    {
+        Id = node.Id,
+        Title = node.Title,
+        Agent = new AgentDto
+        {
+            Name = node.AgentName,
+            Role = node.Role,
+            Harness = node.Harness,
+            Inference = node.Inference,
+        },
+        Question = node.Question is null
+            ? null
+            : new QuestionDto
+            {
+                Prompt = node.Question.Prompt,
+                Choices = [.. node.Question.Choices],
+                Default = node.Question.Default,
+                Mode = node.Question.Mode,
+                Loop = node.Question.LoopChoice is null || node.Question.LoopTarget is null
+                    ? null
+                    : new LoopDto
+                    {
+                        Choice = node.Question.LoopChoice,
+                        Target = node.Question.LoopTarget,
+                        MaxLoops = node.Question.MaxLoops,
+                    },
+            },
+    };
+}

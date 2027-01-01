@@ -2,6 +2,7 @@ namespace AgentFlowCode.Api.Controllers;
 
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Application;
+using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.Orchestration;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.WorkflowModeling;
@@ -78,7 +79,16 @@ public sealed class TasksController(
         };
 
         await persistence.AddTaskAsync(task, cancellationToken);
-        var run = await orchestration.StartRunAsync(task.Id, cancellationToken);
+        WorkflowRun run;
+        try
+        {
+            run = await orchestration.StartRunAsync(task.Id, cancellationToken);
+        }
+        catch (WorkflowInferenceException ex)
+        {
+            // The task stays; the run did not start until the inference binding is fixed.
+            return this.BadRequest(new ValidationProblemDto([ex.Message]));
+        }
 
         logger.LogInformation("Created task {TaskId} (workflow {WorkflowCatalogId}) and started run {RunId}",
             task.Id, task.WorkflowId, run.Id);
@@ -121,7 +131,16 @@ public sealed class TasksController(
             return this.NotFound();
         }
 
-        var run = await orchestration.StartRunAsync(taskId, cancellationToken);
+        WorkflowRun run;
+        try
+        {
+            run = await orchestration.StartRunAsync(taskId, cancellationToken);
+        }
+        catch (WorkflowInferenceException ex)
+        {
+            return this.BadRequest(new ValidationProblemDto([ex.Message]));
+        }
+
         return this.Accepted(new RunStartedResponse(run.Id, run.State.ToString()));
     }
 

@@ -159,6 +159,99 @@ public sealed class WorkflowsController(
         }
     }
 
+    /// <summary>Get the structured (non-YAML) form of a workflow for the structured editor.</summary>
+    [HttpGet("{id:guid}/spec")]
+    [ProducesResponseType(typeof(WorkflowSpec), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetSpec(Guid id, CancellationToken cancellationToken)
+    {
+        var workflow = await store.GetAsync(id, cancellationToken);
+        if (workflow is null)
+        {
+            return this.NotFound();
+        }
+
+        try
+        {
+            var (model, _) = loader.Validate(workflow.Yaml);
+            return this.Ok(WorkflowYamlWriter.ToSpec(model));
+        }
+        catch (WorkflowParseException ex)
+        {
+            return this.BadRequest(new ValidationProblemDto(ex.Errors));
+        }
+    }
+
+    /// <summary>
+    /// Replace a workflow through its structured form: the spec is rendered to
+    /// YAML, validated by the parser, then stored.
+    /// </summary>
+    [HttpPut("{id:guid}/spec")]
+    [ProducesResponseType(typeof(WorkflowDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateSpec(
+        Guid id, [FromBody] WorkflowSpec spec, CancellationToken cancellationToken)
+    {
+        var workflow = await store.GetAsync(id, cancellationToken);
+        if (workflow is null)
+        {
+            return this.NotFound();
+        }
+
+        var errors = SpecValidationErrors(spec);
+        if (errors.Count > 0)
+        {
+            return this.BadRequest(new ValidationProblemDto(errors));
+        }
+
+        var yaml = WorkflowYamlWriter.Write(spec);
+        WorkflowLoadResult load;
+        try
+        {
+            load = loader.Load(yaml);
+        }
+        catch (WorkflowParseException ex)
+        {
+            return this.BadRequest(new ValidationProblemDto(ex.Errors));
+        }
+
+        workflow.Yaml = yaml;
+        workflow.WorkflowId = load.Model.Id;
+        workflow.Title = load.Model.Title;
+        await store.UpdateAsync(workflow, cancellationToken);
+        return this.Ok(this.ToDetail(workflow, loader));
+    }
+
+    /// <summary>
+    /// Render a structured spec to YAML without storing it; returns the YAML
+    /// plus the validation result (errors and the graph model) so the
+    /// structured editor can show YAML and graph preview from one call.
+    /// </summary>
+    [HttpPost("render")]
+    [ProducesResponseType(typeof(WorkflowRenderDto), StatusCodes.Status200OK)]
+    public IActionResult Render([FromBody] WorkflowSpec spec)
+    {
+        var errors = SpecValidationErrors(spec);
+        if (errors.Count > 0)
+        {
+            return this.Ok(new WorkflowRenderDto(string.Empty, false, errors, Graph: null));
+        }
+
+        var yaml = WorkflowYamlWriter.Write(spec);
+        try
+        {
+            var (model, graph) = loader.Validate(yaml);
+            return this.Ok(new WorkflowRenderDto(
+                yaml, true, [], RunMapper.ToGraphDto(graph), model.Id, model.Title));
+        }
+        catch (WorkflowParseException ex)
+        {
+            return this.Ok(new WorkflowRenderDto(yaml, false, ex.Errors, Graph: null));
+        }
+    }
+
     private WorkflowDetailDto ToDetail(Domain.WorkflowDefinition workflow, WorkflowLoader loader) =>
         CatalogMapper.ToDetailDto(workflow, this.GraphOrNull(workflow, loader));
 
@@ -187,6 +280,49 @@ public sealed class WorkflowsController(
         if (string.IsNullOrWhiteSpace(request.Yaml))
         {
             errors.Add("Yaml is required.");
+        }
+
+        return errors;
+    }
+
+    private static List<string> SpecValidationErrors(WorkflowSpec spec)
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(spec.Id))
+        {
+            errors.Add("Workflow id is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(spec.Title))
+        {
+            errors.Add("Title is required.");
+        }
+
+        if (spec.Nodes.Count == 0)
+        {
+            errors.Add("At least one node must be defined.");
+        }
+
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var node in spec.Nodes)
+        {
+            if (string.IsNullOrWhiteSpace(node.Id) || !ids.Add(node.Id))
+            {
+                errors.Add($"Node id '{node.Id}' is empty or duplicated; node ids must be unique.");
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(node.AgentName) || string.IsNullOrWhiteSpace(node.Role)
+                || string.IsNullOrWhiteSpace(node.Harness))
+            {
+                errors.Add($"Node '{node.Id}' needs agent name, role and harness.");
+            }
+
+            if (node.Question is not null
+                && (node.Question.Choices.Count == 0 || string.IsNullOrWhiteSpace(node.Question.Prompt)))
+            {
+                errors.Add($"Node '{node.Id}' has a question but no prompt or no choices.");
+            }
         }
 
         return errors;

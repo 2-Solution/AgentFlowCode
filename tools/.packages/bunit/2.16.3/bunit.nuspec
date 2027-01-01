@@ -1,0 +1,93 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>bunit</id>
+    <version>2.16.3</version>
+    <title>bUnit</title>
+    <authors>Egil Hansen</authors>
+    <license type="expression">MIT</license>
+    <licenseUrl>https://licenses.nuget.org/MIT</licenseUrl>
+    <icon>bunit-logo.png</icon>
+    <readme>README.md</readme>
+    <projectUrl>https://bunit.egilhansen.com/</projectUrl>
+    <description>bUnit is a testing library for Blazor components.
+
+			You can easily define components under test in C# or Razor syntax and verify outcome
+			using semantic HTML diffing/comparison logic.
+			You can interact with and inspect the component under test, trigger event handlers,
+			provide cascading values, and inject services.
+
+			bUnit also includes a complete fake implementation of Blazor's authentication and
+			authorization logic, navigation manager, and
+			JSInterop.</description>
+    <releaseNotes>Changes in bUnit 2.16.3
+
+
+### Changed
+
+- The markup of a rendered component is generated when it is read (`Markup`, `Nodes`, `Find`) instead of after every render batch. A component returned to a test was notified once per changed child in a batch and regenerated its full markup each time; on large components this dominated test run time. `OnMarkupUpdated` is still raised after each render that changes the markup.
+- Smaller refactorings and version bumps
+
+See the full changelog at https://github.com/bUnit-dev/bUnit/releases</releaseNotes>
+    <copyright>Egil Hansen</copyright>
+    <tags>bUnit razor components blazor components unit testing testing blazor components blazor server blazor wasm</tags>
+    <repository type="git" url="https://github.com/bUnit-dev/bUnit" branch="refs/heads/stable" commit="63983f3f1c29aec8610e778111c54779d68e0990" />
+    <dependencies>
+      <group targetFramework="net10.0">
+        <dependency id="AngleSharp" version="1.11.3" exclude="Build,Analyzers" />
+        <dependency id="AngleSharp.Css" version="1.6.1" exclude="Build,Analyzers" />
+        <dependency id="AngleSharp.Diffing" version="1.1.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components" version="10.0.16" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.Authorization" version="10.0.16" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.Web" version="10.0.16" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.WebAssembly" version="10.0.16" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.WebAssembly.Authentication" version="10.0.16" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Caching.Memory" version="10.0.16" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Localization.Abstractions" version="10.0.16" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Logging" version="10.0.16" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Logging.Abstractions" version="10.0.16" exclude="Build,Analyzers" />
+      </group>
+      <group targetFramework="net11.0">
+        <dependency id="AngleSharp" version="1.11.3" exclude="Build,Analyzers" />
+        <dependency id="AngleSharp.Css" version="1.6.1" exclude="Build,Analyzers" />
+        <dependency id="AngleSharp.Diffing" version="1.1.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components" version="11.0.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.Authorization" version="11.0.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.Web" version="11.0.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.WebAssembly" version="11.0.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.WebAssembly.Authentication" version="11.0.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Caching.Memory" version="11.0.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Localization.Abstractions" version="11.0.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Logging" version="11.0.1" exclude="Build,Analyzers" />
+      </group>
+      <group targetFramework="net8.0">
+        <dependency id="AngleSharp" version="1.11.3" exclude="Build,Analyzers" />
+        <dependency id="AngleSharp.Css" version="1.6.1" exclude="Build,Analyzers" />
+        <dependency id="AngleSharp.Diffing" version="1.1.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components" version="8.0.34" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.Authorization" version="8.0.34" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.Web" version="8.0.34" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.WebAssembly" version="8.0.34" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.WebAssembly.Authentication" version="8.0.34" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Caching.Memory" version="8.0.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Localization.Abstractions" version="8.0.34" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Logging" version="8.0.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Logging.Abstractions" version="8.0.3" exclude="Build,Analyzers" />
+      </group>
+      <group targetFramework="net9.0">
+        <dependency id="AngleSharp" version="1.11.3" exclude="Build,Analyzers" />
+        <dependency id="AngleSharp.Css" version="1.6.1" exclude="Build,Analyzers" />
+        <dependency id="AngleSharp.Diffing" version="1.1.1" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components" version="9.0.23" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.Authorization" version="9.0.23" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.Web" version="9.0.23" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.WebAssembly" version="9.0.23" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.AspNetCore.Components.WebAssembly.Authentication" version="9.0.23" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Caching.Memory" version="9.0.23" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Localization.Abstractions" version="9.0.23" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Logging" version="9.0.23" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Logging.Abstractions" version="9.0.23" exclude="Build,Analyzers" />
+      </group>
+    </dependencies>
+  </metadata>
+</package>

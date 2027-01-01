@@ -3,7 +3,7 @@ namespace AgentFlowCode.Application.WorkflowModeling;
 /// <summary>
 /// Parsed agent declaration of a workflow action.
 /// </summary>
-public sealed record AgentSpec(string Name, string Role, string Harness);
+public sealed record AgentSpec(string Name, string Role, string Harness, string? InferenceSystem = null);
 
 /// <summary>
 /// Parsed question declaration attached to a workflow action.
@@ -35,6 +35,8 @@ public sealed record WorkflowTrigger(string Kind);
 
 /// <summary>
 /// Validated, provider-neutral model of a declarative workflow definition.
+/// <see cref="InferenceDefault"/> names the inference system agent nodes use
+/// when the node itself names none (YAML <c>inference:</c> section).
 /// </summary>
 public sealed record WorkflowDefinitionModel(
     string Kind,
@@ -42,6 +44,7 @@ public sealed record WorkflowDefinitionModel(
     string Title,
     string Description,
     WorkflowTrigger Trigger,
+    string? InferenceDefault,
     IReadOnlyList<WorkflowAction> Actions)
 {
     public WorkflowAction? FindAction(string id) =>

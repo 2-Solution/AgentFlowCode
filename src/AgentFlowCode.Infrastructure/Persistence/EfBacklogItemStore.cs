@@ -1,0 +1,48 @@
+namespace AgentFlowCode.Infrastructure.Persistence;
+
+using AgentFlowCode.Application.Backlogs;
+using AgentFlowCode.Domain;
+using Microsoft.EntityFrameworkCore;
+
+/// <summary>
+/// EF Core implementation of <see cref="IBacklogItemStore"/>.
+/// </summary>
+public sealed class EfBacklogItemStore(IDbContextFactory<AgentFlowDbContext> contextFactory) : IBacklogItemStore
+{
+    public async Task<IReadOnlyList<BacklogItem>> ListAsync(
+        Guid backlogId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var items = await db.Set<BacklogItem>()
+            .Where(i => i.BacklogId == backlogId)
+            .ToListAsync(cancellationToken);
+        return items.OrderBy(i => i.CreatedAt).ToList();
+    }
+
+    public async Task<BacklogItem?> GetAsync(Guid itemId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Set<BacklogItem>().FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
+    }
+
+    public async Task AddAsync(BacklogItem item, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.Set<BacklogItem>().Add(item);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> DeleteAsync(Guid itemId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Set<BacklogItem>().FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
+        if (tracked is null)
+        {
+            return false;
+        }
+
+        db.Set<BacklogItem>().Remove(tracked);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
