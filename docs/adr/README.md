@@ -31,6 +31,7 @@ gets one; cross-reference them instead of repeating.
 | [0024](0024-free-text-questions.md) | Questions: free text and choices coexist; answers feed the node conversation; approval demoted to a confirmation step |
 | [0025](0025-live-run-canvas.md) | Live run canvas: one graph per view, layered no-wrap layout, camera follow (AgentFlow-inspired) |
 | [0026](0026-canvas-interaction-fixes.md) | Canvas interaction fixes: cursor-anchored zoom, per-node dragging, active-element animation (issue #13) |
+| [0027](0027-zbd-canvas-library.md) | All canvases on Z.Blazor.Diagrams 3.0.5 instead of the hand-written canvas of ADR 0025 (issue #14) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

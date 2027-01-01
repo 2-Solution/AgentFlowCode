@@ -1,0 +1,12 @@
+@using Blazor.Diagrams.Core.Models
+@* The canvas link label (ADR 0025 visuals, ADR 0027 library): loop and
+   back-edge labels in the muted 11px no-wrap style of the old canvas.
+   ZBD renders labels inside a <foreignObject> at the label's path point;
+   the class keeps our visual language. *@
+
+<div class="flow-edge-label">@Label.Content</div>
+
+@code {
+    /// <summary>The label whose content this renders (set by the ZBD LinkLabelRenderer).</summary>
+    [Parameter, EditorRequired] public LinkLabelModel Label { get; set; } = null!;
+}

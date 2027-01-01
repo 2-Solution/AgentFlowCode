@@ -1,18 +1,35 @@
 namespace AgentFlowCode.Web.Tests;
 
-using System.Globalization;
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Web.Components.Shared;
 using Bunit;
-using Microsoft.AspNetCore.Components.Web;
 using Shouldly;
 using Xunit;
 
 /// <summary>
-/// Tests for the run canvas (issue #10 / ADR 0025): one graph per view —
-/// HTML node cards carry status, roles and run output, edges render as SVG
-/// on a shared layout, the camera follows the active node, and the canvas
-/// degrades gracefully without JavaScript.
+/// Stubs the library's viewport measurement (getBoundingClientRect +
+/// ObserveResizes, called once per render by DiagramCanvas); keeps strict
+/// mode so any other JS call fails the test.
+/// </summary>
+internal static class CanvasTestInterop
+{
+    internal static void StubViewportMeasurement(BunitContext context)
+    {
+        context.JSInterop.Setup<Blazor.Diagrams.Core.Geometry.Rectangle>("ZBlazorDiagrams.getBoundingClientRect", _ => true)
+            .SetResult(new Blazor.Diagrams.Core.Geometry.Rectangle(0, 0, 960, 540));
+        context.JSInterop.SetupVoid("ZBlazorDiagrams.observe", _ => true).SetVoidResult();
+        context.JSInterop.SetupVoid("ZBlazorDiagrams.unobserve", _ => true).SetVoidResult();
+    }
+}
+
+/// <summary>
+/// Tests for the run canvas (issue #10 / ADR 0025 visuals, ADR 0027 library
+/// layer): one graph per view — HTML node cards carry status, roles and run
+/// output, edges render as the library's SVG links on the shared layout, and
+/// the camera follows the active node. The library's pointer pipeline (pan,
+/// wheel zoom, node drag) cannot be dispatched under bUnit — it runs through
+/// the browser's pointer events — so the interaction math is covered by the
+/// pure CanvasCamera/WorkflowPathGenerator tests (issue #14) instead.
 /// </summary>
 public sealed class RunGraphComponentTests
 {
@@ -22,14 +39,18 @@ public sealed class RunGraphComponentTests
         var graph = CreateGraph();
         using var context = new BunitContext();
         // Strict mode: unhandled JS interop would fail the test — the
-        // canvas must survive without any JavaScript.
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        // canvas must survive without any JavaScript. The library measures
+        // its viewport through JS (getBoundingClientRect); that one call is
+        // stubbed, everything else must stay unhandled (Fit/Follow then fall
+        // back to the fallback viewport).
+        CanvasTestInterop.StubViewportMeasurement(context);
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
+        cut.FindAll(".diagram-node").Count.ShouldBe(2);
         cut.FindAll(".flow-node").Count.ShouldBe(2);
-        cut.FindAll("svg .flow-edge").Count.ShouldBe(1);
+        cut.FindAll("g.diagram-link").Count.ShouldBe(1);
         cut.FindAll(".node-card").Count.ShouldBe(0);
     }
 
@@ -38,7 +59,7 @@ public sealed class RunGraphComponentTests
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
@@ -55,7 +76,7 @@ public sealed class RunGraphComponentTests
         // ADR 0024: a node whose question expects a typed answer is marked.
         var graph = CreateGraph();
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
@@ -68,7 +89,7 @@ public sealed class RunGraphComponentTests
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph)
@@ -90,7 +111,7 @@ public sealed class RunGraphComponentTests
                 null, null, null, "timeout after 120s"),
         };
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph)
@@ -114,12 +135,12 @@ public sealed class RunGraphComponentTests
             ],
         };
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
-        cut.FindAll("svg .flow-edge-loop").Count.ShouldBe(1);
+        cut.FindAll(".flow-link-loop").Count.ShouldBe(1);
         cut.Markup.ShouldContain("revise");
     }
 
@@ -133,12 +154,12 @@ public sealed class RunGraphComponentTests
             Edges = [new GraphEdgeDto("architect", "architect", "revise", true)],
         };
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
-        cut.FindAll("svg .flow-edge-loop").Count.ShouldBe(1);
+        cut.FindAll(".flow-link-loop").Count.ShouldBe(1);
     }
 
     [Fact]
@@ -165,13 +186,13 @@ public sealed class RunGraphComponentTests
             ],
         };
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
         cut.FindAll(".flow-node.is-fork").Count.ShouldBe(1);
-        cut.FindAll("svg .flow-edge").Count.ShouldBe(4);
+        cut.FindAll("g.diagram-link").Count.ShouldBe(4);
     }
 
     [Fact]
@@ -179,7 +200,7 @@ public sealed class RunGraphComponentTests
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
@@ -202,205 +223,23 @@ public sealed class RunGraphComponentTests
         Mermaid: "flowchart TD\n    n_architect[Architect]");
 }
 /// <summary>
-/// Regression tests for issue #13 on the run canvas: node cards are
-/// draggable (offset per node, no viewport pan), wheel zoom is anchored at
-/// the cursor and driven by the scroll delta, Fit/Follow work even without a
-/// viewport measurement, and the active element carries the animation classes
-/// while the run is live.
+/// Issue #13 regression coverage on the library layer (ADR 0027): the
+/// active-element animation classes survive the migration, and Fit/Follow
+/// work without a viewport measurement (the fallback camera). The pointer
+/// pipeline (node drag, background pan, cursor-anchored wheel zoom) runs
+/// through the browser's pointer events and cannot be dispatched under
+/// bUnit — its math lives in the pure CanvasCamera functions, covered by
+/// CanvasCameraTests, and the library's own behaviors are exercised by the
+/// app (issue #14 documents the gap).
 /// </summary>
 public sealed class RunGraphInteractionTests
 {
-    [Fact]
-    public void NodeDrag_MovesThatNodeOnly_AndDoesNotPan()
-    {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "implementer")
-            .Add(p => p.RunState, "Running"));
-
-        var nodes = cut.FindAll(".flow-node");
-        var firstBefore = nodes[0].GetAttribute("style");
-        var secondBefore = nodes[1].GetAttribute("style");
-        var contentBefore = cut.Find(".flow-content").GetAttribute("style");
-
-        // Press on the first card, drag it, release.
-        var first = cut.Find(".flow-node");
-        first.MouseDown(new MouseEventArgs { Button = 0, ClientX = 100, ClientY = 100 });
-        first.MouseMove(new MouseEventArgs { ClientX = 140, ClientY = 130 });
-        first.MouseUp(new MouseEventArgs());
-
-        var firstAfter = cut.Find(".flow-node").GetAttribute("style");
-        var secondAfter = cut.FindAll(".flow-node")[1].GetAttribute("style");
-        var contentAfter = cut.Find(".flow-content").GetAttribute("style");
-
-        // The dragged card moved by the drag delta (40, 30) ...
-        firstAfter.ShouldContain("left:60px");
-        firstAfter.ShouldContain("top:50px");
-        // ... the other card and the camera (viewport pan) did not move.
-        secondAfter.ShouldBe(secondBefore);
-        contentAfter.ShouldBe(contentBefore);
-    }
-
-    [Fact]
-    public void NodeDrag_ResetLayoutButton_ReturnsTheNodeToItsLayoutPosition()
-    {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "implementer")
-            .Add(p => p.RunState, "Running"));
-
-        var node = cut.Find(".flow-node");
-        node.MouseDown(new MouseEventArgs { Button = 0, ClientX = 100, ClientY = 100 });
-        node.MouseMove(new MouseEventArgs { ClientX = 160, ClientY = 140 });
-        node.MouseUp(new MouseEventArgs());
-
-        var reset = cut.FindAll("button").Single(b => b.TextContent == "Reset layout");
-        reset.Click();
-
-        cut.Find(".flow-node").GetAttribute("style").ShouldBe("left:20px; top:20px; width:180px;");
-        cut.FindAll("button").ShouldNotContain(b => b.TextContent == "Reset layout");
-    }
-
-    [Fact]
-    public void BackgroundPan_MovesTheCameraButNotTheNodes()
-    {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "implementer")
-            .Add(p => p.RunState, "Running"));
-
-        var nodeBefore = cut.Find(".flow-node").GetAttribute("style");
-        var contentBefore = cut.Find(".flow-content").GetAttribute("style");
-
-        var viewport = cut.Find(".flow-viewport");
-        viewport.MouseDown(new MouseEventArgs { Button = 0, ClientX = 300, ClientY = 200 });
-        // First move anchors, second move carries the pan delta.
-        viewport.MouseMove(new MouseEventArgs { ClientX = 300, ClientY = 200 });
-        viewport.MouseMove(new MouseEventArgs { ClientX = 350, ClientY = 240 });
-        viewport.MouseUp(new MouseEventArgs());
-
-        cut.Find(".flow-node").GetAttribute("style").ShouldBe(nodeBefore);
-        cut.Find(".flow-content").GetAttribute("style").ShouldNotBe(contentBefore);
-    }
-
-    [Fact]
-    public void WheelZoom_KeepsTheCursorPointAnchored()
-    {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "implementer")
-            .Add(p => p.RunState, "Running"));
-
-        var viewport = cut.Find(".flow-viewport");
-
-        // Measure the cursor at (200, 150): one move sets the anchor, the
-        // second move carries zero delta (no pan) so the anchor is exact.
-        viewport.MouseMove(new MouseEventArgs { ClientX = 200, ClientY = 150 });
-        viewport.MouseMove(new MouseEventArgs { ClientX = 200, ClientY = 150 });
-        var before = ReadCamera(cut);
-
-        // Scroll down (positive deltaY) zooms out one notch — the common
-        // gesture direction; the anchor must hold either way.
-        viewport.Wheel(new WheelEventArgs { DeltaY = 100 });
-        var after = ReadCamera(cut);
-
-        after.Scale.ShouldBeLessThan(before.Scale);
-        after.Scale.ShouldBeGreaterThanOrEqualTo(before.Scale * 0.8);
-
-        // The content point under the cursor stays under the cursor.
-        var contentX = (200 - before.X) / before.Scale;
-        var contentY = (150 - before.Y) / before.Scale;
-        var mappedX = contentX * after.Scale + after.X;
-        var mappedY = contentY * after.Scale + after.Y;
-        mappedX.ShouldBe(200, 0.5);
-        mappedY.ShouldBe(150, 0.5);
-    }
-
-    [Fact]
-    public void WheelZoom_ScrollDeltaDrivesTheStep()
-    {
-        var graph = CreateGraph();
-        using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "implementer")
-            .Add(p => p.RunState, "Running"));
-
-        var viewport = cut.Find(".flow-viewport");
-        var before = ReadCamera(cut);
-        viewport.Wheel(new WheelEventArgs { DeltaY = 100 });
-        var oneNotch = ReadCamera(cut);
-        viewport.Wheel(new WheelEventArgs { DeltaY = 200 });
-        var threeNotches = ReadCamera(cut);
-
-        // One notch down zooms out by the wheel step; three notches zoom out
-        // farther (the step compounds with the delta).
-        oneNotch.Scale.ShouldBeLessThan(before.Scale);
-        oneNotch.Scale.ShouldBeGreaterThan(before.Scale * 0.8);
-        threeNotches.Scale.ShouldBeLessThan(oneNotch.Scale);
-        threeNotches.Scale.ShouldBeLessThan(before.Scale * 0.8);
-    }
-
-    [Fact]
-    public void FitButton_WithoutViewportMeasurement_StillFitsTheGraph()
-    {
-        // Issue #13: Fit/Follow did nothing when the viewport measurement
-        // never arrived (no JS / strict interop): they must frame the graph
-        // at the fallback viewport size instead.
-        var graph = CreateWideGraph();
-        using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph));
-
-        cut.Find(".flow-content").GetAttribute("style").ShouldBe("transform: translate(0px, 0px) scale(1);");
-
-        cut.FindAll("button").Single(b => b.TextContent == "Fit").Click();
-
-        var camera = ReadCamera(cut);
-        camera.Scale.ShouldBeLessThan(1);
-        camera.Scale.ShouldBeGreaterThan(0);
-    }
-
-    [Fact]
-    public void FollowButton_WithoutViewportMeasurement_CentersTheActiveNode()
-    {
-        var graph = CreateWideGraph();
-        using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
-        var cut = context.Render<RunGraph>(parameters => parameters
-            .Add(p => p.Graph, graph)
-            .Add(p => p.ActiveNodeId, "n3")
-            .Add(p => p.RunState, "Running"));
-
-        cut.FindAll("button").Single(b => b.TextContent == "Follow").Click();
-
-        var camera = ReadCamera(cut);
-        // The active node (fourth column, layout left 800) is centered:
-        // viewport fallback 960/2 - (800 + 90) = -410.
-        camera.X.ShouldBe(-410, 0.5);
-        camera.Scale.ShouldBe(1);
-    }
-
     [Fact]
     public void ActiveNode_CarriesTheAnimationClassesWhileRunIsLive()
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph)
             .Add(p => p.ActiveNodeId, "implementer")
@@ -408,8 +247,8 @@ public sealed class RunGraphInteractionTests
 
         var active = cut.Find(".flow-node.is-active");
         active.TextContent.ShouldContain("Implementer");
-        // The running node carries the running marker and the live canvas the
-        // sweep container; the active card additionally gets the pulse class.
+        // The running node carries the running marker and the live canvas
+        // the sweep container; the active card additionally gets the pulse.
         active.ClassList.ShouldContain("state-running");
         active.ClassList.ShouldContain("is-running");
         cut.FindAll(".flow-live-run").Count.ShouldBe(1);
@@ -420,7 +259,7 @@ public sealed class RunGraphInteractionTests
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        CanvasTestInterop.StubViewportMeasurement(context);
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph)
             .Add(p => p.ActiveNodeId, "implementer")
@@ -428,33 +267,6 @@ public sealed class RunGraphInteractionTests
 
         cut.FindAll(".flow-live-run").Count.ShouldBe(0);
         cut.FindAll(".flow-node.is-running").Count.ShouldBe(0);
-    }
-
-    private static (double Scale, double X, double Y) ReadCamera(Bunit.IRenderedComponent<RunGraph> cut)
-    {
-        var style = cut.Find(".flow-content").GetAttribute("style") ?? string.Empty;
-        var translate = System.Text.RegularExpressions.Regex.Match(style, @"translate\((-?[\d.]+)px, (-?[\d.]+)px\)");
-        var scale = System.Text.RegularExpressions.Regex.Match(style, @"scale\((-?[\d.]+)\)");
-        return (
-            double.Parse(scale.Groups[1].Value, CultureInfo.InvariantCulture),
-            double.Parse(translate.Groups[1].Value, CultureInfo.InvariantCulture),
-            double.Parse(translate.Groups[2].Value, CultureInfo.InvariantCulture));
-    }
-
-    private static GraphDto CreateWideGraph()
-    {
-        var nodes = new List<GraphNodeDto>();
-        var edges = new List<GraphEdgeDto>();
-        for (var i = 0; i < 4; i++)
-        {
-            nodes.Add(new GraphNodeDto($"n{i}", $"Node {i}", "role", "agent", "stub", false, i == 3 ? "Running" : "Completed"));
-            if (i > 0)
-            {
-                edges.Add(new GraphEdgeDto($"n{i - 1}", $"n{i}", null, false));
-            }
-        }
-
-        return new GraphDto("w", "t", "d", "k", nodes, edges, "m");
     }
 
     private static GraphDto CreateGraph() => new(

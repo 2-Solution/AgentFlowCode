@@ -831,6 +831,18 @@ label.af-label {
     cursor: pointer;
 }
 
+/* The loop marker on the target card (ADR 0027): the loop edge itself is a
+   library-rendered link; the card's marker carries the same waiting color
+   and points at the card's loop-clear button. */
+.canvas-node .canvas-edge-loop {
+    position: absolute;
+    right: var(--space-2);
+    top: var(--space-1);
+    color: var(--status-waiting);
+    font-size: 13px;
+    line-height: 1;
+}
+
 .canvas-edge-label {
     fill: var(--text-muted);
     font-size: 11px;
@@ -881,6 +893,19 @@ label.af-label {
     color: var(--text-muted);
     cursor: crosshair;
     font-size: 11px;
+    line-height: 1;
+    padding: 0;
+}
+
+.canvas-loop-clear {
+    position: absolute;
+    left: var(--space-1);
+    bottom: var(--space-1);
+    border: none;
+    background: none;
+    color: var(--status-waiting);
+    cursor: pointer;
+    font-size: 10px;
     line-height: 1;
     padding: 0;
 }
