@@ -30,7 +30,8 @@ else
 {
     var cards = Cards();
     var shown = cards.FirstOrDefault(c => c.Id == (_selected ?? RunCanvasGraph.Focus(cards).FirstOrDefault()));
-    var dialog = IsOver ? null : RunCardMapper.DialogQuestion(_run.Graph, _run.Questions);
+    var dialog = IsOver ? null : RunCardMapper.DialogQuestion(_run.Graph, _run.Questions)
+        ?? _run.Questions.FirstOrDefault(q => q.Id == _writing && q.Answer is null);
     var approval = IsOver ? null : cards.FirstOrDefault(c => c.State == RunCardState.WaitingForApproval);
 
     <div class="run-page af-look">
@@ -76,6 +77,10 @@ else
             {
                 <div class="alert error">@_run.ErrorMessage</div>
             }
+            @if (_layoutError is not null)
+            {
+                <div class="alert error" role="alert">@_layoutError</div>
+            }
             @if (_answerError is not null && dialog is null)
             {
                 <div class="alert error" role="alert">@_answerError</div>
@@ -84,11 +89,14 @@ else
             <div class="task-layout" @ref="_layout">
                 <RunGraph Graph="_run.Graph" NodeRuns="_run.Nodes" Questions="@(IsOver ? [] : _run.Questions)" RunState="@_run.State"
                           SelectedNodeId="@shown?.Id" Locked="@(dialog is not null)"
-                          OnSelect="id => _selected = id" OnDetails="ShowDetails" OnAnswer="AnswerOnCardAsync">
+                          OnSelect="id => _selected = id" OnDetails="ShowDetails" OnAnswer="AnswerOnCardAsync"
+                          Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync"
+                          OnWrite="id => _writing = RunCardMapper.OpenQuestion(id, _run.Questions)?.Id">
                     @if (dialog is not null)
                     {
                         <RunQuestionPanel @key="dialog.Id" Question="dialog" Error="@_answerError"
                                           Title="@cards.FirstOrDefault(c => c.Id == dialog.NodeId)?.Title"
+                                          IsFeedback="@(dialog.Id == _writing)" OnClose="() => _writing = null"
                                           OnAnswer="answer => AnswerAsync(dialog, answer)" />
                     }
                 </RunGraph>
@@ -177,13 +185,42 @@ else
         await RefreshAsync();
         try
         {
-            _task = (await Api.ListTasksAsync()).FirstOrDefault(t => t.Id == TaskId);
+            await LoadTaskAsync();
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
             // The workflow's title stands in for the task's.
         }
     }
+
+    private async Task LoadTaskAsync()
+    {
+        _task = (await Api.ListTasksAsync()).FirstOrDefault(t => t.Id == TaskId);
+        _cardLayout = _task?.WorkflowCatalogId is { } workflow ? (await Api.GetWorkflowAsync(workflow))?.Layout : null;
+    }
+
+    /// <summary>Moved cards belong to the workflow: every run and the editor show them (ADR 0032).</summary>
+    private async Task SaveLayoutAsync(IReadOnlyDictionary<string, double[]> layout)
+    {
+        _cardLayout = layout;
+        if (_task?.WorkflowCatalogId is not { } workflow)
+        {
+            return;
+        }
+
+        try
+        {
+            await Api.SaveWorkflowLayoutAsync(workflow, layout);
+            _layoutError = null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _layoutError = "The card positions could not be saved.";
+        }
+    }
+
+    private IReadOnlyDictionary<string, double[]>? _cardLayout;
+    private string? _layoutError;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -193,7 +230,7 @@ else
             _task = null;
             _selected = null;
             await RefreshAsync();
-            _task = (await Api.ListTasksAsync()).FirstOrDefault(t => t.Id == TaskId);
+            await LoadTaskAsync();
         }
     }
 
@@ -298,6 +335,9 @@ else
     }
 
     private void OnReconnected() => _ = InvokeAsync(RefreshAsync);
+
+    /// <summary>The approval the user answers in words, if any.</summary>
+    private Guid? _writing;
 
     private void ShowDetails(string nodeId)
     {

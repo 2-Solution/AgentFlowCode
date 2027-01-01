@@ -19,10 +19,7 @@
         <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
         <button type="button" class="btn btn-small" @onclick="ZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
         <button type="button" class="btn btn-small" @onclick="Fit" title="Fit the whole workflow to the view (0)" aria-label="Fit to view">Fit</button>
-        @if (_movedNodes.Count > 0)
-        {
-            <button type="button" class="btn btn-small" @onclick="ResetLayout" title="Undo the manual node positions" aria-label="Reset layout">Reset layout</button>
-        }
+        <button type="button" class="btn btn-small" @onclick="AutoLayoutAsync" title="Place every card automatically and forget where cards were moved">Auto layout</button>
     </div>
     @if (_pendingFrom is not null)
     {
@@ -67,11 +64,15 @@
     private string? _selectedNode;
     private CanvasNodeActions _actions = null!;
 
-    /// <summary>Operator-dragged node positions, kept across spec rebuilds (issue #13).</summary>
-    private readonly Dictionary<string, Blazor.Diagrams.Core.Geometry.Point> _dragOffsets = [];
+    /// <summary>The saved moves of the cards (ADR 0032); null places all automatically.</summary>
+    [Parameter] public IReadOnlyDictionary<string, double[]>? Layout { get; set; }
 
-    /// <summary>Node ids the operator moved (the Reset layout button shows).</summary>
-    private HashSet<string> _movedNodes = [];
+    /// <summary>Raised with all moved cards after a drag, and empty for the automatic layout.</summary>
+    [Parameter] public EventCallback<IReadOnlyDictionary<string, double[]>> OnLayoutChanged { get; set; }
+
+    /// <summary>Moved cards: columns and rows away from the automatic position.</summary>
+    private Dictionary<string, double[]> _moved = [];
+    private IReadOnlyDictionary<string, double[]>? _appliedLayout;
 
     private IReadOnlyList<WorkflowEdgeSpec> Edges => Spec.Edges;
 
@@ -81,21 +82,29 @@
     protected override void OnInitialized()
     {
         _actions = new CanvasNodeActions(OnNodeAction);
+        _appliedLayout = Layout;
+        _moved = Layout is null ? [] : new Dictionary<string, double[]>(Layout);
         Recompute();
         _diagram = BuildDiagram();
     }
 
     protected override void OnParametersSet()
     {
+        if (Layout is not null && !ReferenceEquals(Layout, _appliedLayout))
+        {
+            _appliedLayout = Layout;
+            _moved = new Dictionary<string, double[]>(Layout);
+        }
+
         Recompute();
         SyncSelection();
-        ApplyOffsets();
+        PlaceCards();
     }
 
     /// <summary>
     /// Re-lays out and rebuilds the diagram when the spec changed. Node
     /// identity is the spec node id; operator drags survive a rebuild
-    /// through <see cref="_dragOffsets"/> (the spec stays the source of
+    /// through <see cref="_moved"/> (the spec stays the source of
     /// truth — ADR 0026/0027).
     /// </summary>
     private void Recompute()
@@ -144,8 +153,8 @@
             {
                 model.Removable = nodesById.ContainsKey(model.Id);
                 model.LoopFrom = loopSources.GetValueOrDefault(model.Id);
-            },
-            offsets: _dragOffsets);
+            });
+        PlaceCards(diagram);
 
         diagram.RegisterComponent<CanvasNodeModel, EditorNodeWidget>(replace: true);
 
@@ -176,25 +185,18 @@
         return member is not null ? WorkflowCanvasMapper.CardOf(member) : NodeCard.Empty(id);
     }
 
-    /// <summary>
-    /// Keeps operator drags across rebuilds (positions already live in the
-    /// freshly built diagram through the offsets).
-    /// </summary>
-    private void ApplyOffsets()
+    /// <summary>Puts every card at its automatic position plus the saved move.</summary>
+    private void PlaceCards(Blazor.Diagrams.BlazorDiagram? diagram = null)
     {
-        if (_dragOffsets.Count == 0 || _diagram is not { } diagram)
-        {
-            return;
-        }
-
-        diagram.Batch(() =>
+        diagram ??= _diagram;
+        diagram?.Batch(() =>
         {
             foreach (var node in diagram.Nodes.OfType<CanvasNodeModel>())
             {
-                if (_dragOffsets.TryGetValue(node.Id, out var at))
+                if (_layout.Positions.TryGetValue(node.Id, out var at))
                 {
-                    node.Position = at;
-                    node.RefreshLinks();
+                    var move = _moved.GetValueOrDefault(node.Id) ?? [0, 0];
+                    node.SetPosition(at.Left + (move[0] * GraphLayout.ColumnGap), at.Top + (move[1] * GraphLayout.RowGap));
                 }
             }
         });
@@ -236,11 +238,15 @@
     /// <summary>Test seam: the same handler, callable without pointer events.</summary>
     public void OnNodeClickDirect(CanvasNodeModel node) => _ = OnNodeClick(node.Id);
 
-    private void OnNodeDragged(CanvasNodeModel node)
+    private async Task OnNodeDragged(CanvasNodeModel node)
     {
-        _dragOffsets[node.Id] = node.Position;
-        _movedNodes.Add(node.Id);
-        StateHasChanged();
+        var at = _layout.Positions[node.Id];
+        _moved[node.Id] =
+        [
+            Math.Round((node.Position.X - at.Left) / GraphLayout.ColumnGap, 3),
+            Math.Round((node.Position.Y - at.Top) / GraphLayout.RowGap, 3),
+        ];
+        await OnLayoutChanged.InvokeAsync(new Dictionary<string, double[]>(_moved));
     }
 
     // ------------------------------------------------------------ actions
@@ -269,12 +275,12 @@
 
     private void Fit() => _host?.Fit();
 
-    private void ResetLayout()
+    private async Task AutoLayoutAsync()
     {
-        _dragOffsets.Clear();
-        _movedNodes = [];
-        ApplyOffsets();
-        StateHasChanged();
+        _moved.Clear();
+        PlaceCards();
+        _host?.Fit();
+        await OnLayoutChanged.InvokeAsync(new Dictionary<string, double[]>());
     }
 
     private async Task NotifyChanged() => await SpecChanged.InvokeAsync();
@@ -290,8 +296,7 @@
     private async Task RemoveNodeClicked(string nodeId)
     {
         WorkflowCanvasOps.RemoveNode(Spec, nodeId);
-        _dragOffsets.Remove(nodeId);
-        _movedNodes.Remove(nodeId);
+        _moved.Remove(nodeId);
         if (_selectedNode == nodeId)
         {
             _selectedNode = null;

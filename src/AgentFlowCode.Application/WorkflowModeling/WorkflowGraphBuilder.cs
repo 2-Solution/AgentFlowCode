@@ -86,7 +86,9 @@ public static class WorkflowGraphBuilder
                 action.Question.MaxLoops,
                 action.Question.Recommended,
                 action.Question.AllowFreeText,
-                action.Question.AgentChoices));
+                action.Question.AgentChoices,
+                action.Question.ByFindings,
+                action.Question.LoopFeedback));
 
             if (action.Question.LoopChoice is not null && action.Question.LoopTarget is not null)
             {
@@ -106,7 +108,8 @@ public static class WorkflowGraphBuilder
         HasQuestion: action.Question is not null,
         IsParallel: false,
         IsFreeTextQuestion: action.Question is { IsFreeText: true, AgentChoices: false },
-        AllowsFreeText: action.Question is { AllowFreeText: true });
+        AllowsFreeText: action.Question is { AllowFreeText: true },
+        AsksOnlyIfNeeded: action.Question is { AgentChoices: true } or { ByFindings: true });
 
     /// <summary>All agent actions of the model: the top-level ones plus every parallel branch member.</summary>
     private static IEnumerable<WorkflowAction> EnumerateActions(WorkflowDefinitionModel model)

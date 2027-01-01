@@ -304,80 +304,204 @@ public sealed class OrchestrationServiceTests
         approval.Prompt.ShouldContain("Approve");
         await this.service.AnswerQuestionAsync(run.Id, approval.Id, "approve");
 
-        // Both review branches complete (fan-out + fan-in, ADR 0017) and the
-        // join successor waits for the consolidate answer.
-        await WaitForAsync(() => run.State == RunState.WaitingForUser && run.Questions.Count == 3);
-        run.NodeRuns.Single(n => n.NodeId == "code-review").State.ShouldBe(NodeRunState.Completed);
-        run.NodeRuns.Single(n => n.NodeId == "security-review").State.ShouldBe(NodeRunState.Completed);
-        run.NodeRuns.Single(n => n.NodeId == "consolidate").State.ShouldBe(NodeRunState.WaitingForUser);
+        // Both reviews pass, so the findings are consolidated without a
+        // question (ADR 0031); only the end needs a person again.
+        var confirm = await WaitForQuestionAsync(run, "ready-for-pr");
+        confirm.ChoicesJson.ShouldBe("[\"approve\"]");
+        foreach (var step in new[] { "code-review", "security-review", "consolidate", "final-architect" })
+        {
+            run.NodeRuns.Single(n => n.NodeId == step).State.ShouldBe(NodeRunState.Completed);
+        }
 
-        // The consolidate question loops back to the implementer on "fix".
-        var consolidateQuestion = run.Questions.Last();
-        consolidateQuestion.Prompt.ShouldContain("Changes needed");
-        await this.service.AnswerQuestionAsync(run.Id, consolidateQuestion.Id, "no-findings");
+        run.NodeRuns.Single(n => n.NodeId == "consolidate").Output.ShouldContain("no blocking findings");
+        await this.service.AnswerQuestionAsync(run.Id, confirm.Id, "approve");
 
         await WaitForAsync(() => run.State == RunState.Completed);
-        run.NodeRuns.Single(n => n.NodeId == "ready-for-pr").State.ShouldBe(NodeRunState.Completed);
-        run.State.ShouldBe(RunState.Completed);
-        run.FinalOutput.ShouldNotBeNull();
+        run.Questions.Select(q => q.NodeId).ShouldBe(["architect", "requirements-approval", "ready-for-pr"]);
+        run.FinalOutput.ShouldBe("approve");
     }
 
     [Fact]
-    public async Task StartRun_AgentFlowDefaultSample_LoopingFix_RerunsImplementerAndFork()
+    public async Task AgentFlowDefault_TheArchitectGoesOnWithTheAnswer()
     {
+        // ADR 0031: the answer returns to the agent that asked, within the
+        // same step; the approval sees the finished work.
         var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
+        var question = await WaitForQuestionAsync(run, "architect");
+        await this.service.AnswerQuestionAsync(run.Id, question.Id, "Investigate first");
 
-        // The architect's option question (ADR 0029); a declared choice
-        // continues the run.
-        await WaitForAsync(() => run.State == RunState.WaitingForUser);
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "Investigate first");
-        var approval = await WaitForQuestionAsync(run, "requirements-approval");
-        await this.service.AnswerQuestionAsync(run.Id, approval.Id, "approve");
+        await WaitForQuestionAsync(run, "requirements-approval");
+        var architect = run.NodeRuns.Single(n => n.NodeId == "architect");
+        architect.State.ShouldBe(NodeRunState.Completed);
+        architect.Iteration.ShouldBe(0);
+        architect.Output.ShouldContain("Test task");
+        architect.Output.ShouldContain("How far should this requirement go? -> Investigate first");
+    }
 
-        var consolidate = await WaitForQuestionAsync(run, "consolidate");
-        var firstImplementer = run.NodeRuns.Single(n => n.NodeId == "implementer").Iteration;
-        var firstCodeReview = run.NodeRuns.Single(n => n.NodeId == "code-review").Iteration;
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task AgentFlowDefault_BlockingFindings_LoopToTheImplementerByThemselves(int rounds)
+    {
+        var service = this.ServiceWithStubs(new StubAgentOptions(TimeSpan.Zero, rounds));
+        var run = await this.StartRunAsync(service, SampleWorkflows.AgentFlowDefault);
+        await ApproveThePlanAsync(service, run);
 
-        // "fix" loops back to the implementer: implementer and both review
-        // branches run again (loop back after the join, ADR 0017).
-        await this.service.AnswerQuestionAsync(run.Id, consolidate.Id, "fix");
-
-        await WaitForAsync(() => run.NodeRuns.Single(n => n.NodeId == "code-review").Iteration > firstCodeReview);
-        run.NodeRuns.Single(n => n.NodeId == "implementer").Iteration.ShouldBe(firstImplementer + 1);
-        run.NodeRuns.Single(n => n.NodeId == "security-review").Iteration.ShouldBeGreaterThanOrEqualTo(1);
-
-        var secondConsolidate = run.Questions.Last(q => q.NodeId == "consolidate" && q.Answer is null);
-        await this.service.AnswerQuestionAsync(run.Id, secondConsolidate.Id, "no-findings");
-
-        await WaitForAsync(() => run.State == RunState.Completed);
-        run.State.ShouldBe(RunState.Completed);
+        await WaitForQuestionAsync(run, "ready-for-pr");
+        run.Questions.ShouldNotContain(q => q.NodeId == "consolidate");
+        run.NodeRuns.Single(n => n.NodeId == "implementer").Iteration.ShouldBe(rounds);
+        run.NodeRuns.Single(n => n.NodeId == "code-review").Iteration.ShouldBe(rounds);
+        run.NodeRuns.Single(n => n.NodeId == "consolidate").Output.ShouldContain($"Review round {rounds + 1}: no blocking findings");
     }
 
     [Fact]
-    public async Task StartRun_AgentFlowDefaultSample_ReviseLoopsBackToArchitectBeforeTheFork()
+    public async Task AgentFlowDefault_AfterFiveReviewRounds_APersonDecides()
+    {
+        var service = this.ServiceWithStubs(new StubAgentOptions(TimeSpan.Zero, 99));
+        var run = await this.StartRunAsync(service, SampleWorkflows.AgentFlowDefault);
+        await ApproveThePlanAsync(service, run);
+
+        var decision = await WaitForQuestionAsync(run, "consolidate");
+        run.NodeRuns.Single(n => n.NodeId == "code-review").Iteration.ShouldBe(4);
+        decision.Prompt.ShouldContain("Review round 5: still 2 blocking findings");
+        decision.Prompt.ShouldContain("Error path is not covered");
+
+        // One more round, then the same question: nothing is taken silently.
+        await service.AnswerQuestionAsync(run.Id, decision.Id, "fix");
+        var again = await WaitForQuestionAsync(run, "consolidate");
+        run.NodeRuns.Single(n => n.NodeId == "implementer").Iteration.ShouldBe(5);
+        await service.AnswerQuestionAsync(run.Id, again.Id, "accept");
+        await WaitForQuestionAsync(run, "ready-for-pr");
+    }
+
+    [Fact]
+    public async Task AgentFlowDefault_SendingThePlanBack_NeedsFeedback_AndIsLimited()
     {
         var run = await this.StartRunAsync(SampleWorkflows.AgentFlowDefault);
+        var question = await WaitForQuestionAsync(run, "architect");
+        await this.service.AnswerQuestionAsync(run.Id, question.Id, "Investigate first");
 
-        // Answer the architect's option question with a declared choice
-        // (the free-text fallback is covered by the dedicated tests).
-        await WaitForAsync(() => run.State == RunState.WaitingForUser);
-        await this.service.AnswerQuestionAsync(run.Id, run.Questions.Single().Id, "Investigate first");
-        var approval = await WaitForQuestionAsync(run, "requirements-approval");
-        var architectIteration = run.NodeRuns.Single(n => n.NodeId == "architect").Iteration;
-        await this.service.AnswerQuestionAsync(run.Id, approval.Id, "revise");
+        for (var round = 1; round <= 3; round++)
+        {
+            var gate = await WaitForQuestionAsync(run, "requirements-approval");
+            gate.ChoicesJson.ShouldBe("[\"approve\"]");
+            gate.AllowFreeText.ShouldBeTrue();
+            await Should.ThrowAsync<InvalidQuestionAnswerException>(() => this.service.AnswerQuestionAsync(run.Id, gate.Id, "revise"));
+            await this.service.AnswerQuestionAsync(run.Id, gate.Id, $"Cover refunds {round}");
+            await WaitForAsync(() => run.NodeRuns.Single(n => n.NodeId == "architect").Iteration == round);
+        }
 
-        // A "revise" answer re-runs the architect, which raises its option
-        // question again (ADR 0029) - it must not be answered by default.
-        var reasked = await WaitForQuestionAsync(run, "architect");
-        run.NodeRuns.Single(n => n.NodeId == "architect").Iteration.ShouldBeGreaterThan(architectIteration);
-        reasked.RecommendedChoice.ShouldBe("Smallest complete change");
-        await this.service.AnswerQuestionAsync(run.Id, reasked.Id, "Investigate first");
+        // The rounds are used up: only approving is left, and never by default.
+        var last = await WaitForQuestionAsync(run, "requirements-approval");
+        run.NodeRuns.Single(n => n.NodeId == "architect").Output.ShouldContain("Cover refunds 3");
+        last.AllowFreeText.ShouldBeFalse();
+        last.AutoAnswered.ShouldBeFalse();
+        await Should.ThrowAsync<InvalidQuestionChoiceException>(() => this.service.AnswerQuestionAsync(run.Id, last.Id, "more"));
+        await this.service.AnswerQuestionAsync(run.Id, last.Id, "approve");
+        await WaitForQuestionAsync(run, "ready-for-pr");
+    }
 
-        var secondApproval = await WaitForQuestionAsync(run, "requirements-approval");
-        await this.service.AnswerQuestionAsync(run.Id, secondApproval.Id, "approve");
+    [Fact]
+    public async Task AgentQuestions_ClearRequirement_AsksNothing()
+    {
+        var (run, prompts) = await this.RunWithAnswersAsync("All clear, here is the plan.");
 
-        var consolidate = await WaitForQuestionAsync(run, "consolidate");
-        consolidate.Prompt.ShouldContain("Changes needed");
+        await WaitForAsync(() => run.State == RunState.Completed);
+        run.Questions.ShouldBeEmpty();
+        prompts.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AgentQuestions_SeveralOpenPoints_AreAskedOneByOne_AndAnsweredTogether()
+    {
+        var blocks = new AgentQuestionProposal("Which store?", [new("Postgres", "Known."), new("SQLite", null)], "Postgres").ToBlock()
+            + "\n\n" + new AgentQuestionProposal("Keep old data?", [new("Yes", null), new("No", null)], "Yes").ToBlock();
+        var (run, prompts) = await this.RunWithAnswersAsync("Draft plan.\n\n" + blocks, "Final plan.");
+
+        var first = await WaitForQuestionAsync(run, "architect");
+        first.Prompt.ShouldBe("Which store?");
+        await this.scripted!.AnswerQuestionAsync(run.Id, first.Id, "SQLite");
+        var second = await WaitForQuestionAsync(run, "architect");
+        second.Prompt.ShouldBe("Keep old data?");
+        prompts.Count.ShouldBe(1); // the agent waits for every answer
+        await this.scripted.AnswerQuestionAsync(run.Id, second.Id, "Yes");
+
+        await WaitForAsync(() => run.State == RunState.Completed);
+        prompts.Count.ShouldBe(2);
+        foreach (var part in new[] { "Test task", "Draft plan.", "Which store? -> SQLite", "Keep old data? -> Yes" })
+        {
+            prompts.Last().ShouldContain(part);
+        }
+
+        run.NodeRuns.Single().Output.ShouldBe("Final plan.");
+    }
+
+    [Fact]
+    public async Task AgentQuestions_UnreadableQuestion_AsksTheDeclaredOne()
+    {
+        var (run, _) = await this.RunWithAnswersAsync("```agent-question\nnot json\n```", "Done.");
+
+        var question = await WaitForQuestionAsync(run, "architect");
+        question.Prompt.ShouldBe("What is unclear?");
+        await this.scripted!.AnswerQuestionAsync(run.Id, question.Id, "Nothing, go on");
+        await WaitForAsync(() => run.State == RunState.Completed);
+    }
+
+    private OrchestrationService? scripted;
+
+    /// <summary>Runs one asking agent that gives the scripted answers in turn; returns what it was sent.</summary>
+    private async Task<(WorkflowRun Run, IReadOnlyCollection<string> Prompts)> RunWithAnswersAsync(params string[] answers)
+    {
+        const string yaml = """
+            kind: Workflow
+            id: asks
+            title: Asks
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: architect
+                title: Architect
+                agent:
+                  name: architect
+                  role: architect
+                  harness: inference
+                question:
+                  prompt: What is unclear?
+                  agentChoices: true
+                  mode: ask
+            """;
+        var handler = new ScriptedHandler(answers);
+        var system = new InferenceSystem { Name = "s", Type = "openai-compatible", BaseUrl = "http://inference.local/v1", DefaultModel = "m" };
+        this.scripted = new OrchestrationService(
+            new MafWorkflowFactory(new FixedClientFactory(handler)), new FixedInferenceRegistry(system),
+            this.persistence, this.broadcaster, NullLogger<OrchestrationService>.Instance);
+        return (await this.StartRunAsync(this.scripted, yaml), handler.Prompts);
+    }
+
+    private sealed class ScriptedHandler(string[] answers) : HttpMessageHandler
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Prompts { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            this.Prompts.Enqueue(body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
+            var json = System.Text.Json.JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = answers[this.Prompts.Count - 1] } } } });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }
+    }
+
+    private OrchestrationService ServiceWithStubs(StubAgentOptions options) => new(
+        new MafWorkflowFactory(new StubInferenceClientFactory(), options), new EmptyInferenceRegistry(),
+        this.persistence, this.broadcaster, NullLogger<OrchestrationService>.Instance);
+
+    private static async Task ApproveThePlanAsync(OrchestrationService service, WorkflowRun run)
+    {
+        var question = await WaitForQuestionAsync(run, "architect");
+        await service.AnswerQuestionAsync(run.Id, question.Id, "Investigate first");
+        var gate = await WaitForQuestionAsync(run, "requirements-approval");
+        await service.AnswerQuestionAsync(run.Id, gate.Id, "approve");
     }
 
     [Fact]

@@ -10,12 +10,12 @@ using Microsoft.Agents.AI.Workflows;
 /// </summary>
 /// <param name="id">Executor id (question node id + "#next").</param>
 /// <param name="questionNodeId">Node whose question was answered.</param>
-internal sealed class ContinueExecutor(string id, string questionNodeId) : Executor<string, FlowMessage>(id)
+internal sealed class ContinueExecutor(string id, string questionNodeId) : Executor<QuestionReply, FlowMessage>(id)
 {
     public override ValueTask<FlowMessage> HandleAsync(
-        string message, IWorkflowContext context, CancellationToken cancellationToken = default)
+        QuestionReply message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        var content = $"Continue after '{questionNodeId}' (answered: {message}).";
-        return ValueTask.FromResult(new FlowMessage(questionNodeId, content));
+        var content = $"{message.Context}\n\nThe user answered '{questionNodeId}': {message.Answer}";
+        return ValueTask.FromResult(new FlowMessage(questionNodeId, content) { Answer = message.Answer });
     }
 }

@@ -57,15 +57,24 @@ so the fixes were re-applied on the library layer:
 
 - `CanvasCamera.NormalizeDeltaY` maps line mode (deltaMode 1, ~33 px per
   line) and page mode (deltaMode 2, ~100 px per page) to pixel units.
-- `CanvasCamera.WheelZoomFactor` applies one `WheelStepPer100Px` (1.1)
-  per 100 normalized px on a 0.5-step grid, clamped to
-  `MaxWheelNotchesPerEvent` (6) notches per event (fling clamp); deltas
-  below half a step are ignored. Scroll down zooms out.
+- `CanvasCamera.WheelZoomFactor` applies `WheelStepPer100Px` (1.1) per 100
+  normalized px, proportionally and clamped to `MaxWheelNotchesPerEvent` (6)
+  notches per event (fling clamp). Scroll down zooms out. *Corrected in issue
+  #19:* the first version rounded to half steps and ignored deltas below
+  25 px. Touchpads send only a few px per event, so pinch and slow scrolling
+  did nothing once the listener kept the events from the library (ADR 0030).
+- A pinch arrives as a wheel event with `ctrlKey`; it zooms at d3-zoom's rate
+  (`PinchRate`, as in AgentFlow's canvas), at most half a doubling per event.
 - The library's own zoom stays enabled (it anchors exactly at the
   cursor); the host accumulates the claimed wheel deltas and applies the
   proportional part on top, anchored at the latest cursor position
   (`FlowCanvasHost.OnCanvasWheel`, batched per renderer queue).
-- The zoom buttons keep the coarser `WheelStep` (1.2) per notch.
+- The zoom buttons and the + / - keys keep the coarser `WheelStep` (1.2) per
+  press and glide to the new scale in every canvas (issue #20); wheel, pinch
+  and drag follow the hand without an animation.
+- The listener sits on the parent of the canvas, so pinch and wheel also work
+  while the question dialog covers the canvas; plain scrolling inside the
+  dialog scrolls the dialog (issue #19).
 
 ### The page claims the wheel: `canvas-claims-wheel.js` (now `flow-canvas.js`, ADR 0030)
 

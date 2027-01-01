@@ -371,7 +371,13 @@ public sealed class WorkflowYamlParserTests
 
         var consolidate = model.FindAction("consolidate").ShouldNotBeNull();
         consolidate.Question!.LoopTarget.ShouldBe("implementer");
-        consolidate.Question.MaxLoops.ShouldBe(3);
+        consolidate.Question.MaxLoops.ShouldBe(4); // five review rounds, as AgentFlow
+        consolidate.Question.ByFindings.ShouldBeTrue();
+
+        var gate = model.FindAction("requirements-approval").ShouldNotBeNull().Question!;
+        gate.LoopFeedback.ShouldBeTrue();
+        gate.MaxLoops.ShouldBe(3);
+        model.FindAction("ready-for-pr").ShouldNotBeNull().Question!.Choices.ShouldBe(["approve"]);
     }
 
     // ------------------------------------------------- recommendation (ADR 0029)
@@ -499,6 +505,27 @@ public sealed class WorkflowYamlParserTests
         var ex = Should.Throw<WorkflowParseException>(() => this.parser.Parse(yaml));
 
         ex.Errors.ShouldContain(e => e.Contains("agentChoices cannot be combined with question.loop"));
+    }
+
+    [Theory]
+    [InlineData("mode: ask\n      byFindings: true\n      agentChoices: true", "byFindings cannot be combined with agentChoices")]
+    [InlineData("mode: auto\n      byFindings: true", "byFindings needs mode ask or pause")]
+    public void Parse_ByFindings_IsChecked(string question, string expected)
+    {
+        var yaml = SampleWorkflows.ArchitectImplementerReviewer.Replace("mode: ask", question);
+
+        Should.Throw<WorkflowParseException>(() => this.parser.Parse(yaml)).Errors.ShouldContain(e => e.Contains(expected));
+    }
+
+    [Fact]
+    public void Writer_ByFindingsAndLoopFeedback_RoundTrip()
+    {
+        var spec = WorkflowYamlWriter.ToSpec(this.parser.Parse(SampleWorkflows.AgentFlowDefault));
+
+        var model = this.parser.Parse(WorkflowYamlWriter.Write(spec));
+
+        model.FindAction("consolidate")!.Question!.ByFindings.ShouldBeTrue();
+        model.FindAction("requirements-approval")!.Question!.LoopFeedback.ShouldBeTrue();
     }
 
     [Fact]

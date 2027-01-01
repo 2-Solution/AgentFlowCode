@@ -7,14 +7,16 @@ using System.Text.RegularExpressions;
 public sealed record ProposedChoice(string Label, string? Detail);
 
 /// <summary>
-/// The option question an agent phrased itself (ADR 0029): after reading the
-/// requirement it lists two to four concrete ways to go on and names the one
-/// it recommends. Agents hand it over as a fenced <c>agent-question</c> JSON
+/// An option question an agent phrased itself (ADR 0029): where the
+/// requirement is unclear it lists two to four concrete ways to go on and
+/// names the one it recommends; with no open points it asks nothing (ADR 0031). Agents hand it over as a fenced <c>agent-question</c> JSON
 /// block in their answer; <see cref="Extract"/> takes that block out.
 /// </summary>
 public sealed partial record AgentQuestionProposal(
     string? Question, IReadOnlyList<ProposedChoice> Choices, string? Recommended)
 {
+    private const string Fence = "```agent-question";
+
     public const int MinChoices = 2;
     public const int MaxChoices = 4;
     public const int MaxLabelLength = 200;
@@ -23,30 +25,39 @@ public sealed partial record AgentQuestionProposal(
 
     /// <summary>Instruction for real agents whose node sets <c>question.agentChoices</c>.</summary>
     public const string Instruction = """
-        After your answer, ask the user to decide the most important open point.
-        Propose 2 to 4 concrete, mutually exclusive options and recommend one.
-        End your answer with exactly one block in this form:
+        First check whether the requirement is clear. If it is, do not ask; just
+        finish your work. Ask the user only about what you cannot decide from
+        the requirement and what you were given. For every such point propose 2
+        to 4 concrete, mutually exclusive options and recommend one. Put each
+        question in its own block of this form at the end of your answer:
         ```agent-question
         {"question": "...", "choices": [{"label": "short option", "detail": "what it means and why"}], "recommended": "label of the option you recommend"}
         ```
+        You get the answers and then finish your work.
         """;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>
-    /// Splits an agent answer into its text and the proposed question. An
-    /// answer without a usable block is returned unchanged with no proposal,
-    /// so the question declared in the workflow applies.
+    /// Splits an agent answer into its text and the questions it asks. No
+    /// block means the agent has no open points. A block that cannot be used
+    /// stays in the text and is reported, so a question never gets lost.
     /// </summary>
-    public static (string Content, AgentQuestionProposal? Proposal) Extract(string answer)
+    public static (string Content, IReadOnlyList<AgentQuestionProposal> Proposals, bool IsUnreadable) Extract(string answer)
     {
-        var match = Block().Match(answer);
-        if (!match.Success || Parse(match.Groups["json"].Value) is not { } proposal)
+        var proposals = new List<AgentQuestionProposal>();
+        var content = Block().Replace(answer, match =>
         {
-            return (answer, null);
-        }
+            if (Parse(match.Groups["json"].Value) is not { } proposal)
+            {
+                return match.Value;
+            }
 
-        return (answer.Remove(match.Index, match.Length).Trim(), proposal);
+            proposals.Add(proposal);
+            return string.Empty;
+        });
+        var unreadable = content.Contains(Fence, StringComparison.Ordinal);
+        return (proposals.Count == 0 ? answer : content.Trim(), proposals, unreadable);
     }
 
     /// <summary>Renders the block <see cref="Extract"/> reads.</summary>

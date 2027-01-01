@@ -102,6 +102,23 @@ public sealed class RunGraphComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task ZoomButtonsAndKeys_Glide_ButTheWheelIsImmediate()
+    {
+        // Issue #20: plus and minus glide to the next scale in every canvas.
+        var cut = this.Render(Graph("Completed", "Running"), "Running");
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+
+        cut.Find(".flow-viewport").KeyDown("+");
+        cut.Find(".flow-viewport").KeyDown("+");
+
+        host.Scale.ShouldBe(CanvasCamera.WheelStep * CanvasCamera.WheelStep, 0.0001);
+        cut.Find(".flow-viewport").ClassList.ShouldContain("is-framing");
+
+        await cut.InvokeAsync(() => host.OnCanvasWheel(new WheelClaim(480, 270, 0, 3, 0, true)));
+        cut.Find(".flow-viewport").ClassList.ShouldNotContain("is-framing");
+    }
+
+    [Fact]
     public async Task CanvasWheel_ZoomsAroundTheCursor()
     {
         // Issue #16 / ADR 0028.
@@ -117,6 +134,42 @@ public sealed class RunGraphComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task Cards_ShareOneMiddleLine_WhateverTheirHeight()
+    {
+        // Issue #22: no fixed positions, one line through the middles.
+        var cut = this.Render(Graph("Completed", "Running"), "Running");
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+
+        await cut.InvokeAsync(() => host.OnNodeHeights(new() { ["architect"] = 321, ["implementer"] = 150 }));
+
+        host.Diagram.Nodes.OfType<RunNodeModel>().Select(n => n.Middle).Distinct().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task MovedCard_IsSaved_SurvivesEvents_AndAutoLayoutForgetsIt()
+    {
+        IReadOnlyDictionary<string, double[]>? saved = null;
+        var cut = this.context.Render<RunGraph>(p => p
+            .Add(x => x.Graph, Graph("Running", "Pending")).Add(x => x.RunState, "Running")
+            .Add(x => x.Layout, new Dictionary<string, double[]> { ["architect"] = [0, 1] }).Add(x => x.OnLayoutChanged, l => saved = l));
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        var nodes = host.Diagram.Nodes.OfType<RunNodeModel>().ToDictionary(n => n.Id);
+        (nodes["architect"].Middle - nodes["implementer"].Middle).ShouldBe(RunCanvasGraph.RowPitch);
+
+        nodes["implementer"].SetPosition(nodes["implementer"].Position.X + 183, nodes["implementer"].Position.Y);
+        await cut.InvokeAsync(() => host.OnNodeDragged.InvokeAsync(nodes["implementer"]));
+        saved.ShouldNotBeNull()["implementer"].ShouldBe([0.5, 0]);
+        saved.ShouldContainKey("architect");
+
+        cut.Render(p => p.Add(x => x.Graph, Graph("Completed", "Running")));
+        nodes["implementer"].Offset.ShouldBe([0.5, 0]);
+
+        cut.FindAll("button").Single(b => b.TextContent == "Auto layout").Click();
+        nodes.Values.ShouldAllBe(n => n.Offset[0] == 0 && n.Offset[1] == 0);
+        saved.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task MeasuredCards_TakeTheirRealHeight()
     {
         var cut = this.Render(Graph("Completed", "Running"), "Running");
@@ -125,6 +178,24 @@ public sealed class RunGraphComponentTests : IDisposable
         await cut.InvokeAsync(() => host.OnNodeHeights(new() { ["architect"] = 321 }));
 
         host.Diagram.Nodes.Single(n => n.Id == "architect").Size!.Height.ShouldBe(321);
+    }
+
+    [Fact]
+    public void Approval_IsSentBackInWords()
+    {
+        // ADR 0031: a plan goes back with feedback, typed in the dialog.
+        string? writes = null;
+        var graph = Graph("Completed", "WaitingForUser");
+        graph = graph with { Nodes = [graph.Nodes[0], Node("requirements-approval", "WaitingForUser") with { Role = "approval" }], Edges = [new("architect", "requirements-approval", null, false)] };
+        var question = new QuestionDto(Guid.NewGuid(), "requirements-approval", "Approve?", ["approve"], "Ask", null, DateTimeOffset.UtcNow, null, false, null, true);
+
+        var cut = this.context.Render<RunGraph>(p => p
+            .Add(x => x.Graph, graph).Add(x => x.RunState, "WaitingForUser")
+            .Add(x => x.Questions, [question]).Add(x => x.OnWrite, id => writes = id));
+        cut.Find(".wf-node.WAITING_FOR_APPROVAL").QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Request changes…").Click();
+
+        cut.WaitForAssertion(() => writes.ShouldBe("requirements-approval"));
+        RunCardMapper.DialogQuestion(graph, [question]).ShouldBeNull();
     }
 
     [Fact]

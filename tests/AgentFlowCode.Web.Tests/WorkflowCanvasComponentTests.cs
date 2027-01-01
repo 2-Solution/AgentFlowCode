@@ -234,21 +234,29 @@ public sealed class WorkflowCanvasComponentTests
 public sealed class WorkflowCanvasInteractionTests
 {
     [Fact]
-    public void ResetLayout_WithoutDraggedNodes_KeepsTheSharedLayout()
+    public async Task MovedCard_IsSaved_ShownAgain_AndAutoLayoutForgetsIt()
     {
+        // Issue #22 / ADR 0032.
         using var context = NewContext();
+        IReadOnlyDictionary<string, double[]>? saved = null;
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
-            .Add(p => p.Spec, Spec())
-            .Add(p => p.SpecChanged, () => { })
-            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+            .Add(p => p.Spec, Spec()).Add(p => p.OnLayoutChanged, l => saved = l));
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        var node = host.Diagram.Nodes.OfType<CanvasNodeModel>().Last();
+        var (x, y) = (node.Position.X, node.Position.Y);
 
-        // No node was dragged: the Reset layout button is hidden, and the
-        // shared layout positions are untouched.
-        cut.FindAll("button").ShouldNotContain(b => b.TextContent == "Reset layout");
+        node.SetPosition(x + 130, y - 60);
+        await cut.InvokeAsync(() => host.OnNodeDragged.InvokeAsync(node));
+        saved.ShouldNotBeNull()[node.Id].ShouldBe([0.5, -0.5]);
 
-        var positions = cut.FindAll(".diagram-node").Select(n => n.GetAttribute("style"));
-        positions.ShouldContain(p => p!.Contains("left: 20px"));
-        positions.ShouldContain(p => p!.Contains("left: 280px"));
+        var again = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, Spec()).Add(p => p.Layout, saved).Add(p => p.OnLayoutChanged, l => saved = l));
+        var moved = again.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Last();
+        (moved.Position.X, moved.Position.Y).ShouldBe((x + 130, y - 60));
+
+        again.FindAll("button").Single(b => b.TextContent == "Auto layout").Click();
+        (moved.Position.X, moved.Position.Y).ShouldBe((x, y));
+        saved.ShouldNotBeNull().ShouldBeEmpty();
     }
 
     [Fact]

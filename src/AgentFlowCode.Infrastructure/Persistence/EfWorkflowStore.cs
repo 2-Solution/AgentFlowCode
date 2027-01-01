@@ -49,6 +49,13 @@ public sealed class EfWorkflowStore(IDbContextFactory<AgentFlowDbContext> contex
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<bool> SetLayoutAsync(Guid id, string? layoutJson, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Workflows.Where(w => w.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(w => w.LayoutJson, layoutJson), cancellationToken) == 1;
+    }
+
     public async Task<WorkflowDeleteResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);

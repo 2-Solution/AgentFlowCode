@@ -67,7 +67,11 @@ public static class WorkflowYaml
         /// <summary>True when the choice question also accepts a typed free-text answer (ADR 0029).</summary>
         [YamlMember(Alias = "freeText")] public bool? FreeText { get; set; }
 
- public bool? AgentChoices { get; set; }
+        /// <summary>True when the agent asks its own option questions, if it has any (ADR 0031).</summary>
+        [YamlMember(Alias = "agentChoices")] public bool? AgentChoices { get; set; }
+
+        /// <summary>True when the step decides by the findings of the reviews before it (ADR 0031).</summary>
+        [YamlMember(Alias = "byFindings")] public bool? ByFindings { get; set; }
     }
 
     public sealed class LoopDto
@@ -75,6 +79,9 @@ public static class WorkflowYaml
         [YamlMember(Alias = "choice")] public string? Choice { get; set; }
         [YamlMember(Alias = "target")] public string? Target { get; set; }
         [YamlMember(Alias = "maxLoops")] public int? MaxLoops { get; set; }
+
+        /// <summary>True when the loop needs the user's typed feedback (ADR 0031).</summary>
+        [YamlMember(Alias = "feedback")] public bool? Feedback { get; set; }
     }
 }
 
@@ -405,6 +412,34 @@ public sealed class WorkflowYamlParser
             errors.Add($"action '{actionId}'.question.freeText is only valid for a question with choices; a free-text question accepts typed answers anyway.");
         }
 
+        var byFindings = dto.ByFindings ?? false;
+        var feedback = dto.Loop?.Feedback ?? false;
+        if (byFindings && (loopChoice is null || string.Equals(loopTarget, actionId, StringComparison.OrdinalIgnoreCase)))
+        {
+            errors.Add($"action '{actionId}'.question.byFindings needs choices and a question.loop back to an earlier action.");
+        }
+
+        if (byFindings && agentChoices)
+        {
+            errors.Add($"action '{actionId}'.question.byFindings cannot be combined with agentChoices.");
+        }
+
+        if (byFindings && !string.Equals(modeText, nameof(QuestionMode.Ask), StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(modeText, nameof(QuestionMode.Pause), StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add($"action '{actionId}'.question.byFindings needs mode ask or pause: a person decides when the rounds are used up.");
+        }
+
+        if (feedback && allowFreeText)
+        {
+            errors.Add($"action '{actionId}'.question.freeText cannot be combined with question.loop.feedback; the typed text is the feedback.");
+        }
+
+        if (feedback && choices is not null && string.Equals(defaultChoice, loopChoice, StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add($"action '{actionId}'.question.default must not be the loop choice when question.loop.feedback is set.");
+        }
+
         return new QuestionSpec(
             prompt ?? "?",
             choices ?? [],
@@ -415,7 +450,9 @@ public sealed class WorkflowYamlParser
             maxLoops,
             recommended,
             allowFreeText,
-            agentChoices);
+            agentChoices,
+            byFindings,
+            feedback);
     }
 
     private static string? RequireText(string? value, string field, List<string> errors)

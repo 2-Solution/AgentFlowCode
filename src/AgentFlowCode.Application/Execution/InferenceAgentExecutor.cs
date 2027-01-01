@@ -25,6 +25,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     private readonly string role;
     private readonly string harness;
     private readonly bool proposesChoices;
+    private readonly bool reviews;
 
     /// <param name="id">Executor id, equal to the workflow node id.</param>
     /// <param name="role">Agent role (architect, implementer, ...).</param>
@@ -39,7 +40,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     /// <param name="httpClient">Client for the system's endpoint (from <see cref="IInferenceClientFactory"/>).</param>
     public InferenceAgentExecutor(
         string id, string role, string harness, InferenceSystem system, HttpClient httpClient,
-        bool proposesChoices = false)
+        bool proposesChoices = false, bool reviews = false)
         : base(id)
     {
         this.system = system;
@@ -47,6 +48,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         this.role = role;
         this.harness = harness;
         this.proposesChoices = proposesChoices;
+        this.reviews = reviews;
     }
 
     public override async ValueTask<FlowMessage> HandleAsync(
@@ -73,7 +75,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
                 model = this.system.DefaultModel,
                 messages = new object[]
                 {
-                    new { role = "system", content = this.SystemPrompt },
+                    new { role = "system", content = this.SystemPrompt(message.MayAsk) },
                     new { role = "user", content = message.Content },
                 },
             }), Encoding.UTF8, "application/json"),
@@ -98,17 +100,12 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         var content = completion.Choices?.FirstOrDefault()?.Message?.Content
             ?? throw new InvalidOperationException($"Inference system '{this.system.Name}' returned no message content for node '{this.Id}'.");
 
-        if (!this.proposesChoices)
-        {
-            return new FlowMessage(this.Id, content);
-        }
-
-        var (text, proposal) = AgentQuestionProposal.Extract(content);
-        return new FlowMessage(this.Id, text) { Proposal = proposal };
+        return AgentAnswer.Read(this.Id, content, message, this.proposesChoices, this.reviews);
     }
 
-    private string SystemPrompt => $"You are the {this.role} ({this.harness})."
-        + (this.proposesChoices ? "\n\n" + AgentQuestionProposal.Instruction : string.Empty);
+    private string SystemPrompt(bool mayAsk) => $"You are the {this.role} ({this.harness})."
+        + (this.proposesChoices && mayAsk ? "\n\n" + AgentQuestionProposal.Instruction : string.Empty)
+        + (this.reviews ? "\n\n" + ReviewVerdict.Instruction : string.Empty);
 
     private sealed class ChatCompletionDto
     {

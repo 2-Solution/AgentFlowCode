@@ -52,6 +52,9 @@ Failed`, with `Iteration` counting loop re-runs.
 
 ## Architecture decisions and tests
 
+How faults were found and fixed is written down in `docs/investigations/`,
+newest: [live flow and default workflow](investigations/2027-01-live-flow-and-default-workflow.md).
+
 Every architecture decision is an ADR in `docs/adr/`; start at
 `docs/adr/README.md`.
 

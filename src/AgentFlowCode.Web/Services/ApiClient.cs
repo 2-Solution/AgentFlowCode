@@ -53,6 +53,13 @@ public sealed class ApiClient(HttpClient http)
             ?? throw new InvalidOperationException("Empty response while updating a workflow.");
     }
 
+    /// <summary>Saves the moved cards of a workflow (ADR 0032).</summary>
+    public async Task SaveWorkflowLayoutAsync(Guid id, IReadOnlyDictionary<string, double[]> layout, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PutAsJsonAsync($"api/workflows/{id}/layout", layout, cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task DeleteWorkflowAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var response = await http.DeleteAsync($"api/workflows/{id}", cancellationToken);

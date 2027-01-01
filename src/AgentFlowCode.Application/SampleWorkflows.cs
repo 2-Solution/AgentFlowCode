@@ -145,38 +145,25 @@ public static class SampleWorkflows
     };
 
     /// <summary>
-    /// The AgentFlow default workflow (backend/agentflow/workflow/
-    /// default_workflow.py), ported to the declarative format
-    /// (ADR 0002 + ADR 0017) with the question model of ADR 0024 and ADR
-    /// 0029: the Architect's discovery question is a Claude-Code-style
-    /// option question — the workflow prompt instructs the agent to propose
-    /// 2-4 concrete resolution options with the recommended one marked, and
-    /// a typed answer stays available as a fallback (`freeText: true`) —
-    /// and a dedicated Requirements Approval node asks the user to approve
-    /// the plan ("revise" loops back to the Architect), the Orchestrator
-    /// splits the work, the Implementer builds, Code Review and Security
-    /// Review inspect the checkpoint in parallel, the Consolidate step
-    /// merges their findings ("fix" loops back to the Implementer, at most
-    /// three times), the Architect verifies the result and the run ends
-    /// Ready for PR.
+    /// AgentFlow's fixed workflow (<c>default_workflow.py</c>), steps and
+    /// decisions alike (ADR 0031): the Architect asks only what is unclear,
+    /// a person approves the plan, the review findings decide by themselves
+    /// whether the Implementer fixes, and a person confirms Ready for PR.
     /// </summary>
     public const string AgentFlowDefault = """
         kind: Workflow
         id: agentflow-default
         title: AgentFlow default workflow
         description: >
-          The Architect raises its open points as option questions with a
-          stated recommendation (the typed answer stays as a fallback), the
-          Requirements Approval node asks the user to approve the plan
-          ("revise" loops back to the Architect), the Orchestrator splits
-          the work, the Implementer builds, Code Review and Security Review
-          inspect the checkpoint in parallel, the Consolidate step merges
-          their findings ("fix" loops back to the Implementer, at most three
-          times), the Architect verifies the result and the run ends Ready
-          for PR. Port of
-          AgentFlow's default_workflow.py with a parallel review fork
-          (ADR 0002, ADR 0017), free-text questions (ADR 0024) and option
-          questions with a recommendation (ADR 0029).
+          The Architect works out the requirements and asks the user option
+          questions only where they are unclear. A person approves the plan or
+          sends it back with feedback. The Orchestrator splits the work, the
+          Implementer builds, Code Review and Security Review inspect the
+          result in parallel. Consolidate Findings goes on by itself or sends
+          blocking findings back to the Implementer; after five review rounds a
+          person decides. The Architect verifies the result and a person
+          confirms Ready for PR. Port of AgentFlow's default_workflow.py
+          (ADR 0031).
         trigger:
           kind: OnTaskCreated
         actions:
@@ -188,7 +175,7 @@ public static class SampleWorkflows
               role: architect
               harness: stub
             question:
-              prompt: How should the requirement be understood?
+              prompt: The Architect has an open question; see its output. What should it know?
               agentChoices: true
               freeText: true
               mode: ask
@@ -197,17 +184,18 @@ public static class SampleWorkflows
             title: Requirements Approval
             agent:
               name: approval
-              role: architect
+              role: approval
               harness: stub
             question:
-              prompt: The plan is ready for review. Approve the requirements, assumptions and the plan?
+              prompt: Approve the requirements, assumptions and the plan, or say what should change?
               choices: [approve, revise]
               default: approve
               mode: ask
               loop:
                 choice: revise
                 target: architect
-                maxLoops: 2
+                maxLoops: 3
+                feedback: true
           - kind: InvokeAgent
             id: orchestrator
             title: Orchestrator
@@ -248,14 +236,15 @@ public static class SampleWorkflows
               role: consolidate
               harness: stub
             question:
-              prompt: Changes needed?
-              choices: [no-findings, fix]
-              default: no-findings
+              prompt: Fix them in another round or accept the result as it is?
+              choices: [fix, accept]
+              default: accept
+              byFindings: true
               mode: ask
               loop:
                 choice: fix
                 target: implementer
-                maxLoops: 3
+                maxLoops: 4
           - kind: InvokeAgent
             id: final-architect
             title: Final Architect Verification
@@ -270,5 +259,10 @@ public static class SampleWorkflows
               name: terminal
               role: terminal
               harness: stub
+            question:
+              prompt: Confirm the assessment to mark the work Ready for PR.
+              choices: [approve]
+              default: approve
+              mode: ask
         """;
 }

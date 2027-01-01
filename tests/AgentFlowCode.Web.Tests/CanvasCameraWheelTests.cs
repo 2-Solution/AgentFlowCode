@@ -22,14 +22,13 @@ public sealed class CanvasCameraWheelTests
     }
 
     [Fact]
-    public void WheelZoomFactor_OneStepPerHundredPixels_OnAHalfStepGrid()
+    public void WheelZoomFactor_OneStepPerHundredPixels()
     {
         CanvasCamera.WheelZoomFactor(0).ShouldBe(1);
-        CanvasCamera.WheelZoomFactor(20).ShouldBe(1); // below half a step: ignored
         CanvasCamera.WheelZoomFactor(50).ShouldBe(1 / Math.Sqrt(CanvasCamera.WheelStepPer100Px), 0.0001);
         CanvasCamera.WheelZoomFactor(100).ShouldBe(1 / CanvasCamera.WheelStepPer100Px, 0.0001); // one notch out
         CanvasCamera.WheelZoomFactor(-100).ShouldBe(CanvasCamera.WheelStepPer100Px, 0.0001); // one notch in
-        CanvasCamera.WheelZoomFactor(230).ShouldBe(1 / Math.Pow(CanvasCamera.WheelStepPer100Px, 2.5), 0.0001); // rounds to 2.5 notches
+        CanvasCamera.WheelZoomFactor(230).ShouldBe(1 / Math.Pow(CanvasCamera.WheelStepPer100Px, 2.3), 0.0001);
     }
 
     [Fact]
@@ -60,5 +59,26 @@ public sealed class CanvasCameraWheelTests
 
         (_, _, zoom) = CanvasCamera.WheelZoom(0, 0, CanvasCamera.MaxScale, -10_000, 100, 100);
         zoom.ShouldBe(CanvasCamera.MaxScale);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WheelZoomFactor_SmallTouchpadDeltas_AddUpLikeOneBigOne(bool pinch)
+    {
+        // Issue #19: a touchpad sends a few px per event; rounding them away
+        // left the pinch without any effect.
+        var single = CanvasCamera.WheelZoomFactor(-2, pinch);
+
+        single.ShouldBeGreaterThan(1);
+        Math.Pow(single, 10).ShouldBe(CanvasCamera.WheelZoomFactor(-20, pinch), 0.0001);
+        CanvasCamera.WheelZoomFactor(2, pinch).ShouldBe(1 / single, 0.0001);
+    }
+
+    [Fact]
+    public void WheelZoomFactor_Pinch_DoublesTheScaleOverFiftyPixels_AndIsClamped()
+    {
+        Math.Pow(CanvasCamera.WheelZoomFactor(-5, pinch: true), 10).ShouldBe(2, 0.0001);
+        CanvasCamera.WheelZoomFactor(-500, pinch: true).ShouldBe(Math.Sqrt(2), 0.0001);
     }
 }

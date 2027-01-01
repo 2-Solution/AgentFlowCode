@@ -20,7 +20,9 @@ public sealed record WorkflowGraphNode(
     /// True when the node's choice question also accepts a typed answer
     /// (ADR 0029, YAML <c>question.freeText: true</c>).
     /// </summary>
-    bool AllowsFreeText = false);
+    bool AllowsFreeText = false,
+    /// <summary>True when the step asks only if it has to: open points or unresolved findings (ADR 0031).</summary>
+    bool AsksOnlyIfNeeded = false);
 
 /// <summary>
 /// An edge of the renderable workflow graph.
@@ -44,7 +46,11 @@ public sealed record WorkflowGraphQuestion(
     /// <summary>True when the choice question also accepts typed free text (ADR 0029).</summary>
     bool AllowFreeText = false,
     /// <summary>True when the agent proposes the options itself (ADR 0029).</summary>
-    bool AgentChoices = false)
+    bool AgentChoices = false,
+    /// <summary>True when the step decides by the review findings (ADR 0031).</summary>
+    bool ByFindings = false,
+    /// <summary>True when the loop needs the user's typed feedback (ADR 0031).</summary>
+    bool LoopFeedback = false)
 {
     /// <summary>True when the question expects a typed answer (no choices, ADR 0024).</summary>
     public bool IsFreeText => this.Choices.Count == 0;

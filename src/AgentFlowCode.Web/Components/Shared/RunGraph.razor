@@ -1,7 +1,6 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services.Graph
 @using Blazor.Diagrams
-@inject IJSRuntime JS
 @implements IDisposable
 @* The run canvas (ADR 0030): AgentFlow's look on the Z.Blazor.Diagrams layer.
    One diagram lives as long as the graph has the same steps; state changes
@@ -30,7 +29,7 @@
             <button type="button" class="sm" title="Zoom to the step that needs attention (F)" @onclick="() => _host?.FocusActive()">Focus active</button>
         }
         <button type="button" class="sm" title="Zoom out to show the whole workflow (0)" @onclick="() => _host?.Fit()">Fit all</button>
-        <button type="button" class="sm" title="Undo the manual card positions" disabled="@(_moved.Count == 0)" @onclick="ResetLayoutAsync">Reset layout</button>
+        <button type="button" class="sm" title="Place every card automatically and forget where cards were moved" @onclick="AutoLayoutAsync">Auto layout</button>
     </div>
     <RunMinimap Diagram="_diagram" ViewportWidth="@(_host?.ViewportWidth ?? 0)" ViewportHeight="@(_host?.ViewportHeight ?? 0)"
                 OnCenter="at => _host?.CenterOn(at.X, at.Y)" />
@@ -52,6 +51,12 @@
 
     [Parameter] public string? SelectedNodeId { get; set; }
 
+    /// <summary>The saved moves of the cards (ADR 0032); null places all automatically.</summary>
+    [Parameter] public IReadOnlyDictionary<string, double[]>? Layout { get; set; }
+
+    /// <summary>Raised with all moved cards after a drag, and empty for the automatic layout.</summary>
+    [Parameter] public EventCallback<IReadOnlyDictionary<string, double[]>> OnLayoutChanged { get; set; }
+
     /// <summary>True while a dialog covers the canvas.</summary>
     [Parameter] public bool Locked { get; set; }
 
@@ -64,13 +69,17 @@
     /// <summary>Raised when an approval is decided on its card.</summary>
     [Parameter] public EventCallback<(string NodeId, string Choice)> OnAnswer { get; set; }
 
+    /// <summary>Raised when an approval card asks for a typed answer.</summary>
+    [Parameter] public EventCallback<string> OnWrite { get; set; }
+
     /// <summary>What lies over the canvas (the question dialog).</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     private const int BatonMs = 1950;
 
     private readonly RunCardActions _actions = new();
-    private readonly Dictionary<string, double[]> _moved = [];
+    private Dictionary<string, double[]> _moved = [];
+    private IReadOnlyDictionary<string, double[]>? _appliedLayout;
     private FlowCanvasHost? _host;
     private BlazorDiagram _diagram = null!;
     private IReadOnlyList<RunEdge> _edges = [];
@@ -81,12 +90,11 @@
 
     private bool IsLive => RunState is "Running" or "WaitingForUser" or "Paused";
 
-    private string StorageKey => $"af.run.positions.{Graph.WorkflowId}";
-
     protected override void OnInitialized()
     {
         _actions.ShowDetails = id => InvokeAsync(() => OnDetails.InvokeAsync(id));
         _actions.Answer = (id, choice) => InvokeAsync(() => OnAnswer.InvokeAsync((id, choice)));
+        _actions.Write = id => InvokeAsync(() => OnWrite.InvokeAsync(id));
     }
 
     protected override void OnParametersSet()
@@ -101,6 +109,14 @@
             _shape = shape;
             _states = null;
             _diagram = RunDiagramFactory.Build(cards, _edges, RunCanvasGraph.Positions(Graph));
+            _appliedLayout = null;
+            ApplyMoved();
+        }
+
+        if (Layout is not null && !ReferenceEquals(Layout, _appliedLayout))
+        {
+            _appliedLayout = Layout;
+            _moved = new Dictionary<string, double[]>(Layout);
             ApplyMoved();
         }
 
@@ -164,73 +180,26 @@
 
     // ------------------------------------------- positions set by the user
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender)
-        {
-            return;
-        }
-
-        try
-        {
-            if (await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey) is { Length: > 0 } json
-                && System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, double[]>>(json) is { } stored)
-            {
-                foreach (var (id, at) in stored.Where(s => s.Value is { Length: 2 }))
-                {
-                    _moved[id] = at;
-                }
-
-                ApplyMoved();
-                StateHasChanged();
-            }
-        }
-        catch (Exception)
-        {
-            // No browser storage: the workflow keeps its own arrangement.
-        }
-    }
-
     private void ApplyMoved()
     {
         foreach (var node in _diagram.Nodes.OfType<RunNodeModel>())
         {
-            if (_moved.TryGetValue(node.Id, out var at))
-            {
-                node.SetPosition(at[0], at[1]);
-            }
+            node.Place(_moved.GetValueOrDefault(node.Id) ?? [0, 0]);
         }
     }
 
     private async Task OnNodeDraggedAsync(CanvasNodeModel node)
     {
-        _moved[node.Id] = [node.Position.X, node.Position.Y];
-        await StoreAsync("localStorage.setItem", StorageKey, System.Text.Json.JsonSerializer.Serialize(_moved));
+        _moved[node.Id] = ((RunNodeModel)node).Offset;
+        await OnLayoutChanged.InvokeAsync(new Dictionary<string, double[]>(_moved));
     }
 
-    private async Task ResetLayoutAsync()
+    private async Task AutoLayoutAsync()
     {
         _moved.Clear();
-        var positions = RunCanvasGraph.Positions(Graph);
-        foreach (var node in _diagram.Nodes.OfType<RunNodeModel>())
-        {
-            node.SetPosition(positions[node.Id].X, positions[node.Id].Y);
-        }
-
-        _host?.FocusActive();
-        await StoreAsync("localStorage.removeItem", StorageKey);
-    }
-
-    private async Task StoreAsync(string function, params object[] arguments)
-    {
-        try
-        {
-            await JS.InvokeVoidAsync(function, arguments);
-        }
-        catch (Exception)
-        {
-            // No browser storage: the positions last for this page.
-        }
+        ApplyMoved();
+        _host?.Fit();
+        await OnLayoutChanged.InvokeAsync(new Dictionary<string, double[]>());
     }
 
     public void Dispose() => _disposed = true;

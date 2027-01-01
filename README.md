@@ -147,6 +147,17 @@ a typed fallback.
       mode: ask
 ```
 
+The default workflow (`samples/agentflow-default.yaml`) uses three more
+settings (ADR 0031):
+
+```yaml
+    question:
+      agentChoices: true   # the agent asks its own option questions, or none
+      byFindings: true     # the reviews before the step decide; asks only when the loops are used up
+      loop:
+        feedback: true     # typed feedback takes the loop
+```
+
 See `docs/adr/0002-declarative-yaml-format.md` for the format and the loader,
 and `.claude/skills/workflow-yaml` for authoring rules.
 

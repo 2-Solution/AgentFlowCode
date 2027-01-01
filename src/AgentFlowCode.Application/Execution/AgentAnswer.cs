@@ -1,0 +1,32 @@
+namespace AgentFlowCode.Application.Execution;
+
+/// <summary>Turns the raw answer of an agent into the message it hands on.</summary>
+internal static class AgentAnswer
+{
+    /// <param name="nodeId">Node of the agent.</param>
+    /// <param name="answer">What the agent wrote, hand-over blocks included.</param>
+    /// <param name="input">The message the agent was given.</param>
+    /// <param name="mayPropose">True when the node takes the agent's own questions.</param>
+    /// <param name="reviews">True when the next step consolidates the agent's findings.</param>
+    public static FlowMessage Read(string nodeId, string answer, FlowMessage input, bool mayPropose, bool reviews)
+    {
+        if (reviews)
+        {
+            var (review, verdict) = ReviewVerdict.Extract(answer);
+            return new FlowMessage(nodeId, review) { Review = verdict };
+        }
+
+        if (!mayPropose || !input.MayAsk)
+        {
+            return new FlowMessage(nodeId, answer);
+        }
+
+        var (text, proposals, unreadable) = AgentQuestionProposal.Extract(answer);
+        return new FlowMessage(nodeId, text)
+        {
+            Proposals = proposals,
+            HasUnreadableQuestion = unreadable,
+            Input = input.Content,
+        };
+    }
+}

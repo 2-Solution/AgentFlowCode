@@ -142,14 +142,34 @@ public sealed class OrchestrationService(
                     $"Choice '{answer}' is not allowed; allowed: {string.Join(", ", choices)}.");
             }
 
+            var spec = context.Graph.FindQuestion(question.NodeId)
+                ?? throw new InvalidOperationException($"Node '{question.NodeId}' has no question.");
+            if (spec.LoopFeedback && string.Equals(answer, spec.LoopChoice, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidQuestionAnswerException("Say what should change; the next round works from your text.");
+            }
+
             var request = context.PendingRequest;
             question.Answer = answer;
             question.AnsweredAt = DateTimeOffset.UtcNow;
+            context.Answered.Add(question);
+            context.PendingQuestionId = null;
+
+            if (context.OpenProposals.Count > 0)
+            {
+                // The agent asked several questions; it goes on once all are answered.
+                await persistence.SaveRunAsync(run, cancellationToken);
+                await this.AddEventAsync(
+                    context, question.NodeId, RunEventTypes.QuestionAnswered,
+                    $"Question '{question.Prompt}' answered.");
+                await this.RaiseQuestionAsync(context, spec, context.OpenProposals.Dequeue());
+                return question;
+            }
+
             var node = run.NodeRuns.FirstOrDefault(n => n.NodeId == question.NodeId);
-            node?.State = NodeRunState.Completed;
+            node?.State = StateAfterAnswer(spec);
             run.State = RunState.Running;
             context.PendingRequest = null;
-            context.PendingQuestionId = null;
 
             await persistence.SaveRunAsync(run, cancellationToken);
             await this.AddEventAsync(
@@ -165,7 +185,7 @@ public sealed class OrchestrationService(
                 _ = Task.Run(() => this.ConsumeLoopAsync(context), CancellationToken.None);
             }
 
-            await context.Handle!.SendResponseAsync(request.CreateResponse(answer));
+            await context.Handle!.SendResponseAsync(request.CreateResponse(ReplyOf(context, spec, isAutomatic: false)));
 
             return question;
         }
@@ -326,62 +346,33 @@ public sealed class OrchestrationService(
         await context.Lock.WaitAsync(context.Cts.Token);
         try
         {
-            var node = RequireNode(context, nodeId);
-            var asked = context.Run.Questions.Count(q => q.NodeId == nodeId);
-
-            var mode = spec.Mode;
-            // Only the question's own loop is bounded here. A question that is
-            // asked again because a later node looped back (the architect after
-            // "revise") must reach the user again.
-            var maxLoopsReached = spec.LoopChoice is not null && asked >= spec.MaxLoops;
-            var proposal = request.Request.TryGetDataAs<FlowMessage>(out var message) ? message.Proposal : null;
-            var choices = proposal?.Choices.Select(c => c.Label).ToList() ?? spec.Choices;
-            // Free-text questions (ADR 0024) have no default to answer with,
-            // so they always wait for a human regardless of mode/maxLoops
-            // (the parser already rejects auto mode for them).
-            var autoAnswer = choices.Count > 0 && (mode == QuestionMode.Auto || maxLoopsReached);
-
-            var question = new AgentQuestion
+            context.AskingMessage = request.Request.TryGetDataAs<FlowMessage>(out var message) ? message : null;
+            context.PendingRequest = request.Request;
+            context.Answered.Clear();
+            context.OpenProposals.Clear();
+            foreach (var proposal in context.AskingMessage?.Proposals ?? [])
             {
-                RunId = context.Run.Id,
-                NodeId = nodeId,
-                Prompt = proposal?.Question ?? spec.Prompt,
-                ChoicesJson = JsonSerializer.Serialize(choices),
-                ChoiceDetailsJson = proposal is null
-                    ? null
-                    : JsonSerializer.Serialize(proposal.Choices
-                        .Where(c => c.Detail is not null)
-                        .ToDictionary(c => c.Label, c => c.Detail)),
-                Mode = mode,
-                RecommendedChoice = proposal is null ? spec.RecommendedChoice : proposal.Recommended,
-                AllowFreeText = spec.AllowFreeText,
-            };
-            context.Run.Questions.Add(question);
-            context.Run.CurrentNodeId = nodeId;
-
-            if (autoAnswer)
-            {
-                var reason = maxLoopsReached && mode != QuestionMode.Auto
-                    ? $" (max loops of {spec.MaxLoops} reached, answered with default)"
-                    : string.Empty;
-                var answer = proposal is null ? spec.DefaultChoice : proposal.Recommended ?? choices[0];
-                await this.AnswerOpenWithDefaultAsync(context, question, answer, request, reason);
+                context.OpenProposals.Enqueue(proposal);
             }
-            else
+
+            bool automatic;
+            do
             {
-                node.State = NodeRunState.WaitingForUser;
-                context.Run.State = mode == QuestionMode.Pause ? RunState.Paused : RunState.WaitingForUser;
-                context.PendingRequest = request.Request;
-                context.PendingQuestionId = question.Id;
+                context.OpenProposals.TryDequeue(out var proposal);
+                automatic = await this.RaiseQuestionAsync(context, spec, proposal);
+            }
+            while (automatic && context.OpenProposals.Count > 0);
 
+            if (automatic)
+            {
+                RequireNode(context, nodeId).State = StateAfterAnswer(spec);
+                context.Run.State = RunState.Running;
+                context.PendingRequest = null;
                 await persistence.SaveRunAsync(context.Run, context.Cts.Token);
-                await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionRaised,
-                    $"Question '{question.Prompt}' ({mode}) raised at node '{nodeId}'.");
-
-                if (mode == QuestionMode.Pause)
+                if (context.Handle is not null)
                 {
-                    await this.AddEventAsync(context, nodeId, RunEventTypes.RunPaused,
-                        $"Run parked at node '{nodeId}' (pause mode).");
+                    await context.Handle.SendResponseAsync(
+                        request.Request.CreateResponse(ReplyOf(context, spec, isAutomatic: true)));
                 }
             }
         }
@@ -392,31 +383,102 @@ public sealed class OrchestrationService(
     }
 
     /// <summary>
-    /// Answers the open question of <paramref name="request"/> with the
-    /// question's default and records the raised/answered event pair. Holds
-    /// the context lock (called from the locked event handlers).
+    /// Raises one question: the agent's own (<paramref name="proposal"/>) or
+    /// the declared one. Returns true when it was answered automatically.
+    /// Holds the context lock (called from the locked handlers).
     /// </summary>
-    private async Task AnswerOpenWithDefaultAsync(
-        RunContext context, AgentQuestion question, string answer, RequestInfoEvent request, string reason)
+    private async Task<bool> RaiseQuestionAsync(RunContext context, WorkflowGraphQuestion spec, AgentQuestionProposal? proposal)
     {
-        var nodeId = question.NodeId;
-        question.Answer = answer;
-        question.AnsweredAt = DateTimeOffset.UtcNow;
-        question.AutoAnswered = true;
-        context.Run.State = RunState.Running;
-        context.PendingRequest = null;
-        context.PendingQuestionId = null;
+        var nodeId = spec.NodeId;
+        var choices = proposal?.Choices.Select(c => c.Label).ToList() ?? spec.Choices;
+        var allowFreeText = spec.AllowFreeText;
+
+        // Only the question's own loop is bounded here. A question that is
+        // asked again because a later node looped back (the architect after
+        // "revise") must reach the user again.
+        var maxLoopsReached = spec is { LoopChoice: not null, ByFindings: false }
+            && context.Run.Questions.Count(q => q.NodeId == nodeId) >= spec.MaxLoops;
+        if (spec.LoopFeedback)
+        {
+            // Typed feedback takes the loop (ADR 0031). Once the rounds are
+            // used up only the other choices stay; a person still decides.
+            choices = [.. choices.Where(c => !string.Equals(c, spec.LoopChoice, StringComparison.OrdinalIgnoreCase))];
+            allowFreeText = !maxLoopsReached;
+            maxLoopsReached = false;
+        }
+
+        var reason = context.AskingMessage?.Reason;
+        var question = new AgentQuestion
+        {
+            RunId = context.Run.Id,
+            NodeId = nodeId,
+            Prompt = proposal?.Question ?? (reason is null ? spec.Prompt : $"{reason} {spec.Prompt}"),
+            ChoicesJson = JsonSerializer.Serialize(choices),
+            ChoiceDetailsJson = proposal is null
+                ? null
+                : JsonSerializer.Serialize(proposal.Choices
+                    .Where(c => c.Detail is not null)
+                    .ToDictionary(c => c.Label, c => c.Detail)),
+            Mode = spec.Mode,
+            RecommendedChoice = proposal is null ? spec.RecommendedChoice : proposal.Recommended,
+            AllowFreeText = allowFreeText,
+        };
+        context.Run.Questions.Add(question);
+        context.Run.CurrentNodeId = nodeId;
+
+        // Free-text questions (ADR 0024) have no default to answer with, so
+        // they always wait for a person.
+        if (choices.Count > 0 && (spec.Mode == QuestionMode.Auto || maxLoopsReached))
+        {
+            question.Answer = proposal is null ? spec.DefaultChoice : proposal.Recommended ?? choices[0];
+            question.AnsweredAt = DateTimeOffset.UtcNow;
+            question.AutoAnswered = true;
+            context.Answered.Add(question);
+            context.PendingQuestionId = null;
+            var because = spec.Mode == QuestionMode.Auto ? string.Empty : $" (max loops of {spec.MaxLoops} reached, answered with default)";
+
+            await persistence.SaveRunAsync(context.Run, context.Cts.Token);
+            await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionRaised,
+                $"Question '{question.Prompt}' raised at node '{nodeId}'.");
+            await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionAnswered,
+                $"Question '{question.Prompt}' auto-answered with '{question.Answer}'{because}.");
+            return true;
+        }
+
+        RequireNode(context, nodeId).State = NodeRunState.WaitingForUser;
+        context.Run.State = spec.Mode == QuestionMode.Pause ? RunState.Paused : RunState.WaitingForUser;
+        context.PendingQuestionId = question.Id;
 
         await persistence.SaveRunAsync(context.Run, context.Cts.Token);
         await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionRaised,
-            $"Question '{question.Prompt}' raised at node '{nodeId}'.");
-        await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionAnswered,
-            $"Question '{question.Prompt}' auto-answered with '{answer}'{reason}.");
+            $"Question '{question.Prompt}' ({spec.Mode}) raised at node '{nodeId}'.");
 
-        if (context.Handle is not null)
+        if (spec.Mode == QuestionMode.Pause)
         {
-            await context.Handle.SendResponseAsync(request.Request.CreateResponse(answer));
+            await this.AddEventAsync(context, nodeId, RunEventTypes.RunPaused,
+                $"Run parked at node '{nodeId}' (pause mode).");
         }
+
+        return false;
+    }
+
+    /// <summary>An agent goes on with the answers to its own questions; every other step is done.</summary>
+    private static NodeRunState StateAfterAnswer(WorkflowGraphQuestion spec) =>
+        spec.AgentChoices ? NodeRunState.Running : NodeRunState.Completed;
+
+    /// <summary>What goes back into the workflow once every question of the request has its answer.</summary>
+    private static QuestionReply ReplyOf(RunContext context, WorkflowGraphQuestion spec, bool isAutomatic)
+    {
+        var last = context.Answered[^1];
+        var answer = spec.AgentChoices
+            ? string.Join('\n', context.Answered.Select(q => $"- {q.Prompt} -> {q.Answer}"))
+            : last.Answer!;
+
+        // With loop.feedback every typed answer is the feedback (ADR 0031).
+        var loops = spec.LoopChoice is not null
+            && (string.Equals(last.Answer, spec.LoopChoice, StringComparison.OrdinalIgnoreCase)
+                || (spec.LoopFeedback && !spec.Choices.Contains(last.Answer!, StringComparer.OrdinalIgnoreCase)));
+        return new QuestionReply(answer, loops, context.AskingMessage?.Content ?? string.Empty, context.AskingMessage?.Input, isAutomatic);
     }
 
     private async Task OnRunCompletedAsync(RunContext context, WorkflowOutputEvent output)

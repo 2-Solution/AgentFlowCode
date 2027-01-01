@@ -36,7 +36,11 @@ public sealed record QuestionSpec(
     string? Recommended = null,
     bool AllowFreeText = false,
     /// <summary>True when the agent proposes the options itself (ADR 0029).</summary>
-    bool AgentChoices = false)
+    bool AgentChoices = false,
+    /// <summary>True when the step decides by the findings of the reviews before it (ADR 0031).</summary>
+    bool ByFindings = false,
+    /// <summary>True when the loop needs the user's typed feedback (ADR 0031).</summary>
+    bool LoopFeedback = false)
 {
     /// <summary>
     /// True for a free-text question (ADR 0024): no choices are declared, so

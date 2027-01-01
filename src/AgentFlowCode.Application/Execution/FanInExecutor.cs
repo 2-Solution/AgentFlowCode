@@ -38,7 +38,10 @@ internal sealed class FanInExecutor(string id, string forkId, int branchCount) :
                 content.AppendLine(part.Content);
             }
 
-            var combined = new FlowMessage(forkId, content.ToString().TrimEnd());
+            var combined = new FlowMessage(forkId, content.ToString().TrimEnd())
+            {
+                Review = ReviewVerdict.Combine([.. this.received.Select(part => part.Review)]),
+            };
             this.received.Clear();
             return ValueTask.FromResult<FlowMessage?>(combined);
         }
