@@ -1,0 +1,63 @@
+# The container of the coding agents (ADR 0038). Build context: repository root.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Directory.Build.props global.json ./
+COPY tools/warnings.props tools/
+COPY src/ src/
+RUN dotnet publish src/AgentFlowCode.AgentHost/AgentFlowCode.AgentHost.csproj -c Release -o /app/publish
+
+FROM node:24-trixie-slim AS node
+
+# The SDK, not only the runtime: check steps build and test projects. Add the
+# tools your repositories need here.
+FROM mcr.microsoft.com/dotnet/sdk:10.0
+ARG CLAUDE_VERSION=2.1.358
+ARG CODEX_VERSION=0.180.0
+ARG COPILOT_VERSION=1.0.129
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends git make python3 python3-venv ripgrep \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g --no-fund --no-audit \
+        @anthropic-ai/claude-code@${CLAUDE_VERSION} @openai/codex@${CODEX_VERSION} @github/copilot@${COPILOT_VERSION} \
+    && git config --system --add safe.directory '*'
+
+# One system user per agent, so none reads the sign-in of another, and one for
+# the commands of check steps. Group 1700 may write the worktrees.
+RUN groupadd -g 1700 worktrees \
+    && mkdir -p /work/trees /work/repos /work/socket /homes \
+    && chown 1654:1700 /work/trees && chmod 2775 /work/trees \
+    && chown 1654:1654 /work/repos \
+    && chown 0:1654 /work/socket && chmod 2750 /work/socket \
+    && i=1701; for name in claude codex copilot checks; do \
+        useradd -u $i -g 1700 -M -d /homes/$name -s /bin/sh agent-$name \
+        && mkdir /homes/$name && chown $i:1700 /homes/$name && chmod 700 /homes/$name; i=$((i+1)); done
+
+COPY --from=build /app/publish /app
+COPY docker/agents/agent-login /usr/local/bin/agent-login
+RUN chmod 755 /usr/local/bin/agent-login
+WORKDIR /app
+ENV CodingAgents__Enabled=true \
+    CodingAgents__UseBubblewrap=false \
+    CodingAgents__Socket=/work/socket/agents.sock \
+    CodingAgents__WorktreeRoot=/work/trees \
+    CodingAgents__HomeRoot=/homes \
+    CodingAgents__WriteGroupId=1700 \
+    CodingAgents__CheckUserId=1704 \
+    CodingAgents__Harnesses__claude__Command=/usr/local/bin/claude \
+    CodingAgents__Harnesses__claude__UserId=1701 \
+    CodingAgents__Harnesses__claude__PassEnvironment__0=ANTHROPIC_API_KEY \
+    CodingAgents__Harnesses__claude__PassEnvironment__1=CLAUDE_CODE_OAUTH_TOKEN \
+    CodingAgents__Harnesses__codex__Command=/usr/local/bin/codex \
+    CodingAgents__Harnesses__codex__UserId=1702 \
+    CodingAgents__Harnesses__codex__PassEnvironment__0=CODEX_API_KEY \
+    CodingAgents__Harnesses__codex__PassEnvironment__1=LOCALAI_API_KEY \
+    CodingAgents__Harnesses__copilot__Command=/usr/local/bin/copilot \
+    CodingAgents__Harnesses__copilot__UserId=1703 \
+    CodingAgents__Harnesses__copilot__PassEnvironment__0=COPILOT_GITHUB_TOKEN \
+    DOTNET_EnableDiagnostics=0 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DISABLE_AUTOUPDATER=1
+# Root only to change into the users above; compose takes every other right away.
+ENTRYPOINT ["/bin/sh", "-c", "umask 002 && exec dotnet /app/AgentFlowCode.AgentHost.dll"]

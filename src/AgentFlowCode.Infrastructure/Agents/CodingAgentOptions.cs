@@ -25,6 +25,21 @@ public sealed class CodingAgentOptions
     /// <summary>Directories below /home that programs and checks need, read-only.</summary>
     public List<string> ReadOnlyPaths { get; set; } = [];
 
+    /// <summary>
+    /// Socket of the container of the agents (ADR 0038). When set, programs
+    /// run there and their settings are the ones of that container.
+    /// </summary>
+    public string Socket { get; set; } = string.Empty;
+
+    /// <summary>Directory for copies of the repositories; empty puts the worktrees into the repository itself.</summary>
+    public string CloneRoot { get; set; } = string.Empty;
+
+    /// <summary>Without bubblewrap: system user of the commands of check steps.</summary>
+    public int? CheckUserId { get; set; }
+
+    /// <summary>Without bubblewrap: group that may write the worktrees.</summary>
+    public int? WriteGroupId { get; set; }
+
     /// <summary>A step that runs longer is stopped.</summary>
     public int StepTimeoutMinutes { get; set; } = 60;
 
@@ -38,6 +53,12 @@ public sealed class HarnessOptions
     public string Command { get; set; } = string.Empty;
 
     public string? Model { get; set; }
+
+    /// <summary>Further arguments, such as the provider of the model.</summary>
+    public List<string> Arguments { get; set; } = [];
+
+    /// <summary>Without bubblewrap: system user of this agent; no other one can read its sign-in.</summary>
+    public int? UserId { get; set; }
 
     /// <summary>NAMES of environment variables the program gets besides the basic ones (ADR 0012).</summary>
     public List<string> PassEnvironment { get; set; } = [];

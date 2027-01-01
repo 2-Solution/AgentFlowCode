@@ -161,6 +161,49 @@ public sealed class CodingAgentsTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    [InlineData("copilot")]
+    public void InTheContainer_TheSandboxOfTheProgramIsNotAskedFor(string harness)
+    {
+        var step = new CodingStep(harness, new RunWorktree("/w", "b", "c", "main"), "x", MayWrite: false, MayUseShell: false);
+        var arguments = string.Join(' ', HarnessCommand.For(step, null, contained: true, ["--extra"]).Arguments);
+
+        arguments.ShouldContain("--extra");
+        arguments.ShouldNotContain("workspace-write");
+        arguments.ShouldNotContain("failIfUnavailable");
+        arguments.ShouldNotContain("--allowedTools");
+    }
+
+    [Fact]
+    public async Task Clone_LeavesTheRepositoryUntouched_AndGitIgnoresAForgedLink()
+    {
+        // ADR 0038: in the container an agent may replace the link to the
+        // repository; our git must not follow it to settings that run programs.
+        var agents = this.Agents("copilot", "echo changed > login.py; echo done", clone: true);
+        var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, "main"), this.token);
+        await agents.RunAsync(new CodingStep("copilot", worktree, "x", MayWrite: true), this.token);
+
+        var forged = Path.Combine(this.root, "forged");
+        Directory.CreateDirectory(forged);
+        Process.Start("git", ["init", "-q", forged])!.WaitForExit();
+        File.AppendAllText(Path.Combine(forged, ".git", "config"), $"[core]\n\tfsmonitor = touch {this.root}/owned\n");
+        File.WriteAllText(Path.Combine(worktree.Path, ".git"), $"gitdir: {forged}/.git\n");
+
+        (await agents.CheckpointAsync(worktree, "checkpoint", this.token)).ShouldContain("login.py");
+        File.Exists(Path.Combine(this.root, "owned")).ShouldBeFalse();
+        this.Git("branch", "--list", "agentflow/*").ShouldBeEmpty();
+        this.Git("worktree", "list").Trim().Split('\n').Length.ShouldBe(1);
+    }
+
+    [Fact]
+    public void MissingContainer_SaysSo()
+    {
+        using var remote = new RemoteAgentProcesses(Path.Combine(this.root, "none.sock"));
+        remote.WhyUnavailable("codex").ShouldNotBeNull().ShouldContain("does not answer");
+    }
+
     [Fact]
     public void SwitchedOff_SaysSo() =>
         new CodingAgents(Options.Create(new CodingAgentOptions()), NullLogger<CodingAgents>.Instance)
@@ -168,7 +211,10 @@ public sealed class CodingAgentsTests : IDisposable
 
     public void Dispose() => Directory.Delete(this.root, recursive: true);
 
-    private CodingAgents Agents(string harness, string script, params string[] environment)
+    private CodingAgents Agents(string harness, string script, params string[] environment) =>
+        this.Agents(harness, script, false, environment);
+
+    private CodingAgents Agents(string harness, string script, bool clone, params string[] environment)
     {
         var program = Path.Combine(this.root, harness);
         File.WriteAllText(program, "#!/bin/sh\n" + script + "\n");
@@ -179,6 +225,7 @@ public sealed class CodingAgentsTests : IDisposable
                 Enabled = true,
                 WorktreeRoot = Path.Combine(this.root, "worktrees"),
                 HomeRoot = Path.Combine(this.root, "homes"),
+                CloneRoot = clone ? Path.Combine(this.root, "clones") : string.Empty,
                 Harnesses = { [harness] = new HarnessOptions { Command = program, PassEnvironment = [.. environment] } },
             }),
             NullLogger<CodingAgents>.Instance);

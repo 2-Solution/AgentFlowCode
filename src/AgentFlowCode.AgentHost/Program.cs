@@ -1,0 +1,45 @@
+using AgentFlowCode.Infrastructure.Agents;
+
+// The service in the container of the agents (ADR 0038). It runs one program
+// per request in the worktree of a run and listens on a unix socket only.
+var builder = WebApplication.CreateSlimBuilder(args);
+var options = builder.Configuration.GetSection(CodingAgentOptions.SectionName).Get<CodingAgentOptions>() ?? new CodingAgentOptions();
+if (!Path.IsPathFullyQualified(options.Socket) || !Path.IsPathFullyQualified(options.WorktreeRoot))
+{
+    throw new InvalidOperationException("CodingAgents:Socket and CodingAgents:WorktreeRoot must be full paths.");
+}
+
+File.Delete(options.Socket); // Left behind by a container that was stopped hard.
+builder.WebHost.ConfigureKestrel(kestrel =>
+{
+    kestrel.ListenUnixSocket(options.Socket);
+    kestrel.Limits.MaxRequestBodySize = 20_000_000;
+});
+
+var app = builder.Build();
+var processes = new LocalAgentProcesses(options);
+
+app.MapGet("/status", (string? harness) => processes.WhyUnavailable(string.IsNullOrEmpty(harness) ? null : harness) ?? string.Empty);
+
+app.MapPost("/run", async (AgentRequest request, CancellationToken cancellationToken) =>
+{
+    // One directory right below the root, whatever the caller sends.
+    if (Path.GetDirectoryName(Path.GetFullPath(request.Worktree)) != options.WorktreeRoot.TrimEnd('/') || !Directory.Exists(request.Worktree))
+    {
+        return Results.Text("this is not the worktree of a run.", statusCode: StatusCodes.Status400BadRequest);
+    }
+
+    try
+    {
+        return Results.Ok(await processes.RunAsync(request, cancellationToken));
+    }
+    catch (InvalidOperationException e)
+    {
+        return Results.Text(e.Message, statusCode: StatusCodes.Status422UnprocessableEntity);
+    }
+});
+
+await app.StartAsync();
+// The group is the one of the API, set by the directory; agents are not in it.
+File.SetUnixFileMode(options.Socket, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite);
+await app.WaitForShutdownAsync();

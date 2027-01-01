@@ -1,0 +1,19 @@
+# Hosts the agents and check steps reach, HTTPS only. A leading dot includes subdomains.
+# Claude
+api.anthropic.com
+claude.ai
+platform.claude.com
+console.anthropic.com
+# Codex
+api.openai.com
+auth.openai.com
+chatgpt.com
+# Copilot
+github.com
+api.github.com
+.githubcopilot.com
+# Packages
+registry.npmjs.org
+api.nuget.org
+pypi.org
+files.pythonhosted.org

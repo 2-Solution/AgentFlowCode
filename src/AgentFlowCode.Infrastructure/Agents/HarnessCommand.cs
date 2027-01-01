@@ -13,29 +13,37 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
     private const string ClaudeSandbox =
         """{"sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}""";
 
-    public static HarnessCommand For(CodingStep step, string? model) => step.Harness.ToLowerInvariant() switch
+    /// <param name="contained">
+    /// True in the container of the agents, which is the sandbox itself (ADR
+    /// 0038): the sandbox of the program cannot start there.
+    /// </param>
+    /// <param name="extra">Arguments from the configuration.</param>
+    public static HarnessCommand For(CodingStep step, string? model, bool contained = false, IReadOnlyList<string>? extra = null) => step.Harness.ToLowerInvariant() switch
     {
         CodingHarness.Claude => new(
             [
-                "-p", "--output-format", "json", "--strict-mcp-config", "--settings", ClaudeSandbox,
+                "-p", "--output-format", "json", "--strict-mcp-config",
+                .. contained ? Array.Empty<string>() : ["--settings", ClaudeSandbox],
+                .. contained && step.MayUseShell ? ["--allowedTools", "Bash"] : Array.Empty<string>(),
                 "--permission-mode", step.MayWrite ? "acceptEdits" : "default",
                 .. Denied(step),
-                .. Model("--model", model),
+                .. Model("--model", model), .. extra ?? [],
             ],
             step.Prompt,
             ReadClaude),
         CodingHarness.Codex => new(
             [
-                "exec", "--json", "--ephemeral", "--sandbox", step.MayWrite ? "workspace-write" : "read-only",
-                .. Model("--model", model), "-",
+                "exec", "--json", "--ephemeral", "--sandbox",
+                contained ? "danger-full-access" : step.MayWrite ? "workspace-write" : "read-only",
+                .. Model("--model", model), .. extra ?? [], "-",
             ],
             step.Prompt,
             ReadCodex),
         CodingHarness.Copilot => new(
             [
-                "-p", step.Prompt, "--silent", "--no-ask-user", "--sandbox", step.MayUseShell ? "--allow-tool" : "--deny-tool", "shell",
+                "-p", step.Prompt, "--silent", "--no-ask-user", .. contained ? Array.Empty<string>() : ["--sandbox"], step.MayUseShell ? "--allow-tool" : "--deny-tool", "shell",
                 step.MayWrite ? "--allow-tool" : "--deny-tool", "write",
-                .. Model("--model", model),
+                .. Model("--model", model), .. extra ?? [],
             ],
             null,
             output => output.Trim()),

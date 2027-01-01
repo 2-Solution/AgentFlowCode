@@ -31,7 +31,7 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
     {
         var host = await this.HostAsync(repository, cancellationToken);
         await CodingAgents.GitAsync(
-            worktree.Path, host.GitSecrets(), cancellationToken,
+            worktree, host.GitSecrets(), cancellationToken,
             "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "push", "--no-verify", host.PushUrl, $"HEAD:refs/heads/{worktree.Branch}");
         return await host.OpenAsync(worktree.Branch, worktree.BaseBranch, title, body, cancellationToken);
     }

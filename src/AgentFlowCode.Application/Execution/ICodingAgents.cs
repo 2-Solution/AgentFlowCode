@@ -8,7 +8,11 @@ namespace AgentFlowCode.Application.Execution;
 public sealed record RunRepository(Guid RunId, string Repository, string? BaseBranch, string? TokenEnvVar = null);
 
 /// <summary>The git worktree of a run.</summary>
-public sealed record RunWorktree(string Path, string Branch, string BaseCommit, string BaseBranch);
+public sealed record RunWorktree(string Path, string Branch, string BaseCommit, string BaseBranch)
+{
+    /// <summary>Git directory of the worktree; an agent cannot change it.</summary>
+    public string? GitDirectory { get; init; }
+}
 
 /// <summary>One step for a coding agent.</summary>
 /// <param name="Harness">claude, codex or copilot.</param>
