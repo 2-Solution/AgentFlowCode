@@ -11,7 +11,8 @@ block, or with one package, a single implementer does all as before.
 
 **Own worktrees.** Each package has a worktree and a branch `agentflow/<run>-p<n>`,
 directly below the root of the worktrees because the agent container takes no other
-place. An agent sees only its own.
+place. Each agent starts in its own. In the container nothing stops it from reading or
+writing another one: the limit of ADR 0038 holds here, too.
 
 **Together again.** The system, not an agent, merges one package after the other into the
 branch of the run. When one collides the merge is undone and that implementer does its

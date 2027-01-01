@@ -35,6 +35,7 @@ public sealed class NotifierTests : HttpMessageHandler, IHttpClientFactory
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        request.Content!.Headers.ContentLength.ShouldNotBeNull();
         this.body = await request.Content!.ReadAsStringAsync(cancellationToken);
         return new HttpResponseMessage(this.status);
     }

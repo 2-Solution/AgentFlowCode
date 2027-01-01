@@ -104,7 +104,9 @@ public sealed class Notifier(IHttpClientFactory http, IOptions<NotificationOptio
                 },
             }
             : new { text = $"{title}\n{text}" };
-        using var response = await http.CreateClient(HttpClientName).PostAsJsonAsync(address, body, cancellationToken);
+        using var content = JsonContent.Create(body);
+        await content.LoadIntoBufferAsync(cancellationToken); // With a length; not every service takes a chunked body.
+        using var response = await http.CreateClient(HttpClientName).PostAsync(address, content, cancellationToken);
         return response.IsSuccessStatusCode ? null : $"the channel answered {(int)response.StatusCode}";
     }
 
