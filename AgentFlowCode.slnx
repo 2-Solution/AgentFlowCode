@@ -6,6 +6,8 @@
     <Project Path="src/AgentFlowCode.Domain/AgentFlowCode.Domain.csproj" />
     <Project Path="src/AgentFlowCode.Infrastructure/AgentFlowCode.Infrastructure.csproj" />
     <Project Path="src/AgentFlowCode.Migrations.Npgsql/AgentFlowCode.Migrations.Npgsql.csproj" />
+    <Project Path="src/AgentFlowCode.Migrations.SqlServer/AgentFlowCode.Migrations.SqlServer.csproj" />
+    <Project Path="src/AgentFlowCode.Migrations.MySql/AgentFlowCode.Migrations.MySql.csproj" />
     <Project Path="src/AgentFlowCode.Migrations.Sqlite/AgentFlowCode.Migrations.Sqlite.csproj" />
     <Project Path="src/AgentFlowCode.Web/AgentFlowCode.Web.csproj" />
   </Folder>

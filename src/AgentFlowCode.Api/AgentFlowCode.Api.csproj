@@ -30,6 +30,8 @@
     <ProjectReference Include="..\AgentFlowCode.Infrastructure\AgentFlowCode.Infrastructure.csproj" />
     <ProjectReference Include="..\AgentFlowCode.Migrations.Sqlite\AgentFlowCode.Migrations.Sqlite.csproj" />
     <ProjectReference Include="..\AgentFlowCode.Migrations.Npgsql\AgentFlowCode.Migrations.Npgsql.csproj" />
+    <ProjectReference Include="..\AgentFlowCode.Migrations.SqlServer\AgentFlowCode.Migrations.SqlServer.csproj" />
+    <ProjectReference Include="..\AgentFlowCode.Migrations.MySql\AgentFlowCode.Migrations.MySql.csproj" />
   </ItemGroup>
 
 </Project>

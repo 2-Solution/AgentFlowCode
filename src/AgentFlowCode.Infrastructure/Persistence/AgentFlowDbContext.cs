@@ -387,5 +387,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(e => e.PayloadJson);
             entity.HasIndex(e => new { e.RunId, e.Timestamp });
         });
+
+        DatabaseProvider.Adapt(modelBuilder, this.Database.ProviderName);
     }
 }

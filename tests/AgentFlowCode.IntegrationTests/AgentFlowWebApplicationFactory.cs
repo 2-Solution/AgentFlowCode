@@ -34,7 +34,7 @@ public sealed class AgentFlowWebApplicationFactory : WebApplicationFactory<Agent
     private bool anonymous;
 
     /// <summary>One file also for the hosts WithWebHostBuilder derives, so the session holds there.</summary>
-    private readonly string databaseFile = Path.Combine( Path.GetTempPath(), $"agentflow-test-{Guid.NewGuid():N}.db");
+    private readonly string databaseFile = Path.Combine( Path.GetTempPath(), $"afc-{Guid.NewGuid():N}.db");
 
     public AgentFlowWebApplicationFactory() => this.session = new Lazy<string>(() => Task.Run(async () =>
     {
@@ -62,8 +62,11 @@ public sealed class AgentFlowWebApplicationFactory : WebApplicationFactory<Agent
     {
         Directory.CreateDirectory(this.ReposRoot);
 
-        builder.UseSetting("Database:Provider", "Sqlite");
-        builder.UseSetting("ConnectionStrings:Sqlite", $"Data Source={this.databaseFile}");
+        // tools/test-databases.sh runs the same tests on the other databases (ADR 0056).
+        var provider = Environment.GetEnvironmentVariable("AFC_TEST_DATABASE") is { Length: > 0 } other ? other : "Sqlite";
+        builder.UseSetting("Database:Provider", provider);
+        builder.UseSetting($"ConnectionStrings:{provider}", provider == "Sqlite" ? $"Data Source={this.databaseFile}"
+            : $"{Environment.GetEnvironmentVariable("AFC_TEST_CONNECTION")};Database={Path.GetFileNameWithoutExtension(this.databaseFile).Replace('-', '_')}");
         builder.UseSetting("Filesystem:Root", this.ReposRoot);
         builder.UseEnvironment("Development");
 

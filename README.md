@@ -19,7 +19,7 @@ so far is in the open issues.
 - .NET 10 (LTS), C#, Blazor Server
 - Microsoft Agent Framework (`Microsoft.Agents.AI.Workflows` 1.29.0) as the
   workflow runtime
-- EF Core: PostgreSQL (Npgsql) with a SQLite fallback for single-user runs
+- EF Core: PostgreSQL, SQL Server, MySQL or MariaDB; SQLite for trying out and tests
 - SignalR for live run events, Serilog for logging, Swagger for the API
 - xUnit v3 (Microsoft.Testing.Platform), Shouldly, NSubstitute, bUnit,
   ArchUnitNET
@@ -31,7 +31,7 @@ src/AgentFlowCode.Domain          entities: TaskItem, WorkflowRun, NodeRun,
                                   AgentQuestion, RunEvent, states
 src/AgentFlowCode.Application     workflow YAML parser, graph model, MAF
                                   workflow factory, orchestration service
-src/AgentFlowCode.Infrastructure  EF Core persistence (SQLite / PostgreSQL)
+src/AgentFlowCode.Infrastructure  EF Core persistence (five databases, ADR 0056)
 src/AgentFlowCode.Api             REST + SignalR hub, Swagger, health
 src/AgentFlowCode.AgentHost       starts programs in the container of the agents
 src/AgentFlowCode.Web             Blazor Server UI
@@ -57,7 +57,8 @@ dotnet run --project src/AgentFlowCode.Web   # UI on http://localhost:5052
   statuses and events update live.
 - Database: SQLite by default (`agentflow.db` in the API directory). For
   PostgreSQL run the API with `--environment Postgres` or set
-  `Database:Provider=Postgres` and the `ConnectionStrings:Postgres` value.
+  `Database:Provider=Postgres` and the `ConnectionStrings:Postgres` value;
+  the same with `SqlServer`, `MySql` and `MariaDb` (ADR 0056).
 
 ## Run in Docker
 
@@ -97,6 +98,7 @@ docker compose down       # stop (data stays in the postgres-data volume)
 
 ```sh
 tools/test.sh                                                # all four, side by side
+tools/test-databases.sh                                      # the API tests on PostgreSQL, SQL Server, MySQL and MariaDB (Docker)
 dotnet test --project tests/AgentFlowCode.UnitTests          # parser, orchestration, architecture rules
 dotnet test --project tests/AgentFlowCode.IntegrationTests   # API end-to-end (TestHost + SQLite file)
 dotnet test --project tests/AgentFlowCode.Web.Tests          # bUnit component tests

@@ -49,11 +49,13 @@ the principles of the UI, `docs/OPERATIONS.md` before a deploy and
   `src/AgentFlowCode.Web/wwwroot/app.css` (list in `docs/styleguide.md`);
   if CSS and styleguide disagree, adjust the CSS, not the spec.
 - **Database:** schema changes go through EF migrations, one assembly per
-  provider (`dotnet tool run dotnet-ef -- migrations add <Name> --project
-  src/AgentFlowCode.Migrations.<Sqlite|Npgsql> --startup-project
-  src/AgentFlowCode.Api`; for Npgsql with `AGENTFLOW_DB_PROVIDER=Postgres` and
-  `AGENTFLOW_DB_CONNECTION` set); the API applies them at startup
-  (`Database.Migrate()`, ADR 0005). Keep SQLite and PostgreSQL both working.
+  provider: run `dotnet tool run dotnet-ef -- migrations add <Name> --project
+  src/AgentFlowCode.Migrations.<Assembly> --startup-project
+  src/AgentFlowCode.Api` four times, with `AGENTFLOW_DB_PROVIDER` `Sqlite`,
+  `Postgres` (assembly `Npgsql`), `SqlServer` and `MySql` (also for MariaDB),
+  and any `AGENTFLOW_DB_CONNECTION` such as `Server=x;Database=x`. The API
+  applies them at startup. All five databases work the same (ADR 0056): check
+  with `tools/test-databases.sh`, which needs Docker.
 - **Tests:** every reported bug gets a regression test in the same change
   (red without the fix, green with); orchestration tests run the real MAF
   engine — see `docs/DOCUMENTATION.md` §"Architecture decisions and tests".

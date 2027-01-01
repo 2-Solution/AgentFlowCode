@@ -40,7 +40,8 @@ Failed`, with `Iteration` counting loop re-runs.
   ADR 0005 for the database profile).
 - Both hosts read their configuration from standard ASP.NET config, so every
   setting is overridable by environment variable:
-  - `Database:Provider` / `ConnectionStrings:Postgres` pick the database
+  - `Database:Provider` / `ConnectionStrings:<Provider>` pick the database: Sqlite,
+    Postgres, SqlServer, MySql or MariaDb (ADR 0056)
     (compose sets Postgres, `dotnet run` defaults to SQLite).
   - `Api:BaseUrl` is the address the UI uses for REST and SignalR
     (`src/AgentFlowCode.Web/Startup.cs`); compose sets it to

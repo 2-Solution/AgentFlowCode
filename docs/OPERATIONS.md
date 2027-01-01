@@ -85,3 +85,16 @@ Code hosts, trackers and servers are set up on the page Resources (ADR 0055). To
 there are encrypted with the keys in the volume `api-keys`. Back up that volume together with
 the database: without it the tokens are unreadable and have to be entered again. Keys of
 servers stay variables of the service `stages`.
+
+## Another database
+
+Besides PostgreSQL the API runs on SQL Server, MySQL and MariaDB (ADR 0056). Set in the env file
+
+```sh
+DATABASE_PROVIDER=SqlServer   # or MySql, MariaDb
+DATABASE_CONNECTION="Server=db.example.com;Database=agentflow;User Id=agentflow;Password=..."
+```
+
+The user has to be allowed to create tables; the database is created when it is missing and the
+user may do that. The service `postgres` still starts, but is not used. Data is not moved from
+one database to another.

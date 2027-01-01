@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Design;
 /// `dotnet ef migrations add/database update` without booting the API host.
 /// The provider and connection string come from the environment so each
 /// provider's migration assembly can be generated/applied separately
-/// (ADR 0005): AGENTFLOW_DB_PROVIDER ("Sqlite" default or "Postgres") and
+/// (ADR 0005): AGENTFLOW_DB_PROVIDER (see <see cref="DatabaseProvider.Names"/>, "Sqlite" by default) and
 /// AGENTFLOW_DB_CONNECTION (defaults to a throwaway SQLite file).
 /// </summary>
 public sealed class AgentFlowDbContextFactory : IDesignTimeDbContextFactory<AgentFlowDbContext>
@@ -20,19 +20,7 @@ public sealed class AgentFlowDbContextFactory : IDesignTimeDbContextFactory<Agen
             ?? "Data Source=design-time-placeholder.db";
 
         var options = new DbContextOptionsBuilder<AgentFlowDbContext>();
-        if (provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
-        {
-            options.UseNpgsql(
-                connectionString,
-                npgsql => npgsql.MigrationsAssembly("AgentFlowCode.Migrations.Npgsql"));
-        }
-        else
-        {
-            options.UseSqlite(
-                connectionString,
-                sqlite => sqlite.MigrationsAssembly("AgentFlowCode.Migrations.Sqlite"));
-        }
-
+        DatabaseProvider.Use(options, provider, connectionString, isDesignTime: true);
         return new AgentFlowDbContext(options.Options);
     }
 }

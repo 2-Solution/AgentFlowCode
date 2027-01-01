@@ -25,7 +25,11 @@ services:
       context: .
       dockerfile: src/AgentFlowCode.Api/Dockerfile
     environment:
-      Database__Provider: Postgres
+      # Postgres from this file, or an own SqlServer, MySql or MariaDb with its connection string (ADR 0056).
+      Database__Provider: ${DATABASE_PROVIDER:-Postgres}
+      ConnectionStrings__SqlServer: ${DATABASE_CONNECTION:-}
+      ConnectionStrings__MySql: ${DATABASE_CONNECTION:-}
+      ConnectionStrings__MariaDb: ${DATABASE_CONNECTION:-}
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=agentflow;Username=agentflow;Password=CHANGE_ME"
       ASPNETCORE_ENVIRONMENT: Production
       # Inference systems (ADR 0012): the registered system references this

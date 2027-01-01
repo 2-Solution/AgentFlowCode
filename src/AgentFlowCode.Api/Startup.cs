@@ -164,10 +164,14 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IWorkflowRefiner, InferenceWorkflowRefiner>();
         services.AddSingleton<IRepoFileAccess, RepoFileAccess>();
 
-        // Infrastructure (EF Core: SQLite default, PostgreSQL via Database:Provider).
+        // Infrastructure (EF Core: SQLite by default, others by Database:Provider, ADR 0056).
         var provider = this.Configuration.GetValue<string>("Database:Provider") ?? "Sqlite";
-        var connectionString = this.Configuration.GetConnectionString(provider)
-            ?? throw new InvalidOperationException($"No connection string configured for database provider '{provider}'.");
+        var connectionString = this.Configuration.GetConnectionString(provider);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException($"No connection string ConnectionStrings:{provider} is set for Database:Provider '{provider}' (one of: {string.Join(", ", DatabaseProvider.Names)}).");
+        }
+
         services.AddAgentFlowInfrastructure(provider, connectionString);
 
         services.Configure<ApiBehaviorOptions>(options =>

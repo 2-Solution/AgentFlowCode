@@ -60,6 +60,7 @@ gets one; cross-reference them instead of repeating.
 | [0053](0053-model-access-and-live-pictures.md) | An agent and its model are two choices, shown as live pictures |
 | [0054](0054-browser-tests.md) | Browser tests for the whole product |
 | [0055](0055-connections.md) | Connections: set up once, shared, with people who take care |
+| [0056](0056-databases.md) | SQL Server, MySQL and MariaDB besides PostgreSQL and SQLite |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

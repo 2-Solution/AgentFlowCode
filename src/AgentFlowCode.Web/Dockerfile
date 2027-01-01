@@ -10,6 +10,8 @@ COPY src/AgentFlowCode.Application/AgentFlowCode.Application.csproj src/AgentFlo
 COPY src/AgentFlowCode.Infrastructure/AgentFlowCode.Infrastructure.csproj src/AgentFlowCode.Infrastructure/
 COPY src/AgentFlowCode.Migrations.Sqlite/AgentFlowCode.Migrations.Sqlite.csproj src/AgentFlowCode.Migrations.Sqlite/
 COPY src/AgentFlowCode.Migrations.Npgsql/AgentFlowCode.Migrations.Npgsql.csproj src/AgentFlowCode.Migrations.Npgsql/
+COPY src/AgentFlowCode.Migrations.SqlServer/AgentFlowCode.Migrations.SqlServer.csproj src/AgentFlowCode.Migrations.SqlServer/
+COPY src/AgentFlowCode.Migrations.MySql/AgentFlowCode.Migrations.MySql.csproj src/AgentFlowCode.Migrations.MySql/
 COPY src/AgentFlowCode.Api/AgentFlowCode.Api.csproj src/AgentFlowCode.Api/
 COPY src/AgentFlowCode.Web/AgentFlowCode.Web.csproj src/AgentFlowCode.Web/
 RUN dotnet restore src/AgentFlowCode.Web/AgentFlowCode.Web.csproj
