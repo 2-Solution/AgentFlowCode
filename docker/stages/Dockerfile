@@ -14,12 +14,15 @@ COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
 COPY --from=kubectl /bin/kubectl /usr/local/bin/kubectl
 COPY docker/stages/ssh /usr/local/bin/ssh
+# An empty volume takes owner and mode from the container that starts first, so
+# all three images agree on them.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends openssh-client git make \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*' \
     && chmod 755 /usr/local/bin/ssh \
     && mkdir -p /work/trees /work/repos /work/stages /state \
+    && chown app:1700 /work/trees && chmod 2711 /work/trees && chown app:app /work/repos && chmod 711 /work/repos \
     && chown app:app /work/stages /state && chmod 750 /work/stages && chmod 700 /state
 COPY --from=build /app/publish /app
 WORKDIR /app

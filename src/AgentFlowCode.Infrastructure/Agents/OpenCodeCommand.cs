@@ -52,6 +52,14 @@ internal static class OpenCodeCommand
     public static string? PluginIn(string worktree)
     {
         var inner = Path.Combine(worktree, ".opencode");
+
+        // Throws when we may not look: "not found" has to mean that nothing is there.
+        _ = Directory.GetFileSystemEntries(worktree);
+        if (Path.Exists(inner))
+        {
+            _ = Directory.GetFileSystemEntries(inner);
+        }
+
         return new[] { "plugin", "plugins" }.Select(d => Path.Combine(inner, d)).FirstOrDefault(Path.Exists)
             ?? new[] { worktree, inner }.SelectMany(d => new[] { "opencode.json", "opencode.jsonc" }.Select(f => Path.Combine(d, f)))
                 .FirstOrDefault(f => File.Exists(f) && NamesPlugins(f));

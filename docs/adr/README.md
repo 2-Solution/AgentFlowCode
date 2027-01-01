@@ -54,6 +54,7 @@ gets one; cross-reference them instead of repeating.
 | [0047](0047-review-and-notify.md) | Waiting for a review by a person, and notifications (issue #39) |
 | [0048](0048-work-packages.md) | One implementer per work package, at the same time (issue #39) |
 | [0049](0049-gemini-and-opencode.md) | Gemini CLI and OpenCode as coding agents |
+| [0050](0050-run-isolation.md) | An agent sees only the worktree of its task (issue #29) |
 | [0051](0051-page-pictures.md) | One picture per page: the start as a talk, the resources as things |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`

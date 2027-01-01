@@ -44,6 +44,9 @@ public sealed class CodingAgentOptions
     /// <summary>Answers "status" with a line "name: signed in" per agent.</summary>
     public string LoginProgram { get; set; } = "/usr/local/bin/agent-login";
 
+    /// <summary>Without bubblewrap: starts a program so that it cannot signal those of other runs (ADR 0050).</summary>
+    public string ConfineProgram { get; set; } = "/usr/local/bin/confine";
+
     public int StepTimeoutMinutes { get; set; } = 60;
 
     /// <summary>Program per harness; a harness without an entry is not available.</summary>
