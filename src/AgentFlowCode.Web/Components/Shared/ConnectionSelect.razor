@@ -7,7 +7,7 @@
     <option value="@Guid.Empty">@Nothing</option>
     @foreach (var connection in Fitting) { <option value="@connection.Id">@connection.Name@(connection.ForAllProjects ? "" : connection.Projects.Count == 1 ? " (this project)" : " (shared)")</option> }
 </select>
-<div class="hint">@(_all is not null && !Fitting.Any() ? $"No connection to {PanelForm.KindName(Kind)} for this project yet. " : "")<a href="resources?add=@Kind">Add one</a> with its address and token.</div>
+<div class="hint">@(_all is not null && !Fitting.Any() ? $"No connection to {PanelForm.KindName(Kind)} for this project yet. " : "")<a href="resources?add=@Kind">Add one</a> @(Kind.Equals("webhook", StringComparison.OrdinalIgnoreCase) ? "with its token." : "with its address and token.")</div>
 
 @code {
     private IReadOnlyList<ConnectionDto>? _all;

@@ -9,6 +9,18 @@ public enum ConnectionKind
     Ssh,
     Docker,
     Kubernetes,
+    Bitbucket,
+
+    /// <summary>Gitea or Forgejo.</summary>
+    Gitea,
+    Linear,
+    YouTrack,
+    OpenProject,
+    Redmine,
+    ServiceNow,
+
+    /// <summary>Any system that sends its tickets here (ADR 0057).</summary>
+    Webhook,
 }
 
 /// <summary>
@@ -40,6 +52,10 @@ public sealed class Connection
 
     public bool IsServer => Kind is ConnectionKind.Ssh or ConnectionKind.Docker or ConnectionKind.Kubernetes;
 
+    /// <summary>There is no public service of this kind, only servers of their own.</summary>
+    public bool NeedsAddress => Kind is ConnectionKind.Jira or ConnectionKind.Gitea or ConnectionKind.YouTrack
+        or ConnectionKind.OpenProject or ConnectionKind.Redmine or ConnectionKind.ServiceNow;
+
     public bool IsFor(Guid projectId) => this.ForAllProjects || this.ProjectIds.Contains(projectId);
 
     /// <summary>The host a credential of this connection may be sent to.</summary>
@@ -48,6 +64,8 @@ public sealed class Connection
         ConnectionKind.GitHub => "github.com",
         ConnectionKind.GitLab => "gitlab.com",
         ConnectionKind.AzureDevOps => "dev.azure.com",
+        ConnectionKind.Bitbucket => "bitbucket.org",
+        ConnectionKind.Linear => "linear.app",
         _ => null,
     };
 

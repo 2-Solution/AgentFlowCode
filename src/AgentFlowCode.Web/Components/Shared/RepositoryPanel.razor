@@ -7,7 +7,7 @@
     <input id="repo-name" class="af-input" @bind="_name" />
     <label class="af-label" for="repo-type">Source</label>
     <select id="repo-type" class="af-input" @bind="_source" @bind:after="ChangeSourceAsync">
-        @foreach (var source in new[] { "localGit", "github", "gitlab", "azureDevOps" }) { <option value="@source">@KindName(source)</option> }
+        @foreach (var source in new[] { "localGit", "github", "gitlab", "azureDevOps", "bitbucket", "gitea" }) { <option value="@source">@KindName(source)</option> }
     </select>
     @if (_source == "localGit")
     {

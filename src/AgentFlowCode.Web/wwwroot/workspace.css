@@ -197,6 +197,8 @@ html:has(.talk) .af-dock { display: none; }
 .wire-list .is-offered .wire-state { color: var(--status-completed); } .wire-list .is-missing { color: var(--text-muted); } .wire-list .is-missing .harness-logo { filter: grayscale(1); opacity: .4; } .wire-who { display: inline-flex; gap: 4px; }
 .ways { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; } .ways legend { margin-bottom: 8px; font-weight: 600; }
 .way { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-raised); cursor: pointer; } .way .hint { grid-column: 2; } .way.is-on { box-shadow: 0 0 0 2px var(--accent-text); }
+.picks-head { margin: 14px 0 8px; color: var(--text-muted); font-size: 13px; font-weight: 500; } .inbox-address { display: block; overflow-wrap: anywhere; }
+.side .picks { gap: 6px; } .ops .side .pick, .side .pick { flex-direction: row; align-items: center; justify-content: flex-start; padding: 6px 8px; border-radius: 10px; }
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pick { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; border: 0; border-radius: 16px; background: var(--surface-raised); color: var(--text); font: inherit; text-align: left; cursor: pointer; } .pick:hover { box-shadow: 0 0 0 2px var(--accent-text); }
 .copy { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--surface-raised); } .copy pre { flex: 1; min-width: 0; margin: 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

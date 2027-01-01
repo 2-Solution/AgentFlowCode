@@ -90,4 +90,30 @@ public sealed class ResourceTests(RunningApp app) : BrowserTest(app)
         await page.SelectOptionAsync("#repo-type", "gitlab");
         await Expect(page.Locator("#repo-connection")).ToContainTextAsync(name);
     });
+    /// <summary>A system without a connector: connect it, give it a backlog, and learn where it sends its tickets (ADR 0057).</summary>
+    [Fact]
+    public Task AnotherSystem_GetsABacklog_ThatSaysWhereToSend() => this.InBrowserAsync(async page =>
+    {
+        var (project, _, _) = await this.App.ProjectAsync();
+        var (desk, backlog) = (RunningApp.Unique("Desk"), RunningApp.Unique("Desk tickets"));
+        await OpenAsync(page, "/resources?add=Webhook");
+        var side = page.Locator(".side");
+        await Expect(side.Locator("h2")).ToHaveTextAsync("Connect Other system");
+        await page.FillAsync("#connection-name", desk);
+        await page.FillAsync("#connection-token", "very-secret");
+        await side.GetByRole(AriaRole.Radio, new() { Name = "All projects, also later ones" }).CheckAsync();
+        await side.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
+        await Expect(side).ToHaveCountAsync(0);
+
+        await OpenAsync(page, $"/projects/{project}");
+        await page.GetByRole(AriaRole.Button, new() { Name = "New backlog" }).ClickAsync();
+        await page.FillAsync("#backlog-name", backlog);
+        await page.SelectOptionAsync("#backlog-type", "webhook");
+        await page.SelectOptionAsync("#backlog-connection", new SelectOptionValue { Label = desk });
+        await side.GetByRole(AriaRole.Button, new() { Name = "Add backlog" }).ClickAsync();
+        await Expect(side).ToHaveCountAsync(0);
+
+        await page.Locator("tr").Filter(new() { HasText = backlog }).GetByRole(AriaRole.Button, new() { Name = "Edit" }).ClickAsync();
+        await Expect(page.Locator("#backlog-inbox")).ToContainTextAsync($"/api/projects/{project}/backlogs/");
+    });
 }

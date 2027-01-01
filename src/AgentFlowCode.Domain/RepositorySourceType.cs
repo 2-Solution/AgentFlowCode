@@ -12,4 +12,10 @@ public enum RepositorySourceType
 
     /// <summary>An Azure DevOps (Services or Server) Git repository (ADR 0019).</summary>
     AzureDevOps,
+
+    /// <summary>Bitbucket Cloud or Data Center.</summary>
+    Bitbucket,
+
+    /// <summary>Gitea or Forgejo.</summary>
+    Gitea,
 }

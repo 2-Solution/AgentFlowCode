@@ -469,7 +469,7 @@ public sealed partial class ProjectsController(
         if (backlog.SourceType != BacklogSourceType.Local)
         {
             return this.Conflict(new ValidationProblemDto(
-                ["Items can only be created in local backlogs; remote sources are not connected yet."]));
+                ["Items can only be created in local backlogs; the others get them from their tracker."]));
         }
 
         if (string.IsNullOrWhiteSpace(request.Title))
@@ -885,12 +885,12 @@ public sealed partial class ProjectsController(
             if (request.SourceType.Equals("localGit", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(request.TokenEnvVar))
             {
-                errors.Add("A token environment variable only applies to github/gitlab/azureDevOps repositories.");
+                errors.Add("A token environment variable only applies to repositories at a code host.");
             }
         }
         else
         {
-            errors.Add($"Repository source type '{request.SourceType}' is not one of: localGit, github, gitlab, azureDevOps.");
+            errors.Add($"Repository source type '{request.SourceType}' is not one of: {string.Join(", ", Enum.GetNames<RepositorySourceType>())}.");
         }
     }
 
@@ -903,7 +903,7 @@ public sealed partial class ProjectsController(
 
         if (!TryParseBacklogSourceType(request.SourceType, out var sourceType))
         {
-            errors.Add($"Backlog source type '{request.SourceType}' is not one of: jira, github, gitlab, local, azureDevOps.");
+            errors.Add($"Backlog source type '{request.SourceType}' is not one of: {string.Join(", ", Enum.GetNames<BacklogSourceType>())}.");
             return;
         }
 
@@ -956,8 +956,24 @@ public sealed partial class ProjectsController(
             errors.Add("A Jira backlog needs the key of the project, such as 'SHOP'.");
         }
 
+        var key = request.ProjectKey?.Trim() ?? string.Empty;
+        var wrong = sourceType switch
+        {
+            BacklogSourceType.Gitea when !GithubRepositoryRegex().IsMatch(key) => "A Gitea or Forgejo backlog needs a project key in the form 'owner/repository'.",
+            BacklogSourceType.Linear when !WordRegex().IsMatch(key) => "A Linear backlog needs the key of the team, such as 'ENG'.",
+            BacklogSourceType.YouTrack when !WordRegex().IsMatch(key) => "A YouTrack backlog needs the id of the project, such as 'SHOP'.",
+            BacklogSourceType.OpenProject or BacklogSourceType.Redmine when !WordRegex().IsMatch(key) => "The backlog needs the identifier of the project, as in its address, such as 'web-shop'.",
+            BacklogSourceType.ServiceNow when !ServiceNowKeyRegex().IsMatch(key) => "A ServiceNow backlog needs a table, such as 'incident', or a table and a group, such as 'incident/Web team'.",
+            BacklogSourceType.Webhook when string.IsNullOrWhiteSpace(request.TokenEnvVar) => "Choose the connection of the system that sends the tickets; its token lets them in.",
+            _ => null,
+        };
+        if (wrong is not null)
+        {
+            errors.Add(wrong);
+        }
+
         if (sourceType != BacklogSourceType.Local && (string.IsNullOrWhiteSpace(request.BaseUrl)
-            ? sourceType == BacklogSourceType.Jira
+            ? Enum.TryParse<ConnectionKind>(sourceType.ToString(), out var kind) && new Connection { Kind = kind }.NeedsAddress
             : !Uri.TryCreate(request.BaseUrl.Trim(), UriKind.Absolute, out var server) || server.Scheme is not ("http" or "https")))
         {
             errors.Add($"Backlog source '{request.SourceType}' requires a connection URL.");
@@ -966,6 +982,12 @@ public sealed partial class ProjectsController(
 
     [GeneratedRegex(@"^[^\s/]+(/[^\s/]+)+$")]
     private static partial Regex GitLabProjectRegex();
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_.-]*$")]
+    private static partial Regex WordRegex();
+
+    [GeneratedRegex(@"^[a-z][a-z0-9_]*(/[^/^]+)?$")]
+    private static partial Regex ServiceNowKeyRegex();
 
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]+$")]
     private static partial Regex JiraProjectRegex();
@@ -1020,7 +1042,7 @@ public sealed partial class ProjectsController(
     private static bool TryParseRepositorySourceType(string? text, out RepositorySourceType value)
     {
         value = default;
-        return text is not null && Enum.TryParse(text.Replace("-", ""), ignoreCase: true, out value);
+        return text is not null && Enum.TryParse(text.Replace("-", ""), ignoreCase: true, out value) && Enum.IsDefined(value);
     }
 
     private static BacklogSourceType ParseBacklogSourceType(string text) =>
@@ -1029,7 +1051,7 @@ public sealed partial class ProjectsController(
     private static bool TryParseBacklogSourceType(string? text, out BacklogSourceType value)
     {
         value = default;
-        return text is not null && Enum.TryParse(text.Replace("-", ""), ignoreCase: true, out value);
+        return text is not null && Enum.TryParse(text.Replace("-", ""), ignoreCase: true, out value) && Enum.IsDefined(value);
     }
 
     private static string? NullIfEmpty(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();

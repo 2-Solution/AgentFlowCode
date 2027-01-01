@@ -9,11 +9,11 @@ using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Domain;
 
 /// <summary>
-/// Changes tickets at GitHub, GitLab, Jira and Azure DevOps (ADR 0045). The
+/// Changes tickets at their trackers (ADR 0045, 0057). The
 /// token comes from the environment variable the backlog names and goes to the
 /// address of that backlog only.
 /// </summary>
-public sealed class Trackers(IHttpClientFactory httpClients) : ITrackers
+public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
 {
     public ITracker For(ProjectBacklog backlog)
     {
@@ -26,7 +26,7 @@ public sealed class Trackers(IHttpClientFactory httpClients) : ITrackers
             BacklogSourceType.GitLab => new GitLab(http, (GitLabBacklogSource.ProjectUrl(backlog) ?? throw NotSetUp()) + "/issues", token),
             BacklogSourceType.Jira => new Jira(http, (backlog.BaseUrl ?? throw NotSetUp()).Trim().TrimEnd('/') + "/rest", token),
             BacklogSourceType.AzureDevOps => new AzureDevOps(http, (AzureDevOpsBacklogSource.ProjectUrl(backlog) ?? throw NotSetUp()) + "_apis/wit", token),
-            _ => throw new InvalidOperationException("A local backlog has no tracker."),
+            _ => More(http, backlog, token),
         };
     }
 
@@ -34,7 +34,7 @@ public sealed class Trackers(IHttpClientFactory httpClients) : ITrackers
 
     private abstract class Client(HttpClient http, Action<HttpRequestHeaders> authorize)
     {
-        protected async Task<JsonNode> SendAsync(HttpMethod method, string url, object? content, CancellationToken cancellationToken, string? type = null)
+        protected async Task<JsonNode> SendAsync(HttpMethod method, string url, object? content, CancellationToken cancellationToken, string? type = null, bool readsAnswer = true)
         {
             using var request = new HttpRequestMessage(method, url)
             {
@@ -52,7 +52,7 @@ public sealed class Trackers(IHttpClientFactory httpClients) : ITrackers
 
             try
             {
-                return text.Length == 0 ? new JsonObject() : JsonNode.Parse(text) ?? new JsonObject();
+                return text.Length == 0 || !readsAnswer ? new JsonObject() : JsonNode.Parse(text) ?? new JsonObject();
             }
             catch (System.Text.Json.JsonException)
             {

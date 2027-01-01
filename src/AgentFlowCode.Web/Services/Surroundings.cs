@@ -115,7 +115,7 @@ public static class Surroundings
     public static NodeKind KindOf(string connectionKind) => connectionKind switch
     {
         "Ssh" or "Docker" or "Kubernetes" => NodeKind.Stage,
-        "Jira" => NodeKind.Tracker,
+        "Jira" or "Linear" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" or "Webhook" => NodeKind.Tracker,
         _ => NodeKind.CodeHost,
     };
 
@@ -181,6 +181,9 @@ public static class Surroundings
         {
             "GitHub" => "github.com",
             "GitLab" => "gitlab.com",
+            "Bitbucket" => "bitbucket.org",
+            "Linear" => "linear.app",
+            "Webhook" => "sends to us",
             _ => "dev.azure.com",
         },
     };

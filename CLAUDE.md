@@ -21,7 +21,8 @@ the principles of the UI, `docs/OPERATIONS.md` before a deploy and
   - `dotnet test --project tests/AgentFlowCode.E2ETests` — API, web and a
     browser together (Playwright)
   - Which level a case belongs to and what makes a good one: skill `test`
-- All tests at once: `tools/test.sh`
+- All tests at once: `tools/test.sh`; after a change of a tracker or code host also
+  `tools/test-trackers.sh` (real servers, needs Docker)
 - Warning scan: `tools/warnings.sh` (informational, never fails on
   findings; see ADR 0010)
 - Run: `dotnet run --project src/AgentFlowCode.Api` (http://localhost:5000)

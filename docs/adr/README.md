@@ -61,6 +61,7 @@ gets one; cross-reference them instead of repeating.
 | [0054](0054-browser-tests.md) | Browser tests for the whole product |
 | [0055](0055-connections.md) | Connections: set up once, shared, with people who take care |
 | [0056](0056-databases.md) | SQL Server, MySQL and MariaDB besides PostgreSQL and SQLite |
+| [0057](0057-more-trackers-and-code-hosts.md) | More trackers and code hosts, and an inbox for all others |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

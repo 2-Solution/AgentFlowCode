@@ -1,21 +1,38 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 @inherits PanelForm
+@inject IConfiguration Configuration
+@inject NavigationManager Navigation
 @* A backlog of a project, on its page and among the resources. *@
 <SidePanel Title="@(Backlog is null ? "New backlog" : $"Edit {Backlog.Name}")" OnClose="OnClose">
     <label class="af-label" for="backlog-name">Name</label>
     <input id="backlog-name" class="af-input" @bind="_name" />
     <label class="af-label" for="backlog-type">Source</label>
     <select id="backlog-type" class="af-input" @bind="_source" @bind:after="() => _connection = Guid.Empty">
-        @foreach (var source in new[] { "local", "jira", "github", "gitlab", "azureDevOps" }) { <option value="@source">@KindName(source)</option> }
+        @foreach (var source in Sources) { <option value="@source">@KindName(source)</option> }
     </select>
     @if (_source != "local")
     {
-        <ConnectionSelect Id="backlog-connection" ProjectId="ProjectId" Kind="@_source" Nothing="@(_source == "jira" ? "Choose one" : "None, public access")" @bind-Value="_connection" @key="_source" />
-        <label class="af-label" for="backlog-key">Project key</label>
-        <input id="backlog-key" class="af-input mono" @bind="_key" placeholder="@KeyForm" />
-        <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> Write plan, state and comments into the tracker</label>
-        <div class="hint">Needs a token that may write. Only the system writes, never an agent.</div>
+        <ConnectionSelect Id="backlog-connection" ProjectId="ProjectId" Kind="@_source" Nothing="@(_source is "github" or "gitlab" or "azureDevOps" ? "None, public access" : "Choose one")" @bind-Value="_connection" @key="_source" />
+        @if (_source == "webhook")
+        {
+            <div class="af-label">Where the system sends its tickets</div>
+            @if (Backlog is null) { <div class="hint">You see the address here once the backlog is saved.</div> }
+            else
+            {
+                <code class="inbox-address" id="backlog-inbox">POST @ApiAddress/api/projects/@ProjectId/backlogs/@Backlog.Id/inbox</code>
+                <div class="hint">With the header <code>Authorization: Bearer</code> and the token of the connection, and a body such as
+                    <code>{"id": "T-1", "title": "...", "description": "...", "state": "open"}</code>. The same id changes the same ticket.</div>
+            }
+            <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> Report plan, state and comments back to the address of the connection</label>
+        }
+        else
+        {
+            <label class="af-label" for="backlog-key">@KeyName</label>
+            <input id="backlog-key" class="af-input mono" @bind="_key" placeholder="@KeyForm" />
+            <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> Write plan, state and comments into the tracker</label>
+            <div class="hint">Needs a token that may write. Only the system writes, never an agent.@(_source is "openProject" or "redmine" or "serviceNow" ? " It has no labels, so waves stay here." : "")</div>
+        }
     }
     <label class="af-label" for="backlog-default-workflow">Default workflow</label>
     <select id="backlog-default-workflow" class="af-input" @bind="_workflow">
@@ -52,11 +69,23 @@
 
     [Parameter] public IReadOnlyList<WorkflowSummaryDto> Workflows { get; set; } = [];
 
+    private static readonly string[] Sources =
+        ["local", "github", "gitlab", "azureDevOps", "gitea", "jira", "linear", "youTrack", "openProject", "redmine", "serviceNow", "webhook"];
+
+    private string ApiAddress => Configuration["Api:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : $"http://{new Uri(Navigation.BaseUri).Host}:5100";
+
+    private string KeyName => _source switch { "linear" => "Key of the team", "serviceNow" => "Table", "openProject" or "redmine" => "Identifier of the project", _ => "Project key" };
+
     private string KeyForm => _source switch
     {
         "jira" => "SHOP",
         "github" => "owner/repository",
         "gitlab" => "group/project",
+        "gitea" => "owner/repository",
+        "linear" => "ENG",
+        "youTrack" => "SHOP",
+        "openProject" or "redmine" => "web-shop",
+        "serviceNow" => "incident, or incident/Web team",
         _ => "organization/project, on an own server project",
     };
 
@@ -73,7 +102,7 @@
     {
         var remote = _source != "local";
         // An empty id clears the workflow of an existing backlog; null would keep it.
-        var request = new SaveBacklogRequest(_name, _source, null, remote ? Text(_key) : null, null, _linked,
+        var request = new SaveBacklogRequest(_name, _source, null, remote && _source != "webhook" ? Text(_key) : null, null, _linked,
             _workflow == Guid.Empty && Backlog is null ? null : _workflow, _writes && remote, remote && _connection != Guid.Empty ? _connection : null);
         if (Backlog is null)
         {

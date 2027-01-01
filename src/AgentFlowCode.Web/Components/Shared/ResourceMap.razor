@@ -88,10 +88,14 @@ else
                 @if (_mayConnect)
                 {
                     <h3>To share between projects</h3>
+                    @foreach (var group in Kinds.GroupBy(Surroundings.KindOf))
+                    {
+                    <h4 class="picks-head">@(group.Key switch { NodeKind.CodeHost => "Code", NodeKind.Tracker => "Tickets", _ => "Servers and models" })</h4>
                     <div class="picks">
-                        @foreach (var kind in Kinds) { <button type="button" class="pick" @key="kind" @onclick="() => OpenForm(new ConnectionForm(kind))"><span class="net-mark is-@Surroundings.KindOf(kind).ToString().ToLowerInvariant()"><NetIcon Kind="Surroundings.KindOf(kind)" /></span>@PanelForm.KindName(kind)</button> }
-                        <button type="button" class="pick" @onclick="() => OpenForm(new ModelForm(null))"><span class="net-mark is-model"><NetIcon Kind="NodeKind.Model" /></span>Model endpoint</button>
+                        @foreach (var kind in group) { <button type="button" class="pick" @key="kind" @onclick="() => OpenForm(new ConnectionForm(kind))"><span class="net-mark is-@Surroundings.KindOf(kind).ToString().ToLowerInvariant()"><NetIcon Kind="Surroundings.KindOf(kind)" /></span>@PanelForm.KindName(kind)</button> }
+                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new ModelForm(null))"><span class="net-mark is-model"><NetIcon Kind="NodeKind.Model" /></span>Model endpoint</button> }
                     </div>
+                    }
                     <p class="hint">You choose whether all, some or just one project may use it.</p>
                 }
                 else
@@ -165,7 +169,7 @@ else
 
     private readonly Dictionary<string, int> _tops = [];
     private const string AddKey = "add";
-    private static readonly string[] Kinds = ["GitHub", "GitLab", "AzureDevOps", "Jira", "Ssh", "Docker", "Kubernetes"];
+    private static readonly string[] Kinds = ["GitHub", "GitLab", "AzureDevOps", "Bitbucket", "Gitea", "Jira", "Linear", "YouTrack", "OpenProject", "Redmine", "ServiceNow", "Webhook", "Ssh", "Docker", "Kubernetes"];
 
     /// <summary>A form at the side; a null part makes a new one.</summary>
     private sealed record RepositoryForm(ProjectDetailDto Project, ProjectRepositoryDto? Repository);

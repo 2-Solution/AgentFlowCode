@@ -103,7 +103,8 @@
         "Ssh" => "Server",
         "Docker" => "Docker host",
         "Kubernetes" => "Context, or context/namespace",
-        "Jira" => "URL",
+        "Jira" or "Gitea" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" => "URL",
+        "Webhook" => "URL to report changes to (empty: none)",
         _ => "URL (empty: the public service)",
     };
 
@@ -113,6 +114,14 @@
         "GitLab" => "https://gitlab.com",
         "AzureDevOps" => "https://devops.example.com/collection",
         "Jira" => "https://example.atlassian.net",
+        "Bitbucket" => "https://bitbucket.org",
+        "Gitea" => "https://git.example.com",
+        "Linear" => "https://linear.app",
+        "YouTrack" => "https://example.youtrack.cloud",
+        "OpenProject" => "https://projects.example.com",
+        "Redmine" => "https://redmine.example.com",
+        "ServiceNow" => "https://example.service-now.com",
+        "Webhook" => "https://tickets.example.com/hook",
         "Ssh" => "deploy@server",
         "Docker" => "ssh://deploy@server",
         _ => "cluster/namespace",
@@ -123,6 +132,13 @@
         "GitHub" => "A fine-grained token with Contents, Issues and Pull requests.",
         "GitLab" => "A token with the scope api.",
         "AzureDevOps" => "A personal access token with Code and Work Items.",
+        "Bitbucket" => "Cloud: an API token for repositories, pull requests and pipelines. Own server: an HTTP access token.",
+        "Gitea" => "An access token that may write issues and repositories.",
+        "Linear" => "A personal API key that may read and write.",
+        "YouTrack" => "A permanent token with the scope YouTrack.",
+        "OpenProject" or "Redmine" => "The API key from the page My account.",
+        "ServiceNow" => "An API key, or user:password of an account for this purpose.",
+        "Webhook" => "Think up a long one and enter it in both systems.",
         _ => "Cloud: mail:token. Own server: a personal access token.",
     };
 

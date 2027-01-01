@@ -71,6 +71,54 @@ public sealed class ConnectionsApiTests : IDisposable
         (await this.PostAsync($"/api/projects/{blog}/repositories", good)).ShouldBe(HttpStatusCode.Created);
     }
 
+    /// <summary>A system without a connector sends its tickets (ADR 0057).</summary>
+    [Fact]
+    public async Task AnotherSystem_SendsItsTickets_WithTheTokenOfTheConnection()
+    {
+        var shop = await this.ProjectAsync("Shop");
+        (await this.PostAsync("/api/connections", new SaveConnectionRequest("Desk", "Webhook", null, "none", null, null, true, null))).ShouldBe(HttpStatusCode.BadRequest); // Anybody could send.
+        var id = await this.ConnectAsync(new("Desk", "Webhook", null, "token", null, "desk-secret", true, null));
+        (await this.PostAsync($"/api/projects/{shop}/backlogs", new SaveBacklogRequest("Desk", "webhook", null, null, null, null))).ShouldBe(HttpStatusCode.BadRequest);
+        var backlog = await this.ReadAsync<ProjectBacklogDto>(this.admin.PostAsJsonAsync(
+            $"/api/projects/{shop}/backlogs", new SaveBacklogRequest("Desk", "webhook", null, null, null, null, ConnectionId: id), this.token));
+        var other = await this.ReadAsync<ProjectBacklogDto>(this.admin.PostAsJsonAsync($"/api/projects/{shop}/backlogs", new SaveBacklogRequest("Own", "local", null, null, null, null), this.token));
+
+        using var sender = this.factory.Server.CreateClient(); // Nobody is signed in.
+        async Task<HttpResponseMessage> SendAsync(InboxTicket ticket, string? secret = "desk-secret", Guid? to = null)
+        {
+            sender.DefaultRequestHeaders.Authorization = secret is null ? null : new AuthenticationHeaderValue("Bearer", secret);
+            return await sender.PostAsJsonAsync($"/api/projects/{shop}/backlogs/{to ?? backlog.Id}/inbox", ticket, this.token);
+        }
+
+        foreach (var (secret, to) in new (string?, Guid?)[] { (null, null), ("wrong", null), ("desk-secret", other.Id), ("desk-secret", Guid.NewGuid()) })
+        {
+            (await SendAsync(new("T-1", "a"), secret, to)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        (await SendAsync(new("T-1"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest); // New, and without a title.
+        (await SendAsync(new("T-1", "a", State: "7"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await this.ReadAsync<InboxAnswer>(SendAsync(new("T-1", "Slow page", "text", "Bug", ["ui"])))).IsNew.ShouldBeTrue();
+        (await this.ReadAsync<InboxAnswer>(SendAsync(new("T-1", State: "inProgress")))).IsNew.ShouldBeFalse();
+
+        var item = (await this.admin.GetFromJsonAsync<BacklogItemsResponse>($"/api/projects/{shop}/backlogs/{backlog.Id}/items", this.token))!.Items.ShouldHaveSingleItem();
+        (item.ExternalId, item.Title, item.Description, item.ItemTypeName, item.State).ShouldBe(("T-1", "Slow page", "text", "Bug", "InProgress")); // What was not said stayed.
+    }
+
+    [Theory]
+    [InlineData("Gitea", "gitea", "owner/repo", "repo")]
+    [InlineData("YouTrack", "youTrack", "SHOP", "SHOP} or {X")]
+    [InlineData("OpenProject", "openProject", "web-shop", "a/b")]
+    [InlineData("Redmine", "redmine", "web-shop", "")]
+    [InlineData("ServiceNow", "serviceNow", "incident/Web team", "incident/a^ORb")]
+    public async Task OwnServers_NeedAnAddress_AndAKeyThatFits(string kind, string source, string key, string wrong)
+    {
+        var shop = await this.ProjectAsync("Shop");
+        (await this.PostAsync("/api/connections", new SaveConnectionRequest("T", kind, null, "token", null, "x", true, null))).ShouldBe(HttpStatusCode.BadRequest);
+        var id = await this.ConnectAsync(new("T", kind, "https://t.example.com", "token", null, "x", true, null));
+        (await this.PostAsync($"/api/projects/{shop}/backlogs", new SaveBacklogRequest("b", source, null, wrong, null, null, ConnectionId: id))).ShouldBe(HttpStatusCode.BadRequest);
+        (await this.PostAsync($"/api/projects/{shop}/backlogs", new SaveBacklogRequest("b", source, null, key, null, null, ConnectionId: id))).ShouldBe(HttpStatusCode.Created);
+    }
+
     [Fact]
     public async Task SeveralPeople_ShareADuty_AndItGivesJustThatRight()
     {

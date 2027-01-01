@@ -55,6 +55,7 @@ public sealed partial class RepoWorkflowScanner(IRepoFileAccess files)
         this.ScanGithubWorkflows(repoRelativePath, proposals, report);
         this.ScanAzurePipelines(repoRelativePath, proposals, report);
         this.ScanGitlabCi(repoRelativePath, proposals, report);
+        this.ScanBitbucketPipelines(repoRelativePath, proposals, report);
         this.ScanJenkinsfile(repoRelativePath, report);
         this.ScanAzureDevOpsDirectory(repoRelativePath, report);
         this.ScanWeakSignals(repoRelativePath, proposals, report);
@@ -145,12 +146,8 @@ public sealed partial class RepoWorkflowScanner(IRepoFileAccess files)
     private void ScanGithubWorkflows(
         string repo, List<ProposedAction> proposals, List<WorkflowDerivationReportEntry> report)
     {
-        var dir = $"{repo}/.github/workflows";
-        if (!files.DirectoryExists(dir))
-        {
-            return;
-        }
-
+        // Gitea and Forgejo run the same format, from their own directory.
+        foreach (var dir in new[] { ".github", ".gitea", ".forgejo" }.Select(d => $"{repo}/{d}/workflows").Where(files.DirectoryExists))
         foreach (var name in files.ListFiles(dir, "*.yml", allDirectories: false)
                      .Concat(files.ListFiles(dir, "*.yaml", allDirectories: false)))
         {
@@ -257,6 +254,33 @@ public sealed partial class RepoWorkflowScanner(IRepoFileAccess files)
             report.Add(new WorkflowDerivationReportEntry(
                 file, "pipeline-job", "strong", proposal.Id, proposal.Title,
                 $"GitLab CI job '{job}' proposes a pipeline stage (order as declared)."));
+        }
+    }
+
+    private void ScanBitbucketPipelines(
+        string repo, List<ProposedAction> proposals, List<WorkflowDerivationReportEntry> report)
+    {
+        var file = $"{repo}/bitbucket-pipelines.yml";
+        if (files.ReadTextFile(file) is not { } text)
+        {
+            return;
+        }
+
+        var names = BitbucketSteps(text);
+        if (names.Count == 0)
+        {
+            report.Add(new WorkflowDerivationReportEntry(
+                file, "pipeline-bitbucket", "strong", null, null,
+                "Bitbucket Pipelines definition recognized but no named steps found; nothing proposed."));
+        }
+
+        foreach (var name in names.Where(n => SanitizeId(n).Length > 0))
+        {
+            var proposal = new ProposedAction(SanitizeId(name), Humanize(name), SanitizeId(name));
+            proposals.Add(proposal);
+            report.Add(new WorkflowDerivationReportEntry(
+                file, "pipeline-job", "strong", proposal.Id, proposal.Title,
+                $"Bitbucket step '{name}' proposes a pipeline stage (order as declared)."));
         }
     }
 
@@ -493,6 +517,21 @@ public sealed partial class RepoWorkflowScanner(IRepoFileAccess files)
         }
 
         return names;
+    }
+
+    /// <summary>The names of all steps, whichever branch, stage or parallel block they stand in, each once.</summary>
+    private static List<string> BitbucketSteps(string yaml)
+    {
+        static IEnumerable<string> Steps(YamlNode node) => node switch
+        {
+            YamlMappingNode map => map.Children.SelectMany(c => KeyIs(c.Key, "step") && c.Value is YamlMappingNode step
+                ? step.Children.Where(s => KeyIs(s.Key, "name")).Select(s => (s.Value as YamlScalarNode)?.Value).OfType<string>()
+                : Steps(c.Value)),
+            YamlSequenceNode list => list.Children.SelectMany(Steps),
+            _ => [],
+        };
+        return TryLoadYaml(yaml, out var root) && root.Children.FirstOrDefault(c => KeyIs(c.Key, "pipelines")).Value is { } pipelines
+            ? [.. Steps(pipelines).Distinct(StringComparer.Ordinal)] : [];
     }
 
     private static bool TryLoadYaml(string yaml, out YamlMappingNode root)

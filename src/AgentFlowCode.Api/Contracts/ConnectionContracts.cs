@@ -41,3 +41,10 @@ public sealed record ResponsibilityDto(Guid ResourceId, string Duty, Guid UserId
 /// <param name="Administrators">Who acts where nobody is named.</param>
 public sealed record ResponsibilitiesResponse(
     IReadOnlyList<ResponsibilityDto> Responsibilities, IReadOnlyList<PersonDto> People, IReadOnlyList<Guid> Administrators, bool MayChange);
+
+/// <summary>A ticket another system sends (ADR 0057). What is missing stays as it is; a new one needs a title.</summary>
+/// <param name="Id">Its name in that system; the same id changes the same ticket.</param>
+/// <param name="State">open, inProgress, done or closed.</param>
+public sealed record InboxTicket(string? Id, string? Title = null, string? Description = null, string? Type = null, IReadOnlyList<string>? Labels = null, string? State = null);
+
+public sealed record InboxAnswer(string Id, bool IsNew, Guid? TaskId);

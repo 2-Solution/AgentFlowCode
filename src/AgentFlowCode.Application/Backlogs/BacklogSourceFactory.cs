@@ -19,14 +19,26 @@ public sealed class BacklogSourceFactory(
     private readonly AzureDevOpsBacklogSource azureDevOps = new(httpClientFactory);
     private readonly GitLabBacklogSource gitLab = new(httpClientFactory);
     private readonly JiraBacklogSource jira = new(httpClientFactory);
+    private readonly GiteaBacklogSource gitea = new(httpClientFactory);
+    private readonly LinearBacklogSource linear = new(httpClientFactory);
+    private readonly YouTrackBacklogSource youTrack = new(httpClientFactory);
+    private readonly OpenProjectBacklogSource openProject = new(httpClientFactory);
+    private readonly RedmineBacklogSource redmine = new(httpClientFactory);
+    private readonly ServiceNowBacklogSource serviceNow = new(httpClientFactory);
 
     public IBacklogSource Create(BacklogSourceType sourceType) => sourceType switch
     {
-        BacklogSourceType.Local => this.local,
+        BacklogSourceType.Local or BacklogSourceType.Webhook => this.local, // What was sent is kept here.
         BacklogSourceType.GitHub => this.github,
         BacklogSourceType.AzureDevOps => this.azureDevOps,
         BacklogSourceType.GitLab => this.gitLab,
         BacklogSourceType.Jira => this.jira,
+        BacklogSourceType.Gitea => this.gitea,
+        BacklogSourceType.Linear => this.linear,
+        BacklogSourceType.YouTrack => this.youTrack,
+        BacklogSourceType.OpenProject => this.openProject,
+        BacklogSourceType.Redmine => this.redmine,
+        BacklogSourceType.ServiceNow => this.serviceNow,
         _ => throw new ArgumentOutOfRangeException(nameof(sourceType), sourceType, null),
     };
 }

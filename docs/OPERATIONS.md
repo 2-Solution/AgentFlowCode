@@ -98,3 +98,16 @@ DATABASE_CONNECTION="Server=db.example.com;Database=agentflow;User Id=agentflow;
 The user has to be allowed to create tables; the database is created when it is missing and the
 user may do that. The service `postgres` still starts, but is not used. Data is not moved from
 one database to another.
+
+## Tickets from a system without a connector
+
+Add a connection "Other system" with a long token, then a backlog with that source; its form
+shows the address. The system, or a tool such as n8n, posts each ticket (ADR 0057):
+
+```sh
+curl -X POST http://server:5100/api/projects/PROJECT/backlogs/BACKLOG/inbox \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"id": "T-1", "title": "Slow page", "description": "...", "type": "Bug", "labels": ["ui"], "state": "open"}'
+```
+
+`state` is `open`, `inProgress`, `done` or `closed`. The same id changes the same ticket.

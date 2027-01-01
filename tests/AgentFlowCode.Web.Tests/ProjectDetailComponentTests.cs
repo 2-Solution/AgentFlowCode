@@ -27,6 +27,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
 
     private BunitContext ContextWith(BunitContext context)
     {
+        context.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         context.Services.AddSingleton(new ApiClient(
             new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
         return context;

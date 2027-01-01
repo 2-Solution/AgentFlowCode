@@ -1,6 +1,5 @@
 namespace AgentFlowCode.Api;
 
-using System.Net.Http.Headers;
 using AgentFlowCode.Application;
 using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Stores;
@@ -94,6 +93,11 @@ public sealed class Connections(
             return (null, "Its stages tell whether it answers.", null);
         }
 
+        if (connection.Kind == ConnectionKind.Webhook)
+        {
+            return (null, "It sends its tickets by itself; the last changes of its backlogs tell whether it does.", null);
+        }
+
         var token = Credentials.Read(connection.CredentialEnvVar);
         if (connection.CredentialEnvVar is { } reference && token is null)
         {
@@ -106,6 +110,13 @@ public sealed class Connections(
             ConnectionKind.GitHub => GithubBacklogSource.ApiBase(new ProjectBacklog { BaseUrl = connection.Address }) + (token is null ? "rate_limit" : "user"),
             ConnectionKind.GitLab => (server ?? "https://gitlab.com") + (token is null ? "/api/v4/projects?per_page=1" : "/api/v4/user"),
             ConnectionKind.Jira => server + (token is null ? "/rest/api/2/serverInfo" : "/rest/api/2/myself"),
+            ConnectionKind.Bitbucket => server is null || connection.Host == "bitbucket.org" ? "https://api.bitbucket.org/2.0/user" : server + "/rest/api/latest/projects?limit=1",
+            ConnectionKind.Gitea => server + "/api/v1/repos/search?limit=1",
+            ConnectionKind.Linear => (server ?? "https://api.linear.app") + "/graphql",
+            ConnectionKind.YouTrack => server + "/api/users/me?fields=login",
+            ConnectionKind.OpenProject => server + "/api/v3" + (token is null ? string.Empty : "/users/me"),
+            ConnectionKind.Redmine => server + (token is null ? "/projects.json?limit=1" : "/users/current.json"),
+            ConnectionKind.ServiceNow => server + "/api/now/table/sys_user?sysparm_limit=1&sysparm_fields=sys_id",
             _ => server is null || (connection.Host == "dev.azure.com" && new Uri(server).AbsolutePath == "/") ? null : server + "/_apis/projects?$top=1&api-version=6.0",
         };
         if (ask is null)
@@ -115,12 +126,17 @@ public sealed class Connections(
 
         using var request = new HttpRequestMessage(HttpMethod.Get, ask);
         request.Headers.Accept.ParseAdd("application/json");
-        request.Headers.Authorization = token is null ? null : connection.Kind switch
+        if (token is not null)
         {
-            ConnectionKind.Jira => JiraBacklogSource.Authorization(token),
-            ConnectionKind.AzureDevOps => new AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(":" + token))),
-            _ => new AuthenticationHeaderValue("Bearer", token),
-        };
+            // Bitbucket has no backlog, and takes the token like most do.
+            TrackerToken.Authorize(Enum.TryParse<BacklogSourceType>(connection.Kind.ToString(), out var type) ? type : BacklogSourceType.GitHub, request.Headers, token);
+        }
+
+        if (connection.Kind == ConnectionKind.Linear)
+        {
+            (request.Method, request.Content) = (HttpMethod.Post, JsonContent.Create(new { query = "{ viewer { id } }" }));
+        }
+
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         patience.CancelAfter(TimeSpan.FromSeconds(8));
         try
@@ -128,6 +144,10 @@ public sealed class Connections(
             using var response = await clients.CreateClient(TrackerToken.HttpClientName).SendAsync(request, patience.Token);
             return (int)response.StatusCode switch
             {
+                // It knows the token, which was not given the right to read the account.
+                403 when token is not null && connection.Kind == ConnectionKind.Bitbucket => (true, "answers, token accepted", null),
+                400 when connection.Kind == ConnectionKind.Linear => (false, "The token is refused; it may have expired.", Duty.Access),
+                301 or 307 or 308 => (false, $"It leads to another address: {response.Headers.Location?.GetLeftPart(UriPartial.Authority)}. Enter that one.", Duty.Access),
                 // Azure DevOps answers a wrong token with a sign-in page.
                 200 when response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true => (true, token is null ? "answers, without a token" : "answers, token accepted", null),
                 200 or 203 or 302 or 401 => (false, token is null ? "It wants a token." : "The token is refused; it may have expired.", Duty.Access),

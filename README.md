@@ -98,6 +98,7 @@ docker compose down       # stop (data stays in the postgres-data volume)
 
 ```sh
 tools/test.sh                                                # all four, side by side
+tools/test-trackers.sh                                       # the connectors on real Gitea, Forgejo, Redmine and OpenProject (Docker)
 tools/test-databases.sh                                      # the API tests on PostgreSQL, SQL Server, MySQL and MariaDB (Docker)
 dotnet test --project tests/AgentFlowCode.UnitTests          # parser, orchestration, architecture rules
 dotnet test --project tests/AgentFlowCode.IntegrationTests   # API end-to-end (TestHost + SQLite file)

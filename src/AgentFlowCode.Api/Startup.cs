@@ -155,7 +155,7 @@ public sealed class Startup(IConfiguration configuration)
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd("AgentFlowCode");
             client.Timeout = TimeSpan.FromSeconds(20);
-        });
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }); // A redirect would carry the token elsewhere.
 
         // Repo-derived workflow preview (ADR 0020): heuristic scanner, the
         // optional LLM refinement pass over the configured default inference

@@ -1,6 +1,8 @@
 namespace AgentFlowCode.Application.Backlogs;
 
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AgentFlowCode.Domain;
@@ -77,6 +79,27 @@ public static class TrackerToken
     public const string HttpClientName = "Trackers";
 
     public static string? Of(ProjectBacklog backlog) => Credentials.Read(backlog.TokenEnvVar);
+
+    /// <summary>The server of the backlog without a slash at the end.</summary>
+    public static string? Server(ProjectBacklog backlog) => string.IsNullOrWhiteSpace(backlog.BaseUrl) ? null : backlog.BaseUrl.Trim().TrimEnd('/');
+
+    /// <summary>Each tracker wants its token in another way (ADR 0045, 0057).</summary>
+    public static void Authorize(BacklogSourceType type, HttpRequestHeaders headers, string token)
+    {
+        static AuthenticationHeaderValue Basic(string pair) => new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(pair)));
+        switch (type)
+        {
+            case BacklogSourceType.GitLab: headers.Add("PRIVATE-TOKEN", token); break;
+            case BacklogSourceType.Redmine: headers.Add("X-Redmine-API-Key", token); break;
+            case BacklogSourceType.ServiceNow when !token.Contains(':'): headers.Add("x-sn-apikey", token); break;
+            case BacklogSourceType.ServiceNow: headers.Authorization = Basic(token); break;
+            case BacklogSourceType.OpenProject: headers.Authorization = Basic("apikey:" + token); break;
+            case BacklogSourceType.AzureDevOps: headers.Authorization = Basic(":" + token); break;
+            case BacklogSourceType.Jira: headers.Authorization = JiraBacklogSource.Authorization(token); break;
+            case BacklogSourceType.Linear when token.StartsWith("lin_api_", StringComparison.Ordinal): headers.TryAddWithoutValidation("Authorization", token); break;
+            default: headers.Authorization = new AuthenticationHeaderValue("Bearer", token); break;
+        }
+    }
 
     /// <summary>The answer, or null and why there is none.</summary>
     internal static async Task<(T? Value, string State)> ReadAsync<T>(

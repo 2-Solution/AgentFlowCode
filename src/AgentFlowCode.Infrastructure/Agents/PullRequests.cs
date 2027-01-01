@@ -5,6 +5,8 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Application.Stores;
+using AgentFlowCode.Domain;
 using Microsoft.Extensions.Options;
 
 /// <summary>Code hosts of pull requests (configuration section "PullRequests").</summary>
@@ -12,17 +14,17 @@ public sealed class PullRequestOptions
 {
     public const string SectionName = "PullRequests";
 
-    /// <summary>Own servers: host name to "github", "gitlab" or "azuredevops". The public ones are known.</summary>
+    /// <summary>Own servers without a connection: host name to "github", "gitlab", "azuredevops", "bitbucket" or "gitea". The public ones are known.</summary>
     public Dictionary<string, string> Hosts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
-/// Pull requests at GitHub, GitLab and Azure DevOps (ADR 0035). The host
+/// Pull requests at GitHub, GitLab, Azure DevOps, Bitbucket and Gitea (ADR 0035, 0057). The host
 /// follows from the remote "origin" of the repository, the token from the
 /// environment variable its settings name. The token goes to that host only,
 /// and never onto a command line.
 /// </summary>
-public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRequestOptions> options) : IPullRequests, IPipelines
+public sealed partial class PullRequests(IHttpClientFactory httpClients, IOptions<PullRequestOptions> options, IConnectionStore connections) : IPullRequests, IPipelines
 {
     public const string HttpClientName = "PullRequests";
 
@@ -58,13 +60,27 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
         // The configured address, not one rewritten by the user's git settings.
         var remote = (await CodingAgents.GitAsync(repository.Repository, cancellationToken, "config", "--local", "--get", "remote.origin.url")).Trim();
         var (name, path) = ParseRemote(remote)
-            ?? throw new InvalidOperationException("The remote 'origin' of the repository is not an https or ssh address of a code host.");
+            ?? throw NoCodeHost();
+
+        // An own server is known from its connection, with its exact address.
+        var server = (await connections.ListAsync(cancellationToken)).FirstOrDefault(c => c.Address is not null && string.Equals(c.Host, name.Split(':')[0], StringComparison.OrdinalIgnoreCase)
+            && c.Kind is ConnectionKind.GitHub or ConnectionKind.GitLab or ConnectionKind.AzureDevOps or ConnectionKind.Bitbucket or ConnectionKind.Gitea);
+        var address = server?.Address!.TrimEnd('/') ?? $"https://{name}";
+        if (remote.StartsWith("http:", StringComparison.OrdinalIgnoreCase) && !address.StartsWith("http:", StringComparison.OrdinalIgnoreCase))
+        {
+            throw NoCodeHost(); // Without encryption only where somebody set the server up like that.
+        }
+
+        var below = new Uri(address).AbsolutePath.Trim('/');
+        path = below.Length > 0 && path.StartsWith(below + "/", StringComparison.OrdinalIgnoreCase) ? path[(below.Length + 1)..] : path;
         var kind = name.ToLowerInvariant() switch
         {
             "github.com" => "github",
             "gitlab.com" => "gitlab",
             "dev.azure.com" or "ssh.dev.azure.com" => "azuredevops",
-            _ => this.options.Hosts.GetValueOrDefault(name)?.ToLowerInvariant(),
+            "bitbucket.org" => "bitbucket",
+            "codeberg.org" or "gitea.com" => "gitea",
+            _ => this.options.Hosts.GetValueOrDefault(name)?.ToLowerInvariant() ?? server?.Kind.ToString().ToLowerInvariant(),
         };
         var token = Application.Credentials.Read(repository.TokenEnvVar);
         if (string.IsNullOrWhiteSpace(token))
@@ -78,19 +94,24 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
             "github" => new GitHubHost(http, name, path, token),
             "gitlab" => new GitLabHost(http, name, path, token),
             "azuredevops" => new AzureDevOpsHost(http, name, path, token),
-            _ => throw new InvalidOperationException($"The code host '{name}' is unknown; name its kind in PullRequests:Hosts."),
+            "gitea" or "forgejo" => new GiteaHost(http, address, path, token),
+            "bitbucket" when name.Equals("bitbucket.org", StringComparison.OrdinalIgnoreCase) => new BitbucketHost(http, path, token),
+            "bitbucket" => new BitbucketServerHost(http, address, path, token),
+            _ => throw new InvalidOperationException($"The code host '{name}' is unknown; add a connection with its address among the resources."),
         };
     }
 
     private readonly PullRequestOptions options = options.Value;
 
+    private static InvalidOperationException NoCodeHost() => new("The remote 'origin' of the repository is not an https or ssh address of a code host.");
+
     /// <summary>Host and path of an https or ssh address, without user, port and ".git".</summary>
     internal static (string Host, string Path)? ParseRemote(string remote)
     {
         string host, path;
-        if (Uri.TryCreate(remote, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "ssh")
+        if (Uri.TryCreate(remote, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" or "ssh")
         {
-            host = uri!.Scheme == "https" ? uri.Authority[(uri.Authority.IndexOf('@') + 1)..] : uri.Host;
+            host = uri!.Scheme != "ssh" ? uri.Authority[(uri.Authority.IndexOf('@') + 1)..] : uri.Host;
             path = Uri.UnescapeDataString(uri.AbsolutePath);
         }
         else if (remote.IndexOf(':') is var colon and > 0 && !remote.Contains("://", StringComparison.Ordinal) && remote[..colon].Contains('@'))
@@ -108,7 +129,7 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
         return path.Contains('/') && !path.Split('/').Any(p => p is "" or "." or "..") ? (host, path) : null;
     }
 
-    private abstract class CodeHost(HttpClient http, string pushUrl, string gitUser, string token)
+    private abstract class CodeHost(HttpClient http, string pushUrl, string? gitUser, string token)
     {
         public string PushUrl { get; } = pushUrl;
 
@@ -119,7 +140,7 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
             ["GIT_TERMINAL_PROMPT"] = "0",
             ["GIT_CONFIG_COUNT"] = "1",
             ["GIT_CONFIG_KEY_0"] = $"http.{new Uri(this.PushUrl).GetLeftPart(UriPartial.Authority)}/.extraHeader",
-            ["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{gitUser}:{this.Token}")),
+            ["GIT_CONFIG_VALUE_0"] = gitUser is null ? "Authorization: Bearer " + this.Token : "Authorization: Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{gitUser}:{this.Token}")),
         };
 
         public abstract Task<PullRequest> OpenAsync(string branch, string baseBranch, string title, string body, CancellationToken cancellationToken);

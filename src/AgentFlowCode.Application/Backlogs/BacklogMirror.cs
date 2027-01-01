@@ -61,6 +61,7 @@ public sealed class BacklogMirror(IBacklogItemStore itemStore, IBacklogSourceFac
         // Remote bodies are unlimited (GitHub issue bodies reach tens of
         // thousands of characters); the mirrored row has finite columns, so
         // clamp here — the single place where remote content enters.
+        fetched.ExternalId = Truncate(fetched.ExternalId, 200)!;
         fetched.Title = Truncate(fetched.Title, MaxItemTitleLength)!;
         fetched.Description = Truncate(fetched.Description, MaxItemDescriptionLength);
 

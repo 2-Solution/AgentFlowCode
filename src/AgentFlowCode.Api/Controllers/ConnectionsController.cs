@@ -133,7 +133,7 @@ public sealed class ConnectionsController(
         if (!connection.IsServer)
         {
             address = address?.TrimEnd('/');
-            if (address is null ? connection.Kind == ConnectionKind.Jira
+            if (address is null ? connection.NeedsAddress
                 : !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length > 0)
             {
                 errors.Add("The address is a http or https URL without a user.");
@@ -146,6 +146,11 @@ public sealed class ConnectionsController(
         else if (connection.Kind == ConnectionKind.Ssh && !LocalStageCommands.SshTarget.IsMatch(address))
         {
             errors.Add("The address of a server for ssh is user@host.");
+        }
+
+        if (connection.Kind == ConnectionKind.Webhook && request.Credential == "none")
+        {
+            errors.Add("A system that sends tickets needs a token; without one anybody could.");
         }
 
         var projectIds = request.ForAllProjects ? [] : (request.ProjectIds ?? []).Distinct().ToList();
