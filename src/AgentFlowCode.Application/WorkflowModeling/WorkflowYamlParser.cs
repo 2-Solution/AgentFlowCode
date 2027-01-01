@@ -42,6 +42,9 @@ public static class WorkflowYaml
         /// <summary>Operation of a System action (ADR 0035).</summary>
         [YamlMember(Alias = "run")] public string? Run { get; set; }
         [YamlMember(Alias = "stage")] public string? Stage { get; set; }
+        [YamlMember(Alias = "start")] public string? Start { get; set; }
+        [YamlMember(Alias = "address")] public string? Address { get; set; }
+        [YamlMember(Alias = "load")] public LoadDto? Load { get; set; }
         [YamlMember(Alias = "commands")] public List<string>? Commands { get; set; }
         [YamlMember(Alias = "onFailure")] public string? OnFailure { get; set; }
         [YamlMember(Alias = "maxLoops")] public int? MaxLoops { get; set; }
@@ -57,6 +60,15 @@ public static class WorkflowYaml
 
         /// <summary>Branches of a Parallel action; each branch is a list of InvokeAgent actions.</summary>
         [YamlMember(Alias = "branches")] public List<List<ActionDto>>? Branches { get; set; }
+    }
+
+    public sealed class LoadDto
+    {
+        [YamlMember(Alias = "path")] public string? Path { get; set; }
+        [YamlMember(Alias = "users")] public int? Users { get; set; }
+        [YamlMember(Alias = "seconds")] public int? Seconds { get; set; }
+        [YamlMember(Alias = "p95Ms")] public int? P95Ms { get; set; }
+        [YamlMember(Alias = "errorPercent")] public double? ErrorPercent { get; set; }
     }
 
     public sealed class CaseDto
@@ -481,14 +493,30 @@ public sealed class WorkflowYamlParser
         }
 
         var commands = action.Commands?.Where(c => !string.IsNullOrWhiteSpace(c)).ToList() ?? [];
-        if (operation == SystemOperation.Checks != commands.Count > 0)
+        if (SystemOperation.HasCommands(operation) != commands.Count > 0)
         {
-            errors.Add($"system step '{label}': 'commands' belongs to run: checks, which needs at least one.");
+            errors.Add($"system step '{label}': 'commands' belongs to run: checks and run: endToEndTests, which need at least one.");
         }
 
-        if (operation is not null && SystemOperation.NeedsStage(operation) == string.IsNullOrWhiteSpace(action.Stage))
+        if (operation is not (null or SystemOperation.EndToEndTests) && SystemOperation.NeedsStage(operation) == string.IsNullOrWhiteSpace(action.Stage))
         {
             errors.Add($"system step '{label}': 'stage' names the stage of a step that works on one.");
+        }
+
+        var (hasStart, hasStage) = (!string.IsNullOrWhiteSpace(action.Start), !string.IsNullOrWhiteSpace(action.Stage));
+        if (operation == SystemOperation.EndToEndTests
+            ? hasStart == hasStage || (hasStart && !(Uri.TryCreate(action.Address, UriKind.Absolute, out var address) && address is { Scheme: "http", IsLoopback: true }))
+            : hasStart || action.Address is not null)
+        {
+            errors.Add($"system step '{label}': run: endToEndTests needs either 'stage', or 'start' with the local 'address' it answers at, such as http://127.0.0.1:3000.");
+        }
+
+        var standard = LoadSpec.Default;
+        var load = action.Load is not { } l ? null
+            : new LoadSpec(l.Path ?? standard.Path, l.Users ?? standard.Users, l.Seconds ?? standard.Seconds, l.P95Ms ?? standard.P95Ms, l.ErrorPercent ?? standard.ErrorPercent);
+        if (load is not null && (operation != SystemOperation.LoadTest || !load.IsValid))
+        {
+            errors.Add($"system step '{label}': 'load' belongs to run: loadTest: a path, at most {LoadSpec.MaxUsers} users and {LoadSpec.MaxSeconds} seconds, and limits p95Ms and errorPercent.");
         }
 
         if (action.MaxLoops is < 1)
@@ -500,7 +528,11 @@ public sealed class WorkflowYamlParser
             ? null
             : new WorkflowAction("System", actionId, action.Title ?? actionId, new AgentSpec(operation, "system", "system"), null)
             {
-                System = new SystemSpec(operation, commands, action.OnFailure, action.MaxLoops ?? 3) { Stage = action.Stage?.Trim() },
+                System = new SystemSpec(operation, commands, action.OnFailure, action.MaxLoops ?? 3) 
+                {
+                    Stage = action.Stage?.Trim(), Start = action.Start?.Trim(), Address = action.Address?.Trim(),
+                    Load = operation == SystemOperation.LoadTest ? load ?? LoadSpec.Default : null,
+                },
             };
     }
 

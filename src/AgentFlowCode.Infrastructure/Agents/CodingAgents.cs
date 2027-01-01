@@ -151,6 +151,7 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         timeout.CancelAfter(TimeSpan.FromMinutes(this.options.StepTimeoutMinutes));
         foreach (var command in commands)
         {
+            var name = command.Contains('\n') ? "The commands" : $"`{command}`";
             try
             {
                 // The commands run code an agent wrote, so they get no more than it.
@@ -159,12 +160,12 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
                     timeout.Token);
                 if (code != 0)
                 {
-                    return new CommandResult(false, $"`{command}` ended with code {code}:\n{Tail(output + "\n" + error, 6000)}");
+                    return new CommandResult(false, $"{name} ended with code {code}:\n{Tail(output + "\n" + error, 6000)}");
                 }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return new CommandResult(false, $"`{command}` was stopped after {this.options.StepTimeoutMinutes} minutes.");
+                return new CommandResult(false, $"{name}: stopped after {this.options.StepTimeoutMinutes} minutes.");
             }
         }
 

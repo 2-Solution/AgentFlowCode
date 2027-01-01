@@ -50,6 +50,11 @@ public sealed class RunDossier(string title, string description)
 
     public string Title => title;
 
+    /// <summary>Takes files for a person; null where nothing is kept.</summary>
+    public IRunResults? Results { get; init; }
+
+    public Guid RunId { get; init; }
+
     /// <summary>Who approved the work as it is now.</summary>
     public Stages.StageApproval? Approval { get; set; }
 

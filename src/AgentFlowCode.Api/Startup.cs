@@ -61,6 +61,8 @@ public sealed class Startup(IConfiguration configuration)
         services.Configure<CodingAgentOptions>(this.Configuration.GetSection(CodingAgentOptions.SectionName));
         services.AddSingleton<ICodingAgents, CodingAgents>();
         services.Configure<PullRequestOptions>(this.Configuration.GetSection(PullRequestOptions.SectionName));
+        services.Configure<ResultOptions>(this.Configuration.GetSection(ResultOptions.SectionName));
+        services.AddSingleton<IRunResults, RunResults>();
         services.AddSingleton<PullRequests>();
         services.AddSingleton<IPullRequests>(p => p.GetRequiredService<PullRequests>());
         services.AddSingleton<IPipelines>(p => p.GetRequiredService<PullRequests>());
@@ -75,8 +77,8 @@ public sealed class Startup(IConfiguration configuration)
         services.AddHttpClient(StageAccess.HttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);
-            client.MaxResponseContentBufferSize = 1_000_000;
-        });
+            client.MaxResponseContentBufferSize = 5_000_000;
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }); // A test stage must not lead to production.
         services.AddHttpClient(PullRequests.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<IMafWorkflowFactory, MafWorkflowFactory>();

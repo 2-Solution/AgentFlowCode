@@ -21,7 +21,8 @@ public sealed class OrchestrationService(
     IInferenceSystemRegistry inferenceRegistry,
     IRunPersistence persistence,
     IRunEventBroadcaster broadcaster,
-    ILogger<OrchestrationService> logger) : IOrchestrationService
+    ILogger<OrchestrationService> logger,
+    IRunResults? results = null) : IOrchestrationService
 {
     private readonly ConcurrentDictionary<Guid, RunContext> _runs = new();
     private readonly SemaphoreSlim resumeGate = new(1, 1);
@@ -178,6 +179,8 @@ public sealed class OrchestrationService(
             Item = task.BacklogItem is null ? null : new RunItem(task.BacklogItem.ItemTypeName, task.BacklogItem.Labels),
             ProjectId = task.ProjectId,
             TaskId = task.Id,
+            RunId = runId,
+            Results = results,
             Journal = new RunJournal(runId, steps, step => this.stopping
                 ? throw new OperationCanceledException("The process ends; the step is done again after the restart.")
                 : persistence.AddStepAsync(step)),

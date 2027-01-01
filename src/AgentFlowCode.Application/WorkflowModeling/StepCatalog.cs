@@ -28,6 +28,9 @@ public static class StepCatalog
     public const string OpenPullRequest = "open-pull-request";
     public const string AwaitChecks = "await-checks";
     public const string Merge = "merge-pull-request";
+    public const string Designer = "designer";
+    public const string EndToEnd = "e2e-tests";
+    public const string LoadTest = "load-test";
     public const string Deploy = "deploy";
     public const string VerifyStage = "verify-stage";
     public const string Rollback = "rollback";
@@ -37,14 +40,19 @@ public static class StepCatalog
 
     public static readonly IReadOnlyList<StepType> All =
     [
-        new(Architect, "Architect", "Works out requirements and plan, and asks if something is unclear.", "Plan", [Approval, Orchestrator, Implementer]),
+        new(Architect, "Architect", "Works out requirements and plan, and asks if something is unclear.", "Plan", [Approval, Designer, Orchestrator, Implementer]),
+        new(Designer, "Design", "Works out the screens; a person approves them, and the implementer builds them.", "Plan", [Approval, Orchestrator, Implementer]),
         new(Orchestrator, "Orchestrator", "Splits the approved plan into work packages.", "Plan", [Implementer]),
         new(Approval, "Approval", "A person approves or sends the work back.", "People",
-            [Orchestrator, Implementer, OpenPullRequest, Merge, Deploy, Done]),
+            [Orchestrator, Implementer, Designer, OpenPullRequest, Merge, Deploy, Done]),
         new(Implementer, "Implementer", "Changes the code.", "Build",
-            [Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest]),
+            [Checks, EndToEnd, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest]),
         new(Checks, "Checks", "The system runs build and tests; a failure goes back to the implementer.", "Build",
-            [Reviews, CodeReview, SecurityReview, Verification, Approval, OpenPullRequest, Merge, Done]),
+            [Reviews, EndToEnd, CodeReview, SecurityReview, Verification, Approval, OpenPullRequest, Merge, Done]),
+        new(EndToEnd, "End-to-end tests", "The system starts the application, or takes a stage, and runs the browser tests.", "Build",
+            [Reviews, CodeReview, SecurityReview, LoadTest, Verification, Approval, OpenPullRequest, Merge, Deploy, Done]),
+        new(LoadTest, "Load test", "The system puts load on a test stage; response time and error rate decide.", "Build",
+            [Reviews, Verification, Approval, OpenPullRequest, Merge, Deploy, Done]),
         new(Reviews, "Parallel reviews", "Code review and security review at the same time.", "Review", [Consolidate]),
         new(CodeReview, "Code review", "Looks for defects in the change.", "Review", [Consolidate, SecurityReview, Verification, Approval, OpenPullRequest, Done]),
         new(SecurityReview, "Security review", "Looks for security problems in the change.", "Review", [Consolidate, CodeReview, Verification, Approval, OpenPullRequest, Done]),
@@ -55,7 +63,7 @@ public static class StepCatalog
         new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [Approval, Merge, Deploy, Done]),
         new(Merge, "Merge pull request", "The system merges what passed its checks.", "Deliver", [Deploy, Done]),
         new(Deploy, "Deploy", "The system brings the commit to a stage of the project.", "Deliver", [VerifyStage, Done]),
-        new(VerifyStage, "Verify stage", "The system waits until the stage answers and runs the commit.", "Deliver", [Approval, Deploy, Merge, Rollback, Done]),
+        new(VerifyStage, "Verify stage", "The system waits until the stage answers and runs the commit.", "Deliver", [EndToEnd, LoadTest, Approval, Deploy, Merge, Rollback, Done]),
         new(Rollback, "Roll back", "The system brings back the last commit that passed the stage.", "Deliver", [Done]),
         new(Decision, "Decision", "Picks the way on by facts: type, label, answer, findings or changed files.", "Flow",
             [Architect, Orchestrator, Implementer, Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest, Merge, Done]),
@@ -64,8 +72,10 @@ public static class StepCatalog
         new(Done, "Done", "A person confirms the result; the run ends.", "People", []),
     ];
 
+    public const string DefaultBrowserTests = "npx playwright test --output=\"$RESULTS_DIR/files\"";
+
     /// <summary>A workflow begins with one of these.</summary>
-    private static readonly string[] First = [Architect, Implementer, Decision, OwnAgent];
+    private static readonly string[] First = [Architect, Designer, Implementer, Decision, OwnAgent];
 
     public static StepType Get(string key) => All.First(t => t.Key == key);
 
@@ -88,6 +98,8 @@ public static class StepCatalog
             SystemOperation.OpenPullRequest => OpenPullRequest,
             SystemOperation.AwaitChecks => AwaitChecks,
             SystemOperation.MergePullRequest => Merge,
+            SystemOperation.EndToEndTests => EndToEnd,
+            SystemOperation.LoadTest => LoadTest,
             SystemOperation.Deploy => Deploy,
             SystemOperation.VerifyStage => VerifyStage,
             SystemOperation.Rollback => Rollback,
@@ -98,6 +110,7 @@ public static class StepCatalog
                 "architect" => Architect,
                 "approval" => Approval,
                 "orchestrator" => Orchestrator,
+                "designer" => Designer,
                 "implementer" => Implementer,
                 "code-reviewer" or "reviewer" => CodeReview,
                 "security-reviewer" => SecurityReview,
@@ -184,7 +197,7 @@ public static class StepCatalog
         return type.Key switch
         {
             AwaitChecks or Merge => before.Contains(OpenPullRequest),
-            VerifyStage or Rollback => before.Contains(Deploy),
+            VerifyStage or Rollback or LoadTest => before.Contains(Deploy),
             OpenPullRequest => !before.Contains(OpenPullRequest) && before.Contains(Implementer),
             Consolidate => before.Contains(Implementer),
             _ => true,
@@ -202,6 +215,8 @@ public static class StepCatalog
         WorkflowNodeSpec System(string operation, string? onFailure = null, string? stage = null) =>
             new(id, type.Title, operation, "system", "system", null, null) { System = new SystemSpec(operation, [], onFailure, 3) { Stage = stage } };
 
+        WorkflowNodeSpec Tests(SystemSpec system) => System(system.Operation) with { System = system };
+
         // The stage of the deployment before; another deployment goes on to the next one.
         var stage = spec.Nodes.Take(at).LastOrDefault(n => n.System?.Stage is not null)?.System!.Stage;
 
@@ -213,7 +228,7 @@ public static class StepCatalog
                 AgentChoices = true,
                 AllowFreeText = true,
             }),
-            Approval => Earlier(Implementer, Architect) is { } target
+            Approval => Earlier(Implementer, Designer, Architect) is { } target
                 ? Agent(id, type.Title, "approval", new QuestionNodeSpec(
                     "Approve the result, or say what should change?", ["approve", "revise"], "approve", "ask", "revise", target, 3) { LoopFeedback = true })
                 : Agent(id, type.Title, "approval", new QuestionNodeSpec("Approve the result?", ["approve"], "approve", "ask", null, null, 1)),
@@ -241,6 +256,11 @@ public static class StepCatalog
             },
             OwnAgent => Agent(id, type.Title, "assistant") with { Instructions = "Describe here what this agent has to do and what it must not do." },
             Merge => System(SystemOperation.MergePullRequest),
+            EndToEnd => Tests(new SystemSpec(SystemOperation.EndToEndTests, [DefaultBrowserTests], Earlier(Implementer), 3)
+            {
+                Stage = stage, Start = stage is null ? "npm start" : null, Address = stage is null ? "http://127.0.0.1:3000" : null,
+            }),
+            LoadTest => Tests(new SystemSpec(SystemOperation.LoadTest, [], Earlier(Implementer), 3) { Stage = stage ?? "staging", Load = LoadSpec.Default }),
             Deploy => System(SystemOperation.Deploy, stage: stage is null ? "staging" : "production"),
             VerifyStage => System(SystemOperation.VerifyStage, stage: stage ?? "staging"),
             Rollback => System(SystemOperation.Rollback, stage: stage ?? "staging"),

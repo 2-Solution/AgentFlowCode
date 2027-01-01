@@ -3,6 +3,7 @@ namespace AgentFlowCode.Infrastructure.Stages;
 using System.Text.Json.Nodes;
 using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Stages;
+using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Domain;
 using AgentFlowCode.Infrastructure.Agents;
 using Microsoft.Extensions.Options;
@@ -50,6 +51,11 @@ public sealed class StageAccess(IHttpClientFactory httpClients, IPipelines pipel
         var (known, text, _) = await this.GetAsync(stage.VersionAddress, cancellationToken);
         return new StageStatus(true, known ? ReadVersion(text) : null, details);
     }
+
+    public Task<LoadReport> LoadAsync(ProjectStage stage, LoadSpec load, CancellationToken cancellationToken) =>
+        stage.Kind == StageKind.Production
+            ? throw new InvalidOperationException($"'{stage.Name}' is production; load tests never run there.")
+            : LoadGenerator.RunAsync(httpClients.CreateClient(HttpClientName), new Uri(new Uri(stage.Address!), load.Path), load, cancellationToken);
 
     private async Task<CommandResult> RunPipelineAsync(ProjectStage stage, StageChange change, CancellationToken cancellationToken)
     {

@@ -14,6 +14,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0
 ARG CLAUDE_VERSION=2.1.358
 ARG CODEX_VERSION=0.180.0
 ARG COPILOT_VERSION=1.0.129
+ARG PLAYWRIGHT_VERSION=1.57.0
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -24,6 +25,12 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && npm install -g --no-fund --no-audit \
         @anthropic-ai/claude-code@${CLAUDE_VERSION} @openai/codex@${CODEX_VERSION} @github/copilot@${COPILOT_VERSION} \
     && git config --system --add safe.directory '*'
+
+# A browser for end-to-end tests (ADR 0044). A project with another version of
+# Playwright loads its own through the proxy.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+RUN npx --yes playwright@${PLAYWRIGHT_VERSION} install --with-deps chromium \
+    && chmod -R a+rX /opt/browsers && rm -rf /root/.npm /var/lib/apt/lists/*
 
 # One system user per agent, so none reads the sign-in of another, and one for
 # the commands of check steps. Group 1700 may write the worktrees.

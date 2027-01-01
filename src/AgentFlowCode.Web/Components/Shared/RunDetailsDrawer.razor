@@ -47,6 +47,9 @@
                 case "Context":
                     <RunContextView Run="Run" />
                     break;
+                case "Results":
+                    <RunResultsView Run="Run" />
+                    break;
                 case "Questions":
                     @foreach (var question in Run.Questions.OrderByDescending(q => q.AskedAt))
                     {
@@ -79,7 +82,7 @@
 </div>
 
 @code {
-    private static readonly string[] Tabs = ["Step", "Context", "Questions", "Events"];
+    private static readonly string[] Tabs = ["Step", "Results", "Context", "Questions", "Events"];
 
     [Parameter, EditorRequired] public RunDto Run { get; set; } = null!;
 

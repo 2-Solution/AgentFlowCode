@@ -48,6 +48,7 @@ services:
       CodingAgents__CloneRoot: /work/repos
       # Commands on stages run in the service "stages" (ADR 0043).
       Stages__Socket: /work/stages/stages.sock
+      Results__Root: /work/results
     volumes:
       # Host repositories, read-only: the directory picker (ADR 0015) lists
       # LocalGit repository locations below this root.
@@ -56,6 +57,7 @@ services:
       - agent-repos:/work/repos
       - agent-socket:/work/socket
       - stage-socket:/work/stages
+      - run-results:/work/results
     group_add:
       - "1700" # Group of the worktrees.
     ports:
@@ -187,6 +189,7 @@ volumes:
   agent-homes:
   stage-socket:
   stage-state:
+  run-results:
   postgres-data:
   web-keys:
 

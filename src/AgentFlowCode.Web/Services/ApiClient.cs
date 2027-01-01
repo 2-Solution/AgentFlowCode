@@ -256,6 +256,9 @@ public sealed class ApiClient
         return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Application.Execution.RunResultFile>> ListResultsAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<Application.Execution.RunResultFile>>($"api/tasks/{taskId}/runs/{runId}/results", cancellationToken) ?? [];
+
     public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
 

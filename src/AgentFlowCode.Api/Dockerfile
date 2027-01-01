@@ -28,11 +28,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl git \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*' \
-    && mkdir -p /work/trees /work/repos /work/socket /work/stages \
+    && mkdir -p /work/trees /work/repos /work/socket /work/stages /work/results \
     && chown app:1700 /work/trees && chmod 2775 /work/trees \
     && chown app:app /work/repos \
     && chown 0:app /work/socket && chmod 2750 /work/socket \
-    && chown app:app /work/stages && chmod 750 /work/stages
+    && chown app:app /work/stages /work/results && chmod 750 /work/stages /work/results
 # No user step: the aspnet image already ships a non-root 'app' user (uid 1654).
 WORKDIR /app
 COPY --from=build --chown=app:app /app/publish .

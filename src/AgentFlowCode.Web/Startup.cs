@@ -67,6 +67,7 @@ public sealed class Startup(IConfiguration configuration)
                 .AddInteractiveServerRenderMode()
                 .RequireAuthorization();
             WebSignIn.Map(endpoints);
+            ResultPages.Map(endpoints);
         });
     }
 }

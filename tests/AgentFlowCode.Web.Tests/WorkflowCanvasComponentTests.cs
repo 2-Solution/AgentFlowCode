@@ -100,7 +100,7 @@ public sealed class WorkflowCanvasComponentTests
         var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec).Add(p => p.SelectedNodeId, "architect"));
 
         cut.FindAll(".canvas-next").Count.ShouldBe(1);
-        cut.FindAll(".canvas-next button").Select(b => b.GetAttribute("aria-label")).ShouldBe(["Add Approval", "Add Orchestrator", "Add Implementer", "Add Decision"]);
+        cut.FindAll(".canvas-next button").Select(b => b.GetAttribute("aria-label")).ShouldBe(["Add Approval", "Add Design", "Add Orchestrator", "Add Implementer", "Add Decision"]);
         cut.Find(".canvas-next button[aria-label='Add Approval']").Click();
 
         spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "approval", "implementer"]);

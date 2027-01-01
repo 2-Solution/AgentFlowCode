@@ -117,6 +117,34 @@ public sealed class StageTests
     }
 
     [Theory]
+    [InlineData(400, 0.5, true)]
+    [InlineData(501, 0.5, false)]
+    [InlineData(400, 1.5, false)]
+    public async Task LoadTest_IsDecidedByItsLimits(double p95, double errors, bool passes)
+    {
+        // Issue #41.
+        this.access.LoadAsync(default!, default!, default).ReturnsForAnyArgs(new LoadReport(100, 10, 50, p95, 900, errors, new Dictionary<string, int>()));
+
+        var error = await this.RunAsync(Flow[..Flow.IndexOf("  - { kind: System, id: v1", StringComparison.Ordinal)]
+            + "  - { kind: System, id: l, run: loadTest, stage: staging, load: { path: /api, users: 5, seconds: 1, p95Ms: 500, errorPercent: 1 } }\n");
+
+        (error is null).ShouldBe(passes, error);
+        var record = this.records[^1];
+        (record.Action, record.Succeeded).ShouldBe((StageAction.LoadTest, passes));
+    }
+
+    [Fact]
+    public async Task LoadTest_OnProduction_IsRefused()
+    {
+        this.production.Address = "https://live";
+        var error = await this.RunAsync(Flow[..Flow.IndexOf("  - { kind: System, id: d1", StringComparison.Ordinal)]
+            + "  - { kind: System, id: l, run: loadTest, stage: production }\n");
+
+        error.ShouldNotBeNull().ShouldContain("never run there");
+        await this.access.DidNotReceiveWithAnyArgs().LoadAsync(default!, default!, default);
+    }
+
+    [Theory]
     [InlineData("""{"version":"1.0","commit":"abc1234"}""", "abc1234")]
     [InlineData(" abc1234\n", "abc1234")]
     [InlineData("<html>", null)]

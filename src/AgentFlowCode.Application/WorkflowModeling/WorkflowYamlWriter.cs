@@ -115,6 +115,9 @@ public static class WorkflowYamlWriter
         public QuestionDto? Question { get; set; }
         public string? Run { get; set; }
         public string? Stage { get; set; }
+        public string? Start { get; set; }
+        public string? Address { get; set; }
+        public LoadDto? Load { get; set; }
         public List<string>? Commands { get; set; }
         public string? OnFailure { get; set; }
         public int? MaxLoops { get; set; }
@@ -124,6 +127,15 @@ public static class WorkflowYamlWriter
         public List<CaseDto>? Cases { get; set; }
         public string? Else { get; set; }
         public List<List<ActionDto>>? Branches { get; set; }
+    }
+
+    public sealed class LoadDto
+    {
+        public string? Path { get; set; }
+        public int Users { get; set; }
+        public int Seconds { get; set; }
+        [YamlMember(Alias = "p95Ms")] public int P95Ms { get; set; }
+        [YamlMember(DefaultValuesHandling = DefaultValuesHandling.Preserve)] public double ErrorPercent { get; set; }
     }
 
     public sealed class CaseDto
@@ -207,6 +219,10 @@ public static class WorkflowYamlWriter
                 Title = node.Title,
                 Run = system.Operation,
                 Stage = system.Stage,
+                Start = system.Start,
+                Address = system.Address,
+                Load = system.Load is not { } load ? null
+                    : new LoadDto { Path = load.Path, Users = load.Users, Seconds = load.Seconds, P95Ms = load.P95Ms, ErrorPercent = load.ErrorPercent },
                 Commands = [.. system.Commands],
                 OnFailure = system.OnFailure,
                 MaxLoops = system.OnFailure is null ? null : system.MaxLoops,

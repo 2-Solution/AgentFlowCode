@@ -54,6 +54,11 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
             content += $"\n\n{StubProposal.ToBlock()}";
         }
 
+        if (string.Equals(this.role, "designer", StringComparison.OrdinalIgnoreCase))
+        {
+            content += "\n\n```design screen.html\n<!doctype html><title>Screen</title><h1>Example screen</h1><p>Written by the stand-in, not by an agent.</p>\n```";
+        }
+
         if (this.reviews)
         {
             this.round++;

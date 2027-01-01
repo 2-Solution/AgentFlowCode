@@ -68,7 +68,7 @@ internal sealed class SystemStepExecutor(
         switch (spec.Operation)
         {
             case SystemOperation.Checks:
-                var result = await agents.RunCommandsAsync(worktree, spec.Commands, cancellationToken);
+                var result = await this.RunScriptAsync(worktree, null, cancellationToken);
                 if (!result.Passed)
                 {
                     return this.Failed($"The checks failed for {Short(commit)}.", result.Output);
@@ -85,6 +85,12 @@ internal sealed class SystemStepExecutor(
                 var (title, body) = dossier.PullRequestText();
                 var opened = await pullRequests.OpenAsync(repository, worktree, title, body, cancellationToken);
                 return new Outcome($"Pull request for {Short(commit)}: {opened.Url}", PullRequest: opened);
+
+            case SystemOperation.EndToEndTests:
+                return await this.EndToEndAsync(worktree, commit, cancellationToken);
+
+            case SystemOperation.LoadTest:
+                return await this.LoadTestAsync(commit, cancellationToken);
 
             case SystemOperation.Deploy or SystemOperation.Rollback:
                 return await this.ChangeStageAsync(repository, worktree, commit, cancellationToken);
@@ -118,6 +124,124 @@ internal sealed class SystemStepExecutor(
                 await pullRequests.MergeAsync(repository, this.PullRequest, commit, cancellationToken);
                 return new Outcome($"Merged {Short(commit)}: {this.PullRequest.Url}", Merged: true);
         }
+    }
+
+    /// <summary>
+    /// Runs the commands of the step. What they write to $RESULTS_DIR is kept
+    /// for a person and leaves the worktree, so it is never committed.
+    /// </summary>
+    private async Task<CommandResult> RunScriptAsync(RunWorktree worktree, string? address, CancellationToken cancellationToken)
+    {
+        var directory = Path.Combine(worktree.Path, ".agentflow-results");
+        var script = $$"""
+            export RESULTS_DIR={{Quote(directory)}} PLAYWRIGHT_HTML_OPEN=never PLAYWRIGHT_HTML_OUTPUT_DIR={{Quote(directory + "/report")}}{{(address is null ? string.Empty : $" BASE_URL={Quote(address)}")}}
+            mkdir -p "$RESULTS_DIR"; app=
+            finish() { code=$?; [ -z "$app" ] || kill -- -$app 2>/dev/null; chmod -R g+rwX "$RESULTS_DIR" 2>/dev/null; exit $code; }
+            trap finish EXIT
+
+            """;
+        if (spec.Start is not null)
+        {
+            script += $$"""
+                if curl -s -o /dev/null --max-time 5 "$BASE_URL"; then
+                  echo "Something else answers at $BASE_URL already, so these tests would not test this work."; exit 1
+                fi
+                setsid sh -c {{Quote(spec.Start)}} >"$RESULTS_DIR/application.log" 2>&1 &
+                app=$!; waited=0
+                until curl -s -o /dev/null --max-time 5 "$BASE_URL"; do
+                  waited=$((waited+1))
+                  if ! kill -0 $app 2>/dev/null || [ $waited -gt 180 ]; then
+                    echo "The application does not answer at $BASE_URL:"; tail -n 50 "$RESULTS_DIR/application.log"; exit 1
+                  fi
+                  sleep 1
+                done
+
+                """;
+        }
+
+        // A shell of its own keeps a 'cd' of one command from moving the next.
+        script += string.Join('\n', spec.Commands.Select(c => $"( {c}\n) || {{ code=$?; echo {Quote($"`{c}` ended with code")} $code >&2; exit $code; }}"));
+        Remove(directory);
+        try
+        {
+            return await agents.RunCommandsAsync(worktree, [script], cancellationToken);
+        }
+        finally
+        {
+            dossier.Results?.Keep(dossier.RunId, this.Id, directory);
+            Remove(directory);
+        }
+    }
+
+    private static void Remove(string directory)
+    {
+        var found = new DirectoryInfo(directory);
+        if (found.Exists)
+        {
+            found.Delete(recursive: found.LinkTarget is null);
+        }
+    }
+
+    private static string Quote(string text) => "'" + text.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+
+    private async Task<Outcome> EndToEndAsync(RunWorktree worktree, string commit, CancellationToken cancellationToken)
+    {
+        if (spec.Stage is null)
+        {
+            var local = await this.RunScriptAsync(worktree, spec.Address, cancellationToken);
+            return local.Passed
+                ? new Outcome($"The end-to-end tests passed for {Short(commit)}.")
+                : this.Failed($"The end-to-end tests failed for {Short(commit)}.", local.Output);
+        }
+
+        var (tools, stage, address) = await this.TestStageAsync(StageAction.EndToEndTest, commit, cancellationToken);
+        var result = await this.RunScriptAsync(worktree, address, cancellationToken);
+        await this.RecordAsync(tools, stage, StageAction.EndToEndTest, commit, result.Passed, result.Output, cancellationToken);
+        return result.Passed
+            ? new Outcome($"The end-to-end tests passed for {Short(commit)} on '{stage.Name}'.")
+            : this.Failed($"The end-to-end tests failed for {Short(commit)} on '{stage.Name}'.", result.Output);
+    }
+
+    private async Task<Outcome> LoadTestAsync(string commit, CancellationToken cancellationToken)
+    {
+        var load = spec.Load ?? LoadSpec.Default;
+        var (tools, stage, _) = await this.TestStageAsync(StageAction.LoadTest, commit, cancellationToken);
+        var report = await tools.Access.LoadAsync(stage, load, cancellationToken);
+        var passed = report.Requests > 0 && report.P95 <= load.P95Ms && report.ErrorPercent <= load.ErrorPercent;
+        var summary = FormattableString.Invariant($"""
+            {report.Requests} requests, {report.PerSecond} per second, {load.Users} at the same time, {load.Seconds} s
+            95 of 100 within {report.P95} ms (limit {load.P95Ms} ms); half within {report.P50} ms, 99 of 100 within {report.P99} ms
+            {report.ErrorPercent} % errors (limit {load.ErrorPercent} %)
+            """) + string.Concat(report.Errors.Select(e => $"\n{e.Key}: {e.Value}"));
+        dossier.Results?.Write(dossier.RunId, this.Id, new Dictionary<string, string>
+        {
+            ["load-test.txt"] = summary,
+            ["load-test.json"] = JsonSerializer.Serialize(new { stage = stage.Name, commit, passed, limits = load, report }, Indented),
+        });
+        await this.RecordAsync(tools, stage, StageAction.LoadTest, commit, passed, summary, cancellationToken);
+        return passed
+            ? new Outcome($"The load test passed for {Short(commit)} on '{stage.Name}'.\n{summary}")
+            : this.Failed($"The load test failed for {Short(commit)} on '{stage.Name}'.", summary);
+    }
+
+    private static readonly JsonSerializerOptions Indented = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    /// <summary>A stage that may be tested and has the commit of this run.</summary>
+    private async Task<(StageTools Tools, ProjectStage Stage, string Address)> TestStageAsync(StageAction action, string commit, CancellationToken cancellationToken)
+    {
+        var (tools, stage, all) = await this.StageAsync(cancellationToken);
+        var records = await tools.Store.ListRecordsAsync(stage.ProjectId, cancellationToken);
+        if (StageRules.WhyNot(stage, all, records, action, commit, dossier.Approval) is { } reason)
+        {
+            throw new InvalidOperationException($"Refused: {reason}");
+        }
+
+        if (StageRules.Current(stage, records) is { } current && current.Commit != commit)
+        {
+            throw new InvalidOperationException($"'{stage.Name}' has {Short(current.Commit)}, not {Short(commit)}; a test there would say nothing about this work.");
+        }
+
+        return (tools, stage, stage.Address ?? throw new InvalidOperationException($"'{stage.Name}' has no address to test."));
     }
 
     private async Task<Outcome> ChangeStageAsync(RunRepository repository, RunWorktree worktree, string commit, CancellationToken cancellationToken)

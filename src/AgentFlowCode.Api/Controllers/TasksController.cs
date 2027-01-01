@@ -23,6 +23,7 @@ public sealed class TasksController(
     IWorkflowStore workflowStore,
     IProjectStore projectStore,
     WorkflowLoader loader,
+    IRunResults results,
     ILogger<TasksController> logger) : ControllerBase
 {
     /// <summary>
@@ -213,6 +214,17 @@ public sealed class TasksController(
         return this.Ok(steps.Select(s => new RunStepDto(
             s.Id, s.NodeId, s.Number, s.Briefing, s.Answer, Handoff.Extract(s.Answer).Summary, s.StartedAt, s.CompletedAt)).ToList());
     }
+
+    /// <summary>Screenshots, reports and designs the run left (ADR 0044).</summary>
+    [HttpGet("{taskId:guid}/runs/{runId:guid}/results")]
+    public async Task<IActionResult> ListResults(Guid taskId, Guid runId, CancellationToken cancellationToken) =>
+        await persistence.GetRunAsync(runId, cancellationToken) is { } run && run.TaskId == taskId
+            ? this.Ok(results.List(runId)) : this.NotFound();
+
+    [HttpGet("{taskId:guid}/runs/{runId:guid}/results/{**path}")]
+    public async Task<IActionResult> GetResult(Guid taskId, Guid runId, string path, CancellationToken cancellationToken) =>
+        await persistence.GetRunAsync(runId, cancellationToken) is { } run && run.TaskId == taskId && results.Find(runId, path) is { } file
+            ? this.PhysicalFile(file, "application/octet-stream") : this.NotFound();
 
     /// <summary>Repeat the failed step of a run; finished steps are not done again.</summary>
     [HttpPost("{taskId:guid}/runs/{runId:guid}/resume")]

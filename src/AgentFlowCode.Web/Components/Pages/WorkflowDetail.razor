@@ -208,7 +208,25 @@ else
     </div>;
 
     private static SystemSpec WithOperation(SystemSpec system, string operation) =>
-        system with { Operation = operation, Stage = SystemOperation.NeedsStage(operation) ? system.Stage ?? "staging" : null };
+        WithStage(system with { Operation = operation, Load = operation == SystemOperation.LoadTest ? system.Load ?? LoadSpec.Default : null },
+            SystemOperation.NeedsStage(operation) ? system.Stage ?? "staging" : null);
+
+    /// <summary>Tests without a stage start the application themselves.</summary>
+    private static SystemSpec WithStage(SystemSpec system, string? stage)
+    {
+        var starts = system.Operation == SystemOperation.EndToEndTests && stage is null;
+        return system with
+        {
+            Stage = stage,
+            Start = starts ? system.Start ?? "npm start" : null,
+            Address = starts ? system.Address ?? "http://127.0.0.1:3000" : null,
+        };
+    }
+
+    private RenderFragment Number(string id, string label, int value, Action<int> set) => @<div>
+        <label class="af-label" for="@id">@label</label>
+        <input id="@id" class="af-input" type="number" min="0" value="@value" @onchange="e => set(int.TryParse((string?)e.Value, out var n) ? n : value)" />
+    </div>;
 
     private RenderFragment NodeFields(WorkflowNodeSpec node) => @<div @key="node">
         <div class="section-label">Node: @node.Id</div>
@@ -234,16 +252,34 @@ else
                     <option value="@SystemOperation.OpenPullRequest">Open a pull request</option>
                     <option value="@SystemOperation.AwaitChecks">Wait for the checks of the code host</option>
                     <option value="@SystemOperation.MergePullRequest">Merge the pull request</option>
+                    <option value="@SystemOperation.EndToEndTests">Run end-to-end tests</option>
+                    <option value="@SystemOperation.LoadTest">Run a load test</option>
                     <option value="@SystemOperation.Deploy">Deploy to a stage</option>
                     <option value="@SystemOperation.VerifyStage">Verify a stage</option>
                     <option value="@SystemOperation.Rollback">Roll back a stage</option>
                 </select>
-                @if (SystemOperation.NeedsStage(system.Operation))
+                @if (SystemOperation.NeedsStage(system.Operation) || system.Operation == SystemOperation.EndToEndTests)
                 {
-                    <label class="af-label" for="system-stage">Stage (its name in the project)</label>
-                    <input id="system-stage" class="af-input" value="@system.Stage" @onchange="e => node.System = system with { Stage = Text(e) }" />
+                    <label class="af-label" for="system-stage">Stage (its name in the project@(system.Operation == SystemOperation.EndToEndTests ? "; empty: start the application here" : ""))</label>
+                    <input id="system-stage" class="af-input" value="@system.Stage" @onchange="e => node.System = WithStage(system, Text(e))" />
                 }
-                @if (system.Operation == SystemOperation.Checks)
+                @if (system.Operation == SystemOperation.EndToEndTests && system.Stage is null)
+                {
+                    <label class="af-label" for="system-start">Command that starts the application</label>
+                    <input id="system-start" class="af-input mono" value="@system.Start" @onchange="e => node.System = system with { Start = Text(e) }" />
+                    <label class="af-label" for="system-address">Address it answers at</label>
+                    <input id="system-address" class="af-input mono" value="@system.Address" @onchange="e => node.System = system with { Address = Text(e) }" />
+                }
+                @if (system.Load is { } load)
+                {
+                    <label class="af-label" for="load-path">Path</label>
+                    <input id="load-path" class="af-input mono" value="@load.Path" @onchange="e => node.System = system with { Load = load with { Path = Text(e) ?? string.Empty } }" />
+                    @Number("load-users", "Requests at the same time", load.Users, n => node.System = system with { Load = load with { Users = n } })
+                    @Number("load-seconds", "Seconds", load.Seconds, n => node.System = system with { Load = load with { Seconds = n } })
+                    @Number("load-p95", "95 of 100 answered within (ms)", load.P95Ms, n => node.System = system with { Load = load with { P95Ms = n } })
+                    @Number("load-errors", "Errors at most (%)", (int)load.ErrorPercent, n => node.System = system with { Load = load with { ErrorPercent = n } })
+                }
+                @if (SystemOperation.HasCommands(system.Operation))
                 {
                     <label class="af-label" for="system-commands">Commands (one per line)</label>
                     <textarea id="system-commands" class="af-input mono" rows="4" value="@string.Join('\n', system.Commands)"

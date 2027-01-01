@@ -9,6 +9,29 @@ public sealed record SystemSpec(string Operation, IReadOnlyList<string> Commands
 {
     /// <summary>Name of the stage of the project (ADR 0043).</summary>
     public string? Stage { get; init; }
+
+    /// <summary>End-to-end tests without a stage: starts the application in the worktree.</summary>
+    public string? Start { get; init; }
+
+    /// <summary>Where the started application answers.</summary>
+    public string? Address { get; init; }
+
+    public LoadSpec? Load { get; init; }
+}
+
+/// <summary>A load test and its limits (ADR 0044).</summary>
+/// <param name="Path">Path below the address of the stage.</param>
+/// <param name="Users">Requests at the same time.</param>
+/// <param name="P95Ms">95 of 100 requests must be answered within this.</param>
+public sealed record LoadSpec(string Path, int Users, int Seconds, int P95Ms, double ErrorPercent)
+{
+    public const int MaxUsers = 200;
+    public const int MaxSeconds = 600;
+
+    public static readonly LoadSpec Default = new("/", 10, 30, 500, 1);
+
+    public bool IsValid => this.Path is ['/', ..] && this.Path is not ['/', '/' or '\\', ..] && this.Users is > 0 and <= MaxUsers && this.Seconds is > 0 and <= MaxSeconds
+        && this.P95Ms > 0 && this.ErrorPercent is >= 0 and < 100;
 }
 
 public static class SystemOperation
@@ -34,9 +57,17 @@ public static class SystemOperation
     /// <summary>Brings back the last commit that passed the stage.</summary>
     public const string Rollback = "rollback";
 
-    public static readonly IReadOnlyList<string> All = [Checks, OpenPullRequest, AwaitChecks, MergePullRequest, Deploy, VerifyStage, Rollback];
+    /// <summary>Runs browser tests against a stage, or against the application started in the worktree.</summary>
+    public const string EndToEndTests = "endToEndTests";
 
-    public static bool NeedsStage(string? operation) => operation is Deploy or VerifyStage or Rollback;
+    /// <summary>Puts load on a test stage; the limits decide.</summary>
+    public const string LoadTest = "loadTest";
+
+    public static readonly IReadOnlyList<string> All = [Checks, EndToEndTests, LoadTest, OpenPullRequest, AwaitChecks, MergePullRequest, Deploy, VerifyStage, Rollback];
+
+    public static bool NeedsStage(string? operation) => operation is Deploy or VerifyStage or Rollback or LoadTest;
+
+    public static bool HasCommands(string? operation) => operation is Checks or EndToEndTests;
 }
 
 /// <summary>What an agent may use in a step (YAML <c>agent.tools</c>).</summary>

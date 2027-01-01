@@ -17,3 +17,7 @@ registry.npmjs.org
 api.nuget.org
 pypi.org
 files.pythonhosted.org
+# Browsers of other Playwright versions
+cdn.playwright.dev
+playwright.download.prss.microsoft.com
+# Test stages for end-to-end tests: add their host names here. Never production.

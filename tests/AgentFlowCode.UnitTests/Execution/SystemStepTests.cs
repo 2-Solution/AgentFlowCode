@@ -74,11 +74,15 @@ public sealed class SystemStepTests
     }
 
     [Theory]
-    [InlineData("run: checks, commands: [make test]", "run: checks", "needs at least one")]
+    [InlineData("run: checks, commands: [make test]", "run: checks", "need at least one")]
     [InlineData("onFailure: code", "onFailure: nowhere", "another step")]
     [InlineData("run: openPullRequest", "run: launch", "must be one of")]
     [InlineData("id: open, run: openPullRequest", "id: open, run: awaitChecks", "needs an earlier step")]
     [InlineData("run: openPullRequest", "run: deploy", "names the stage")]
+    [InlineData("run: openPullRequest", "run: loadTest, stage: s, load: { users: 9999 }", "at most 200 users")]
+    [InlineData("run: openPullRequest", "run: loadTest, stage: s, load: { path: '//evil.example' }", "at most 200 users")]
+    [InlineData("run: openPullRequest", "run: endToEndTests, commands: [t]", "either 'stage', or 'start'")]
+    [InlineData("run: openPullRequest", "run: endToEndTests, commands: [t], start: s, address: 'http://live.example'", "either 'stage', or 'start'")]
     [InlineData("run: openPullRequest", "run: openPullRequest, stage: test", "names the stage")]
     [InlineData("harness: claude", "harness: claude, tools: [write]", "must contain 'read'")]
     public void WrongSteps_AreReported(string from, string to, string expected) =>

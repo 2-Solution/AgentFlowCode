@@ -32,7 +32,7 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
     internal static readonly string[] BasicEnvironment =
     [
         "PATH", "HOME", "USER", "LANG", "LC_ALL", "TERM", "TMPDIR", "XDG_RUNTIME_DIR",
-        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_USE_ENV_PROXY",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "PLAYWRIGHT_BROWSERS_PATH", "http_proxy", "https_proxy", "no_proxy", "NODE_USE_ENV_PROXY",
     ];
 
     public string? WhyUnavailable(string? harness) =>

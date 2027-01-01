@@ -28,12 +28,19 @@ public sealed record StageChange(StageAction Action, string Commit, string? Bran
 /// <param name="Version">The commit that runs; null when the stage does not tell.</param>
 public sealed record StageStatus(bool? IsHealthy, string? Version, string Details);
 
+/// <summary>What a load test measured; times in milliseconds.</summary>
+public sealed record LoadReport(
+    int Requests, double PerSecond, double P50, double P95, double P99, double ErrorPercent, IReadOnlyDictionary<string, int> Errors);
+
 /// <summary>Reaches the stages. Credentials stay behind this interface.</summary>
 public interface IStageAccess
 {
     Task<CommandResult> ChangeAsync(ProjectStage stage, StageChange change, CancellationToken cancellationToken);
 
     Task<StageStatus> LookAsync(ProjectStage stage, CancellationToken cancellationToken);
+
+    /// <summary>Puts load on the address of the stage. The rules were checked before.</summary>
+    Task<LoadReport> LoadAsync(ProjectStage stage, WorkflowModeling.LoadSpec load, CancellationToken cancellationToken);
 }
 
 /// <summary>What a run needs for its steps on stages.</summary>

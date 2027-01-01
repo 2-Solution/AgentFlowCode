@@ -13,6 +13,11 @@ internal static class AgentAnswer
     public static FlowMessage Read(
         string nodeId, string answer, FlowMessage input, bool mayPropose, bool reviews, string role, RunDossier? dossier)
     {
+        if (dossier?.Results is { } results && string.Equals(role, "designer", StringComparison.OrdinalIgnoreCase))
+        {
+            results.Write(dossier.RunId, nodeId, DesignFiles.Extract(answer));
+        }
+
         (answer, var summary) = Handoff.Extract(answer);
         var message = Read(nodeId, answer, input, mayPropose, reviews);
         if (!message.AsksUser)
