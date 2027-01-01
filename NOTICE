@@ -8,7 +8,8 @@ This product includes parts of AgentFlow (https://github.com/robse7en/agentflow)
 
   Licensed under the Apache License, Version 2.0 (licenses/AgentFlow-LICENSE).
   Taken over and changed: design tokens and styles, edge and
-  handoff rules, icons and geometry of the activity map
+  handoff rules, icons and geometry of the activity map,
+  duties of the agent roles (src/AgentFlowCode.Application/Execution/RoleInstructions.cs)
   (src/AgentFlowCode.Web/wwwroot/agentflow-look.css,
   src/AgentFlowCode.Web/Services/RunView and the run components in
   src/AgentFlowCode.Web/Components/Shared).

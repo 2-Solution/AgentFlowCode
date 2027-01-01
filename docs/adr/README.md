@@ -37,6 +37,8 @@ gets one; cross-reference them instead of repeating.
 | [0030](0030-run-view-look.md) | The run page takes the look of AgentFlow on Blazor and Z.Blazor.Diagrams (issue #17) |
 | [0031](0031-default-workflow-behaves-like-agentflow.md) | The default workflow decides and asks like AgentFlow's fixed workflow (issue #18) |
 | [0032](0032-automatic-positions-and-saved-moves.md) | Cards are placed automatically in every workflow; moves are saved with the workflow (issue #22) |
+| [0033](0033-run-dossier-and-hand-overs.md) | Every agent gets the facts of the run and a hand-over of each specialist (issue #24) |
+| [0034](0034-coding-agents-in-a-worktree.md) | Coding agents run as command line programs in a git worktree (issue #25) |
 | [0036](0036-designer-selection-and-space.md) | Workflow designer: selection, standard zoom and use of the window (issues #31, #32, #33) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`

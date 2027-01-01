@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Api;
 
+using AgentFlowCode.Infrastructure.Agents;
 using AgentFlowCode.Api.Filesystem;
 using AgentFlowCode.Api.Hubs;
 using AgentFlowCode.Api.Services;
@@ -45,6 +46,8 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton(new StubAgentOptions(
             TimeSpan.FromSeconds(this.Configuration.GetValue("StubAgents:DelaySeconds", 0.0)),
             this.Configuration.GetValue("StubAgents:BlockingReviewRounds", 0)));
+        services.Configure<CodingAgentOptions>(this.Configuration.GetSection(CodingAgentOptions.SectionName));
+        services.AddSingleton<ICodingAgents, CodingAgents>();
         services.AddSingleton<IMafWorkflowFactory, MafWorkflowFactory>();
         services.AddSingleton<WorkflowLoader>();
         services.AddSingleton<IOrchestrationService, OrchestrationService>();

@@ -41,11 +41,17 @@ public sealed class OrchestrationService(
             await inferenceRegistry.LoadAllAsync(cancellationToken),
             await inferenceRegistry.GetDefaultAsync(cancellationToken));
 
-        var dossier = new RunDossier(task.Title, task.Description);
+        var runId = Guid.NewGuid();
+        var repository = task.Project?.Repositories.FirstOrDefault(r => r.SourceType == RepositorySourceType.LocalGit && !string.IsNullOrWhiteSpace(r.Location));
+        var dossier = new RunDossier(task.Title, task.Description)
+        {
+            Repository = repository is null ? null : new RunRepository(runId, repository.Location, repository.DefaultBranch),
+        };
         var load = new WorkflowLoader(workflowFactory).Load(task.Workflow.Yaml, resolution, dossier);
 
         var run = new WorkflowRun
         {
+            Id = runId,
             TaskId = task.Id,
             State = RunState.Running,
             CurrentNodeId = load.Graph.Nodes[0].Id,

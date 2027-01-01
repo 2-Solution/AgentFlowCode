@@ -196,6 +196,9 @@ else
                 <select id="node-harness" class="af-input" @bind="node.Harness">
                     <option>stub</option>
                     <option>openai-compatible</option>
+                    <option>claude</option>
+                    <option>codex</option>
+                    <option>copilot</option>
                 </select>
                 <label class="af-label" for="node-inference">Inference system (overrides the default)</label>
                 <input id="node-inference" class="af-input" @bind="node.Inference"

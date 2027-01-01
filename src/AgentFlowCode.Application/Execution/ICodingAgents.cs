@@ -1,0 +1,46 @@
+namespace AgentFlowCode.Application.Execution;
+
+/// <summary>The repository a run works on.</summary>
+/// <param name="RunId">Names the worktree and the branch.</param>
+/// <param name="Repository">Directory of the local repository.</param>
+/// <param name="BaseBranch">Branch to start from; null for the one checked out.</param>
+public sealed record RunRepository(Guid RunId, string Repository, string? BaseBranch);
+
+/// <summary>The git worktree of a run.</summary>
+public sealed record RunWorktree(string Path, string Branch, string BaseCommit);
+
+/// <summary>One step for a coding agent.</summary>
+/// <param name="Harness">claude, codex or copilot.</param>
+/// <param name="Worktree">Directory it works in.</param>
+/// <param name="Prompt">The whole briefing.</param>
+/// <param name="MayWrite">False for everybody but the implementer.</param>
+public sealed record CodingStep(string Harness, RunWorktree Worktree, string Prompt, bool MayWrite);
+
+/// <summary>Runs coding agents (command line programs) in the worktree of a run (ADR 0034).</summary>
+public interface ICodingAgents
+{
+    /// <summary>Null when the harness can run here, otherwise the reason why not.</summary>
+    string? WhyUnavailable(string harness);
+
+    /// <summary>Creates the worktree of the run, or returns the one it has.</summary>
+    Task<RunWorktree> OpenWorktreeAsync(RunRepository repository, CancellationToken cancellationToken);
+
+    /// <summary>Runs the agent and returns its final answer.</summary>
+    Task<string> RunAsync(CodingStep step, CancellationToken cancellationToken);
+
+    /// <summary>Commits what the implementer left; returns what changed since the base commit.</summary>
+    Task<string> CheckpointAsync(RunWorktree worktree, string message, CancellationToken cancellationToken);
+
+    /// <summary>The files changed since the base commit, or an empty text.</summary>
+    Task<string> ChangesAsync(RunWorktree worktree, CancellationToken cancellationToken);
+}
+
+/// <summary>Names of the harnesses that are coding agents.</summary>
+public static class CodingHarness
+{
+    public const string Claude = "claude";
+    public const string Codex = "codex";
+    public const string Copilot = "copilot";
+
+    public static bool IsKnown(string harness) => harness.ToLowerInvariant() is Claude or Codex or Copilot;
+}

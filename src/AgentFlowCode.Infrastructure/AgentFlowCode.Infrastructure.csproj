@@ -16,4 +16,8 @@
     <ProjectReference Include="..\AgentFlowCode.Domain\AgentFlowCode.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AgentFlowCode.UnitTests" />
+  </ItemGroup>
+
 </Project>

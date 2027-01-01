@@ -17,7 +17,7 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         return await db.Tasks
             .Include(t => t.Workflow)
-            .Include(t => t.Project)
+            .Include(t => t.Project!).ThenInclude(p => p.Repositories)
             .Include(t => t.BacklogItem)
             .FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
     }

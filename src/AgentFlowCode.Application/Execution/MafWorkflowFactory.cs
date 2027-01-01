@@ -34,7 +34,7 @@ public interface IMafWorkflowFactory
 /// <c>agent.inference</c>, the workflow's <c>inference.default</c> or the
 /// registry default, in that order.
 /// </summary>
-public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null) : IMafWorkflowFactory
+public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null, ICodingAgents? codingAgents = null) : IMafWorkflowFactory
 {
     public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null)
     {
@@ -290,6 +290,18 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
         if (IsStub(agent.Harness))
         {
             return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices, reviews, stubAgents, dossier);
+        }
+
+        if (CodingHarness.IsKnown(agent.Harness))
+        {
+            if (codingAgents is null || codingAgents.WhyUnavailable(agent.Harness) is { } reason && reason.Length > 0)
+            {
+                throw new WorkflowInferenceException(
+                    $"Node '{action.Id}' uses the coding agent '{agent.Harness}': {codingAgents?.WhyUnavailable(agent.Harness) ?? "coding agents are not set up here."}");
+            }
+
+            return new CodingAgentExecutor(
+                action.Id, agent.Role, agent.Harness, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents);
         }
 
         var system = ResolveSystem(action, model, inference);

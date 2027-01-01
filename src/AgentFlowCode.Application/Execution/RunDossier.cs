@@ -12,6 +12,9 @@ public sealed class RunDossier(string title, string description)
 {
     private const string ImplementerRole = "implementer";
 
+    /// <summary>The repository coding agents work on, if the project has one (ADR 0034).</summary>
+    public RunRepository? Repository { get; init; }
+
     private readonly Lock gate = new();
     private readonly List<(string NodeId, string Question, string Answer)> answers = [];
     private readonly List<Entry> entries = [];
