@@ -341,9 +341,10 @@
     align-items: center;
     gap: var(--space-3);
     padding: 10px var(--space-3);
-    border: 1px solid var(--accent-text);
+    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
-    background: var(--accent-soft);
+    background: var(--surface-raised);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
     color: var(--text);
     font: inherit;
     font-size: 13px;
@@ -351,8 +352,19 @@
     cursor: pointer;
 }
 
+.af-talk .af-nav-icon {
+    color: var(--accent-text);
+}
+
 .af-talk:hover {
-    border-color: var(--text);
+    border-color: var(--accent-text);
+}
+
+/* Like a chosen page, only while the talk stands beside one. */
+.af-talk[aria-expanded=true] {
+    border-color: var(--accent-text);
+    background: var(--accent-soft);
+    box-shadow: none;
 }
 
 .af-talk-mobile {

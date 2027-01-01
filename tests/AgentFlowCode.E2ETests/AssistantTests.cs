@@ -26,7 +26,7 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
 
         // Who goes straight to a page sees the page alone, and cannot close it: nothing would be left.
         var dock = page.Locator(".af-dock");
-        await page.ClickAsync(".af-nav a[title=Workflows]");
+        await SettingsAsync(page, "Workflows");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Workflows");
         await Expect(dock).ToBeHiddenAsync();
         await Expect(page.GetByText("Close page")).ToBeHiddenAsync();
@@ -45,7 +45,7 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await page.GetByText("Close page").ClickAsync();
         await Expect(page.Locator(".talk .chat")).ToContainTextAsync(RunningApp.ModelAnswer);
         await Expect(dock).ToBeHiddenAsync();
-        await page.ClickAsync(".af-nav a[title=Resources]");
+        await SettingsAsync(page, "Resources");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
         await page.ClickAsync(".af-sidebar [data-nav=talk]");
         await page.ClickAsync("[data-nav=talk-close]");
@@ -56,9 +56,46 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await page.SetViewportSizeAsync(1000, 800);
         await page.ClickAsync(".af-sidebar [data-nav=talk]");
         await Expect(dock.Locator(".talk-compose")).ToBeVisibleAsync();
-        await page.ClickAsync(".af-nav a[title=Workflows]");
+        await SettingsAsync(page, "Workflows");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Workflows");
         await Expect(dock).ToBeHiddenAsync();
+    });
+
+    /// <summary>The talk was gone for a moment when a page was closed, and a page of the menu flew in from the edge (issue #70).</summary>
+    [Fact]
+    public Task Chat_StaysInSightWhenAPageCloses_AndPagesOfTheMenuStandStill() => this.InBrowserAsync(async page =>
+    {
+        // Looks at every frame: the widest way of the page, and how little of the talk was ever to be seen.
+        const string Watch = """
+            () => {
+                const seen = window.seen = { right: 0, least: 1, moved: false };
+                const look = () => {
+                    const main = document.querySelector('.af-main'), dock = document.querySelector('.af-dock');
+                    seen.right = Math.max(seen.right, main.getBoundingClientRect().left);
+                    const beside = dock.getBoundingClientRect().width > 0 ? +getComputedStyle(dock).opacity : 0;
+                    const middle = document.querySelector('.talk') ? +getComputedStyle(main).opacity : 0;
+                    seen.least = Math.min(seen.least, beside + middle);
+                    seen.moved ||= dock.getBoundingClientRect().left > 300;
+                    requestAnimationFrame(look);
+                };
+                look();
+            }
+            """;
+        await OpenAsync(page, "/");
+        await page.EvaluateAsync(Watch);
+        await SettingsAsync(page, "Resources");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
+        await page.WaitForTimeoutAsync(600);
+        (await page.EvaluateAsync<double>("() => seen.right")).ShouldBeLessThanOrEqualTo(241);
+
+        await page.ClickAsync(".af-sidebar [data-nav=talk]");
+        await Expect(page.Locator(".af-dock .talk-compose")).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(600);
+        await page.EvaluateAsync(Watch);
+        await page.GetByText("Close page").ClickAsync();
+        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
+        (await page.EvaluateAsync<double>("() => seen.least")).ShouldBeGreaterThan(.6);
+        (await page.EvaluateAsync<bool>("() => seen.moved")).ShouldBeTrue();
     });
 
     /// <summary>On the start page the talk brings in the page it speaks of, beside itself (issue #68).</summary>

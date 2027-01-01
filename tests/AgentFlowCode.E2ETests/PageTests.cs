@@ -39,7 +39,7 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
         await page.ClickAsync(".af-collapse-toggle");
         await RestAsync(async () => (await BoxAsync(menu)).Width);
         (await BoxAsync(menu)).Width.ShouldBeLessThan(wide / 2);
-        await page.ClickAsync(".af-nav a[title=Resources]");
+        await SettingsAsync(page, "Resources");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
         await page.ReloadAsync();
         (await BoxAsync(menu)).Width.ShouldBeLessThan(wide / 2);

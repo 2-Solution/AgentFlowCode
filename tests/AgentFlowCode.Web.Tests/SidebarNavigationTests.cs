@@ -56,7 +56,7 @@ public sealed class SidebarNavigationTests : IDisposable
         var cut = this.RenderLayout();
 
         cut.FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(
-            ["Start", "Overview", "Backlog", "Repositories", "Runs", "Stages", "Project settings", "Workflows", "Resources", "AI"]);
+            ["Start", "Overview", "Backlog", "Repositories", "Runs", "Settings"]);
         cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
         cut.Find(".af-project summary").TextContent.ShouldContain("Shop");
         cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog", "projects", "tasks"]);
@@ -66,10 +66,29 @@ public sealed class SidebarNavigationTests : IDisposable
     public void Menu_WithoutAProject_LeadsToTheFirst_AndStaysWithoutAnApi()
     {
         this.backend.Answers["GET api/projects"] = "[]";
-        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Start", "Create a project", "Workflows", "Resources", "AI"]);
+        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Start", "Create a project", "Settings"]);
 
         this.backend.Answers.Remove("GET api/projects");
-        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Start", "Workflows", "Resources", "AI"]);
+        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Start", "Settings"]);
+    }
+
+    /// <summary>The settings take the place of the menu, and there is a way back (issue #71).</summary>
+    [Theory]
+    [InlineData($"projects/{Shop}/settings", "Project settings")]
+    [InlineData($"projects/{Shop}/stages", "Stages")]
+    [InlineData("workflows/00000000-0000-0000-0000-000000000009", "Workflows")]
+    [InlineData("resources?add=GitHub", "Resources")]
+    [InlineData("ai", "AI")]
+    public void Settings_HaveTheirOwnMenu(string page, string chosen)
+    {
+        this.context.Services.GetRequiredService<NavigationManager>().NavigateTo(page);
+        var cut = this.RenderLayout();
+
+        var entries = cut.FindAll(".af-nav > a");
+        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Project settings", "Stages", "Workflows", "Resources", "AI"]);
+        entries[0].GetAttribute("title")!.ShouldStartWith("Back to ");
+        cut.Find(".af-nav > a.active").GetAttribute("title").ShouldBe(chosen);
+        cut.FindAll(".af-project").ShouldBeEmpty();
     }
 
     [Fact]

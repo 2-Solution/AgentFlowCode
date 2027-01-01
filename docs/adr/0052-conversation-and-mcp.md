@@ -64,5 +64,7 @@ AgentFlowCode as well. Two ways in must not become two sets of rules.
   after an answer to something said in that window. Later it may put another page in its place, but only
   while nobody touched the one it brought, and never while a text is half written.
 - A page can only be closed beside the conversation; otherwise nothing would be left.
+- A page chosen in the menu fades in and does not move (issue #70). When a page is closed, the talk waits
+  until the start page is there and turns into it on its way to the middle.
 - Opening and closing glides, except for people who asked their system for less motion. The layout
   changes at once and both parts then move from where they stood, so a page is laid out once.
