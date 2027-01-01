@@ -728,6 +728,8 @@ body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c
 .is-unframed .diagram-html-layer, .is-unframed .diagram-svg-layer { visibility: hidden; animation: af-reveal 0s 1.5s forwards; }
 @keyframes af-reveal { to { visibility: visible; } }
 .is-framing .diagram-html-layer, .is-framing .diagram-svg-layer { transition: transform 0.3s cubic-bezier(0.33, 1, 0.68, 1); }
+/* The dots glide with the cards. */
+.flow-view:has(.is-framing) .canvas-ground { transition: background-size 0.3s cubic-bezier(0.33, 1, 0.68, 1), background-position 0.3s cubic-bezier(0.33, 1, 0.68, 1); }
 .canvas-actions { position: absolute; top: 15px; right: 15px; z-index: 3; display: flex; gap: 0.4rem; }
 .canvas-actions button { background: var(--canvas-card); }
 
@@ -862,4 +864,5 @@ body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c
 @media (prefers-reduced-motion: reduce) {
     .af-look *, .af-look *::before, .af-look *::after { animation: none !important; transition: none !important; }
     .is-unframed .diagram-html-layer, .is-unframed .diagram-svg-layer { visibility: visible; }
+    .is-framing .diagram-html-layer, .is-framing .diagram-svg-layer { transition: none; }
 }

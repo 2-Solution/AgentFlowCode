@@ -331,6 +331,7 @@
     {
         var (width, height) = CanvasCamera.Viewport(_measuredWidth, _measuredHeight);
         ZoomAt(factor, width / 2, height / 2);
+        _ = AnimateAsync(); // Same render as the new camera; quick presses add up (issue #20).
     }
 
     private void ZoomAt(double factor, double anchorX, double anchorY)
@@ -429,9 +430,16 @@
     [JSInvokable]
     public Task OnCanvasWheel(WheelClaim claim)
     {
-        var factor = CanvasCamera.WheelZoomFactor(CanvasCamera.NormalizeDeltaY(claim.DeltaY, claim.DeltaMode));
+        var factor = CanvasCamera.WheelZoomFactor(CanvasCamera.NormalizeDeltaY(claim.DeltaY, claim.DeltaMode), claim.CtrlKey);
         if (Math.Abs(factor - 1) > 1e-9)
         {
+            // A gesture follows the fingers: it ends a glide in progress.
+            if (_framing)
+            {
+                _framing = false;
+                StateHasChanged();
+            }
+
             ZoomAt(factor, claim.ClientX, claim.ClientY);
         }
 

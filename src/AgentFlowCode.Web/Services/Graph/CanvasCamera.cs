@@ -25,15 +25,18 @@ public static class CanvasCamera
     /// <summary>
     /// Wheel zoom step per 100 px of normalized wheel delta (ADR 0028): one
     /// mouse-wheel notch (Chrome 100 px, Chrome trackpad line-mode 3 lines x
-    /// 33 px, Firefox page-mode 1 page) is exactly one step. The library's
-    /// zoom applies its fixed <c>ScaleFactor</c> per event regardless of the
-    /// delta, so the host scales the library's step by
-    /// <c>max(1, delta / 100)</c> through the same power grid.
+    /// 33 px, Firefox page-mode 1 page) is exactly one step.
     /// </summary>
     public const double WheelStepPer100Px = 1.1;
 
     /// <summary>One wheel event never applies more notches than this (fling clamp, ADR 0028).</summary>
     public const int MaxWheelNotchesPerEvent = 6;
+
+    /// <summary>Doublings of the scale per px of a pinch (d3-zoom: 0.002 x 10).</summary>
+    public const double PinchRate = 0.02;
+
+    /// <summary>One event never zooms further than this; ctrl + mouse wheel sends 100 px at once.</summary>
+    public const double MaxPinchDoublings = 0.5;
 
     /// <summary>Scale the follow camera centers the active node at (ADR 0025).</summary>
     public const double FollowScale = 1.0;
@@ -157,24 +160,15 @@ public static class CanvasCamera
     };
 
     /// <summary>
-    /// The zoom factor a wheel event with normalized delta
-    /// <paramref name="deltaY"/> must apply: one step per 100 px
-    /// (<see cref="WheelStepPer100Px"/>), rounded to a 0.5-step grid and
-    /// clamped to <see cref="MaxWheelNotchesPerEvent"/> steps per event;
-    /// scroll down (positive delta) zooms out. A delta below half a step
-    /// is ignored (the event cannot be seen).
+    /// The zoom factor for a normalized wheel delta: proportional, so the
+    /// many small events of a touchpad add up to the same zoom as one big one
+    /// (issue #19). Scroll down (positive delta) zooms out. A pinch arrives as
+    /// a wheel event with the ctrl key and a few px per event; it zooms at the
+    /// rate of d3-zoom, which AgentFlow's canvas uses.
     /// </summary>
-    public static double WheelZoomFactor(double deltaY)
-    {
-        var steps = Math.Round(Math.Abs(deltaY) / 100.0 * 2, MidpointRounding.AwayFromZero);
-        if (steps < 1)
-        {
-            return 1;
-        }
-
-        steps = Math.Min(steps, MaxWheelNotchesPerEvent * 2);
-        return Math.Pow(WheelStepPer100Px, deltaY > 0 ? -steps / 2 : steps / 2);
-    }
+    public static double WheelZoomFactor(double deltaY, bool pinch = false) => pinch
+        ? Math.Pow(2, Math.Clamp(-deltaY * PinchRate, -MaxPinchDoublings, MaxPinchDoublings))
+        : Math.Pow(WheelStepPer100Px, Math.Clamp(-deltaY / 100, -MaxWheelNotchesPerEvent, MaxWheelNotchesPerEvent));
 
     /// <summary>
     /// The camera after a wheel scroll of normalized <paramref name="deltaY"/>

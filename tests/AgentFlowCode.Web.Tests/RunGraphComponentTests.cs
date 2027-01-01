@@ -102,6 +102,23 @@ public sealed class RunGraphComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task ZoomButtonsAndKeys_Glide_ButTheWheelIsImmediate()
+    {
+        // Issue #20: plus and minus glide to the next scale in every canvas.
+        var cut = this.Render(Graph("Completed", "Running"), "Running");
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+
+        cut.Find(".flow-viewport").KeyDown("+");
+        cut.Find(".flow-viewport").KeyDown("+");
+
+        host.Scale.ShouldBe(CanvasCamera.WheelStep * CanvasCamera.WheelStep, 0.0001);
+        cut.Find(".flow-viewport").ClassList.ShouldContain("is-framing");
+
+        await cut.InvokeAsync(() => host.OnCanvasWheel(new WheelClaim(480, 270, 0, 3, 0, true)));
+        cut.Find(".flow-viewport").ClassList.ShouldNotContain("is-framing");
+    }
+
+    [Fact]
     public async Task CanvasWheel_ZoomsAroundTheCursor()
     {
         // Issue #16 / ADR 0028.

@@ -1,6 +1,8 @@
 // Browser side of the canvases (ADR 0028, ADR 0030). Blazor listens for
 // `wheel` passively, so only a listener of our own can keep the page from
-// zooming along; it sits on the canvas itself and runs before the library's.
+// zooming along; it runs before the library's. It sits on the parent of the
+// canvas, so a pinch also works while a question lies over it (issue #19);
+// only plain scrolling inside the question stays with the question.
 // Sizes are layout pixels (offsetHeight), which the camera zoom never changes.
 const isEditable = el => el instanceof HTMLElement
     && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
@@ -10,7 +12,12 @@ export function attach(viewport, host) {
 
     // One call per frame at most; the deltas in between add up.
     let wheel = null;
+    const surface = viewport.parentElement;
     const onWheel = event => {
+        if (!event.ctrlKey && event.target.closest('.question-dialog')) {
+            return;
+        }
+
         event.preventDefault();
         event.stopPropagation();
         const box = viewport.getBoundingClientRect();
@@ -26,7 +33,7 @@ export function attach(viewport, host) {
             wheel = null;
         });
     };
-    viewport.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    surface.addEventListener('wheel', onWheel, { capture: true, passive: false });
 
     const sizes = new ResizeObserver(entries => {
         const heights = {};
@@ -64,7 +71,7 @@ export function attach(viewport, host) {
 
     return {
         dispose() {
-            viewport.removeEventListener('wheel', onWheel, { capture: true });
+            surface.removeEventListener('wheel', onWheel, { capture: true });
             window.removeEventListener('keydown', onKey);
             sizes.disconnect();
             cards.disconnect();
