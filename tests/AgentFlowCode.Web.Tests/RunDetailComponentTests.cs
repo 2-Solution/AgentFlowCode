@@ -55,7 +55,7 @@ public sealed class RunDetailComponentTests
         var handler = new StubRunHttpHandler();
         handler.Responses[$"api/tasks/{TaskId}/runs/latest"] = RunJson(withOpenQuestion: true);
 
-        using var context = new BunitContext();
+        var context = NewContext();
         context.Services.AddSingleton(new ApiClient(new HttpClient(handler)
         {
             BaseAddress = new Uri("http://localhost/"),
@@ -83,7 +83,7 @@ public sealed class RunDetailComponentTests
         var handler = new StubRunHttpHandler();
         handler.Responses[$"api/tasks/{TaskId}/runs/latest"] = RunJson();
 
-        using var context = new BunitContext();
+        var context = NewContext();
         context.Services.AddSingleton(new ApiClient(new HttpClient(handler)
         {
             BaseAddress = new Uri("http://localhost/"),
