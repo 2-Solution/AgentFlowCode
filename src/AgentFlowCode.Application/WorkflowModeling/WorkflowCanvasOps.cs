@@ -22,9 +22,24 @@ public static class WorkflowCanvasOps
         var index = IndexOf(spec, nodeId);
         if (index >= 0)
         {
-            var nodes = new List<WorkflowNodeSpec>(spec.Nodes);
-            nodes.RemoveAt(index);
-            spec.Nodes = nodes;
+            // What led to the step leads on to its successor; loops to it end.
+            MakeExplicit(spec);
+            var id = spec.Nodes[index].Id;
+            var next = IdEquals(spec.Nodes[index].Flow.Next!, id) ? StepFlow.End : spec.Nodes[index].Flow.Next!;
+            string? Onward(string? target) => target is not null && IdEquals(target, id) ? next : target;
+            spec.Nodes = [.. spec.Nodes.Where((_, i) => i != index).Select(n => n with
+            {
+                Flow = n.Flow with
+                {
+                    Next = Onward(n.Flow.Next),
+                    OnFailure = Onward(n.Flow.OnFailure),
+                    OnGiveUp = n.System?.OnFailure is { } back && IdEquals(back, id) ? null : Onward(n.Flow.OnGiveUp),
+                    Cases = [.. n.Flow.Cases.Select(c => c with { To = Onward(c.To)! })],
+                },
+                System = n.System is { OnFailure: { } failure } system && IdEquals(failure, id) ? system with { OnFailure = null } : n.System,
+                Question = n.Question is { LoopTarget: { } loop } question && IdEquals(loop, id) ? question with { LoopChoice = null, LoopTarget = null, ByFindings = false, LoopFeedback = false } : n.Question,
+            })];
+            Compact(spec);
             return true;
         }
 
@@ -74,101 +89,164 @@ public static class WorkflowCanvasOps
     }
 
     /// <summary>
-    /// Connects <paramref name="fromId"/> to <paramref name="toId"/> on the canvas.
-    /// Because sequential edges are the node order (ADR 0002), a forward
-    /// connection moves the target to directly follow the source; a connection
-    /// back to an earlier node becomes a question loop on the source; a
-    /// self-loop is rejected; an existing direct succession is a no-op.
-    /// Connections touching a parallel branch member are rejected — branches
-    /// are edited in the YAML, not by cross-branch gestures (ADR 0017).
+    /// Connects two steps. To a step the run passes before, it is a loop; to
+    /// any other step it is the way on, or a further case of a decision. The
+    /// list is put in an order where every connection leads down.
     /// </summary>
     public static CanvasConnectResult Connect(WorkflowSpec spec, string fromId, string toId)
     {
-        if (string.Equals(fromId, toId, StringComparison.OrdinalIgnoreCase))
+        if (IdEquals(fromId, toId))
         {
             return new CanvasConnectResult(false, "A node cannot connect to itself (self-loops are not valid).");
         }
 
-        var fromIndex = IndexOf(spec, fromId);
-        var toIndex = IndexOf(spec, toId);
+        // A parallel block goes on as a whole, from whichever branch the line starts.
+        var fork = spec.Nodes.FirstOrDefault(n => n.Branches?.Any(b => IdEquals(b[^1].Id, fromId)) is true);
+        fromId = fork is not null && !BelongsToBranch(spec, toId) ? fork.Id : fromId;
+        var (fromIndex, toIndex) = (IndexOf(spec, fromId), IndexOf(spec, toId));
         if (fromIndex < 0 || toIndex < 0)
         {
-            if (BelongsToBranch(spec, fromId) || BelongsToBranch(spec, toId))
-            {
-                return new CanvasConnectResult(
-                    false,
-                    "Connections inside a parallel branch are not supported on the canvas; edit the branch in the YAML.");
-            }
-
-            return new CanvasConnectResult(false, "Unknown node on the canvas.");
+            return new CanvasConnectResult(false, BelongsToBranch(spec, fromId) || BelongsToBranch(spec, toId)
+                ? "Connections inside a parallel branch are not supported on the canvas; edit the branch in the YAML."
+                : "Unknown node on the canvas.");
         }
 
-        if (toIndex == fromIndex + 1)
+        var source = spec.Nodes[fromIndex];
+        if (Leads(spec, toId, fromId))
+        {
+            return LoopBack(spec, fromIndex, toId);
+        }
+
+        var steps = FlowLinks.StepsOf(spec);
+        if (FlowLinks.Of(steps).Any(l => l.Kind == FlowLinkKind.Next && IdEquals(l.From, fromId) && l.To is not null && IdEquals(l.To, toId)))
         {
             return new CanvasConnectResult(true, $"{toId} already follows {fromId}.");
         }
 
-        if (toIndex < fromIndex)
+        MakeExplicit(spec);
+        source = spec.Nodes[fromIndex];
+        var hasElse = !FlowLinks.IsEnd(source.Flow.Next);
+        ReplaceNode(spec, fromIndex, source with
         {
-            var source = spec.Nodes[fromIndex];
-            if (source.Question is null)
-            {
-                return new CanvasConnectResult(
-                    false,
-                    $"{fromId} has no question — a back edge is a review loop and needs a question. Add a question to {fromId} first.");
-            }
-
-            var loopChoice = source.Question.LoopChoice ?? source.Question.Choices.FirstOrDefault() ?? "retry";
-            ReplaceNode(spec, fromIndex, source with
-            {
-                Question = source.Question with { LoopChoice = loopChoice, LoopTarget = toId },
-            });
-            return new CanvasConnectResult(true, $"Review loop: {fromId} loops back to {toId} on choice '{loopChoice}'.");
-        }
-
-        // Forward skip: move the target to directly follow the source.
-        var nodes = new List<WorkflowNodeSpec>(spec.Nodes);
-        var target = nodes[toIndex];
-        nodes.RemoveAt(toIndex);
-        nodes.Insert(fromIndex + 1, target);
-        spec.Nodes = nodes;
-
-        // The reorder can break loop invariants (a loop target must always sit
-        // before its source): drop every loop that now points forward and say so.
-        var droppedLoops = new List<string>();
-        for (var i = 0; i < nodes.Count; i++)
-        {
-            var node = nodes[i];
-            var question = node.Question;
-            if (question?.LoopTarget is null)
-            {
-                continue;
-            }
-
-            var targetIndex = IndexOf(spec, question.LoopTarget);
-            if (targetIndex < 0 || targetIndex > i)
-            {
-                // A self-loop (target == source, ADR 0002 amendment) survives
-                // every reorder; only loops pointing forward past their source
-                // are dropped.
-                droppedLoops.Add($"{node.Id}→{question.LoopTarget}");
-                nodes[i] = node with
-                {
-                    Question = question with { LoopChoice = null, LoopTarget = null },
-                };
-            }
-        }
-
-        if (droppedLoops.Count > 0)
-        {
-            spec.Nodes = nodes;
-            return new CanvasConnectResult(
-                true,
-                $"{toId} now follows {fromId}. Review loop(s) {string.Join(", ", droppedLoops)} removed — their target no longer lies before the source.");
-        }
-
-        return new CanvasConnectResult(true, $"{toId} now follows {fromId}.");
+            Flow = source.IsDecision && hasElse
+                ? source.Flow with { Cases = [.. source.Flow.Cases, new FlowCase(DecisionSubject.Type, "Bug", toId)] }
+                : source.Flow with { Next = toId },
+        });
+        Sort(spec);
+        Compact(spec);
+        return new CanvasConnectResult(true, (source.IsDecision && hasElse
+            ? $"{fromId} has a further way to {toId}; say in its details when it is taken."
+            : $"{toId} now follows {fromId}.") + Unreached(spec));
     }
+
+    /// <summary>Takes a connection away. What it led to stays, and the person is told when nothing leads there any more.</summary>
+    public static CanvasConnectResult RemoveEdge(WorkflowSpec spec, WorkflowEdgeSpec edge)
+    {
+        if (edge.Kind == WorkflowEdgeKind.Loop)
+        {
+            return new CanvasConnectResult(ClearLoop(spec, edge.From), $"Loop edge from {edge.From} removed.");
+        }
+
+        var index = edge.Owner is null ? -1 : IndexOf(spec, edge.Owner);
+        if (index < 0)
+        {
+            return new CanvasConnectResult(false, "This connection belongs to the parallel block. Remove the step it leads to.");
+        }
+
+        var node = spec.Nodes[index];
+        ReplaceNode(spec, index, edge.Kind switch
+        {
+            WorkflowEdgeKind.Case => node with { Flow = node.Flow with { Cases = [.. node.Flow.Cases.Where((_, i) => i != edge.CaseIndex)] } },
+            WorkflowEdgeKind.GiveUp => node with { Flow = node.Flow with { OnGiveUp = null } },
+            WorkflowEdgeKind.Failure => node with { Flow = node.Flow with { OnFailure = null, OnGiveUp = null }, System = node.System is null ? null : node.System with { OnFailure = null } },
+            _ => node with { Flow = node.Flow with { Next = StepFlow.End } },
+        });
+        Compact(spec);
+        return new CanvasConnectResult(true, (edge.Kind == WorkflowEdgeKind.Next
+            ? $"The run now ends after {edge.Owner}."
+            : $"The connection from {edge.Owner} to {edge.To} is removed.") + Unreached(spec));
+    }
+
+    private static string Unreached(WorkflowSpec spec) => FlowLinks.Unreached(FlowLinks.StepsOf(spec)) is { Count: > 0 } lost
+        ? $" Nothing leads to {string.Join(", ", lost)} now: connect or remove {(lost.Count == 1 ? "it" : "them")} before you save."
+        : string.Empty;
+
+    private static CanvasConnectResult LoopBack(WorkflowSpec spec, int index, string toId)
+    {
+        var source = spec.Nodes[index];
+        if (source.System is { } system && system.Operation is SystemOperation.Checks or SystemOperation.AwaitChecks)
+        {
+            ReplaceNode(spec, index, source with { System = source.System! with { OnFailure = toId } });
+            return new CanvasConnectResult(true, $"When {source.Id} fails, the run goes back to {toId}.");
+        }
+
+        if (source.Branches is not null)
+        {
+            return new CanvasConnectResult(false, "A parallel branch cannot lead back. Put a step behind the block that decides, such as Consolidate findings.");
+        }
+
+        if (source.Question is null)
+        {
+            return new CanvasConnectResult(
+                false,
+                $"{source.Id} has no question — a back edge is a review loop and needs a question. Add a question to {source.Id} first.");
+        }
+
+        var loopChoice = source.Question.LoopChoice ?? source.Question.Choices.FirstOrDefault() ?? "retry";
+        ReplaceNode(spec, index, source with { Question = source.Question with { LoopChoice = loopChoice, LoopTarget = toId } });
+        return new CanvasConnectResult(true, $"Review loop: {source.Id} loops back to {toId} on choice '{loopChoice}'.");
+    }
+
+    /// <summary>True when the run can come from one step to the other without a loop.</summary>
+    private static bool Leads(WorkflowSpec spec, string fromId, string toId)
+    {
+        var links = FlowLinks.Of(FlowLinks.StepsOf(spec)).Where(l => !l.IsLoop && l.To is not null).ToList();
+        var open = new Stack<string>([fromId]);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (open.TryPop(out var id))
+        {
+            if (IdEquals(id, toId))
+            {
+                return true;
+            }
+
+            if (seen.Add(id))
+            {
+                links.Where(l => IdEquals(l.From, id)).ToList().ForEach(l => open.Push(l.To!));
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Names every successor, so that steps can change places without changing the flow.</summary>
+    private static void MakeExplicit(WorkflowSpec spec) =>
+        spec.Nodes = [.. spec.Nodes.Select((n, i) => n.Flow.Next is not null ? n
+            : n with { Flow = n.Flow with { Next = i + 1 < spec.Nodes.Count ? spec.Nodes[i + 1].Id : StepFlow.End } })];
+
+    /// <summary>Leaves out the successors that the order of the list says already.</summary>
+    private static void Compact(WorkflowSpec spec) =>
+        spec.Nodes = [.. spec.Nodes.Select((n, i) => n.Flow.Next is { } next
+            && IdEquals(next, i + 1 < spec.Nodes.Count ? spec.Nodes[i + 1].Id : StepFlow.End) ? n with { Flow = n.Flow with { Next = null } } : n)];
+
+    /// <summary>Orders the steps so that every connection but a loop leads down; otherwise they keep their order.</summary>
+    private static void Sort(WorkflowSpec spec)
+    {
+        var links = FlowLinks.Of(FlowLinks.StepsOf(spec)).Where(l => l.To is not null && !IsBack(spec, l)).ToList();
+        var left = spec.Nodes.ToList();
+        var sorted = new List<WorkflowNodeSpec>();
+        while (left.Count > 0)
+        {
+            var next = left.Find(n => !links.Exists(l => IdEquals(l.To!, n.Id) && left.Exists(f => IdEquals(f.Id, l.From)))) ?? left[0];
+            left.Remove(next);
+            sorted.Add(next);
+        }
+
+        spec.Nodes = sorted;
+    }
+
+    private static bool IsBack(WorkflowSpec spec, FlowLink link) =>
+        link.Kind == FlowLinkKind.Failure && spec.Nodes[IndexOf(spec, link.From)].System is not null && link.IsLoop;
 
     /// <summary>
     /// Removes the loop edge that starts at <paramref name="fromId"/>

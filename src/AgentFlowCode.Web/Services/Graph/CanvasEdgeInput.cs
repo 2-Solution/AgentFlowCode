@@ -6,14 +6,16 @@ namespace AgentFlowCode.Web.Services.Graph;
 /// <param name="IsLoop">Declared loop edge (drawn dashed amber).</param>
 /// <param name="Label">Optional edge label (loop labels carry text).</param>
 /// <param name="Live">True while work visibly flows through the edge.</param>
-/// <param name="ClearOnClick">True when clicking the edge asks the canvas to remove it (editor loop edges).</param>
+/// <param name="ClearOnClick">True when a click chooses the edge (editor canvas).</param>
+/// <param name="Key">Identity of the edge; null for the one made from its ends.</param>
 public sealed record CanvasEdge(
     string From,
     string To,
     bool IsLoop,
     string? Label,
     bool Live = false,
-    bool ClearOnClick = false);
+    bool ClearOnClick = false,
+    string? Key = null);
 
 /// <summary>
 /// The edge input of <see cref="CanvasDiagramFactory.Build"/>: the edges

@@ -20,6 +20,10 @@ public static class WorkflowCanvasMapper
         {
             meta.Add($"parallel fork - {branches.Count} branches");
         }
+        else if (node.IsDecision)
+        {
+            meta.Add(node.Flow.Cases.Count == 1 ? "1 case, else" : $"{node.Flow.Cases.Count} cases, else");
+        }
         else
         {
             meta.Add($"{node.AgentName} / {node.Role}");
@@ -28,6 +32,12 @@ public static class WorkflowCanvasMapper
         if (node.Question?.LoopTarget is { Length: > 0 } loopTarget)
         {
             meta.Add($"loop → {loopTarget}");
+        }
+
+        // Where a run can end is no edge, so the card says it.
+        if (FlowLinks.IsEnd(node.Flow.Next) || node.Flow.Cases.Any(c => FlowLinks.IsEnd(c.To)))
+        {
+            meta.Add("run can end here");
         }
 
         return new NodeCard(
@@ -83,11 +93,14 @@ public static class WorkflowCanvasMapper
     }
 
     /// <summary>
-    /// The spec's edges as canvas edges: loop edges are clickable (they
-    /// carry the remove action), forward edges are not.
+    /// The spec's edges as canvas edges. All can be chosen by a click but
+    /// those inside a parallel block, which go with their steps.
     /// </summary>
     public static IReadOnlyList<CanvasEdge> EdgesOf(IReadOnlyList<WorkflowEdgeSpec> edges) =>
-        [.. edges.Select(e => new CanvasEdge(e.From, e.To, e.IsLoop, e.Label, ClearOnClick: e.IsLoop))];
+        [.. edges.Select(e => new CanvasEdge(e.From, e.To, e.IsLoop, e.Label, ClearOnClick: e.Kind != WorkflowEdgeKind.Branch, Key: KeyOf(e)))];
+
+    public static string KeyOf(WorkflowEdgeSpec edge) => CanvasDiagramFactory.EdgeKey(edge.From, edge.To, edge.IsLoop)
+        + (edge.Kind is WorkflowEdgeKind.Case or WorkflowEdgeKind.Failure or WorkflowEdgeKind.GiveUp ? $"#{edge.Kind}{edge.CaseIndex}" : string.Empty);
 
     /// <summary>Parallel-branch members of every fork node, in declaration order.</summary>
     public static IReadOnlyList<WorkflowNodeSpec> BranchMembers(WorkflowSpec spec) =>

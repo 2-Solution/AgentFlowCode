@@ -10,6 +10,9 @@ public sealed record ReviewFinding(string Title, string? Detail, bool? Blocking)
 /// <summary>Where the run goes after the review findings were consolidated.</summary>
 public enum FindingsDecision
 {
+    /// <summary>The step failed for good; the failure edge is taken (ADR 0042).</summary>
+    GiveUp,
+
     /// <summary>No blocking findings: on to the next step.</summary>
     Continue,
 

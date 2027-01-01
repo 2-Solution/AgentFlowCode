@@ -9,7 +9,7 @@ using Microsoft.Agents.AI.Workflows;
 /// checkpoint, so the reviewers read the real diff.
 /// </summary>
 internal sealed class CodingAgentExecutor(
-    string id, string role, string harness, IReadOnlyList<string> tools, bool proposesChoices, bool reviews, RunDossier dossier, ICodingAgents agents)
+    string id, string role, string harness, IReadOnlyList<string> tools, bool proposesChoices, bool reviews, RunDossier dossier, ICodingAgents agents, string? instructions = null)
     : Executor<FlowMessage, FlowMessage>(id)
 {
     private bool MayWrite => tools.Contains(AgentTool.Write);
@@ -44,7 +44,7 @@ internal sealed class CodingAgentExecutor(
     {
         var parts = new List<string>
         {
-            RoleInstructions.For(role, !proposesChoices && dossier.HasPlan),
+            RoleInstructions.For(role, !proposesChoices && dossier.HasPlan, instructions),
             $"""
             You work without a person watching, in the git worktree {worktree.Path}
             (branch {worktree.Branch}). Stay inside it. {(this.MayWrite

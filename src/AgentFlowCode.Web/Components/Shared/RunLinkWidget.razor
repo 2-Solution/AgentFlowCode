@@ -6,7 +6,7 @@
 }
 <g class="wf-edge @(Link.Flows ? "wf-edge-flow" : Link.Done ? "is-done" : "") @(Link.Edge.IsLoop ? "is-loop" : "")" data-edge="@Link.Edge.Key">
     <path class="wf-edge-path" d="@path" marker-end="url(#af-arrow)" />
-    @if (Link.Edge.IsLoop && !string.IsNullOrWhiteSpace(label))
+    @if (!string.IsNullOrWhiteSpace(label))
     {
         var width = (label.Length * 6.2) + 8;
         <rect class="wf-edge-label-bg" x="@F(labelX - (width / 2))" y="@F(labelY - 9)" width="@F(width)" height="18" rx="4" />
@@ -39,6 +39,16 @@
         var ty = Link.To.Middle;
         if (!Link.Edge.IsLoop)
         {
+            // Around a card that stands in the way.
+            var blocked = Link.Diagram?.Nodes.OfType<RunNodeModel>().Where(n => n != Link.From && n != Link.To
+                && n.Position.X > sx && n.Position.X + RunNodeModel.CardWidth < tx
+                && RunEdgePath.Passes(sx, sy, tx, ty, n.Position.X, n.Position.Y, RunNodeModel.CardWidth, (n.Middle - n.Position.Y) * 2)).ToList() ?? [];
+            if (blocked.Count > 0)
+            {
+                var bottom = blocked.Max(n => n.Position.Y + ((n.Middle - n.Position.Y) * 2)) + RunEdgePath.Clearance;
+                return (RunEdgePath.Below(sx, sy, tx, ty, bottom), sx + 60, bottom);
+            }
+
             return (RunEdgePath.Forward(sx, sy, tx, ty), (sx + tx) / 2, (sy + ty) / 2);
         }
 

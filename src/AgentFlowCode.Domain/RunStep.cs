@@ -21,6 +21,9 @@ public sealed class RunStep
     /// <summary>The answer as it came, with its blocks for hand-over, questions and findings.</summary>
     public string Answer { get; set; } = string.Empty;
 
+    /// <summary>The step failed and the workflow went another way; the answer says why (ADR 0042).</summary>
+    public bool IsFailed { get; set; }
+
     public DateTimeOffset StartedAt { get; set; }
 
     public DateTimeOffset CompletedAt { get; set; }

@@ -11,6 +11,7 @@ public sealed class RunJournal(Guid runId, IEnumerable<RunStep> finished, Func<R
 {
     private readonly Dictionary<(string, int), RunStep> finished = finished.ToDictionary(s => (s.NodeId, s.Number));
     private readonly Dictionary<string, int> started = [];
+    private readonly Dictionary<string, (int Number, string Briefing, DateTimeOffset StartedAt)> failed = [];
     private readonly Lock gate = new();
 
     public async Task<string> RunAsync(string nodeId, string briefing, Func<Task<string>> work)
@@ -25,11 +26,25 @@ public sealed class RunJournal(Guid runId, IEnumerable<RunStep> finished, Func<R
 
         if (known is not null)
         {
-            return known.Answer;
+            return known.IsFailed ? throw new InvalidOperationException(known.Answer) : known.Answer;
         }
 
         var startedAt = DateTimeOffset.UtcNow;
-        var answer = await work();
+        string answer;
+        try
+        {
+            answer = await work();
+        }
+        catch
+        {
+            lock (this.gate)
+            {
+                this.failed[nodeId] = (number, briefing, startedAt);
+            }
+
+            throw;
+        }
+
         await save(new RunStep
         {
             RunId = runId,
@@ -41,5 +56,30 @@ public sealed class RunJournal(Guid runId, IEnumerable<RunStep> finished, Func<R
             CompletedAt = DateTimeOffset.UtcNow,
         });
         return answer;
+    }
+
+    /// <summary>Keeps a failure the workflow goes on from, so a resumed run takes the same way.</summary>
+    public async Task KeepFailureAsync(string nodeId, string reason)
+    {
+        (int Number, string Briefing, DateTimeOffset StartedAt) step;
+        lock (this.gate)
+        {
+            if (!this.failed.Remove(nodeId, out step))
+            {
+                return; // It failed before its work began, and will again.
+            }
+        }
+
+        await save(new RunStep
+        {
+            RunId = runId,
+            NodeId = nodeId,
+            Number = step.Number,
+            Briefing = step.Briefing,
+            Answer = reason,
+            IsFailed = true,
+            StartedAt = step.StartedAt,
+            CompletedAt = DateTimeOffset.UtcNow,
+        });
     }
 }

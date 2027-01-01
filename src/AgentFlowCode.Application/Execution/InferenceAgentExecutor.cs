@@ -26,6 +26,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     private readonly bool proposesChoices;
     private readonly bool reviews;
     private readonly RunDossier? dossier;
+    private readonly string? instructions;
 
     /// <param name="id">Executor id, equal to the workflow node id.</param>
     /// <param name="role">Agent role (architect, implementer, ...).</param>
@@ -40,7 +41,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
     /// <param name="httpClient">Client for the system's endpoint (from <see cref="IInferenceClientFactory"/>).</param>
     public InferenceAgentExecutor(
         string id, string role, string harness, InferenceSystem system, HttpClient httpClient,
-        bool proposesChoices = false, bool reviews = false, RunDossier? dossier = null)
+        bool proposesChoices = false, bool reviews = false, RunDossier? dossier = null, string? instructions = null)
         : base(id)
     {
         this.system = system;
@@ -49,6 +50,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         this.proposesChoices = proposesChoices;
         this.reviews = reviews;
         this.dossier = dossier;
+        this.instructions = instructions;
     }
 
     public override async ValueTask<FlowMessage> HandleAsync(
@@ -124,7 +126,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         }
     }
 
-    private string SystemPrompt(bool mayAsk) => RoleInstructions.For(this.role, !this.proposesChoices && this.dossier?.HasPlan == true)
+    private string SystemPrompt(bool mayAsk) => RoleInstructions.For(this.role, !this.proposesChoices && this.dossier?.HasPlan == true, this.instructions)
         + "\n\nYou have no tools: you cannot read files or run commands, so never say you did."
         + "\n\n" + Handoff.Instruction
         + (this.proposesChoices && mayAsk ? "\n\n" + AgentQuestionProposal.Instruction : string.Empty)

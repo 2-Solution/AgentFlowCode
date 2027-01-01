@@ -7,8 +7,8 @@
    base as the run canvas — pan, wheel zoom, fit, node dragging, Reset
    layout — over the layered GraphLayout ranks. No run state exists here:
    every card is pending, selection drives the structured form. Connecting
-   still works through the port buttons; loop edges are removed by clicking
-   the edge (or the loop label on the card). The surface keeps the keyboard
+   still works through the port buttons; a click chooses an edge, Delete or
+   the button in the bar removes it. The surface keeps the keyboard
    handlers (Escape/Delete) around the library canvas; node clicks arrive
    through the diagram's pointer events, so a click on a card selects or
    completes a connection without any DOM event handler. *@
@@ -24,6 +24,10 @@
                 title="Draw a frame around steps to select them. Without this tool: hold Shift and drag. Ctrl or Shift and click adds or removes one step.">Select area</button>
         <button type="button" class="btn btn-small" @onclick="AutoLayoutAsync" title="Place every card automatically and forget where cards were moved">Auto layout</button>
     </div>
+    @if (ChosenEdge is { } chosen)
+    {
+        <button type="button" class="btn btn-small" @onclick="RemoveChosenEdge" title="Remove the chosen connection (Delete)">Remove connection @chosen.From → @chosen.To</button>
+    }
     @if (_pendingFrom is not null)
     {
         <span class="hint">Connecting from "@_pendingFrom" — click the target node (Escape cancels).</span>
@@ -87,6 +91,13 @@
     private IReadOnlyList<string> _selection = [];
     private string? _seenSelected;
     private bool _selectArea;
+    private string? _chosenEdge;
+    private WorkflowSpec? _seenSpec;
+
+    private WorkflowEdgeSpec? ChosenEdge => _chosenEdge is null ? null : Edges.FirstOrDefault(e => WorkflowCanvasMapper.KeyOf(e) == _chosenEdge);
+
+    /// <summary>Ctrl+Z on the canvas; the page knows the states before.</summary>
+    [Parameter] public EventCallback OnUndo { get; set; }
 
     /// <summary>The step the form shows: the one picked last.</summary>
     private string? Primary => _selection.Count > 0 ? _selection[^1] : null;
@@ -123,6 +134,12 @@
         {
             _appliedLayout = Layout;
             _moved = new Dictionary<string, double[]>(Layout);
+        }
+
+        if (!ReferenceEquals(Spec, _seenSpec))
+        {
+            _message = _seenSpec is null ? _message : null; // Undone or saved: the last message is about another state.
+            _seenSpec = Spec;
         }
 
         SyncSelection();
@@ -166,7 +183,7 @@
     private string Signature() => string.Join(';',
     [
         .. Spec.Nodes.Concat(WorkflowCanvasMapper.BranchMembers(Spec))
-            .Select(n => $"{n.Id}:{n.Title}:{n.AgentName}:{n.Role}:{n.Question is null}:{n.Question?.LoopTarget}:{n.Branches?.Count ?? 0}:{n.System?.Operation}"),
+            .Select(n => $"{n.Id}:{n.Title}:{n.AgentName}:{n.Role}:{n.Question is null}:{n.Question?.LoopTarget}:{n.Branches?.Count ?? 0}:{n.System?.Operation}:{n.Flow.Cases.Count}:{FlowLinks.IsEnd(n.Flow.Next) || n.Flow.Cases.Any(c => FlowLinks.IsEnd(c.To))}"),
         .. Edges.Select(e => $"{e.From}>{e.To}:{e.IsLoop}:{e.Label}"),
     ]);
 
@@ -185,7 +202,7 @@
             new CanvasEdgeInput(WorkflowCanvasMapper.EdgesOf(Edges)),
             nodeOf: model =>
             {
-                model.Removable = nodesById.ContainsKey(model.Id);
+                model.Removable = true;
                 model.LoopFrom = loopSources.GetValueOrDefault(model.Id);
                 model.StepType = TypeOf(model.Id)?.Key;
             });
@@ -253,6 +270,11 @@
 
         var before = Primary;
         _selection = ids;
+        if (ids.Count > 0)
+        {
+            ChooseEdge(null);
+        }
+
         OfferNext();
         if (Primary != before)
         {
@@ -387,6 +409,11 @@
             case CanvasNodeActionKind.Remove:
                 await RemoveNodeClicked(action.NodeId);
                 break;
+            case CanvasNodeActionKind.ChooseEdge:
+                ChooseEdge(action.NodeId);
+                await OnSelectionChanged([]);
+                StateHasChanged();
+                break;
             case CanvasNodeActionKind.ClearLoop:
                 await ClearLoop(action.NodeId);
                 break;
@@ -408,6 +435,32 @@
     }
 
     private async Task NotifyChanged() => await SpecChanged.InvokeAsync();
+
+    private void ChooseEdge(string? key)
+    {
+        _chosenEdge = key;
+        foreach (var link in _diagram?.Links.OfType<CanvasLinkModel>() ?? [])
+        {
+            if (link.IsChosen != (link.EdgeKey == key))
+            {
+                link.IsChosen = !link.IsChosen;
+                link.Refresh();
+            }
+        }
+    }
+
+    private async Task RemoveChosenEdge()
+    {
+        if (ChosenEdge is not { } edge)
+        {
+            return;
+        }
+
+        _message = WorkflowCanvasOps.RemoveEdge(Spec, edge).Message;
+        _chosenEdge = null;
+        Recompute();
+        await NotifyChanged();
+    }
 
     private async Task RemoveNodeClicked(string nodeId)
     {
@@ -466,15 +519,24 @@
         else if (args.Key == "Escape")
         {
             _selectArea = false;
+            ChooseEdge(null);
             await OnSelectionChanged([]);
         }
         else if (args.Key is "z" or "Z" && !args.CtrlKey && !args.MetaKey)
         {
             ZoomToSelection();
         }
+        else if (args.Key is "z" or "Z")
+        {
+            await OnUndo.InvokeAsync();
+        }
+        else if (args.Key == "Delete" && ChosenEdge is not null)
+        {
+            await RemoveChosenEdge();
+        }
         else if (args.Key == "Delete")
         {
-            foreach (var selected in _selection)
+            foreach (var selected in _selection.ToList())
             {
                 await RemoveNodeClicked(selected);
             }

@@ -15,7 +15,7 @@ public sealed class StepCatalogTests
 
         keys.ShouldBeUnique();
         StepCatalog.All.SelectMany(t => t.Next).Except(keys).ShouldBeEmpty();
-        keys.Except(StepCatalog.All.SelectMany(t => t.Next)).ShouldBe([StepCatalog.Architect]);
+        keys.Except(StepCatalog.All.SelectMany(t => t.Next)).ShouldBe([StepCatalog.Decision, StepCatalog.OwnAgent], ignoreOrder: true);
     }
 
     [Fact]

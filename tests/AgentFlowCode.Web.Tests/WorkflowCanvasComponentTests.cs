@@ -52,7 +52,7 @@ public sealed class WorkflowCanvasComponentTests
     }
 
     [Fact]
-    public void Connect_ForwardSkip_ReordersTargetBehindSource()
+    public void Connect_Forward_IsTheWayOn()
     {
         var spec = Spec();
         spec.Nodes = [.. spec.Nodes, new WorkflowNodeSpec("third", "third", "third", "implementer", "stub", null, null)];
@@ -66,7 +66,7 @@ public sealed class WorkflowCanvasComponentTests
         cut.Render();
         ClickNode(cut, "third");
 
-        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "third", "implementer"]);
+        spec.Nodes[0].Flow.Next.ShouldBe("third");
         Flush(cut);
         cut.Markup.ShouldContain("now follows");
     }
@@ -100,7 +100,7 @@ public sealed class WorkflowCanvasComponentTests
         var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec).Add(p => p.SelectedNodeId, "architect"));
 
         cut.FindAll(".canvas-next").Count.ShouldBe(1);
-        cut.FindAll(".canvas-next button").Select(b => b.GetAttribute("aria-label")).ShouldBe(["Add Approval", "Add Orchestrator", "Add Implementer"]);
+        cut.FindAll(".canvas-next button").Select(b => b.GetAttribute("aria-label")).ShouldBe(["Add Approval", "Add Orchestrator", "Add Implementer", "Add Decision"]);
         cut.Find(".canvas-next button[aria-label='Add Approval']").Click();
 
         spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "approval", "implementer"]);
@@ -141,6 +141,22 @@ public sealed class WorkflowCanvasComponentTests
         // The diagram holds the new node set; the DOM refreshes on the next
         // render pass (the library's node renderers re-render themselves).
         cut.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void ChosenEdge_IsRemovedWithDelete()
+    {
+        var spec = Spec(); // Issue #35.
+        using var context = NewContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec));
+
+        cut.InvokeAsync(() => cut.FindComponent<FlowCanvasHost>().Instance.NodeActions!.Raise(
+            new AgentFlowCode.Web.Services.Graph.CanvasNodeAction(AgentFlowCode.Web.Services.Graph.CanvasNodeActionKind.ChooseEdge, "architect→implementer")));
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("Remove connection architect"));
+        cut.Find(".canvas-surface").KeyDown("Delete");
+
+        spec.Edges.ShouldBeEmpty();
+        cut.Markup.ShouldContain("Nothing leads to implementer");
     }
 
     [Fact]

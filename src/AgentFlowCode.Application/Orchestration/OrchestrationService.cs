@@ -175,7 +175,10 @@ public sealed class OrchestrationService(
         var dossier = new RunDossier(task.Title, task.Description)
         {
             Repository = repository is null ? null : new RunRepository(runId, repository.Location, repository.DefaultBranch, repository.TokenEnvVar),
-            Journal = new RunJournal(runId, steps, step => persistence.AddStepAsync(step)),
+            Item = task.BacklogItem is null ? null : new RunItem(task.BacklogItem.ItemTypeName, task.BacklogItem.Labels),
+            Journal = new RunJournal(runId, steps, step => this.stopping
+                ? throw new OperationCanceledException("The process ends; the step is done again after the restart.")
+                : persistence.AddStepAsync(step)),
         };
         return (new WorkflowLoader(workflowFactory).Load(yaml, resolution, dossier), dossier);
     }

@@ -27,6 +27,9 @@ public sealed record FlowMessage(string NodeId, string Content)
     /// <summary>What a consolidation step decided, or null for every other step (ADR 0031).</summary>
     public FindingsDecision? Decision { get; init; }
 
+    /// <summary>The case a decision step took, or -1 for its else (ADR 0042).</summary>
+    public int? Route { get; init; }
+
     /// <summary>Why the consolidation step needs a person; stands before the declared question.</summary>
     public string? Reason { get; init; }
 

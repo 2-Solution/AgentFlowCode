@@ -79,8 +79,11 @@ public sealed class CanvasLinkModel : LinkModel
     /// <summary>True while work visibly flows through the edge (live run).</summary>
     public bool IsLive { get; set; }
 
-    /// <summary>True when clicking the edge asks the canvas to remove it (editor loop edges).</summary>
+    /// <summary>True when a click chooses the edge (editor canvas).</summary>
     public bool ClearOnClick { get; set; }
+
+    /// <summary>The edge is the chosen one.</summary>
+    public bool IsChosen { get; set; }
 
     /// <summary>Node id the edge starts at (set by the factory).</summary>
     public string? From { get; set; }
@@ -167,7 +170,7 @@ public static class CanvasDiagramFactory
 
             var link = new CanvasLinkModel(new WorkflowAnchor(source, isSource: true), new WorkflowAnchor(target, isSource: false))
             {
-                EdgeKey = EdgeKey(edge.From, edge.To, edge.IsLoop),
+                EdgeKey = edge.Key ?? EdgeKey(edge.From, edge.To, edge.IsLoop),
                 IsLoop = edge.IsLoop,
                 IsLive = edge.Live,
                 ClearOnClick = edge.ClearOnClick,
@@ -177,7 +180,7 @@ public static class CanvasDiagramFactory
                 Color = LinkColor(edge),
             };
             link.TargetMarker = LinkMarker.Arrow;
-            if (edge.IsLoop && !string.IsNullOrWhiteSpace(edge.Label))
+            if (!string.IsNullOrWhiteSpace(edge.Label))
             {
                 link.AddLabel(edge.Label, 0.5);
             }

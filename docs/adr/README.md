@@ -46,6 +46,7 @@ gets one; cross-reference them instead of repeating.
 | [0039](0039-run-journal.md) | A journal of steps: runs survive a restart, their context can be read (issues #30, #38) |
 | [0040](0040-sign-in.md) | Everyone signs in: own users, LDAP and OIDC (issue #36) |
 | [0041](0041-workflow-history.md) | Every saved state of a workflow is kept (issue #37) |
+| [0042](0042-workflow-graph.md) | A workflow is a graph: decisions, failure edges, removable connections (issues #35, #39) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

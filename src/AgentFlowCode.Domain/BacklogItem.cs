@@ -21,6 +21,8 @@ public sealed class BacklogItem
     /// </summary>
     public string ItemTypeName { get; set; } = "Story";
 
+    public List<string> Labels { get; set; } = [];
+
     public string Title { get; set; } = string.Empty;
 
     public string? Description { get; set; }

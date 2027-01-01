@@ -1196,3 +1196,24 @@ h1 + .card:has(> .section-disclosure:only-child > :only-child) {
         grid-template-columns: 1fr;
     }
 }
+
+/* Choosing an edge, and the ways of a decision (issues #35, #39). */
+.is-choosable {
+    cursor: pointer;
+}
+
+.is-chosen path {
+    stroke: var(--accent);
+    stroke-width: 3;
+}
+
+.flow-case {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.flow-case .btn {
+    justify-self: start;
+}

@@ -60,40 +60,70 @@ public sealed class WorkflowCanvasOpsTests
     }
 
     [Fact]
-    public void Connect_ForwardSkip_ReordersTargetBehindSource_AndSurvivesYamlRoundTrip()
+    public void Connect_Forward_IsTheWayOn_WithoutMovingSteps()
     {
         var spec = this.Spec();
 
         var result = WorkflowCanvasOps.Connect(spec, "architect", "code-reviewer");
 
         result.Success.ShouldBeTrue();
-        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "code-reviewer", "implementer"]);
-        spec.Edges.ShouldContain(e => !e.IsLoop && e.From == "architect" && e.To == "code-reviewer");
-
-        var parsed = this.RoundTrip(spec);
-        parsed.Nodes.Select(n => n.Id).ShouldBe(spec.Nodes.Select(n => n.Id));
-        parsed.Edges.Select(e => (e.From, e.To, e.IsLoop)).ShouldBe(spec.Edges.Select(e => (e.From, e.To, e.IsLoop)));
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "code-reviewer"]);
+        spec.Edges.Where(e => e.From == "architect").ShouldHaveSingleItem().To.ShouldBe("code-reviewer");
+        spec.Edges.ShouldContain(e => e.IsLoop && e.From == "code-reviewer"); // The loop still reaches the implementer.
+        this.SameAfterRoundTrip(spec);
     }
 
     [Fact]
-    public void Connect_ForwardSkip_ThatBreaksALoop_DropsTheLoop_AndSurvivesYamlRoundTrip()
+    public void RemoveEdge_EndsTheRunThere_AndNamesWhatIsLost()
     {
-        // Regression: moving "code-reviewer" (loop → "implementer") before
-        // "implementer" would leave a forward-pointing loop, which the parser
-        // rejects — the reorder must drop such loops instead.
         var spec = this.Spec();
+        WorkflowCanvasOps.ClearLoop(spec, "code-reviewer");
 
-        var result = WorkflowCanvasOps.Connect(spec, "architect", "code-reviewer");
+        var result = WorkflowCanvasOps.RemoveEdge(spec, spec.Edges.First(e => e.From == "architect"));
 
-        result.Success.ShouldBeTrue();
-        result.Message.ShouldContain("removed");
-        spec.Nodes.Single(n => n.Id == "code-reviewer").Question!.LoopTarget.ShouldBeNull();
-        spec.Edges.ShouldNotContain(e => e.IsLoop);
+        result.Message.ShouldContain("Nothing leads to implementer, code-reviewer");
+        spec.Edges.ShouldNotContain(e => e.From == "architect");
+        Should.Throw<WorkflowParseException>(() => this.RoundTrip(spec)).Message.ShouldContain("'implementer' is not reached");
 
-        var parsed = this.RoundTrip(spec);
-        parsed.Nodes.Select(n => n.Id).ShouldBe(spec.Nodes.Select(n => n.Id));
-        parsed.Edges.ShouldNotContain(e => e.IsLoop);
+        WorkflowCanvasOps.Connect(spec, "architect", "implementer");
+        this.SameAfterRoundTrip(spec);
     }
+
+    [Fact]
+    public void Connect_UpwardsInTheList_SortsIt_WhenItIsNoLoop()
+    {
+        var spec = this.Spec();
+        WorkflowCanvasOps.RemoveEdge(spec, spec.Edges.First(e => e.From == "architect"));
+        WorkflowCanvasOps.RemoveEdge(spec, spec.Edges.First(e => e.From == "implementer"));
+        WorkflowCanvasOps.ClearLoop(spec, "code-reviewer");
+
+        WorkflowCanvasOps.Connect(spec, "architect", "code-reviewer");
+        WorkflowCanvasOps.Connect(spec, "code-reviewer", "implementer");
+
+        spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "code-reviewer", "implementer"]);
+        this.SameAfterRoundTrip(spec);
+    }
+
+    [Fact]
+    public void Decision_GetsAFurtherWay_AndRemovingAStepLeadsPastIt()
+    {
+        var spec = this.Spec();
+        StepCatalog.Insert(spec, StepCatalog.Decision, null);
+
+        spec.Edges.Where(e => e.From == "decision").Select(e => (e.To, e.Label)).ShouldBe([("implementer", "type: Bug"), ("architect", "else")]);
+        WorkflowCanvasOps.Connect(spec, "decision", "code-reviewer").Success.ShouldBeTrue();
+        spec.Edges.Count(e => e.From == "decision").ShouldBe(3);
+        this.SameAfterRoundTrip(spec);
+
+        WorkflowCanvasOps.RemoveNode(spec, "implementer");
+        spec.Edges.Where(e => e.From == "decision").Select(e => e.To).ShouldBe(["code-reviewer", "code-reviewer", "architect"]);
+        this.SameAfterRoundTrip(spec);
+
+        WorkflowCanvasOps.RemoveEdge(spec, spec.Edges.First(e => e.Kind == WorkflowEdgeKind.Case));
+        spec.Edges.Count(e => e.Kind == WorkflowEdgeKind.Case).ShouldBe(1);
+    }
+
+    private void SameAfterRoundTrip(WorkflowSpec spec) => this.RoundTrip(spec).Edges.ShouldBe(spec.Edges);
 
     [Fact]
     public void Connect_AlreadySuccessor_IsANoOp()
@@ -256,27 +286,19 @@ public sealed class WorkflowCanvasOpsTests
         var result = WorkflowCanvasOps.Connect(spec, "code-review", "architect");
 
         result.Success.ShouldBeFalse();
-        result.Message.ShouldContain("parallel branch");
+        result.Message.ShouldContain("parallel branch", Case.Insensitive);
         spec.Nodes.Single(n => n.Id == "review-fork").Branches![0].Single().Id.ShouldBe("code-review");
     }
 
     [Fact]
-    public void Connect_AcrossTopLevel_WithForkPresent_ReordersAndKeepsBranchesAndSelfLoops()
+    public void Connect_FromABranchEnd_LeadsOnFromTheWholeBlock()
     {
         var spec = this.ParallelSpec();
 
-        var result = WorkflowCanvasOps.Connect(spec, "implementer", "ready-for-pr");
+        WorkflowCanvasOps.Connect(spec, "code-review", "final-architect").Success.ShouldBeTrue();
 
-        result.Success.ShouldBeTrue();
-        result.Message.ShouldNotContain("removed");
-        spec.Nodes.Select(n => n.Id).ShouldBe(
-            ["architect", "requirements-approval", "orchestrator", "implementer", "ready-for-pr", "review-fork", "consolidate", "final-architect"]);
-        spec.Nodes.Single(n => n.Id == "review-fork").Branches![0].Single().Id.ShouldBe("code-review");
-        // The declared self-loop on the approval node survives the reorder.
-        spec.Nodes.Single(n => n.Id == "requirements-approval").Question!.LoopTarget.ShouldBe("architect");
-
-        var parsed = this.RoundTrip(spec);
-        parsed.Edges.Select(e => (e.From, e.To, e.IsLoop)).ShouldBe(spec.Edges.Select(e => (e.From, e.To, e.IsLoop)));
+        spec.Nodes.Single(n => n.Id == "review-fork").Flow.Next.ShouldBe("final-architect");
+        spec.Edges.Where(e => e.To == "final-architect").Select(e => e.From).ShouldContain("security-review");
     }
 
     [Fact]

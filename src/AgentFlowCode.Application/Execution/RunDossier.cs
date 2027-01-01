@@ -15,6 +15,20 @@ public sealed class RunDossier(string title, string description)
     /// <summary>The repository coding agents work on, if the project has one (ADR 0034).</summary>
     public RunRepository? Repository { get; init; }
 
+    /// <summary>The backlog item of the task, if it has one.</summary>
+    public RunItem? Item { get; init; }
+
+    public string? LastAnswer
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return this.answers.Count == 0 ? null : this.answers[^1].Answer;
+            }
+        }
+    }
+
     /// <summary>The finished steps of the run; null where nothing is kept (ADR 0039).</summary>
     public RunJournal? Journal { get; set; }
 
@@ -40,7 +54,9 @@ public sealed class RunDossier(string title, string description)
     private readonly Lock gate = new();
     private readonly List<(string NodeId, string Question, string Answer)> answers = [];
     private readonly List<Entry> entries = [];
-    private string? plan;
+    private readonly List<(string NodeId, string Content)> plans = [];
+
+    private string? Plan => this.plans.Count == 0 ? null : string.Join("\n\n", this.plans.Select(p => p.Content));
 
     private sealed record Entry(string NodeId, string Role, string Output, string Summary);
 
@@ -51,7 +67,7 @@ public sealed class RunDossier(string title, string description)
         {
             lock (this.gate)
             {
-                return this.plan is not null;
+                return this.plans.Count > 0;
             }
         }
     }
@@ -75,11 +91,27 @@ public sealed class RunDossier(string title, string description)
     }
 
     /// <summary>What lies before the person who approves; a sent back plan is replaced by the next one.</summary>
-    public void SetPlan(string? content)
+    /// <param name="nodeId">The approval; each one adds its part, such as requirements and design.</param>
+    /// <param name="content">Null when the person sent it back.</param>
+    public void SetPlan(string nodeId, string? content)
     {
         lock (this.gate)
         {
-            this.plan = content;
+            var known = this.plans.FindIndex(p => p.NodeId == nodeId);
+            if (known < 0 && this.entries.Exists(e => string.Equals(e.Role, ImplementerRole, StringComparison.OrdinalIgnoreCase)))
+            {
+                return; // An approval of finished work is no plan.
+            }
+
+            if (known >= 0)
+            {
+                this.plans.RemoveAt(known);
+            }
+
+            if (content is not null)
+            {
+                this.plans.Insert(known < 0 ? this.plans.Count : known, (nodeId, content));
+            }
         }
     }
 
@@ -93,17 +125,17 @@ public sealed class RunDossier(string title, string description)
             var brief = new StringBuilder();
             Section(brief, "Task", string.IsNullOrWhiteSpace(description) ? title : $"{title}\n\n{description}");
             Section(brief, "Decisions of the user", string.Join('\n', this.answers.Select(a => $"- [{a.NodeId}] {a.Question} -> {a.Answer}")));
-            Section(brief, "Approved plan", this.plan);
+            Section(brief, "Approved plan", this.Plan);
 
             // The plan travels in the message that leaves the approval, too.
             var previous = input.Content == title ? string.Empty : input.Content;
-            if (this.plan is { Length: > 0 } approved)
+            foreach (var (_, approved) in this.plans.Where(p => p.Content.Length > 0))
             {
                 previous = previous.Replace(approved, string.Empty, StringComparison.Ordinal).Trim();
             }
 
             var own = this.entries.Find(e => e.NodeId == nodeId);
-            var others = this.entries.Where(e => e != own && e.Output != this.plan && !previous.Contains(e.Output, StringComparison.Ordinal)).ToList();
+            var others = this.entries.Where(e => e != own && !this.plans.Exists(p => p.Content == e.Output) && !previous.Contains(e.Output, StringComparison.Ordinal)).ToList();
             Section(
                 brief,
                 "Hand-overs of the steps before (their own account; check it before you rely on it)",

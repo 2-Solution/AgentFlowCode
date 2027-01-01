@@ -29,6 +29,8 @@ public static class StepCatalog
     public const string AwaitChecks = "await-checks";
     public const string Merge = "merge-pull-request";
     public const string Done = "done";
+    public const string Decision = "decision";
+    public const string OwnAgent = "own-agent";
 
     public static readonly IReadOnlyList<StepType> All =
     [
@@ -49,11 +51,15 @@ public static class StepCatalog
         new(OpenPullRequest, "Open pull request", "The system pushes the branch and opens a pull request.", "Deliver", [AwaitChecks, Approval, Merge, Done]),
         new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [Approval, Merge, Done]),
         new(Merge, "Merge pull request", "The system merges what passed its checks.", "Deliver", [Done]),
+        new(Decision, "Decision", "Picks the way on by facts: type, label, answer, findings or changed files.", "Flow",
+            [Architect, Orchestrator, Implementer, Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest, Merge, Done]),
+        new(OwnAgent, "Own agent", "An agent with the duties you write.", "Build",
+            [Implementer, Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest, Done]),
         new(Done, "Done", "A person confirms the result; the run ends.", "People", []),
     ];
 
     /// <summary>A workflow begins with one of these.</summary>
-    private static readonly string[] First = [Architect, Implementer];
+    private static readonly string[] First = [Architect, Implementer, Decision, OwnAgent];
 
     public static StepType Get(string key) => All.First(t => t.Key == key);
 
@@ -63,6 +69,11 @@ public static class StepCatalog
         if (node.Branches is not null)
         {
             return Get(Reviews);
+        }
+
+        if (node.Instructions is not null)
+        {
+            return Get(OwnAgent);
         }
 
         var key = node.System?.Operation switch
@@ -83,6 +94,7 @@ public static class StepCatalog
                 "security-reviewer" => SecurityReview,
                 "consolidate" or "consolidator" => Consolidate,
                 "terminal" => Done,
+                WorkflowNodeSpec.DecisionRole => Decision,
                 _ => null,
             },
         };
@@ -104,12 +116,12 @@ public static class StepCatalog
         var current = index < 0 ? null : TypeOf(spec.Nodes[index]);
         var allowed = afterId is null ? [.. First.Select(Get)]
             : current is null ? All.ToList()
-            : current.Next.Select(Get).ToList();
+            : [.. current.Next.Select(Get), .. current.Key is Done or Decision ? [] : new[] { Get(Decision) }];
         allowed.RemoveAll(t => !Possible(spec, index, t));
         var following = index + 1 < spec.Nodes.Count ? TypeOf(spec.Nodes[index + 1]) : null;
         return following is null
             ? allowed
-            : [.. allowed.Where(t => t.Next.Contains(following.Key)), .. allowed.Where(t => !t.Next.Contains(following.Key) && t.Key != Done)];
+            : [.. allowed.Where(t => t.Next.Contains(following.Key) && t.Key != Decision), .. allowed.Where(t => !t.Next.Contains(following.Key) && t.Key is not (Done or Decision)), .. allowed.Where(t => t.Key == Decision)];
     }
 
     /// <summary>Steps in an order that makes little sense, as sentences for a person.</summary>
@@ -118,7 +130,7 @@ public static class StepCatalog
         var found = new List<string>();
         for (var i = 1; i < spec.Nodes.Count; i++)
         {
-            if (TypeOf(spec.Nodes[i - 1]) is { } before && TypeOf(spec.Nodes[i]) is { } after && !before.Next.Contains(after.Key))
+            if (TypeOf(spec.Nodes[i - 1]) is { } before && TypeOf(spec.Nodes[i]) is { } after && !before.Next.Contains(after.Key) && after.Key != Decision && spec.Nodes[i - 1].Flow.Next is null)
             {
                 found.Add($"{after.Title} ({spec.Nodes[i].Id}) usually does not follow {before.Title} ({spec.Nodes[i - 1].Id}).");
             }
@@ -137,6 +149,13 @@ public static class StepCatalog
         }
 
         var node = Create(spec, key, at);
+        if (at > 0 && spec.Nodes[at - 1] is { Flow.Next: { } next } before)
+        {
+            // The new step takes over where the one before it went.
+            node.Flow = node.Flow with { Next = next };
+            before.Flow = before.Flow with { Next = null };
+        }
+
         spec.Nodes = [.. spec.Nodes.Take(at), node, .. spec.Nodes.Skip(at)];
         return node;
     }
@@ -195,6 +214,11 @@ public static class StepCatalog
             Checks => System(SystemOperation.Checks, Earlier(Implementer)),
             OpenPullRequest => System(SystemOperation.OpenPullRequest),
             AwaitChecks => System(SystemOperation.AwaitChecks, Earlier(Implementer)),
+            Decision => new WorkflowNodeSpec(id, type.Title, WorkflowNodeSpec.DecisionRole, WorkflowNodeSpec.DecisionRole, "system", null, null)
+            {
+                Flow = new StepFlow { Cases = [new FlowCase(DecisionSubject.Type, "Bug", spec.Nodes.Skip(at + 1).FirstOrDefault()?.Id ?? StepFlow.End)] },
+            },
+            OwnAgent => Agent(id, type.Title, "assistant") with { Instructions = "Describe here what this agent has to do and what it must not do." },
             Merge => System(SystemOperation.MergePullRequest),
             Done => Agent(id, type.Title, "terminal", new QuestionNodeSpec("Confirm the result.", ["approve"], "approve", "ask", null, null, 1)),
             _ => Agent(id, type.Title, key),

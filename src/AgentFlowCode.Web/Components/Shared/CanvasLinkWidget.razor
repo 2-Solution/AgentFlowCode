@@ -5,10 +5,10 @@
    (loop = dashed amber, live = moving dash + glow) wrapped around the ZBD
    LinkWidget (path + arrow marker + labels). The colors come from the link
    model's state palette; the path itself is the WorkflowPathGenerator's.
-   Editor loop edges are clickable: the widget watches the diagram's
-   PointerClick for its own link and raises the canvas's ClearLoop action. *@
+   Editor edges are clickable: the widget watches the diagram's
+   PointerClick for its own link and tells the canvas which one it was. *@
 
-<g class="@(Link.IsLoop ? "flow-link-loop" : "") @(Link.IsLive ? "flow-link-live" : "")"
+<g class="@(Link.IsLoop ? "flow-link-loop" : "") @(Link.IsLive ? "flow-link-live" : "") @(Link.IsChosen ? "is-chosen" : "") @(Link.ClearOnClick ? "is-choosable" : "")"
    data-link-key="@Link.EdgeKey">
     <LinkWidget Link="Link" />
 </g>
@@ -39,9 +39,9 @@
 
     private void OnPointerClick(Blazor.Diagrams.Core.Models.Base.Model? model, Blazor.Diagrams.Core.Events.PointerEventArgs e)
     {
-        if (model is CanvasLinkModel { ClearOnClick: true } clicked && ReferenceEquals(clicked, Link) && clicked.From is { } from)
+        if (model is CanvasLinkModel { ClearOnClick: true } clicked && ReferenceEquals(clicked, Link) && clicked.EdgeKey is { } key)
         {
-            Actions?.Raise(new CanvasNodeAction(CanvasNodeActionKind.ClearLoop, from));
+            Actions?.Raise(new CanvasNodeAction(CanvasNodeActionKind.ChooseEdge, key));
         }
     }
 }

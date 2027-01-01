@@ -8,8 +8,10 @@ internal static class RoleInstructions
 {
     /// <param name="role">Role of the workflow step.</param>
     /// <param name="isPlanApproved">An architect after the approval verifies instead of planning.</param>
-    public static string For(string role, bool isPlanApproved) => role.ToLowerInvariant() switch
+    /// <param name="own">What the workflow says instead.</param>
+    public static string For(string role, bool isPlanApproved, string? own = null) => role.ToLowerInvariant() switch
     {
+        _ when !string.IsNullOrWhiteSpace(own) => $"You are the {role}.\n{own.Trim()}",
         "architect" when isPlanApproved => """
             You are the Architect and verify the finished work. Check every
             acceptance criterion of the approved plan against the result itself,

@@ -46,6 +46,9 @@ public interface ICodingAgents
     /// <summary>Runs commands one after the other in the worktree until one fails.</summary>
     Task<CommandResult> RunCommandsAsync(RunWorktree worktree, IReadOnlyList<string> commands, CancellationToken cancellationToken);
 
+    /// <summary>The files changed since the base commit, with their lines.</summary>
+    Task<IReadOnlyList<ChangedFile>> ChangedFilesAsync(RunWorktree worktree, CancellationToken cancellationToken);
+
     /// <summary>The files changed since the base commit, or an empty text.</summary>
     Task<string> ChangesAsync(RunWorktree worktree, CancellationToken cancellationToken);
 }

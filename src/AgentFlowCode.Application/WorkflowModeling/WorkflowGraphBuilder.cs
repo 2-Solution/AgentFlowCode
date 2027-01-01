@@ -15,61 +15,31 @@ public static class WorkflowGraphBuilder
         var nodes = new List<WorkflowGraphNode>();
         var edges = new List<WorkflowGraphEdge>();
 
-        // Ids of the nodes whose output flows into the next top-level
-        // element: the action itself, or — after a parallel block — every
-        // branch tail (the fan-in into the join successor).
-        var outgoing = new List<string>();
-
+        var links = FlowLinks.Of(FlowLinks.StepsOf(model));
         foreach (var action in model.Actions)
         {
+            var ends = new List<string> { action.Id };
             if (action.IsParallel)
             {
                 nodes.Add(new WorkflowGraphNode(
                     action.Id, action.Title, Role: "parallel", AgentName: "fork", Harness: "parallel",
                     HasQuestion: false, IsParallel: true));
-
-                foreach (var from in outgoing)
-                {
-                    edges.Add(new WorkflowGraphEdge(from, action.Id, Label: null, IsLoop: false));
-                }
-
-                outgoing = [];
-                var tails = new List<string>();
-                var hasSuccessor = !ReferenceEquals(action, model.Actions[^1]);
                 foreach (var branch in action.Branches!)
                 {
-                    for (var m = 0; m < branch.Count; m++)
-                    {
-                        nodes.Add(NodeOf(branch[m]));
-                        if (m > 0)
-                        {
-                            edges.Add(new WorkflowGraphEdge(branch[m - 1].Id, branch[m].Id, Label: null, IsLoop: false));
-                        }
-                    }
-
+                    nodes.AddRange(branch.Select(NodeOf));
                     edges.Add(new WorkflowGraphEdge(action.Id, branch[0].Id, Label: null, IsLoop: false));
-                    if (hasSuccessor)
-                    {
-                        tails.Add(branch[^1].Id);
-                    }
+                    edges.AddRange(branch.Zip(branch.Skip(1), (a, b) => new WorkflowGraphEdge(a.Id, b.Id, Label: null, IsLoop: false)));
                 }
 
-                outgoing = tails;
-                continue;
+                ends = [.. action.Branches.Select(b => b[^1].Id)];
             }
-
-            nodes.Add(NodeOf(action));
-            foreach (var from in outgoing)
+            else
             {
-                edges.Add(new WorkflowGraphEdge(from, action.Id, Label: null, IsLoop: false));
+                nodes.Add(NodeOf(action));
             }
 
-            outgoing = [action.Id];
-        }
-
-        foreach (var action in model.Actions.Where(a => a.System?.OnFailure is not null))
-        {
-            edges.Add(new WorkflowGraphEdge(action.Id, action.System!.OnFailure!, "failed", IsLoop: true));
+            edges.AddRange(links.Where(l => l.From == action.Id && l.To is not null)
+                .SelectMany(l => ends.Select(end => new WorkflowGraphEdge(end, l.To!, l.Label, l.IsLoop))));
         }
 
         var questions = new List<WorkflowGraphQuestion>();

@@ -75,7 +75,7 @@ public sealed class SystemStepTests
 
     [Theory]
     [InlineData("run: checks, commands: [make test]", "run: checks", "needs at least one")]
-    [InlineData("onFailure: code", "onFailure: merge", "earlier step")]
+    [InlineData("onFailure: code", "onFailure: nowhere", "another step")]
     [InlineData("run: openPullRequest", "run: deploy", "must be one of")]
     [InlineData("id: open, run: openPullRequest", "id: open, run: awaitChecks", "needs an earlier step")]
     [InlineData("harness: claude", "harness: claude, tools: [write]", "must contain 'read'")]
@@ -98,11 +98,70 @@ public sealed class SystemStepTests
         WorkflowGraphBuilder.Build(again).Edges.ShouldContain(e => e.IsLoop && e.From == "check" && e.To == "code");
     }
 
-    private async Task<string?> RunAsync(string yaml)
+    [Theory]
+    [InlineData("type", "bug", "open")]
+    [InlineData("label", "URGENT", "open")]
+    [InlineData("onlyFiles", "docs/**", "open")]
+    [InlineData("files", "**/*.md", "open")]
+    [InlineData("size", "12", "open")]
+    [InlineData("size", "13", "checks c1")]
+    [InlineData("type", "story", "checks c1")]
+    public async Task Decision_PicksTheWayByFacts(string when, string value, string next)
+    {
+        // Issue #39: a small change goes past the checks.
+        var flow = Flow.Replace("  - { kind: System, id: check,", $"  - {{ kind: Decision, id: kind, cases: [{{ when: {when}, is: '{value}', to: open }}] }}\n  - {{ kind: System, id: check,", StringComparison.Ordinal);
+
+        await this.RunAsync(flow);
+
+        this.fake.Log[1].ShouldBe(next);
+    }
+
+    [Fact]
+    public async Task UsedUpRounds_LeadOn_InsteadOfEndingTheRun()
+    {
+        this.fake.FailChecks = 99;
+        var flow = Flow.Replace("maxLoops: 2 }", "maxLoops: 2, onGiveUp: open }", StringComparison.Ordinal);
+
+        (await this.RunAsync(flow)).ShouldNotBeNull().ShouldContain("nothing checked"); // The merge still has its own rule.
+
+        this.fake.Log.ShouldContain("open");
+    }
+
+    [Fact]
+    public async Task FailedAgent_LeadsToItsFailureStep_AndAResumedRunTakesTheSameWay()
+    {
+        this.fake.FailAgent = true;
+        var flow = Flow.Replace("harness: claude } }", "harness: claude }, onFailure: end }", StringComparison.Ordinal);
+        var steps = new List<Domain.RunStep>();
+
+        (await this.RunAsync(flow, steps)).ShouldBeNull();
+        this.fake.FailAgent = false;
+        (await this.RunAsync(flow, steps)).ShouldBeNull();
+
+        steps.ShouldHaveSingleItem().IsFailed.ShouldBeTrue();
+        this.fake.Log.ShouldBe(["agent"]);
+    }
+
+    [Theory]
+    [InlineData("onFailure: code", "onFailure: code, next: merge", "'open' is not reached")]
+    [InlineData("run: openPullRequest", "run: openPullRequest, next: check", "later step")]
+    [InlineData("run: openPullRequest", "run: openPullRequest, onGiveUp: merge", "onGiveUp belongs")]
+    public void WrongConnections_AreReported(string from, string to, string expected) =>
+        Should.Throw<WorkflowParseException>(() => new WorkflowYamlParser().Parse(Flow.Replace(from, to, StringComparison.Ordinal)))
+            .Message.ShouldContain(expected);
+
+    private async Task<string?> RunAsync(string yaml, List<Domain.RunStep>? steps = null)
     {
         var factory = new MafWorkflowFactory(
             new NoInference(), null, this.fake, this.fake, new SystemStepOptions(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(5)));
-        var dossier = new RunDossier("Title", "Text") { Repository = new RunRepository(Guid.NewGuid(), "/r", "main") };
+        var dossier = new RunDossier("Title", "Text") { Repository = new RunRepository(Guid.NewGuid(), "/r", "main"),
+            Item = new RunItem("Bug", ["urgent"]),
+            Journal = steps is null ? null : new RunJournal(Guid.NewGuid(), [.. steps], step =>
+            {
+                steps.Add(step);
+                return Task.CompletedTask;
+            }),
+        };
         var workflow = factory.Build(new WorkflowYamlParser().Parse(yaml), null, dossier);
         await using var run = await InProcessExecution.RunStreamingAsync(
             workflow, new FlowMessage("start", "Text"), cancellationToken: TestContext.Current.CancellationToken);
@@ -128,6 +187,8 @@ public sealed class SystemStepTests
 
         public int FailChecks { get; set; }
 
+        public bool FailAgent { get; set; }
+
         public CheckState Host { get; set; } = CheckState.None;
 
         public string LastPrompt { get; private set; } = string.Empty;
@@ -140,6 +201,11 @@ public sealed class SystemStepTests
         public Task<string> RunAsync(CodingStep step, CancellationToken cancellationToken)
         {
             this.Log.Add("agent");
+            if (this.FailAgent)
+            {
+                throw new InvalidOperationException("no answer");
+            }
+
             this.LastPrompt = step.Prompt;
             return Task.FromResult("done");
         }
@@ -149,6 +215,9 @@ public sealed class SystemStepTests
             this.commits++;
             return Task.FromResult("a.py | 1 +");
         }
+
+        public Task<IReadOnlyList<ChangedFile>> ChangedFilesAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ChangedFile>>([new("docs/a.md", 12)]);
 
         public Task<string> ChangesAsync(RunWorktree worktree, CancellationToken cancellationToken) => Task.FromResult("a.py | 1 +");
 

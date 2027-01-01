@@ -35,6 +35,10 @@ else
                 {
                     <button class="btn btn-small btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">@(_savingSpec ? "Saving..." : "Save")</button>
                 }
+                @if (_mode is EditorMode.Canvas or EditorMode.Forms)
+                {
+                    <button class="btn btn-small" @onclick="Undo" disabled="@(_undo.Count == 0)" title="Take back the last change (Ctrl+Z on the canvas)">Undo</button>
+                }
                 <button class="btn btn-small" @onclick="DeleteAsync" disabled="@_deleting">Delete</button>
             </div>
         </header>
@@ -90,7 +94,7 @@ else
             <div class="wf-body wf-body-canvas">
                 <div class="wf-canvas">
                     <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
-                                    Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" />
+                                    Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" OnUndo="Undo" />
                 </div>
                 <aside class="wf-panel" aria-label="Details">
                     @if (_canvasSelectedNode is null)
@@ -152,7 +156,12 @@ else
                         <ul class="mono">
                             @foreach (var edge in _edges)
                             {
-                                <li>@edge.From -> @edge.To @(edge.IsLoop ? $"(loop: {edge.Label})" : string.Empty)</li>
+                                <li>@edge.From -> @edge.To @(edge.IsLoop ? $"(loop: {edge.Label})" : edge.Label is null ? string.Empty : $"({edge.Label})")
+                                    @if (edge.Kind != WorkflowEdgeKind.Branch)
+                                    {
+                                        <button class="btn btn-small" aria-label="@($"Remove the connection from {edge.From} to {edge.To}")" title="Remove" @onclick="() => RemoveEdge(edge)">×</button>
+                                    }
+                                </li>
                             }
                         </ul>
                     </details>
@@ -206,7 +215,8 @@ else
                 <input id="node-id" class="af-input" @bind="node.Id" @bind:after="() => _canvasSelectedNode = node.Id" />
                 <label class="af-label" for="node-title">Title</label>
                 <input id="node-title" class="af-input" @bind="node.Title" />
-                @if (node.System is null)
+                @FlowFields(node)
+                @if (node.System is null && node.Branches is null && !node.IsDecision)
                 {
                     <label class="af-label" for="node-agent">Agent name</label>
                     <input id="node-agent" class="af-input" @bind="node.AgentName" />
@@ -228,12 +238,12 @@ else
                     <textarea id="system-commands" class="af-input mono" rows="4" value="@string.Join('\n', system.Commands)"
                         @onchange="e => node.System = system with { Commands = Lines(e.Value) }"></textarea>
                 }
-                <label class="af-label" for="system-failure">On failure go back to step</label>
-                <input id="system-failure" class="af-input" value="@system.OnFailure" placeholder="(end the run)"
-                    @onchange="e => node.System = system with { OnFailure = string.IsNullOrWhiteSpace((string?)e.Value) ? null : ((string)e.Value).Trim() }" />
+                @StepChoice(node, "system-failure", "On failure go to", system.OnFailure, "(the run fails)", to => node.System = system with { OnFailure = to }, earlier: true)
+                <label class="af-label" for="system-loops">Rounds at most</label>
+                <input id="system-loops" class="af-input" type="number" min="1" value="@system.MaxLoops" @onchange="e => node.System = system with { MaxLoops = int.TryParse((string?)e.Value, out var n) && n > 0 ? n : 3 }" />
             </div>
             }
-            else
+            else if (node.Branches is null && !node.IsDecision)
             {
             <div>
                 <label class="af-label" for="node-role">Role</label>
@@ -249,6 +259,8 @@ else
                 <label class="af-label" for="node-inference">Inference system (overrides the default)</label>
                 <input id="node-inference" class="af-input" @bind="node.Inference"
                     placeholder="(workflow or registry default)" />
+                <label class="af-label" for="node-instructions">Duties of the agent (empty: those of its role)</label>
+                <textarea id="node-instructions" class="af-input" rows="5" value="@node.Instructions" @onchange="e => node.Instructions = Text(e)"></textarea>
                 <div class="af-label">Tools of the agent</div>
                 @foreach (var tool in new[] { AgentTool.Write, AgentTool.Shell })
                 {
@@ -261,7 +273,7 @@ else
             }
         </div>
 
-        @if (node.System is null)
+        @if (node.System is null && node.Branches is null && !node.IsDecision)
         {
         <div style="margin-top: var(--space-4);">
             <label class="af-check">
@@ -315,6 +327,108 @@ else
     </div>;
 
     [Parameter] public Guid Id { get; set; }
+
+    private static string? Text(ChangeEventArgs e) => string.IsNullOrWhiteSpace((string?)e.Value) ? null : ((string)e.Value).Trim();
+
+    /// <summary>A choice of steps further down, and the end of the run.</summary>
+    private RenderFragment StepChoice(WorkflowNodeSpec node, string id, string label, string? value, string none, Action<string?> set, bool earlier = false) => @<div>
+        <label class="af-label" for="@id">@label</label>
+        <select id="@id" class="af-input" value="@(value ?? "")" @onchange="e => set(Text(e))">
+            <option value="">@none</option>
+            @{ var at = _spec!.Nodes.ToList().IndexOf(node); }
+            @foreach (var step in _spec.Nodes.Where((n, i) => earlier ? i != at : i > at))
+            {
+                <option value="@step.Id">@step.Title (@step.Id)</option>
+            }
+            @if (!earlier)
+            {
+                <option value="@StepFlow.End">End of the run</option>
+            }
+        </select>
+    </div>;
+
+    private RenderFragment FlowFields(WorkflowNodeSpec node) => @<div>
+        @if (node.IsDecision)
+        {
+            <div class="section-label">Ways on (the first that fits is taken)</div>
+            @for (var i = 0; i < node.Flow.Cases.Count; i++)
+            {
+                var index = i;
+                var way = node.Flow.Cases[i];
+                void Set(FlowCase changed) => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases.Select((c, n) => n == index ? changed : c)] };
+                <div class="flow-case" @key="index">
+                    <select class="af-input" aria-label="What to look at" value="@way.When" @onchange="e => Set(way with { When = (string)e.Value! })">
+                        <option value="@DecisionSubject.Type">Type of the ticket is</option>
+                        <option value="@DecisionSubject.Label">Ticket has the label</option>
+                        <option value="@DecisionSubject.Answer">Last answer of a person is</option>
+                        <option value="@DecisionSubject.Findings">Review findings are (blocking, none)</option>
+                        <option value="@DecisionSubject.Files">A changed file fits</option>
+                        <option value="@DecisionSubject.OnlyFiles">All changed files fit</option>
+                        <option value="@DecisionSubject.Size">Changed lines, at least</option>
+                    </select>
+                    <input class="af-input" aria-label="Value" value="@way.Is" @onchange="e => Set(way with { Is = Text(e) ?? string.Empty })" />
+                    @StepChoice(node, $"case-{index}", "Go on with", way.To, "(choose)", to => Set(way with { To = to ?? string.Empty }))
+                    <button type="button" class="btn btn-small" @onclick="() => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases.Where((_, n) => n != index)] }">Remove this way</button>
+                </div>
+            }
+            <button type="button" class="btn btn-small" @onclick="() => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases, new FlowCase(DecisionSubject.Label, string.Empty, StepFlow.End)] }">Add a way</button>
+        }
+        @StepChoice(node, "flow-next", node.IsDecision ? "Otherwise go on with" : "Then go on with", node.Flow.Next, "Next step of the list", to => node.Flow = node.Flow with { Next = to })
+        @if (node.System is { OnFailure: not null })
+        {
+            @StepChoice(node, "flow-giveup", "When the rounds are used up, go on with", node.Flow.OnGiveUp, "(the run fails)", to => node.Flow = node.Flow with { OnGiveUp = to })
+        }
+        @if (node is { System: null, Branches: null, Question: null, IsDecision: false })
+        {
+            @StepChoice(node, "flow-failure", "If this step fails, go on with", node.Flow.OnFailure, "(the run fails)", to => node.Flow = node.Flow with { OnFailure = to })
+            <label class="af-label" for="flow-timeout">Time limit in minutes</label>
+            <input id="flow-timeout" class="af-input" type="number" min="1" value="@node.Flow.TimeoutMinutes" placeholder="(none)"
+                @onchange="e => node.Flow = node.Flow with { TimeoutMinutes = int.TryParse((string?)e.Value, out var m) && m > 0 ? m : null }" />
+        }
+    </div>;
+
+    private void RemoveEdge(WorkflowEdgeSpec edge)
+    {
+        _notice = WorkflowCanvasOps.RemoveEdge(_spec!, edge).Message;
+        SyncSelectedNode();
+    }
+
+    // Every state the spec had while it was edited, for Undo.
+    private readonly Stack<string> _undo = [];
+    private string? _known;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_spec is null)
+        {
+            return;
+        }
+
+        var now = SpecText();
+        if (_known is not null && now != _known)
+        {
+            _undo.Push(_known);
+            _known = now;
+            StateHasChanged(); // The button may have been off.
+        }
+
+        _known = now;
+    }
+
+    private void Undo()
+    {
+        if (!_undo.TryPop(out var before))
+        {
+            return;
+        }
+
+        _known = before;
+        _spec = System.Text.Json.JsonSerializer.Deserialize<WorkflowSpec>(before);
+        _notice = null;
+        _errors = [];
+        SyncSelectedNode();
+        _canvasSelectedNode = _canvasSelectedNode is null ? null : _selectedNode?.Id;
+    }
 
     private static string[] Lines(object? text) =>
         ((string?)text ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -585,9 +699,7 @@ else
             return;
         }
 
-        var nodes = new List<WorkflowNodeSpec>(_spec.Nodes);
-        nodes.RemoveAt(index);
-        _spec.Nodes = nodes;
+        WorkflowCanvasOps.RemoveNode(_spec, _spec.Nodes[index].Id);
         SelectNode(-1);
     }
 

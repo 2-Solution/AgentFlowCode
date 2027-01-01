@@ -185,6 +185,12 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         return await this.ChangesAsync(worktree, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ChangedFile>> ChangedFilesAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
+        [.. (await GitAsync(worktree, null, cancellationToken, "-c", "core.quotePath=false", "diff", "--numstat", "--no-renames", worktree.BaseCommit))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split('\t', 3))
+            .Select(f => new ChangedFile(f[2], (int.TryParse(f[0], out var added) ? added : 0) + (int.TryParse(f[1], out var removed) ? removed : 0)))];
+
     public async Task<string> ChangesAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
         (await GitAsync(worktree, null, cancellationToken, "diff", "--stat", worktree.BaseCommit)).TrimEnd();
 

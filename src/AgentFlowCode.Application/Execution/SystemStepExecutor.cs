@@ -16,7 +16,7 @@ public sealed record SystemStepOptions(TimeSpan PollInterval, TimeSpan NoCheckGr
 /// gets the token this needs.
 /// </summary>
 internal sealed class SystemStepExecutor(
-    string id, SystemSpec spec, RunDossier dossier, ICodingAgents agents, IPullRequests pullRequests, SystemStepOptions options)
+    string id, SystemSpec spec, StepFlow flow, RunDossier dossier, ICodingAgents agents, IPullRequests pullRequests, SystemStepOptions options)
     : Executor<FlowMessage, FlowMessage>(id)
 {
     private int failures;
@@ -36,6 +36,11 @@ internal sealed class SystemStepExecutor(
             return new FlowMessage(this.Id, outcome.Text) { Decision = FindingsDecision.Continue };
         }
 
+        if (outcome.GaveUp)
+        {
+            return new FlowMessage(this.Id, $"{outcome.Text} The automatic rounds are used up.\n\n{outcome.Output}") { Decision = FindingsDecision.GiveUp };
+        }
+
         this.failures++;
         return new FlowMessage(this.Id, $"{outcome.Text} Fix the cause (round {this.failures} of {spec.MaxLoops}).\n\n{outcome.Output}")
         {
@@ -45,7 +50,7 @@ internal sealed class SystemStepExecutor(
     }
 
     /// <summary>What a step ended with, as the journal keeps it.</summary>
-    private sealed record Outcome(string Text, string? Output = null, bool Failed = false, string? CheckedCommit = null, PullRequest? PullRequest = null);
+    private sealed record Outcome(string Text, string? Output = null, bool Failed = false, string? CheckedCommit = null, PullRequest? PullRequest = null, bool GaveUp = false);
 
     private async Task<Outcome> WorkAsync(CancellationToken cancellationToken)
     {
@@ -128,9 +133,9 @@ internal sealed class SystemStepExecutor(
     }
 
     private Outcome Failed(string summary, string output) =>
-        spec.OnFailure is null || this.failures >= spec.MaxLoops
-            ? throw new InvalidOperationException($"{summary} {output}".Trim())
-            : new Outcome(summary, output, Failed: true);
+        spec.OnFailure is not null && this.failures < spec.MaxLoops ? new Outcome(summary, output, Failed: true)
+            : flow.OnGiveUp is not null ? new Outcome(summary, output, Failed: true, GaveUp: true)
+            : throw new InvalidOperationException($"{summary} {output}".Trim());
 
     private static string Short(string commit) => commit.Length > 10 ? commit[..10] : commit;
 }

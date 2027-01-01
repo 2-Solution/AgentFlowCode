@@ -44,13 +44,32 @@ public static class WorkflowYaml
         [YamlMember(Alias = "commands")] public List<string>? Commands { get; set; }
         [YamlMember(Alias = "onFailure")] public string? OnFailure { get; set; }
         [YamlMember(Alias = "maxLoops")] public int? MaxLoops { get; set; }
+        [YamlMember(Alias = "onGiveUp")] public string? OnGiveUp { get; set; }
+        [YamlMember(Alias = "timeoutMinutes")] public int? TimeoutMinutes { get; set; }
+
+        /// <summary>The step that follows, when it is not the next one of the list (ADR 0042).</summary>
+        [YamlMember(Alias = "next")] public string? Next { get; set; }
+
+        /// <summary>Ways out of a Decision; else names the way when none fits.</summary>
+        [YamlMember(Alias = "cases")] public List<CaseDto>? Cases { get; set; }
+        [YamlMember(Alias = "else")] public string? Else { get; set; }
 
         /// <summary>Branches of a Parallel action; each branch is a list of InvokeAgent actions.</summary>
         [YamlMember(Alias = "branches")] public List<List<ActionDto>>? Branches { get; set; }
     }
 
+    public sealed class CaseDto
+    {
+        [YamlMember(Alias = "when")] public string? When { get; set; }
+        [YamlMember(Alias = "is")] public string? Is { get; set; }
+        [YamlMember(Alias = "to")] public string? To { get; set; }
+    }
+
     public sealed class AgentDto
     {
+        /// <summary>Duties of the agent, instead of those of its role.</summary>
+        [YamlMember(Alias = "instructions")] public string? Instructions { get; set; }
+
         [YamlMember(Alias = "name")] public string? Name { get; set; }
         [YamlMember(Alias = "role")] public string? Role { get; set; }
         [YamlMember(Alias = "harness")] public string? Harness { get; set; }
@@ -164,6 +183,7 @@ public sealed class WorkflowYamlParser
             }
         }
 
+        CheckFlow(modelActions, errors);
         var opened = false;
         foreach (var step in modelActions)
         {
@@ -205,26 +225,51 @@ public sealed class WorkflowYamlParser
             errors.Add($"action id '{actionId}' is duplicated; action ids must be unique.");
         }
 
+        if (FlowLinks.IsEnd(actionId))
+        {
+            errors.Add("a step must not have the id 'end'; that word stands for the end of the run.");
+        }
+
+        var flow = new StepFlow
+        {
+            Next = OptionalText(action.Next ?? action.Else, "next", errors),
+            Cases = ParseCases(action, actionId, errors),
+            OnGiveUp = OptionalText(action.OnGiveUp, "onGiveUp", errors),
+            TimeoutMinutes = action.TimeoutMinutes,
+        };
+        if (string.Equals(action.Kind, "Decision", StringComparison.OrdinalIgnoreCase))
+        {
+            if (flow.Cases.Count == 0)
+            {
+                errors.Add($"decision '{actionId}' needs at least one case.");
+            }
+
+            return actionId is null ? null : new WorkflowAction(
+                "Decision", actionId, action.Title ?? actionId, new AgentSpec(WorkflowNodeSpec.DecisionRole, WorkflowNodeSpec.DecisionRole, "system"), null) { Flow = flow };
+        }
+
         if (string.Equals(action.Kind, "Parallel", StringComparison.OrdinalIgnoreCase))
         {
-            return this.ParseParallel(action, actionId, ids, errors);
+            return this.ParseParallel(action, actionId, ids, errors) is { } parallel ? parallel with { Flow = flow } : null;
         }
 
         if (string.Equals(action.Kind, "System", StringComparison.OrdinalIgnoreCase))
         {
-            return ParseSystem(action, actionId, priorTopLevelIds, errors);
+            return ParseSystem(action, actionId, errors) is { } system ? system with { Flow = flow } : null;
         }
 
         if (!string.Equals(action.Kind, "InvokeAgent", StringComparison.OrdinalIgnoreCase))
         {
-            errors.Add($"action '{actionId}' has unsupported kind '{action.Kind}'; only 'InvokeAgent', 'Parallel' and 'System' are supported.");
+            errors.Add($"action '{actionId}' has unsupported kind '{action.Kind}'; only 'InvokeAgent', 'Parallel', 'System' and 'Decision' are supported.");
             return null;
         }
 
         // Loop targets of a top-level action may reference any earlier
         // top-level action or the action itself (branch members are not
         // addressable from outside their branch, ADR 0017).
-        return this.ParseInvokeAgent(action, actionId, branchPriorIds: null, priorTopLevelIds, errors);
+        return this.ParseInvokeAgent(action, actionId, branchPriorIds: null, priorTopLevelIds, errors) is { } agent
+            ? agent with { Flow = flow with { OnFailure = OptionalText(action.OnFailure, "onFailure", errors) } }
+            : null;
     }
 
     /// <summary>
@@ -331,8 +376,76 @@ public sealed class WorkflowYamlParser
             "InvokeAgent",
             actionId,
             action.Title ?? actionId,
-            new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference, ParseTools(label, action.Agent?.Tools, errors)),
+            new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference, ParseTools(label, action.Agent?.Tools, errors), OptionalText(action.Agent?.Instructions, $"action '{label}'.agent.instructions", errors)),
             question);
+    }
+
+    private static List<FlowCase> ParseCases(WorkflowYaml.ActionDto action, string? actionId, List<string> errors)
+    {
+        var cases = new List<FlowCase>();
+        foreach (var dto in action.Cases ?? [])
+        {
+            var when = DecisionSubject.All.FirstOrDefault(s => string.Equals(s, dto.When, StringComparison.OrdinalIgnoreCase));
+            if (when is null || string.IsNullOrWhiteSpace(dto.Is) || string.IsNullOrWhiteSpace(dto.To))
+            {
+                errors.Add($"each case of decision '{actionId}' needs when ({string.Join(", ", DecisionSubject.All)}), is and to.");
+                continue;
+            }
+
+            if ((when == DecisionSubject.Size && !(int.TryParse(dto.Is, out var lines) && lines > 0))
+                || (when == DecisionSubject.Findings && dto.Is.Trim().ToLowerInvariant() is not ("blocking" or "none")))
+            {
+                errors.Add($"decision '{actionId}': '{dto.Is}' does not fit 'when: {when}' (size takes a number of lines, findings takes blocking or none).");
+            }
+
+            cases.Add(new FlowCase(when, dto.Is.Trim(), dto.To.Trim()));
+        }
+
+        return cases;
+    }
+
+    /// <summary>
+    /// Connections lead to steps further down; only the loops, which count
+    /// their rounds, lead back. So every run ends.
+    /// </summary>
+    private static void CheckFlow(List<WorkflowAction> actions, List<string> errors)
+    {
+        var steps = actions.Select(a => new FlowLinks.Step(a.Id, a.Flow, a.System?.OnFailure, a.IsDecision, a.Question?.LoopTarget)).ToList();
+        for (var i = 0; i < actions.Count; i++)
+        {
+            var (action, flow) = (actions[i], actions[i].Flow);
+            if (flow.Cases.Count > 0 && !action.IsDecision)
+            {
+                errors.Add($"step '{action.Id}': only a Decision has cases.");
+            }
+
+            if (flow.OnGiveUp is not null && action.System is not { OnFailure: not null })
+            {
+                errors.Add($"step '{action.Id}': onGiveUp belongs to a system step with onFailure.");
+            }
+
+            if ((flow.OnFailure is not null || flow.TimeoutMinutes is not null) && (action.Agent is null || action.System is not null || action.IsDecision || action.Question is not null))
+            {
+                errors.Add($"step '{action.Id}': onFailure and timeoutMinutes belong to an agent step without a question.");
+            }
+
+            if (flow.TimeoutMinutes is < 1)
+            {
+                errors.Add($"step '{action.Id}'.timeoutMinutes must be at least 1.");
+            }
+
+            foreach (var (name, target, mayGoBack) in new[] { ("next", flow.Next, false), ("onGiveUp", flow.OnGiveUp, false), ("onFailure", flow.OnFailure, false), ("onFailure", action.System?.OnFailure, true) }
+                .Concat(flow.Cases.Select(c => ("case", (string?)c.To, false))))
+            {
+                var at = target is null || FlowLinks.IsEnd(target) ? int.MaxValue : FlowLinks.IndexOf(steps, target);
+                if (at < 0 || at == i || (at < i && !mayGoBack))
+                {
+                    errors.Add($"step '{action.Id}': {name} '{target}' must name {(mayGoBack ? "another" : "a later")} step.");
+                }
+            }
+        }
+
+        errors.AddRange(FlowLinks.Unreached(steps).Select(id => $"step '{id}' is not reached by any connection; connect or remove it."));
     }
 
     private static List<string>? ParseTools(string label, List<string>? tools, List<string> errors)
@@ -352,7 +465,7 @@ public sealed class WorkflowYamlParser
     }
 
     private static WorkflowAction? ParseSystem(
-        WorkflowYaml.ActionDto action, string? actionId, List<string> priorIds, List<string> errors)
+        WorkflowYaml.ActionDto action, string? actionId, List<string> errors)
     {
         var label = actionId ?? "?";
         var operation = SystemOperation.All.FirstOrDefault(o => string.Equals(o, action.Run, StringComparison.OrdinalIgnoreCase));
@@ -370,11 +483,6 @@ public sealed class WorkflowYamlParser
         if (operation == SystemOperation.Checks != commands.Count > 0)
         {
             errors.Add($"system step '{label}': 'commands' belongs to run: checks, which needs at least one.");
-        }
-
-        if (action.OnFailure is { } target && !priorIds.Contains(target, StringComparer.OrdinalIgnoreCase))
-        {
-            errors.Add($"system step '{label}'.onFailure '{target}' must name an earlier step.");
         }
 
         if (action.MaxLoops is < 1)

@@ -24,6 +24,9 @@ public enum CanvasNodeActionKind
 
     /// <summary>Remove the loop edge that starts at this node.</summary>
     ClearLoop,
+
+    /// <summary>Choose an edge; the id is its key.</summary>
+    ChooseEdge,
 }
 
 /// <summary>

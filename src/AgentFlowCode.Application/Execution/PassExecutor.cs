@@ -13,10 +13,10 @@ internal sealed class PassExecutor(string id, RunDossier? approvalOf = null) : E
     public override ValueTask<FlowMessage> HandleAsync(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        approvalOf?.SetPlan(message.Content);
+        approvalOf?.SetPlan(this.Id, message.Content);
         return ValueTask.FromResult(message);
     }
 
     /// <summary>The person sent the plan back; it is no longer the one to work by.</summary>
-    public void Withdraw() => approvalOf?.SetPlan(null);
+    public void Withdraw() => approvalOf?.SetPlan(this.Id, null);
 }

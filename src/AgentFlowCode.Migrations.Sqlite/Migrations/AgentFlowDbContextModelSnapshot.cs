@@ -104,6 +104,10 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.PrimitiveCollection<string>("Labels")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -427,6 +431,9 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
 
                     b.Property<DateTimeOffset>("CompletedAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsFailed")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("NodeId")
                         .IsRequired()
