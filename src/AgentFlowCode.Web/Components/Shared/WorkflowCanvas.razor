@@ -1,6 +1,7 @@
 @using AgentFlowCode.Application.WorkflowModeling
 @using AgentFlowCode.Web.Services
 @using AgentFlowCode.Web.Services.Graph
+@using AgentFlowCode.Web.Services.RunView
 @implements IDisposable
 
 @* Editor canvas (ADR 0025 visuals, ADR 0027 library): the same interaction
@@ -14,6 +15,7 @@
    completes a connection without any DOM event handler. *@
 
 <div class="canvas-toolbar">
+    <ActorLegend />
     <div class="canvas-view-controls" role="group" aria-label="Canvas view controls">
         <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
         <button type="button" class="btn btn-small" @onclick="ZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
@@ -51,7 +53,7 @@
         {
             <button type="button" draggable="true" title="@($"{type.Hint} Drag it onto the canvas, or click to add it behind the chosen step.")"
                     @key="type.Key" @ondragstart="() => StartDrag(type.Key)" @ondragend="EndDrag" @onclick="() => AddStep(type.Key, Primary ?? LastBeforeDone())">
-                <StepIcon Type="@type.Key" /> <span>@type.Title</span>
+                <StepIcon Type="@type.Key" /> <span>@type.Title</span> <ActorMark Kind="StepActors.Of(type)" IconOnly="true" />
             </button>
         }
     }

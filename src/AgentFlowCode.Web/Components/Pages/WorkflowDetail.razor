@@ -132,7 +132,7 @@ else
                                     @* For the keyboard; its click reaches the row. *@
                                     <button class="btn btn-small" aria-pressed="@(index == _selectedNodeIndex ? "true" : "false")">@node.Id</button>
                                 </td>
-                                <td><StepIcon Type="@StepCatalog.TypeOf(node)?.Key" Size="14" /> @node.Role / <span class="mono">@node.Harness</span></td>
+                                <td><StepIcon Type="@StepCatalog.TypeOf(node)?.Key" Size="14" /> @node.Role / <span class="mono">@node.Harness</span> <ActorMark Kind="AgentFlowCode.Web.Services.RunView.StepActors.Of(node)" /></td>
                                 <td @onclick:stopPropagation="true">
                                     <button class="btn btn-small" title="Move up" aria-label="Move up" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">↑</button>
                                     <button class="btn btn-small" title="Move down" aria-label="Move down" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">↓</button>

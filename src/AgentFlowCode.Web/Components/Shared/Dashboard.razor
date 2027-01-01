@@ -24,6 +24,19 @@ else
         {
             <section class="dash-part"><h2>Running <span class="hint">@_data.Running.Count</span></h2>@foreach (var run in _data.Running.Take(20)) { @Row(run) }</section>
         }
+        @if (_pulls.Count > 0)
+        {
+            <section class="dash-part">
+                <h2><a href="projects/@ProjectId/pull-requests">Open pull requests</a> <span class="hint">@_pulls.Count</span></h2>
+                @foreach (var (repository, pull) in _pulls.Take(Few))
+                {
+                    <a class="dash-row" href="@pull.Url" target="_blank" rel="noopener" @key="@($"{repository} {pull.Id}")" data-live="@($"pull-{repository}-{pull.Id}")" data-mark="@Standing(pull).Text">
+                        <strong>@pull.Title</strong><span class="hint">@repository</span>
+                        <span>@if (Standing(pull) is { Text.Length: > 0 } standing) { <span class="badge @standing.Css">@standing.Text</span> }</span>
+                    </a>
+                }
+            </section>
+        }
         @if (ProjectId is null && _data.Projects.Count > 0)
         {
             <section class="dash-part">
@@ -87,6 +100,7 @@ else
     private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<Guid, StageStateDto?> _states = [];
     private IReadOnlyList<(ConnectionDto Connection, StageStateDto? State)> _connections = [];
+    private IReadOnlyList<(string Repository, PullRequestDto Pull)> _pulls = [];
     private DashboardDto? _data;
     private DateTimeOffset _looked;
     private int _arrived, _projects = 20;
@@ -142,6 +156,8 @@ else
         {
             var connections = (await Api.ListConnectionsAsync(_stop.Token))?.Connections.Where(c => ProjectId is null || c.ForAllProjects || c.Projects.Any(p => p.Id == ProjectId)).ToList() ?? [];
             await Task.WhenAll([
+                .. ProjectId is { } project ? [NoteAsync(async () => _pulls = [.. (await Api.ListPullRequestsAsync(project, _stop.Token))
+                    .SelectMany(r => r.PullRequests.Where(p => p.State == "Open").Select(p => (r.Repository, p))).OrderByDescending(x => x.p.Changed)])] : Array.Empty<Task>(),
                 .. _data!.Projects.SelectMany(p => p.Stages.Where(s => s.IsWatched).Select(s => NoteAsync(async () => _states[s.Id] = await Api.GetStageStateAsync(p.Id, s.Id, _stop.Token)))),
                 .. connections.Select(c => NoteAsync(async () => { var state = await Api.GetConnectionStateAsync(c.Id, _stop.Token); _connections = [.. _connections.Where(x => x.Connection.Id != c.Id), (c, state)]; }))]);
             _looked = DateTimeOffset.UtcNow;
@@ -161,6 +177,19 @@ else
         _stop.Cancel();
         _stop.Dispose();
     }
+
+    /// <summary>What holds a pull request up, else how far it is.</summary>
+    private static (string Text, string Css) Standing(PullRequestDto pull) => pull switch
+    {
+        { HasConflicts: true } => ("Conflicts", "badge-failed"),
+        { Checks: "Failed" } => ("Checks failed", "badge-failed"),
+        { Review: "ChangesRequested" } => ("Changes requested", "badge-waiting"),
+        { IsDraft: true } => ("Draft", "badge-pending"),
+        { Checks: "Pending" } => ("Checks run", "badge-running"),
+        { Review: "Approved" } => ("Approved", "badge-completed"),
+        { Review: "Waiting" } => ("Waits for review", "badge-waiting"),
+        _ => (string.Empty, string.Empty),
+    };
 
     private static string Share(int part, int most) => FormattableString.Invariant($"{100.0 * part / most:0.#}%");
 

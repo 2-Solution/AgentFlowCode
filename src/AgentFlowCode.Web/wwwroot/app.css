@@ -1309,3 +1309,19 @@ h1 + .card:has(> .section-disclosure:only-child) {
     clip-path: inset(50%);
     white-space: nowrap;
 }
+
+/* ------------------------------ who does a step: agent, system, person (issue #89) */
+/* The form of a card tells it; colour stays for the state. */
+.actor-mark { display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px; color: inherit; font-weight: 600; } .actor-mark svg { flex-shrink: 0; }
+.canvas-node.by-agent { border-radius: 18px; padding-left: 12px; } .canvas-node.by-system { border-radius: 2px; } .canvas-node.by-person { border-radius: 37px 8px 8px 37px; padding-left: 24px; }
+.wf-node.by-system { border-radius: 4px; } .wf-node.by-system .wf-foot { border-radius: 0 0 2px 2px; } .wf-node.by-person { border-radius: 52px 14px 14px 52px; } .wf-node.by-person .wf-body { padding-left: 1.6rem; } .wf-node.by-person .wf-foot { padding-left: 2.4rem; border-radius: 0 0 12px 50px; }
+.step-palette .actor-mark { margin-left: auto; color: var(--text-muted); }
+.actor-legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--text-muted); } .actor-key { padding: 3px 11px; border: 1px solid var(--border); background: var(--surface-raised); } .actor-key.by-agent { border-radius: 10px; } .actor-key.by-system { border-radius: 2px; } .actor-key.by-person { border-radius: 14px 5px 5px 14px; }
+.flow-view > .actor-legend { position: absolute; z-index: 4; top: 16px; left: 16px; pointer-events: none; }
+/* Only what a model does wears the accent. */
+.canvas-node:is(.by-system, .by-person) .canvas-node-title .step-icon { color: var(--text-muted); } .canvas-node.by-system { background: var(--surface); border-color: color-mix(in srgb, var(--text-muted) 55%, transparent); } .canvas-node.by-system.is-selected { border-color: var(--accent); }
+.actor-key.by-system { background: var(--surface); border-color: color-mix(in srgb, var(--text-muted) 55%, transparent); } .by-agent > .actor-mark svg, .by-agent .canvas-node-meta .actor-mark svg, .by-agent .subtitle .actor-mark svg { color: var(--accent-text); }
+.step-palette button:has(.actor-mark.is-system, .actor-mark.is-person) .step-icon { color: var(--text-muted); } .step-palette .actor-mark.is-agent { color: var(--accent-text); }
+@media (min-width: 1100px) { .step-palette { width: 186px; } }
+/* A long title is cut; the state never leaves the card. */
+.wf-node .wf-body { display: block; }

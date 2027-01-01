@@ -22,6 +22,9 @@ public sealed record NodeCard(
     string? Output,
     string? Error)
 {
+    /// <summary>Who does the step (issue #89).</summary>
+    public RunView.RunCardKind Actor { get; init; } = RunView.RunCardKind.Agent;
+
     public static NodeCard Empty(string title) =>
         new(title, NodeStateVisuals.Pending, false, null, [], null, null);
 }

@@ -1,4 +1,5 @@
 @using AgentFlowCode.Web.Services.Graph
+@using AgentFlowCode.Web.Services.RunView
 
 @* The editor canvas node card (ADR 0027): title and meta lines from the
    shared card, the connect button (click starts a connection, clicking a
@@ -8,27 +9,16 @@
    itself carries no click handlers — the canvas discriminates click from
    drag through the diagram's pointer events. *@
 
-<div class="canvas-node @Node.Id @(Node.Data.IsFork ? "canvas-node-fork" : "") @(Node.Selected ? "is-selected" : "") @(Node.Dimmed ? "is-dimmed" : "")"
+<div class="canvas-node @StepActors.Css(Node.Data.Actor) @Node.Id @(Node.Data.IsFork ? "canvas-node-fork" : "") @(Node.Selected ? "is-selected" : "") @(Node.Dimmed ? "is-dimmed" : "")"
      title="@string.Join('\n', Node.Data.Meta.Prepend(Node.Data.Title))">
     <div class="canvas-node-title"><StepIcon Type="@Node.StepType" Size="14" /> @Node.Data.Title</div>
     @if (Node.LoopFrom is not null)
     {
         <span class="canvas-edge-loop" title="Question loop — click the card's loop button to remove it">↻</span>
     }
-    @foreach (var line in Node.Data.Meta)
-    {
-        var parts = line.Split(" / ", 2);
-        <div class="canvas-node-meta">
-            @if (parts.Length == 2)
-            {
-                <span class="mono">@parts[0]</span> <span>/</span> @parts[1]
-            }
-            else
-            {
-                @line
-            }
-        </div>
-    }
+    @{ var own = Node.Data.Meta.FirstOrDefault() is { } first && first.Contains(" / ", StringComparison.Ordinal) ? 1 : 0; }
+    <div class="canvas-node-meta"><ActorMark Kind="Node.Data.Actor" />@if (own == 1 && Node.Data.Actor == RunCardKind.Agent) { <text> · <span class="mono">@Node.Data.Meta[0].Split(" / ", 2)[0]</span></text> }</div>
+    @foreach (var line in Node.Data.Meta.Skip(own)) { <div class="canvas-node-meta">@line</div> }
     @if (NodeActions is not null)
     {
         @if (Node.Selected && Node.Next.Count > 0)

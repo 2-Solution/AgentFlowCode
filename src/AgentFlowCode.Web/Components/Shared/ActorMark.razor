@@ -1,0 +1,20 @@
+@using AgentFlowCode.Web.Services.RunView
+@* Who does a step: a spark for an agent, a gear for the system, a head for a person (issue #89). *@
+<span class="actor-mark @("is-" + StepActors.Word(Kind).ToLowerInvariant())" title="@StepActors.Meaning(Kind)">
+    <svg viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="@Glyph(Kind)" /></svg>
+    <span class="@(IconOnly ? "sr-only" : null)">@StepActors.Word(Kind)</span>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public RunCardKind Kind { get; set; }
+
+    /// <summary>Where the word has no room; it is still read out.</summary>
+    [Parameter] public bool IconOnly { get; set; }
+
+    public static string Glyph(RunCardKind kind) => kind switch
+    {
+        RunCardKind.System => "M9 6.300a2.700 2.700 0 1 0 0 5.400a2.700 2.700 0 1 0 0-5.400M9 1.800v2.200M9 14v2.200M1.800 9h2.200M14 9h2.200M3.900 3.900l1.600 1.600M12.500 12.500l1.600 1.600M3.900 14.100l1.600-1.600M12.500 5.500l1.600-1.600",
+        RunCardKind.Approval => "M9 2.500a3 3 0 1 0 0 6a3 3 0 1 0 0-6M3 15.500c0-3 2.500-4.700 6-4.700s6 1.700 6 4.700",
+        _ => "M9 1.800c.7 4.300 2.900 6.500 7.200 7.200c-4.300.7-6.500 2.900-7.200 7.200c-.7-4.300-2.900-6.500-7.200-7.200c4.300-.7 6.500-2.900 7.200-7.200z",
+    };
+}

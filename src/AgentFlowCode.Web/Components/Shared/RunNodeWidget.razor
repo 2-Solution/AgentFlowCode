@@ -1,15 +1,15 @@
 @* A card of the run canvas (ADR 0030): mark, title, state badge, chips, the
    current activity, the last message, actions and a footer with the time. *@
 @{ var card = Node.Card; }
-<div class="wf-node @card.State @(card.Selected ? "selected" : "")" data-node="@card.Id"
-     aria-label="@($"{card.Title}, {card.Badge.ToLowerInvariant()}")">
+<div class="wf-node @StepActors.Css(card.Kind) @card.State @(card.Selected ? "selected" : "")" data-node="@card.Id"
+     aria-label="@($"{card.Title}, {StepActors.Word(card.Kind)}, {card.Badge.ToLowerInvariant()}")">
     <span class="wf-handle in" aria-hidden="true"></span>
     <div class="wf-body">
         <div class="head">
             <HarnessLogo Kind="card.Kind" Harness="@card.Harness" Title="@card.Subtitle" />
             <div class="titles">
                 <span class="title" title="@card.Title">@card.Title</span>
-                <span class="subtitle">@card.Subtitle</span>
+                <span class="subtitle"><ActorMark Kind="card.Kind" />@if (card.Kind == RunCardKind.Agent) { <text> · @card.Subtitle</text> }</span>
             </div>
             <span class="badge @card.State">@card.Badge</span>
         </div>

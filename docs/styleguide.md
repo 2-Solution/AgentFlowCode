@@ -154,3 +154,10 @@ these names must be consumed by components instead of raw values:
 `--pulse-run`, `--pulse-wait`, `--pulse-fail`,
 `--radius-card`, `--radius-control`, `--radius-pill`, `--space-1`,
 `--space-2`, `--space-3`, `--space-4`, `--space-6`.
+
+## Who does a step
+
+Every step shows who does it (issue #89), by form, sign and word: an **agent** has a round card and a spark,
+the **system** a square one and a gear, a **person** a card with a round left side and a head. Only what a
+model does wears the accent; the colour of a border stays for the state. The rule is in `StepActors`, the
+sign in `ActorMark`, the key beside a chart in `ActorLegend`.

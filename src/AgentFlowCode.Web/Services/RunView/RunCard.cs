@@ -71,12 +71,7 @@ public static class RunCardMapper
         return new RunCard(
             node.Id,
             node.Title,
-            kind switch
-            {
-                RunCardKind.Approval => "Human approval",
-                RunCardKind.System => "System step",
-                _ => HarnessName(node.Harness),
-            },
+            kind == RunCardKind.Agent ? HarnessName(node.Harness) : StepActors.Word(kind),
             kind,
             StateOf(run?.State ?? node.State, byCard),
             node.Harness,
@@ -107,18 +102,7 @@ public static class RunCardMapper
         questions.FirstOrDefault(q => q.Answer is null
             && !(IsCardDecision(q) && graph.Nodes.Any(n => n.Id == q.NodeId && KindOf(n) == RunCardKind.Approval)));
 
-    public static RunCardKind KindOf(GraphNodeDto node)
-    {
-        // The last step is a person's once it asks for a confirmation (ADR 0031).
-        if (Is(node.AgentName, "approval") || Is(node.Role, "approval") || (Is(node.Role, "terminal") && node.HasQuestion))
-        {
-            return RunCardKind.Approval;
-        }
-
-        return Is(node.Role, "system") || Is(node.Role, "consolidate") || Is(node.Role, "consolidator") || Is(node.Role, "terminal")
-            ? RunCardKind.System
-            : RunCardKind.Agent;
-    }
+    public static RunCardKind KindOf(GraphNodeDto node) => StepActors.Of(node.Role, node.AgentName, node.HasQuestion);
 
     /// <summary>The harness name a person reads.</summary>
     public static string HarnessName(string harness) => harness.Trim().ToLowerInvariant() switch

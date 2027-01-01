@@ -43,6 +43,23 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Fact]
+    public void AProject_ShowsItsOpenPullRequests_WithWhatHoldsThemUp()
+    {
+        this.Answer(string.Empty);
+        this.backend.Answers["GET api/connections"] = """{"connections":[],"mayShare":true}""";
+        this.backend.Answers[$"GET api/projects/{Shop}/pull-requests"] = $$"""
+            [{"repositoryId":"{{Live}}","repository":"web","problem":null,"pullRequests":[
+              {"id":"7","title":"Cart","url":"https://code.example/7","author":"ada","from":"cart","to":"main","state":"Open","isDraft":false,"changed":"2027-01-01T10:00:00Z","checks":"Failed","review":"Approved"},
+              {"id":"6","title":"Old","url":"https://code.example/6","author":"ada","from":"old","to":"main","state":"Merged","isDraft":false,"changed":"2027-01-01T09:00:00Z"}]}]
+            """;
+
+        var cut = this.context.Render<Dashboard>(p => p.Add(d => d.ProjectId, Guid.Parse(Shop)));
+
+        cut.WaitForAssertion(() => cut.FindAll(".dash-row").ShouldHaveSingleItem().TextContent.ShouldContain("Checks failed"));
+        cut.Find(".dash-row").GetAttribute("href").ShouldBe("https://code.example/7");
+    }
+
+    [Fact]
     public void WhatIsInOrder_TakesNoRoom()
     {
         this.Answer(string.Empty);
