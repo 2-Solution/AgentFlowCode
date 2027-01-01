@@ -1,0 +1,204 @@
+@page "/projects/{Id:guid}/backlog"
+@rendermode InteractiveServer
+@inherits ProjectPage
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+
+<ProjectFrame Title="Backlog" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions><button type="button" class="btn" @onclick="() => { CloseForms(); _adding = true; }">New backlog</button></Actions>
+    <ChildContent>
+        @if (Project!.Backlogs.Count == 0) { <div class="card"><p>No backlog yet. Add one of its own, or connect the tracker the team uses.</p></div> }
+        @foreach (var backlog in Project!.Backlogs)
+        {
+            var backlogId = backlog.Id;
+            var itemsResponse = _backlogItemsByBacklog.GetValueOrDefault(backlogId);
+            <div class="card backlog-items-block" @key="backlogId">
+                <div class="card-head">
+                    <h2>@backlog.Name</h2><span class="hint">@PanelForm.KindName(backlog.SourceType)@(backlog.ProjectKey is null ? "" : $", {backlog.ProjectKey}")</span>
+                    <ConnectionDot State="@(itemsResponse?.State)" />
+                    @if (backlog.SourceType == "Local" && itemsResponse?.Connected == true)
+                    {
+                        <SectionDisclosure Open="@(_itemFormOpen == backlogId)" OpenLabel="New item" Title="@($"New item in {backlog.Name}")" Errors="Errors"
+                            OpenChanged="value => { CloseForms(); _itemFormOpen = value ? backlogId : null; }">
+                            <form @onsubmit="() => AddItemAsync(backlog)">
+                                <label for="item-title">Title</label>
+                                <input id="item-title" class="af-input" @bind="_itemTitle" />
+                                <label for="item-description">Description</label>
+                                <textarea id="item-description" class="af-input" rows="7" @bind="_itemDescription" placeholder="What should change, and how do you see that it is done?"></textarea>
+                                <label for="item-type">Type</label>
+                                <input id="item-type" class="af-input" @bind="_itemType" placeholder="Story" />
+                                <div class="side-actions"><button type="submit" class="btn btn-primary">Add item</button></div>
+                            </form>
+                        </SectionDisclosure>
+                    }
+                    <button type="button" class="btn btn-small" @onclick="() => { CloseForms(); _edit = backlog; }">Edit</button>
+                    <button type="button" class="btn btn-small" @onclick="() => DeleteBacklogAsync(backlog)">Delete</button>
+                </div>
+                @if (itemsResponse is null)
+                {
+                    <div class="hint">Items have not been loaded yet.</div>
+                }
+                else if (!itemsResponse.Connected)
+                {
+                    <div class="hint">Backlog source "@itemsResponse.State": the backlog source is not connected. Look at it under Edit; items cannot be listed or created here.</div>
+                }
+                else
+                {
+                    <BacklogPlanning ProjectId="Id" BacklogId="backlogId" Workflows="[.. _workflows.Where(w => w.IsForBacklog && IsUsable(w))]" />
+                    <div class="hint">Creating a task from an item runs its own workflow, or the one wired for its item type (<a href="projects/@Id/settings">project settings</a>).</div>
+                    @if (itemsResponse.Items.Count == 0)
+                    {
+                        <p>No backlog items.</p>
+                    }
+                    else
+                    {
+                        <table class="af-table">
+                            <thead>
+                            <tr>
+                                <th>Item</th>
+                                <th>Type</th>
+                                <th>Title</th>
+                                <th>Description</th>
+                                <th>Wave, done by, workflow</th>
+                                <th>State</th>
+                                <th>Task</th>
+                                <th></th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var item in itemsResponse.Items)
+                            {
+                                var currentItem = item;
+                                <tr>
+                                    <td class="mono">@(item.ExternalId ?? "-")</td>
+                                    <td>@item.ItemTypeName</td>
+                                    <td>@item.Title</td>
+                                    <td>@(item.Description ?? "-")</td>
+                                    <td><BacklogItemPlan @key="item.Id" ProjectId="Id" BacklogId="backlogId" Item="item" Workflows="[.. _workflows.Where(w => !w.IsForBacklog && IsUsable(w))]" OnChanged="ReloadConnectionsAsync" /></td>
+                                    <td>@item.State</td>
+                                    <td>
+                                        @if (item.TaskId is { } taskId)
+                                        {
+                                            <TaskStateBadge Run="item.Run" />
+                                            @if (item.Run is not null)
+                                            {
+                                                <a href="/tasks/@taskId">Open run</a>
+                                            }
+                                            @if (item.TaskState == "Created")
+                                            {
+                                                <input class="af-input mono" style="max-width: 10rem;" aria-label="Start from branch" placeholder="default branch" @bind="_branches[taskId]" />
+                                                <button class="btn btn-small" @onclick="() => StartTaskAsync(taskId)">Start</button>
+                                            }
+                                        }
+                                        else if (item.WorkedBy != "Person")
+                                        {
+                                            <button class="btn btn-small" @onclick="() => CreateTaskFromItemAsync(backlog, currentItem)">Create task</button>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (item.TaskId is null)
+                                        {
+                                            @if (backlog.SourceType == "Local")
+                                            {
+                                                <button class="btn btn-small" @onclick="() => DeleteItemAsync(backlog, currentItem)">Delete</button>
+                                            }
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    }
+                }
+            </div>
+        }
+        @if (_adding || _edit is not null)
+        {
+            <BacklogPanel ProjectId="Id" Backlog="_edit" Repositories="Project.Repositories" Workflows="_workflows" OnClose="CloseForms" OnChanged="SavedAsync" @key="_edit" />
+        }
+    </ChildContent>
+</ProjectFrame>
+
+@code {
+    private readonly Dictionary<Guid, BacklogItemsResponse?> _backlogItemsByBacklog = [];
+    private IReadOnlyList<WorkflowSummaryDto> _workflows = [];
+    private ProjectBacklogDto? _edit;
+    private bool _adding;
+    private Guid? _itemFormOpen;
+    private string _itemTitle = string.Empty, _itemDescription = string.Empty, _itemType = string.Empty;
+
+    private readonly BranchChoices _branches = new();
+
+    /// <summary>The branch each waiting task starts from; empty is the default one.</summary>
+    private sealed class BranchChoices
+    {
+        private readonly Dictionary<Guid, string> chosen = [];
+
+        public string this[Guid taskId]
+        {
+            get => this.chosen.GetValueOrDefault(taskId, string.Empty);
+            set => this.chosen[taskId] = value;
+        }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        _workflows = await Api.ListWorkflowsAsync();
+        await ReloadConnectionsAsync();
+    }
+
+    /// <summary>The items of every backlog; the answer also tells whether its source is reached.</summary>
+    private Task ReloadConnectionsAsync() => Task.WhenAll(Project!.Backlogs.Select(async backlog =>
+    {
+        try { _backlogItemsByBacklog[backlog.Id] = await Api.ListBacklogItemsAsync(Id, backlog.Id); }
+        catch (HttpRequestException) { _backlogItemsByBacklog[backlog.Id] = new BacklogItemsResponse(false, "unreachable", []); }
+        StateHasChanged();
+    }));
+
+    private bool IsUsable(WorkflowSummaryDto workflow) => workflow.ProjectId is null || workflow.ProjectId == Id;
+
+    /// <summary>One form at a time, and none with what an earlier one left behind.</summary>
+    private void CloseForms() => (_adding, _edit, _itemFormOpen, Errors) = (false, null, null, []);
+
+    private async Task SavedAsync()
+    {
+        CloseForms();
+        await ReloadAsync();
+        await ReloadConnectionsAsync();
+    }
+
+    private Task DeleteBacklogAsync(ProjectBacklogDto backlog) => TryAsync(async () =>
+    {
+        await Api.DeleteBacklogAsync(Id, backlog.Id);
+        await SavedAsync();
+    });
+
+    private Task AddItemAsync(ProjectBacklogDto backlog) => TryAsync(async () =>
+    {
+        await Api.AddBacklogItemAsync(Id, backlog.Id, new CreateBacklogItemRequest(_itemTitle, _itemDescription, string.IsNullOrWhiteSpace(_itemType) ? null : _itemType.Trim()));
+        _itemTitle = _itemDescription = _itemType = string.Empty;
+        _itemFormOpen = null;
+        await ReloadConnectionsAsync();
+    });
+
+    private Task DeleteItemAsync(ProjectBacklogDto backlog, BacklogItemDto item) => TryAsync(async () =>
+    {
+        await Api.DeleteBacklogItemAsync(Id, backlog.Id, item.Id);
+        await ReloadConnectionsAsync();
+    });
+
+    /// <summary>The workflow comes from the settings of the backlog, never from this request (ADR 0013).</summary>
+    private Task CreateTaskFromItemAsync(ProjectBacklogDto backlog, BacklogItemDto item) => TryAsync(async () =>
+    {
+        var created = await Api.CreateTaskAsync(new CreateTaskRequest(Id, item.Id, item.Title, item.Description ?? string.Empty));
+        await ReloadConnectionsAsync();
+        Notice = $"Task \"{created.Task.Title}\" created and run started with {created.Task.WorkflowTitle ?? created.Task.WorkflowName}.";
+    });
+
+    private Task StartTaskAsync(Guid taskId) => TryAsync(async () =>
+    {
+        await Api.StartRunAsync(taskId, _branches[taskId]);
+        await ReloadConnectionsAsync();
+        Notice = "The run is started.";
+    });
+}

@@ -1,0 +1,220 @@
+@page "/projects/{Id:guid}/settings"
+@rendermode InteractiveServer
+@inherits ProjectPage
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+
+<ProjectFrame Title="Project settings" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions><button type="button" class="btn" @onclick="StartEditing">Edit</button></Actions>
+    <ChildContent>
+    <div class="card">
+        <div class="section-label">Project</div>
+        <dl class="facts"><dt>Name</dt><dd>@Project!.Name</dd><dt>Description</dt><dd>@(string.IsNullOrWhiteSpace(Project.Description) ? "-" : Project.Description)</dd><dt>Created</dt><dd>@Project.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</dd></dl>
+    </div>
+    @if (_editing)
+    {
+        <SidePanel Title="Edit project" OnClose="() => _editing = false">
+            <label class="af-label" for="project-name">Name</label>
+            <input id="project-name" class="af-input" @bind="_editName" />
+            <label class="af-label" for="project-description">Description</label>
+            <textarea id="project-description" class="af-input" rows="4" @bind="_editDescription"></textarea>
+            @if (Errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in Errors) { <div>@error</div> }</div> }
+            <div class="side-actions">
+                <button class="btn btn-primary" @onclick="SaveProjectAsync" disabled="@_busy">@(_busy ? "Saving..." : "Save")</button>
+                <button class="btn" @onclick="() => _editing = false">Cancel</button>
+            </div>
+        </SidePanel>
+    }
+
+    <div class="card">
+        <div class="section-label">Workflow</div>
+        <div class="hint">Tickets of this project run with this workflow, unless the rules for a backlog below say otherwise.</div>
+        <label class="af-label" for="project-workflow">Workflow of the project</label>
+        <select id="project-workflow" class="af-input" style="max-width: 28rem;" @bind="_assignedWorkflowId" @bind:after="SaveAssignmentAsync">
+            <option value="@Guid.Empty">(none)</option>
+            @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
+            {
+                <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)@(workflow.ProjectId is not null ? " (custom)" : "")</option>
+            }
+        </select>
+    </div>
+
+    @if (_selectedBacklog is not null)
+    {
+        <div class="card">
+            <div class="section-label">Workflows by type of ticket</div>
+            @if (Project.Backlogs.Count > 1)
+            {
+                <label class="af-label" for="rules-backlog">Backlog</label>
+                <select id="rules-backlog" class="af-input" style="max-width: 24rem;" value="@_selectedBacklog.Id" @onchange="e => SelectBacklog(Project.Backlogs.First(b => b.Id.ToString() == (string)e.Value!))">
+                    @foreach (var backlog in Project.Backlogs) { <option value="@backlog.Id">@backlog.Name</option> }
+                </select>
+            }
+            @if (_backlogMappings.Count == 0)
+            {
+                <p>No mappings yet — every item type would use the default workflow.</p>
+            }
+            else
+            {
+                <table class="af-table">
+                    <thead>
+                    <tr>
+                        <th>Item type</th>
+                        <th>Workflow</th>
+                        <th></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var mapping in _backlogMappings)
+                    {
+                        <tr>
+                            <td class="mono">@mapping.ItemTypeName</td>
+                            <td>@(mapping.WorkflowTitle ?? mapping.WorkflowName ?? mapping.WorkflowId.ToString())</td>
+                            <td><button class="btn btn-small" aria-label="@($"Remove {mapping.ItemTypeName}")" @onclick="() => DeleteMappingAsync(mapping)">Remove</button></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+            <SectionDisclosure Open="_mappingFormOpen" OpenChanged="value => { _mappingFormOpen = value; }"
+                OpenLabel="New wiring" Title="@($"New wiring in {_selectedBacklog.Name}")" Errors="Errors">
+                <ChildContent>
+                    <label class="af-label" for="mapping-type">Item type</label>
+                    <input id="mapping-type" class="af-input" @bind="_mappingItemType" placeholder="Story" />
+                    <label class="af-label" for="mapping-workflow">Workflow</label>
+                    <select id="mapping-workflow" class="af-input" @bind="_mappingWorkflowId">
+                        <option value="@Guid.Empty">(select a workflow)</option>
+                        @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
+                        {
+                            <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                        }
+                    </select>
+                    <div class="side-actions"><button class="btn btn-primary" @onclick="AddMappingAsync">Wire item type</button></div>
+                </ChildContent>
+            </SectionDisclosure>
+            <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3);">
+                <label class="af-label" for="selected-default-workflow">Default workflow</label>
+                <select id="selected-default-workflow" class="af-input" style="max-width: 24rem;" @bind="_selectedDefaultWorkflowId" @bind:after="SaveDefaultWorkflowAsync">
+                    <option value="@Guid.Empty">(none)</option>
+                    @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
+                    {
+                        <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                    }
+                </select>
+            </div>
+        </div>
+    }
+
+    <div class="card">
+        <div class="section-label">Task automation</div>
+        <div class="hint">New backlog items get a task attached by default (ADR 0023). An item qualifies when its internal state matches the required state; StartMode decides whether the attached task starts processing right away or waits in the created state.</div>
+        <div style="display:flex; gap: var(--space-6); align-items:flex-end; flex-wrap: wrap;">
+            <div>
+                <label class="af-check">
+                    <input type="checkbox" id="automation-auto-create" @bind="_autoCreateTasks" /> Attach tasks automatically
+                </label>
+            </div>
+            <div>
+                <label class="af-label" for="automation-required-state">Required item state</label>
+                <select id="automation-required-state" class="af-input" @bind="_requiredItemState">
+                    <option value="Open">Open</option>
+                    <option value="InProgress">InProgress</option>
+                    <option value="Done">Done</option>
+                    <option value="Closed">Closed</option>
+                </select>
+            </div>
+            <div>
+                <label class="af-label" for="automation-start-mode">Start mode</label>
+                <select id="automation-start-mode" class="af-input" @bind="_startMode">
+                    <option value="Manual">Manual</option>
+                    <option value="Automatic">Automatic</option>
+                </select>
+            </div>
+            <button class="btn btn-primary" @onclick="SaveAutomationSettingsAsync" disabled="_busy">
+                @(_busy ? "Saving..." : "Save automation")
+            </button>
+        </div>
+    </div>
+
+    </ChildContent>
+</ProjectFrame>
+
+@code {
+    private IReadOnlyList<WorkflowSummaryDto> _workflows = [];
+    private bool _editing, _busy, _mappingFormOpen, _autoCreateTasks;
+    private string _editName = string.Empty, _editDescription = string.Empty, _mappingItemType = string.Empty, _requiredItemState = "Open", _startMode = "Manual";
+    private Guid _assignedWorkflowId, _mappingWorkflowId, _selectedDefaultWorkflowId;
+    private ProjectBacklogDto? _selectedBacklog;
+    private IReadOnlyList<BacklogWorkflowMappingDto> _backlogMappings = [];
+
+    protected override async Task LoadAsync()
+    {
+        _workflows = await Api.ListWorkflowsAsync();
+        _assignedWorkflowId = Project!.DefaultWorkflowId ?? default;
+        (_autoCreateTasks, _requiredItemState, _startMode) = (Project.AutoCreateTasks, Project.RequiredItemState, Project.StartMode);
+        _selectedBacklog = null;
+        if (Project.Backlogs.Count > 0)
+        {
+            await SelectBacklog(Project.Backlogs[0]);
+        }
+    }
+
+    private void StartEditing() => (_editing, _editName, _editDescription) = (true, Project!.Name, Project.Description);
+
+    private async Task BusyAsync(Func<Task> action)
+    {
+        _busy = true;
+        await TryAsync(action);
+        _busy = false;
+    }
+
+    private Task SaveProjectAsync() => BusyAsync(async () =>
+    {
+        Project = await Api.UpdateProjectAsync(Id, new UpdateProjectRequest(_editName, _editDescription));
+        _editing = false;
+    });
+
+    private Task SaveAutomationSettingsAsync() => BusyAsync(async () =>
+    {
+        Project = await Api.SetAutomationSettingsAsync(Id, new SaveAutomationSettingsRequest(_autoCreateTasks, _requiredItemState, _startMode)) ?? Project;
+        Notice = "Saved.";
+    });
+
+    private Task SaveAssignmentAsync() => TryAsync(async () => Project = await Api.SetWorkflowAssignmentAsync(Id, _assignedWorkflowId) ?? Project);
+
+    private async Task SelectBacklog(ProjectBacklogDto backlog)
+    {
+        _backlogMappings = await Api.ListWorkflowMappingsAsync(Id, backlog.Id);
+        (_selectedBacklog, _selectedDefaultWorkflowId, _mappingFormOpen) = (backlog, backlog.DefaultWorkflowId ?? default, false);
+    }
+
+    private async Task AddMappingAsync()
+    {
+        if (_mappingWorkflowId == default)
+        {
+            Errors = ["Choose a workflow."];
+            return;
+        }
+
+        await TryAsync(async () =>
+        {
+            await Api.AddWorkflowMappingAsync(Id, _selectedBacklog!.Id, new SaveBacklogWorkflowMappingRequest(_mappingItemType.Trim(), _mappingWorkflowId));
+            (_mappingItemType, _mappingWorkflowId) = (string.Empty, default);
+            await SelectBacklog(_selectedBacklog);
+        });
+    }
+
+    private Task DeleteMappingAsync(BacklogWorkflowMappingDto mapping) => TryAsync(async () =>
+    {
+        await Api.DeleteWorkflowMappingAsync(Id, _selectedBacklog!.Id, mapping.Id);
+        await SelectBacklog(_selectedBacklog);
+    });
+
+    private Task SaveDefaultWorkflowAsync() => TryAsync(async () =>
+    {
+        var backlog = _selectedBacklog!;
+        await Api.UpdateBacklogAsync(Id, backlog.Id, new SaveBacklogRequest(backlog.Name, backlog.SourceType, backlog.BaseUrl, backlog.ProjectKey, null, backlog.RepositoryIds, _selectedDefaultWorkflowId, null, backlog.ConnectionId));
+        await ReloadAsync();
+        await SelectBacklog(Project!.Backlogs.First(b => b.Id == backlog.Id));
+    });
+}

@@ -1,0 +1,37 @@
+@using AgentFlowCode.Api.Contracts
+@* Head of every page of a project, and what went wrong on it. *@
+<PageTitle>@(Project is null ? Title : $"{Title} - {Project.Name}")</PageTitle>
+@if (Project is null)
+{
+    <p class="hint" role="status">@(NotFound ? "There is no such project." : "Loading ...") @if (NotFound) { <a href="projects">All projects</a> }</p>
+}
+else
+{
+    <div class="ops is-wide">
+        <header class="page-head">
+            <div><h1>@Title</h1><p>@(Note ?? Project.Name)</p></div>
+            @if (Actions is not null) { <div class="ops-actions">@Actions</div> }
+        </header>
+        @if (Errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in Errors) { <div>@error</div> }</div> }
+        @if (Notice is not null) { <div class="validation-ok" role="status">@Notice</div> }
+        @ChildContent
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    [Parameter] public string? Note { get; set; }
+
+    [Parameter, EditorRequired] public ProjectDetailDto? Project { get; set; }
+
+    [Parameter] public bool NotFound { get; set; }
+
+    [Parameter] public IReadOnlyList<string> Errors { get; set; } = [];
+
+    [Parameter] public string? Notice { get; set; }
+
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

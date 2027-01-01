@@ -1,0 +1,24 @@
+# 0059 - The menu keeps a project, and work stands apart from configuration
+
+Status: accepted, 2027-01-01. Issue #60.
+
+## Context
+
+The menu mixed what people work with (tasks) and what they set up (workflows, resources, AI). Everything
+about a project stood on one long page: repositories, backlogs, items, stages, rules.
+
+## Decision
+
+- The menu holds one chosen project. It comes from the address; on pages without one it is the last one,
+  kept in a cookie. Switching the project stays on the same kind of page.
+- Work: overview, backlog, repositories, runs, stages; each has an address below `/projects/{id}`.
+- Configuration, below a line: project settings, workflows, resources, AI.
+- Runs of all projects stay at `/tasks`; a single run keeps its address.
+- The menu stays rendered statically (issue #32). It asks the API for the projects on each page; without
+  an answer the rest of the menu stays.
+- The pages of a project share `ProjectPage` (loading, errors) and `ProjectFrame` (head), nothing more.
+
+## Consequences
+
+- Rules for which workflow a ticket gets are settings; the backlog page only links to them.
+- A page reads only what it shows, so a tracker that is away no longer slows the repositories.

@@ -24,36 +24,54 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await Expect(input).ToHaveValueAsync(string.Empty);
         await Expect(page.GetByText(RunningApp.ModelAnswer).First).ToBeVisibleAsync();
 
-        await OpenAsync(page, "/workflows");
-        await Expect(page.Locator(".af-dock")).ToContainTextAsync(RunningApp.ModelAnswer);
-        await page.ClickAsync(".af-nav a[title=Projects]");
-        await Expect(page.Locator("h1")).ToHaveTextAsync("Projects");
-        await Expect(page.Locator(".af-dock .talk-compose")).ToBeVisibleAsync();
-        Task<bool> ToTheLeft() => page.EvaluateAsync<bool>("() => document.querySelector('.af-dock').getBoundingClientRect().right <= document.querySelector('.af-main').getBoundingClientRect().left + 1");
-        (await ToTheLeft()).ShouldBeTrue();
-        await LooksRightAsync(page);
+        // Who goes straight to a page sees the page alone, and cannot close it: nothing would be left.
+        var dock = page.Locator(".af-dock");
+        await page.ClickAsync(".af-nav a[title=Workflows]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Workflows");
+        await Expect(dock).ToBeHiddenAsync();
+        await Expect(page.GetByText("Close page")).ToBeHiddenAsync();
 
-        // Without the page there is only the talk, without the talk only the page.
+        // The talk comes in at the left, and stays there when the page is loaded again.
+        Task StillAsync() => page.WaitForFunctionAsync("() => !document.querySelector('.af-shell').hasAttribute('data-moving')");
+        await page.ClickAsync(".af-sidebar [data-nav=talk]");
+        await Expect(dock).ToContainTextAsync(RunningApp.ModelAnswer);
+        await StillAsync();
+        (await page.EvaluateAsync<bool>("() => document.querySelector('.af-dock').getBoundingClientRect().right <= document.querySelector('.af-main').getBoundingClientRect().left + 1")).ShouldBeTrue();
+        await LooksRightAsync(page);
+        await page.ReloadAsync();
+        await Expect(dock.Locator(".talk-compose")).ToBeVisibleAsync();
+
+        // Without the page there is only the talk. Back on a page by the menu, it is alone again.
         await page.GetByText("Close page").ClickAsync();
         await Expect(page.Locator(".talk .chat")).ToContainTextAsync(RunningApp.ModelAnswer);
-        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
-        await page.ClickAsync(".af-nav a[title=Projects]");
+        await Expect(dock).ToBeHiddenAsync();
+        await page.ClickAsync(".af-nav a[title=Resources]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
+        await page.ClickAsync(".af-sidebar [data-nav=talk]");
         await page.ClickAsync("[data-nav=talk-close]");
-        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
-        await Expect(page.GetByText("Close page")).ToBeHiddenAsync();
-        await Expect(page.Locator("h1")).ToHaveTextAsync("Projects");
-        await page.ReloadAsync();
-        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
+        await Expect(dock).ToBeHiddenAsync();
+        await StillAsync();
 
         // A small window has no room for both: the talk covers the page when asked, and the next page is free again.
-        await page.ClickAsync(".af-sidebar [data-nav=talk]");
         await page.SetViewportSizeAsync(1000, 800);
-        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
         await page.ClickAsync(".af-sidebar [data-nav=talk]");
-        await Expect(page.Locator(".af-dock .talk-compose")).ToBeVisibleAsync();
-        await page.ClickAsync(".af-nav a[title=Tasks]");
-        await Expect(page.Locator("h1")).ToHaveTextAsync("Tasks");
-        await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
+        await Expect(dock.Locator(".talk-compose")).ToBeVisibleAsync();
+        await page.ClickAsync(".af-nav a[title=Workflows]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Workflows");
+        await Expect(dock).ToBeHiddenAsync();
+    });
+
+    /// <summary>On the start page the talk brings in the page it speaks of, beside itself (issue #68).</summary>
+    [Fact]
+    public Task Chat_BringsInThePageItTalksAbout() => this.InBrowserAsync(async page =>
+    {
+        await OpenAsync(page, "/");
+        await page.FillAsync(".talk-compose textarea", RunningApp.ShowWish);
+        await page.PressAsync(".talk-compose textarea", "Enter");
+        await page.WaitForURLAsync("**/resources");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
+        await Expect(page.Locator(".af-dock")).ToContainTextAsync(RunningApp.ShowWish);
+        await Expect(page.GetByText("Close page")).ToBeVisibleAsync();
     });
 
     /// <summary>Two workflows with the same title once broke the whole page.</summary>

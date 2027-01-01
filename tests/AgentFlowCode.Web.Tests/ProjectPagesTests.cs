@@ -17,7 +17,7 @@ using Xunit;
 /// backlog lists its items without extra clicks and every connection row
 /// carries a state dot.
 /// </summary>
-public sealed class ProjectDetailComponentTests : IDisposable
+public sealed class ProjectPagesTests : IDisposable
 {
     private const string ProjectId = "00000000-0000-0000-0000-000000000003";
     private const string RepositoryId = "00000000-0000-0000-0000-000000000004";
@@ -79,19 +79,16 @@ public sealed class ProjectDetailComponentTests : IDisposable
     {
         this.SetupProject();
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
-            .Add(p => p.Id, Guid.Parse(ProjectId)));
 
-        cut.Markup.ShouldNotContain("id=\"repo-name\"");
-        cut.Markup.ShouldNotContain("id=\"backlog-name\"");
-        cut.Markup.ShouldContain("New repository");
-        cut.Markup.ShouldContain("New backlog");
+        var repositories = context.Render<ProjectRepositories>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
+        repositories.FindAll("#repo-name").ShouldBeEmpty();
+        repositories.FindAll("button").Single(button => button.TextContent.Trim() == "New repository").Click();
+        repositories.Find("#repo-name").ShouldNotBeNull();
 
-        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New repository").Click();
-        cut.Find("#repo-name").ShouldNotBeNull();
-
-        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New backlog").Click();
-        cut.Find("#backlog-name").ShouldNotBeNull();
+        var backlog = context.Render<ProjectBacklog>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
+        backlog.FindAll("#backlog-name").ShouldBeEmpty();
+        backlog.FindAll("button").Single(button => button.TextContent.Trim() == "New backlog").Click();
+        backlog.Find("#backlog-name").ShouldNotBeNull();
     }
 
     [Fact]
@@ -100,7 +97,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
         this.SetupProject();
         this.SetupItems(connected: true, state: "connected");
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectBacklog>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.FindAll("#item-title").ShouldBeEmpty();
@@ -118,23 +115,31 @@ public sealed class ProjectDetailComponentTests : IDisposable
     }
 
     [Fact]
-    public void CreateForm_CollapsesAfterCancelAndAfterSubmit()
+    public void NewRepository_CanBeCancelled()
     {
         this.SetupProject();
         this.SetupItems(connected: true, state: "connected");
         this.handler.Responses[$"api/projects/{ProjectId}/repositories/{RepositoryId}/state"] =
             """{"state": "connected"}""";
-        this.handler.Responses[$"api/projects/{ProjectId}/backlogs"] =
-            $$"""{"id": "{{BacklogId}}", "name": "New backlog", "sourceType": "local", "baseUrl": null, "projectKey": null, "tokenEnvVar": null, "repositoryIds": []}""";
-
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectRepositories>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "New repository").Click();
         cut.Find("#repo-name").Change("Repo A");
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Cancel").Click();
         cut.Markup.ShouldNotContain("id=\"repo-name\"");
+    }
+
+    [Fact]
+    public void NewBacklog_IsSavedAndTheFormCloses()
+    {
+        this.SetupProject();
+        this.SetupItems(connected: true, state: "connected");
+        this.handler.Responses[$"api/projects/{ProjectId}/backlogs"] =
+            $$"""{"id": "{{BacklogId}}", "name": "New backlog", "sourceType": "local", "baseUrl": null, "projectKey": null, "tokenEnvVar": null, "repositoryIds": []}""";
+        using var context = this.ContextWith(new BunitContext());
+        var cut = context.Render<ProjectBacklog>(parameters => parameters.Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "New backlog").Click();
         cut.Find("#backlog-name").Change("New backlog");
@@ -155,15 +160,14 @@ public sealed class ProjectDetailComponentTests : IDisposable
             $$"""{"id": "{{BacklogId}}", "name": "Renamed backlog", "sourceType": "github", "baseUrl": null, "projectKey": "2-Solution/AgentFlowCode", "tokenEnvVar": null, "repositoryIds": []}""";
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectBacklog>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         // The connected backlog's items are visible without any click.
         cut.Markup.ShouldContain("Fix login");
         cut.Markup.ShouldContain("#1");
 
-        var backlogRow = cut.FindAll("table.af-table tbody tr")
-            .Single(row => row.TextContent.Contains("Demo backlog"));
+        var backlogRow = cut.FindAll(".backlog-items-block").Single(block => block.TextContent.Contains("Demo backlog"));
         backlogRow.QuerySelectorAll("button").Single(button => button.TextContent.Trim() == "Edit").Click();
 
         var nameInput = cut.Find("#backlog-name");
@@ -190,7 +194,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
             $$"""{"id": "{{RepositoryId}}", "name": "Renamed repository", "sourceType": "LocalGit", "location": "/tmp/repo", "defaultBranch": "main", "tokenEnvVar": null}""";
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectRepositories>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         var repositoryRow = cut.FindAll("table.af-table tbody tr")
@@ -225,7 +229,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
             """.Replace("PROJECTID", ProjectId);
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectBacklog>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.Markup.ShouldContain("Fix login");
@@ -235,7 +239,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
 
         var post = this.handler.Requests.Single(request => request.Method == "POST" && request.Path == "api/tasks");
         post.Body.ShouldContain("\"backlogItemId\":\"00000000-0000-0000-0000-000000000009\"");
-        cut.Markup.ShouldContain("created and run");
+        cut.Markup.ShouldContain("run started");
     }
 
     [Fact]
@@ -245,7 +249,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
         this.SetupItems(connected: false, state: "http_401");
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectBacklog>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.Markup.ShouldContain("http_401");
@@ -261,13 +265,13 @@ public sealed class ProjectDetailComponentTests : IDisposable
             """{"state": "connected"}""";
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectOverview>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
-        // Green dot for the connected source rows, with state text (never
-        // color-only).
-        cut.FindAll(".conn-dot-connected").Count.ShouldBeGreaterThanOrEqualTo(2);
+        // A dot with its text, never the colour alone; the backlog tells its number of tickets instead.
+        cut.FindAll(".conn-dot-connected").Count.ShouldBe(1);
         cut.Markup.ShouldContain("connected");
+        cut.Find(".over-side").TextContent.ShouldContain("0 open, 0 in all");
     }
 
     [Fact]
@@ -277,7 +281,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
         this.SetupItems(connected: true, state: "connected");
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectSettings>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         // Always editable (issue #7 pattern): no disclosure click needed.
@@ -309,7 +313,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
             """;
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectBacklog>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.Markup.ShouldContain("Not started");
@@ -330,7 +334,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
             ("00000000-0000-0000-0000-000000000009", "#1", "Fix login", "00000000-0000-0000-0000-000000000010", "Started"));
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectBacklog>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.Markup.ShouldContain("Waiting for you");
@@ -346,7 +350,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
             ("00000000-0000-0000-0000-000000000009", "#1", "Fix login", "null", "null"));
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectBacklog>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         cut.Markup.ShouldContain("Create task");

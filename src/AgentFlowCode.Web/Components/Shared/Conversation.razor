@@ -127,6 +127,8 @@
     private long _asked;
     private long _seen = -1;
     private bool _scroll;
+    private bool _expects;
+    private string? _page;
     private bool _busy;
     private bool _forgetting;
     private string _text = string.Empty;
@@ -179,6 +181,11 @@
             try
             {
                 await Js.InvokeVoidAsync("agentFlowTalk.toEnd", _end);
+                if (_page is { } page)
+                {
+                    _page = null;
+                    await Js.InvokeVoidAsync("agentFlowTalk.bring", page);
+                }
             }
             catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException)
             {
@@ -222,6 +229,13 @@
 
             // On the start page an old talk must not push what waits out of sight.
             _scroll = (_seen >= 0 || !OnStartPage) && (last?.Id ?? 0) != _seen && last is not null;
+            if (_expects && last is { FromPerson: false } && last.Id != _seen)
+            {
+                // Only where the person talks: the same talk in another window leaves its page alone. Nor is a half-written text lost.
+                _expects = false;
+                _page = _text.Length == 0 && last.Shows.Count > 0 ? AppPart.Address(last.Shows[0].Kind, last.Shows[0].Id) : null;
+            }
+
             _seen = last?.Id ?? 0;
             await Talking.InvokeAsync(last is not null);
         }
@@ -243,6 +257,7 @@
         await DoAsync(async () =>
         {
             await Api.SayAsync(new SayRequest(text, await PageAsync()));
+            _expects = true;
             taken();
         });
     }
@@ -277,7 +292,11 @@
         await SayAsync(all.Count == 1 ? all[0] : string.Join("\n\n", asked.Questions.Zip(all, (q, a) => $"{q.Question}\n{a}")), () => _own = string.Empty);
     }
 
-    private Task DecideAsync(SuggestionDto suggestion, bool yes) => DoAsync(() => Api.DecideAsync(suggestion.Id, yes));
+    private Task DecideAsync(SuggestionDto suggestion, bool yes) => DoAsync(async () =>
+    {
+        await Api.DecideAsync(suggestion.Id, yes);
+        _expects = yes;
+    });
 
     private async Task StartAsync()
     {

@@ -16,10 +16,13 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         var (project, _, _) = await this.App.ProjectAsync();
         foreach (var (path, buttons) in new[]
         {
-            ("/tasks", new[] { "New task" }),
+            ("/tasks", new[] { "New run" }),
             ("/projects", ["New project"]),
             ("/workflows", ["New workflow"]),
-            ($"/projects/{project}", ["Edit", "New repository", "New stage", "New backlog", "New item"]),
+            ($"/projects/{project}/backlog", ["New backlog", "New item", "Edit"]),
+            ($"/projects/{project}/repositories", ["New repository"]),
+            ($"/projects/{project}/stages", ["New stage"]),
+            ($"/projects/{project}/settings", ["Edit", "New wiring"]),
             ("/account", ["Change password", "Add user"]),
         })
         {
@@ -47,7 +50,9 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         await page.FillAsync("#proj-name", name);
         await page.ClickAsync(".side .btn-primary");
         await page.WaitForURLAsync("**/projects/*");
+        await Expect(page.Locator(".af-project summary")).ToContainTextAsync(name); // The address is there before the page.
 
+        await page.ClickAsync(".af-nav a[title=Backlog]");
         await page.GetByRole(AriaRole.Button, new() { Name = "New item" }).ClickAsync();
         await page.FillAsync("#item-title", "Show opening hours");
         await page.FillAsync("#item-description", "On the first page.");
@@ -55,14 +60,30 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         await Expect(page.Locator(".side")).ToHaveCountAsync(0);
         await Expect(page.Locator(".backlog-items-block")).ToContainTextAsync("Show opening hours");
 
+        await page.ClickAsync(".af-nav a[title='Project settings']");
         await page.Locator("#project-workflow").SelectOptionAsync(new SelectOptionValue { Label = "AgentFlow default workflow" });
-        await page.GetByRole(AriaRole.Link, new() { Name = "Tasks", Exact = true }).ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "New task" }).ClickAsync();
-        await Expect(page.Locator("#task-project option:checked")).ToHaveTextAsync("(select a project)");
-        await page.SelectOptionAsync("#task-project", new SelectOptionValue { Label = name });
+        await page.ClickAsync(".af-nav a[title=Runs]");
+        await page.GetByRole(AriaRole.Button, new() { Name = "New run" }).ClickAsync();
+        await Expect(page.Locator("#task-project option:checked")).ToHaveTextAsync(name); // The project of the menu.
         await Expect(page.Locator("#task-backlog option")).ToHaveCountAsync(2);
         await page.SelectOptionAsync("#task-backlog", new SelectOptionValue { Index = 1 });
         await Expect(page.Locator("#task-backlog-item")).ToContainTextAsync("Show opening hours");
+    });
+
+    /// <summary>A name is enough to get to the designer; nobody writes YAML for it (issue #62).</summary>
+    [Fact]
+    public Task NewWorkflow_OpensInTheDesigner_WithoutYaml() => this.InBrowserAsync(async page =>
+    {
+        var name = RunningApp.Unique("Bug fixes");
+        await OpenAsync(page, "/workflows");
+        await page.GetByRole(AriaRole.Button, new() { Name = "New workflow" }).ClickAsync();
+        await Expect(page.Locator("#wf-start option:checked")).ToHaveTextAsync("A copy of Ticket to pull request");
+        await Expect(page.Locator("#wf-yaml")).ToHaveCountAsync(0);
+        await page.FillAsync("#wf-name", name);
+        await page.ClickAsync(".side button[type=submit]");
+        await page.WaitForURLAsync("**/workflows/*");
+        await Expect(page.Locator(".wf-title")).ToContainTextAsync(name);
+        await Expect(page.Locator(".canvas-node").Nth(5)).ToBeVisibleAsync();
     });
 
     /// <summary>Two people who open a backlog at the same moment both attached a task, and one page broke.</summary>

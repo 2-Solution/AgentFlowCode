@@ -75,7 +75,7 @@
     filter: drop-shadow(0 0 4px var(--accent));
 }
 
-.af-nav {
+::deep .af-nav {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
@@ -85,7 +85,7 @@
     overflow-y: auto;
 }
 
-.af-nav ::deep a {
+::deep .af-nav a {
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -96,32 +96,32 @@
     text-decoration: none;
 }
 
-.af-nav ::deep a:hover {
+::deep .af-nav a:hover {
     background: var(--surface-raised);
     color: var(--text);
 }
 
-.af-nav ::deep a.active {
+::deep .af-nav a.active {
     background: var(--accent-soft);
     color: var(--accent-text);
     font-weight: 600;
 }
 
-.af-nav-icon {
+::deep .af-nav-icon {
     flex-shrink: 0;
     stroke: currentColor;
 }
 
-.af-nav-icon rect,
-.af-nav-icon circle,
-.af-nav-icon path {
+::deep .af-nav-icon rect,
+::deep .af-nav-icon circle,
+::deep .af-nav-icon path {
     fill: none;
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
 
-.af-nav-label {
+::deep .af-nav-label {
     white-space: nowrap;
 }
 
@@ -293,7 +293,7 @@
     text-decoration: none;
 }
 
-.af-user-name .af-nav-label {
+.af-user-name ::deep .af-nav-label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -17,8 +17,8 @@ else if (_task is not null)
 }
 else if (_project is not null)
 {
-    <a class="talk-card talk-run" href="projects/@Id">
-        <span class="talk-run-head"><strong>@_project.Name</strong><span class="hint">Project</span></span>
+    <a class="talk-card talk-run" href="@Address(Kind, Id)">
+        <span class="talk-run-head"><strong>@_project.Name</strong><span class="hint">@(char.ToUpperInvariant(Kind[0]) + Kind[1..])</span></span>
         <span class="hint">@(_project.Repositories.Count == 0 ? "No code connected yet" : string.Join(", ", _project.Repositories.Select(r => r.Name)))</span>
     </a>
 }
@@ -50,6 +50,15 @@ else if (Kind == "resources")
 
     [Parameter] public Guid? Id { get; set; }
 
+    /// <summary>The page with all of it.</summary>
+    public static string? Address(string kind, Guid? id) => kind switch
+    {
+        "ai" or "resources" => kind,
+        "task" or "project" or "workflow" => $"{kind}s/{id}",
+        "backlog" or "repositories" or "runs" or "stages" => $"projects/{id}/{kind}",
+        _ => null,
+    };
+
     protected override Task OnInitializedAsync() => LoadAsync();
 
     protected override void OnAfterRender(bool firstRender)
@@ -78,7 +87,7 @@ else if (Kind == "resources")
                     _task = await Api.GetTaskAsync(id, _stop.Token);
                     _run = _task is null ? null : await Api.GetLatestRunAsync(id, _stop.Token);
                     break;
-                case "project":
+                case "project" or "backlog" or "repositories" or "runs" or "stages":
                     _project = await Api.GetProjectAsync(id, _stop.Token);
                     break;
                 case "workflow":

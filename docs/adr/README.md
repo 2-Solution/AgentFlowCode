@@ -63,6 +63,7 @@ gets one; cross-reference them instead of repeating.
 | [0056](0056-databases.md) | SQL Server, MySQL and MariaDB besides PostgreSQL and SQLite |
 | [0057](0057-more-trackers-and-code-hosts.md) | More trackers and code hosts, and an inbox for all others |
 | [0058](0058-code-from-git-and-separate-runners.md) | Code comes from git repositories; control, distributor and runner are separate |
+| [0059](0059-project-in-the-menu.md) | The menu keeps a project, and work stands apart from configuration |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

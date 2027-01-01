@@ -52,6 +52,17 @@ AgentFlowCode as well. Two ways in must not become two sets of rules.
 
 - The conversation stands left, the page is opened right of it, as with a document in a chat.
   "Hide" leaves the page alone, "Close page" leads to the start page, which is the conversation.
-- Both show by default from 1180 px on, in the workflow designer from 1500 px on. The browser
-  remembers a hidden conversation. Up to 1800 px the menu gets narrow for it.
+- Both fit from 1180 px on, in the workflow designer from 1500 px on. Up to 1800 px the menu gets
+  narrow for it.
 - Without room for both the conversation covers the page, only when asked and only on that page.
+
+## Update 2027-01-01: who goes straight to a page sees the page alone (issue #68)
+
+- From the menu or an address a page opens alone. What is opened from the conversation opens beside
+  it, and a page that was loaded again stays as it was. Nothing is remembered beyond the tab.
+- On the start page the conversation opens the first thing it shows (`show`) as a page beside itself,
+  after an answer to something said in that window. Later it may put another page in its place, but only
+  while nobody touched the one it brought, and never while a text is half written.
+- A page can only be closed beside the conversation; otherwise nothing would be left.
+- Opening and closing glides, except for people who asked their system for less motion. The layout
+  changes at once and both parts then move from where they stood, so a page is laid out once.

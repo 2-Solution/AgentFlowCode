@@ -1,0 +1,9 @@
+@page "/projects/{Id:guid}/stages"
+@rendermode InteractiveServer
+@inherits ProjectPage
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+
+<ProjectFrame Title="Stages" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <ProjectStages ProjectId="Id" @key="Id" />
+</ProjectFrame>

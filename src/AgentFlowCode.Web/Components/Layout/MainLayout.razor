@@ -36,51 +36,7 @@
             </a>
         </div>
 
-        <nav class="af-nav" aria-label="Main navigation">
-            <NavLink href="/" ActiveClass="active" Match="NavLinkMatch.All" title="Start">
-                <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">
-                    <path d="M3 4.5h12v8H8l-3 2.5v-2.500H3z" />
-                </svg>
-                <span class="af-nav-label">Start</span>
-            </NavLink>
-            <NavLink href="tasks" ActiveClass="active" title="Tasks">
-                <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">
-                    <rect x="3" y="2.5" width="12" height="13" rx="1.5" />
-                    <path d="M6 6.5h6M6 9.5h6M6 12.5h3" />
-                </svg>
-                <span class="af-nav-label">Tasks</span>
-            </NavLink>
-            <NavLink href="projects" ActiveClass="active" title="Projects">
-                <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">
-                    <path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3l2 2h5.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z" />
-                </svg>
-                <span class="af-nav-label">Projects</span>
-            </NavLink>
-            <NavLink href="workflows" ActiveClass="active" title="Workflows">
-                <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">
-                    <circle cx="4.5" cy="5" r="2" />
-                    <circle cx="4.5" cy="13" r="2" />
-                    <circle cx="13.5" cy="9" r="2.4" />
-                    <path d="M6.3 6.1l5.2 2M6.3 11.9l5.2-2" />
-                </svg>
-                <span class="af-nav-label">Workflows</span>
-            </NavLink>
-            <NavLink href="resources" ActiveClass="active" title="Resources">
-                <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">
-                    <rect x="2" y="3" width="9" height="7" rx="1.5" />
-                    <path d="M4 13h5M6.5 10v3" />
-                    <rect x="12.5" y="6" width="4" height="8.5" rx="1" />
-                </svg>
-                <span class="af-nav-label">Resources</span>
-            </NavLink>
-            <NavLink href="ai" ActiveClass="active" title="AI">
-                <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">
-                    <rect x="3.5" y="6" width="11" height="8.5" rx="2.5" />
-                    <path d="M9 3v3M7 10v.5M11 10v.5M1.500 9.500v2M16.500 9.500v2" />
-                </svg>
-                <span class="af-nav-label">AI</span>
-            </NavLink>
-        </nav>
+        <AuthorizeView><ProjectMenu /></AuthorizeView>
 
         <AuthorizeView>
             <button type="button" class="af-talk" data-nav="talk" aria-controls="af-dock" aria-expanded="false" title="Talk to the AI">
