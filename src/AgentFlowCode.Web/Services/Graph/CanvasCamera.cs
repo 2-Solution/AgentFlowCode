@@ -28,6 +28,9 @@ public static class CanvasCamera
     /// </summary>
     public const double StandardScale = 0.9;
 
+    /// <summary>Room before the first step, where its loop line runs.</summary>
+    public const double StandardPadding = 48;
+
     /// <summary>A zoom to selected steps never magnifies further than this.</summary>
     public const double MaxSelectionScale = 1.6;
 
@@ -95,7 +98,7 @@ public static class CanvasCamera
         return (Axis(all.Left, all.Width, viewportWidth), Axis(all.Top, all.Height, viewportHeight), StandardScale);
 
         static double Axis(double start, double length, double viewport) =>
-            Math.Max(SpotlightPadding, (viewport - (length * StandardScale)) / 2) - (start * StandardScale);
+            Math.Max(StandardPadding, (viewport - (length * StandardScale)) / 2) - (start * StandardScale);
     }
 
     /// <summary>

@@ -58,6 +58,7 @@ public sealed class WorkflowDetailComponentTests : IDisposable
         // The page renders and stays in the YAML editor mode.
         cut.Markup.ShouldContain("YAML editor");
         cut.Markup.ShouldContain("agentflow-default");
+        cut.FindAll("textarea").Count.ShouldBe(1);
         cut.Markup.ShouldContain("references neither an earlier action nor the action itself");
     }
 
@@ -110,6 +111,7 @@ public sealed class WorkflowDetailComponentTests : IDisposable
             """;
 
         using var context = new BunitContext();
+        CanvasTestInterop.StubViewportMeasurement(context);
         context.Services.AddSingleton(new ApiClient(new HttpClient(this.handler)
         {
             BaseAddress = new Uri("http://localhost/"),
@@ -122,6 +124,24 @@ public sealed class WorkflowDetailComponentTests : IDisposable
         cut.FindAll(".node-card").Count.ShouldBe(0);
         cut.FindAll("svg.graph-svg").Count.ShouldBe(0);
         cut.Markup.ShouldContain("YAML editor");
+
+        // Issue #33: it opens with the canvas and, next to it, the form of
+        // the chosen step.
+        cut.FindAll(".canvas-surface").Count.ShouldBe(1);
+        cut.FindAll(".canvas-surface ~ #node-id, .wf-panel #spec-id").Count.ShouldBe(1);
+        cut.FindAll("button").Single(b => b.TextContent == "Structured forms").Click();
+        cut.FindAll("tr.is-clickable")[1].Click();
+        cut.Find("#node-id").GetAttribute("value").ShouldBe("implementer");
+        cut.FindAll("button").Single(b => b.TextContent == "Canvas").Click();
+        cut.Find(".wf-panel #node-id").GetAttribute("value").ShouldBe("implementer");
+
+        // The YAML tab shows what is not saved yet, so no preview is needed.
+        this.handler.Responses["api/workflows/render"] = """{"yaml": "title: Changed", "isValid": true, "errors": []}""";
+        cut.FindAll("button").ShouldNotContain(b => b.TextContent.Contains("Preview"));
+        cut.Find("#node-title").Change("Changed");
+        cut.FindAll("button").Single(b => b.TextContent == "YAML editor").Click();
+        cut.WaitForAssertion(() => cut.Find("textarea").TextContent.ShouldBe("title: Changed"));
+        cut.Markup.ShouldContain("not saved yet");
     }
 
     public void Dispose() => this.handler.Dispose();

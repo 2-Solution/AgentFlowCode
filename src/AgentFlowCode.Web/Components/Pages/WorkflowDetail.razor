@@ -12,122 +12,107 @@
 }
 else
 {
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--space-4);">
-        <h1 style="margin:0;">@(_workflow.Title ?? _workflow.Name)</h1>
-        <button class="btn" @onclick="DeleteAsync" disabled="@_deleting">Delete</button>
-    </div>
-    <p>@_workflow.Description <span class="mono">v@_workflow.Version</span></p>
-
-    @if (_errors.Count > 0)
-    {
-        <div class="validation-errors">
-            @foreach (var error in _errors)
-            {
-                <div>@error</div>
-            }
-        </div>
-    }
-    @if (_notice is not null)
-    {
-        <div class="validation-ok">@_notice</div>
-    }
-
-    <div style="display:flex; gap: var(--space-2); margin-bottom: var(--space-3);">
-        <button class="btn @(_mode == EditorMode.Yaml ? "btn-primary" : "")" @onclick="SwitchToYaml">YAML editor</button>
-        <button class="btn @(_mode == EditorMode.Canvas ? "btn-primary" : "")" @onclick="SwitchToCanvas">Canvas</button>
-        <button class="btn @(_mode == EditorMode.Forms ? "btn-primary" : "")" @onclick="SwitchToForms">Structured forms</button>
-    </div>
-
-    @if (_mode == EditorMode.Yaml)
-    {
-        <div class="card">
-            <div class="section-label">YAML editor (live validation)</div>
-            <textarea class="af-input mono" rows="22" @oninput="OnYamlInput">@_yaml</textarea>
-            @if (_validation is not null)
-            {
-                @if (_validation.IsValid)
-                {
-                    <div class="validation-ok">Valid: @_validation.Title (@_validation.WorkflowId)</div>
-                }
-                else
-                {
-                    <div class="validation-errors">
-                        @foreach (var error in _validation.Errors)
-                        {
-                            <div>@error</div>
-                        }
-                    </div>
-                }
-            }
-            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-                <button class="btn" @onclick="ValidateAsync">Validate</button>
-                <button class="btn btn-primary" @onclick="SaveYamlAsync" disabled="@_savingYaml">
-                    @(_savingYaml ? "Saving..." : "Save YAML")
-                </button>
+    <div class="wf-designer">
+        <header class="wf-head">
+            <div class="wf-title">
+                <h1>@(_workflow.Title ?? _workflow.Name)</h1>
+                <span class="mono">v@_workflow.Version</span>
+                <span class="wf-description" title="@_workflow.Description">@_workflow.Description</span>
             </div>
-        </div>
-    }
-
-    @if (_mode == EditorMode.Canvas && _spec is not null)
-    {
-        <div class="card">
-            <div class="section-label">Canvas (edits the same structured model the forms and the YAML use)</div>
-            <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
-                            Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" />
-            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-                <button class="btn" @onclick="RenderPreviewAsync" disabled="@_rendering">
-                    @(_rendering ? "Rendering..." : "Preview YAML + graph")
-                </button>
-                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">
-                    @(_savingSpec ? "Saving..." : "Save via canvas")
-                </button>
+            <div class="wf-tabs" role="group" aria-label="Editor">
+                <button class="btn btn-small @(_mode == EditorMode.Canvas ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Canvas)" @onclick="SwitchToCanvas">Canvas</button>
+                <button class="btn btn-small @(_mode == EditorMode.Forms ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Forms)" @onclick="SwitchToForms">Structured forms</button>
+                <button class="btn btn-small @(_mode == EditorMode.Yaml ? "is-active" : "")" aria-pressed="@Pressed(EditorMode.Yaml)" @onclick="SwitchToYaml">YAML editor</button>
             </div>
-        </div>
-    }
-    else if (_mode == EditorMode.Canvas)
-    {
-        <div class="card">
-            <div class="section-label">Canvas</div>
-            <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor first.</p>
-        </div>
-    }
+            <div class="wf-actions">
+                @if (_mode == EditorMode.Yaml)
+                {
+                    <button class="btn btn-small" @onclick="ValidateAsync">Validate</button>
+                    <button class="btn btn-small btn-primary" @onclick="SaveYamlAsync" disabled="@_savingYaml">@(_savingYaml ? "Saving..." : "Save YAML")</button>
+                }
+                else if (_spec is not null)
+                {
+                    <button class="btn btn-small btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">@(_savingSpec ? "Saving..." : "Save")</button>
+                }
+                <button class="btn btn-small" @onclick="DeleteAsync" disabled="@_deleting">Delete</button>
+            </div>
+        </header>
 
-    @if (_spec is null && _workflow.Graph is null && _errors.Count == 0)
-    {
-        <div class="card">
-            <div class="section-label">Graph</div>
-            <p>The stored YAML could not be converted to the graph model; fix it in the YAML editor first.</p>
-        </div>
-    }
-
-    @if (_mode == EditorMode.Forms)
-    {
-        <div class="card">
-            <div class="section-label">Structured editor (declarative forms, round-trips the YAML)</div>
-        @if (_spec is null)
+        @if (_errors.Count > 0)
         {
-            <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor above.</p>
+            <div class="validation-errors">
+                @foreach (var error in _errors)
+                {
+                    <div>@error</div>
+                }
+            </div>
+        }
+        @if (_notice is not null)
+        {
+            <div class="validation-ok">@_notice</div>
+        }
+
+        @if (_mode == EditorMode.Yaml)
+        {
+            <div class="wf-body wf-body-yaml">
+                <textarea class="af-input mono" aria-label="Workflow YAML" spellcheck="false" @oninput="OnYamlInput">@_yaml</textarea>
+            @if (_validation is not null)
+                {
+                    @if (_validation.IsValid)
+                    {
+                        <div class="validation-ok">Valid: @_validation.Title (@_validation.WorkflowId)</div>
+                    }
+                    else
+                    {
+                        <div class="validation-errors">
+                            @foreach (var error in _validation.Errors)
+                            {
+                                <div>@error</div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+        else if (_spec is null)
+        {
+            <div class="card">
+                <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor first.</p>
+            </div>
+        }
+        else if (_mode == EditorMode.Canvas)
+        {
+            <div class="wf-body wf-body-canvas">
+                <div class="wf-canvas">
+                    <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
+                                    Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" />
+                </div>
+                <aside class="wf-panel" aria-label="Details">
+                    @if (_canvasSelectedNode is null)
+                    {
+                        <p class="hint">Choose a step to edit it here.</p>
+                        @WorkflowFields(_spec)
+                    }
+                    else if (_selectedNode is null || _selectedNode.Id != _canvasSelectedNode)
+                    {
+                        <div class="section-label">Node: @_canvasSelectedNode</div>
+                        <p>This step is part of a parallel block. Edit it in the YAML editor.</p>
+                    }
+                    else
+                    {
+                        @NodeFields(_selectedNode)
+                    }
+                </aside>
+            </div>
         }
         else
         {
-            <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-                <div>
-                    <label class="af-label" for="spec-id">Workflow id</label>
-                    <input id="spec-id" class="af-input" @bind="_spec.Id" />
-                    <label class="af-label" for="spec-title">Title</label>
-                    <input id="spec-title" class="af-input" @bind="_spec.Title" />
-                    <label class="af-label" for="spec-description">Description</label>
-                    <input id="spec-description" class="af-input" @bind="_spec.Description" />
-                    <label class="af-label" for="spec-trigger">Trigger</label>
-                    <select id="spec-trigger" class="af-input" @bind="_spec.TriggerKind">
-                        <option>OnTaskCreated</option>
-                    </select>
-                    <label class="af-label" for="spec-inference">Default inference system</label>
-                    <input id="spec-inference" class="af-input" @bind="_spec.InferenceDefault"
-                        placeholder="(registry default)" />
+            <div class="wf-body wf-body-forms">
+                <div class="wf-panel">
+                    @WorkflowFields(_spec)
                 </div>
-                <div>
-                    <div class="af-label">Nodes (sequence = execution order, loops come from questions)</div>
+                <div class="wf-panel">
+                    <div class="section-label">Nodes (in the order they run)</div>
                     <table class="af-table">
                         <tbody>
                         @for (var i = 0; i < _spec.Nodes.Count; i++)
@@ -141,135 +126,133 @@ else
                                 </td>
                                 <td>@node.Role / <span class="mono">@node.Harness</span></td>
                                 <td @onclick:stopPropagation="true">
-                                    <button class="btn btn-small" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">Up</button>
-                                    <button class="btn btn-small" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">Down</button>
-                                    <button class="btn btn-small" @onclick="() => RemoveNode(index)">Remove</button>
+                                    <button class="btn btn-small" title="Move up" aria-label="Move up" @onclick="() => MoveNode(index, -1)" disabled="@(index == 0)">↑</button>
+                                    <button class="btn btn-small" title="Move down" aria-label="Move down" @onclick="() => MoveNode(index, 1)" disabled="@(index == _spec.Nodes.Count - 1)">↓</button>
+                                    <button class="btn btn-small" title="Remove" aria-label="Remove" @onclick="() => RemoveNode(index)">×</button>
                                 </td>
                             </tr>
                         }
                         </tbody>
                     </table>
                     <button class="btn" @onclick="AddNode">Add node</button>
-                    @if (_edges.Count > 0)
-                    {
-                        <div class="af-label" style="margin-top: var(--space-3);">Edges</div>
+                    <details class="wf-edges">
+                        <summary>Connections (@_edges.Count)</summary>
                         <ul class="mono">
                             @foreach (var edge in _edges)
                             {
                                 <li>@edge.From -> @edge.To @(edge.IsLoop ? $"(loop: {edge.Label})" : string.Empty)</li>
                             }
                         </ul>
-                    }
+                    </details>
                 </div>
-            </div>
-
-            @if (_selectedNode is not null)
-            {
-                var node = _selectedNode;
-                <div style="border-top: 1px solid var(--border); margin-top: var(--space-4); padding-top: var(--space-4);">
-                    <div class="section-label">Node: @node.Id</div>
-                    <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-                        <div>
-                            <label class="af-label" for="node-id">Node id</label>
-                            <input id="node-id" class="af-input" @bind="node.Id" />
-                            <label class="af-label" for="node-title">Title</label>
-                            <input id="node-title" class="af-input" @bind="node.Title" />
-                            <label class="af-label" for="node-agent">Agent name</label>
-                            <input id="node-agent" class="af-input" @bind="node.AgentName" />
-                        </div>
-                        <div>
-                            <label class="af-label" for="node-role">Role</label>
-                            <input id="node-role" class="af-input" @bind="node.Role" />
-                            <label class="af-label" for="node-harness">Harness</label>
-                            <select id="node-harness" class="af-input" @bind="node.Harness">
-                                <option>stub</option>
-                                <option>openai-compatible</option>
-                            </select>
-                            <label class="af-label" for="node-inference">Inference system (overrides the default)</label>
-                            <input id="node-inference" class="af-input" @bind="node.Inference"
-                                placeholder="(workflow or registry default)" />
-                        </div>
-                    </div>
-
-                    <div style="margin-top: var(--space-4);">
-                        <label class="af-check">
-                            <input type="checkbox" @bind="_hasQuestion" /> This node asks a question (human-in-the-loop)
-                        </label>
-                    </div>
-                    @if (_hasQuestion)
+                <div class="wf-panel">
+                    @if (_selectedNode is not null)
                     {
-                        var question = node.Question ??= new QuestionNodeSpec(
-                            string.Empty, [], string.Empty, "ask", null, null, 1);
-                        <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-                            <div>
-                                <label class="af-label" for="q-prompt">Prompt</label>
-                                <input id="q-prompt" class="af-input" @bind="question.Prompt" />
-                                <label class="af-label" for="q-choices">Choices (comma separated)</label>
-                                <input id="q-choices" class="af-input" @bind="_questionChoicesText" @bind:after="OnChoicesChanged" />
-                                <label class="af-label" for="q-default">Default choice</label>
-                                <input id="q-default" class="af-input" @bind="question.Default" />
-                                <label class="af-label" for="q-recommended">Recommended choice</label>
-                                <input id="q-recommended" class="af-input" @bind="question.Recommended" placeholder="(none)" />
-                                <label class="af-check">
-                                    <input type="checkbox" @bind="question.AgentChoices" /> The agent asks its own questions, only if something is unclear
-                                </label>
-                                <label class="af-check">
-                                    <input type="checkbox" @bind="question.AllowFreeText" /> Also accept a typed answer
-                                </label>
-                            </div>
-                            <div>
-                                <label class="af-label" for="q-mode">Mode</label>
-                                <select id="q-mode" class="af-input" @bind="question.Mode">
-                                    <option value="ask">ask (pauses the run)</option>
-                                    <option value="pause">pause (parks the run)</option>
-                                    <option value="auto">auto (answers with the default)</option>
-                                </select>
-                                <label class="af-label" for="q-loop-choice">Loop on choice (review loop)</label>
-                                <input id="q-loop-choice" class="af-input" @bind="question.LoopChoice" placeholder="(no loop)" />
-                                <label class="af-label" for="q-loop-target">Loop back to node</label>
-                                <input id="q-loop-target" class="af-input" @bind="question.LoopTarget" placeholder="(no loop)" />
-                                <label class="af-label" for="q-loop-max">Max loops</label>
-                                <input id="q-loop-max" class="af-input" @bind="question.MaxLoops" />
-                                <label class="af-check">
-                                    <input type="checkbox" @bind="question.LoopFeedback" /> The loop needs typed feedback
-                                </label>
-                                <label class="af-check">
-                                    <input type="checkbox" @bind="question.ByFindings" /> Decide by the review findings; ask only when the loops are used up
-                                </label>
-                            </div>
-                        </div>
+                        @NodeFields(_selectedNode)
                     }
                 </div>
-            }
-
-            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-4); align-items: center;">
-                <button class="btn" @onclick="RenderPreviewAsync" disabled="@_rendering">
-                    @(_rendering ? "Rendering..." : "Preview YAML + graph")
-                </button>
-                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="@_savingSpec">
-                    @(_savingSpec ? "Saving..." : "Save via structured editor")
-                </button>
             </div>
-            @if (_render is not null)
-            {
-                <div class="section-label" style="margin-top: var(--space-4);">Rendered YAML (preview)</div>
-                <pre class="mono">@_render.Yaml</pre>
-                @if (!_render.IsValid)
-                {
-                    <div class="validation-errors">
-                        @foreach (var error in _render.Errors)
-                        {
-                            <div>@error</div>
-                        }
-                    </div>
-                }
-            }
         }
-        </div>
-    }
+    </div>
 }
 
 @code {
+    private static string Pressed(bool on) => on ? "true" : "false";
+
+    private string Pressed(EditorMode mode) => Pressed(_mode == mode);
+
+    private RenderFragment WorkflowFields(WorkflowSpec _spec) => @<div>
+        <div class="section-label">Workflow</div>
+        <label class="af-label" for="spec-id">Workflow id</label>
+        <input id="spec-id" class="af-input" @bind="_spec.Id" />
+        <label class="af-label" for="spec-title">Title</label>
+        <input id="spec-title" class="af-input" @bind="_spec.Title" />
+        <label class="af-label" for="spec-description">Description</label>
+        <input id="spec-description" class="af-input" @bind="_spec.Description" />
+        <label class="af-label" for="spec-trigger">Trigger</label>
+        <select id="spec-trigger" class="af-input" @bind="_spec.TriggerKind">
+            <option>OnTaskCreated</option>
+        </select>
+        <label class="af-label" for="spec-inference">Default inference system</label>
+        <input id="spec-inference" class="af-input" @bind="_spec.InferenceDefault"
+            placeholder="(registry default)" />
+    </div>;
+
+    private RenderFragment NodeFields(WorkflowNodeSpec node) => @<div @key="node">
+        <div class="section-label">Node: @node.Id</div>
+        <div class="wf-fields">
+            <div>
+                <label class="af-label" for="node-id">Node id</label>
+                <input id="node-id" class="af-input" @bind="node.Id" @bind:after="() => _canvasSelectedNode = node.Id" />
+                <label class="af-label" for="node-title">Title</label>
+                <input id="node-title" class="af-input" @bind="node.Title" />
+                <label class="af-label" for="node-agent">Agent name</label>
+                <input id="node-agent" class="af-input" @bind="node.AgentName" />
+            </div>
+            <div>
+                <label class="af-label" for="node-role">Role</label>
+                <input id="node-role" class="af-input" @bind="node.Role" />
+                <label class="af-label" for="node-harness">Harness</label>
+                <select id="node-harness" class="af-input" @bind="node.Harness">
+                    <option>stub</option>
+                    <option>openai-compatible</option>
+                </select>
+                <label class="af-label" for="node-inference">Inference system (overrides the default)</label>
+                <input id="node-inference" class="af-input" @bind="node.Inference"
+                    placeholder="(workflow or registry default)" />
+            </div>
+        </div>
+
+        <div style="margin-top: var(--space-4);">
+            <label class="af-check">
+                <input type="checkbox" @bind="_hasQuestion" /> This node asks a question (human-in-the-loop)
+            </label>
+        </div>
+        @if (_hasQuestion)
+        {
+            var question = node.Question ??= new QuestionNodeSpec(
+                string.Empty, [], string.Empty, "ask", null, null, 1);
+            <div class="wf-fields">
+                <div>
+                    <label class="af-label" for="q-prompt">Prompt</label>
+                    <input id="q-prompt" class="af-input" @bind="question.Prompt" />
+                    <label class="af-label" for="q-choices">Choices (comma separated)</label>
+                    <input id="q-choices" class="af-input" @bind="_questionChoicesText" @bind:after="OnChoicesChanged" />
+                    <label class="af-label" for="q-default">Default choice</label>
+                    <input id="q-default" class="af-input" @bind="question.Default" />
+                    <label class="af-label" for="q-recommended">Recommended choice</label>
+                    <input id="q-recommended" class="af-input" @bind="question.Recommended" placeholder="(none)" />
+                    <label class="af-check">
+                        <input type="checkbox" @bind="question.AgentChoices" /> The agent asks its own questions, only if something is unclear
+                    </label>
+                    <label class="af-check">
+                        <input type="checkbox" @bind="question.AllowFreeText" /> Also accept a typed answer
+                    </label>
+                </div>
+                <div>
+                    <label class="af-label" for="q-mode">Mode</label>
+                    <select id="q-mode" class="af-input" @bind="question.Mode">
+                        <option value="ask">ask (pauses the run)</option>
+                        <option value="pause">pause (parks the run)</option>
+                        <option value="auto">auto (answers with the default)</option>
+                    </select>
+                    <label class="af-label" for="q-loop-choice">Loop on choice (review loop)</label>
+                    <input id="q-loop-choice" class="af-input" @bind="question.LoopChoice" placeholder="(no loop)" />
+                    <label class="af-label" for="q-loop-target">Loop back to node</label>
+                    <input id="q-loop-target" class="af-input" @bind="question.LoopTarget" placeholder="(no loop)" />
+                    <label class="af-label" for="q-loop-max">Max loops</label>
+                    <input id="q-loop-max" class="af-input" @bind="question.MaxLoops" />
+                    <label class="af-check">
+                        <input type="checkbox" @bind="question.LoopFeedback" /> The loop needs typed feedback
+                    </label>
+                    <label class="af-check">
+                        <input type="checkbox" @bind="question.ByFindings" /> Decide by the review findings; ask only when the loops are used up
+                    </label>
+                </div>
+            </div>
+        }
+    </div>;
+
     [Parameter] public Guid Id { get; set; }
 
     private enum EditorMode
@@ -282,19 +265,17 @@ else
     private WorkflowDetailDto? _workflow;
     private WorkflowSpec? _spec;
     private WorkflowValidationDto? _validation;
-    private WorkflowRenderDto? _render;
     private List<string> _errors = [];
     private string? _notice;
     private string _yaml = string.Empty;
     private string _questionChoicesText = string.Empty;
-    private EditorMode _mode = EditorMode.Yaml;
+    private EditorMode _mode = EditorMode.Canvas;
     private string? _canvasSelectedNode;
 
     private int _selectedNodeIndex = -1;
     private bool _hasQuestion;
     private bool _savingYaml;
     private bool _savingSpec;
-    private bool _rendering;
     private bool _deleting;
     private bool _notFound;
 
@@ -315,11 +296,13 @@ else
         try
         {
             _spec = await Api.GetWorkflowSpecAsync(Id);
+            _savedSpec = SpecText();
             SyncSelectedNode();
         }
         catch (WorkflowValidationException ex)
         {
             _errors = [.. ex.Errors];
+            _mode = EditorMode.Yaml; // The only place to repair it.
         }
     }
 
@@ -339,13 +322,53 @@ else
         }
     }
 
-    private void SwitchToYaml() => _mode = EditorMode.Yaml;
+    /// <summary>The spec as it was loaded or saved; tells whether canvas and forms hold unsaved changes.</summary>
+    private string _savedSpec = string.Empty;
 
-    private void SwitchToForms() => _mode = EditorMode.Forms;
+    private string SpecText() => System.Text.Json.JsonSerializer.Serialize(_spec);
 
-    private void SwitchToCanvas() => _mode = EditorMode.Canvas;
+    /// <summary>The YAML editor shows what canvas and forms hold, saved or not.</summary>
+    private async Task SwitchToYaml()
+    {
+        if (_spec is not null && _mode != EditorMode.Yaml && SpecText() != _savedSpec)
+        {
+            try
+            {
+                var render = await Api.RenderWorkflowSpecAsync(_spec);
+                _yaml = render.Yaml;
+                _errors = [.. render.Errors];
+                _notice = "This YAML contains changes that are not saved yet.";
+            }
+            catch (WorkflowValidationException ex)
+            {
+                _errors = [.. ex.Errors];
+                return;
+            }
+        }
 
-    private async Task OnCanvasNodeSelected(string nodeId)
+        _mode = EditorMode.Yaml;
+    }
+
+    private void SwitchToForms() => LeaveYaml(EditorMode.Forms);
+
+    private void SwitchToCanvas() => LeaveYaml(EditorMode.Canvas);
+
+    /// <summary>Canvas and forms work on the saved YAML; typed text must not get lost unnoticed.</summary>
+    private void LeaveYaml(EditorMode mode)
+    {
+        if (_mode == EditorMode.Yaml && _yamlTyped)
+        {
+            _notice = null;
+            _errors = ["Save the YAML first: canvas and forms do not show your typed changes yet."];
+            return;
+        }
+
+        _mode = mode;
+    }
+
+    private bool _yamlTyped;
+
+    private void OnCanvasNodeSelected(string? nodeId)
     {
         _canvasSelectedNode = nodeId;
         var nodes = _spec?.Nodes;
@@ -371,6 +394,7 @@ else
     private async Task OnCanvasChanged()
     {
         SyncSelectedNode();
+        OnCanvasNodeSelected(_canvasSelectedNode); // Its place may have changed.
         await InvokeAsync(StateHasChanged);
     }
 
@@ -397,6 +421,7 @@ else
     private async Task OnYamlInput(ChangeEventArgs args)
     {
         _yaml = args.Value?.ToString() ?? string.Empty;
+        _yamlTyped = true;
         if (_yaml.Trim().Length == 0)
         {
             _validation = null;
@@ -420,8 +445,10 @@ else
             _workflow = await Api.UpdateWorkflowAsync(
                 Id, new SaveWorkflowRequest(_workflow!.Name, _workflow.Description, _workflow.Version, _yaml));
             _spec = await Api.GetWorkflowSpecAsync(Id);
+            _savedSpec = SpecText();
             _selectedNodeIndex = -1;
             SyncSelectedNode();
+            _yamlTyped = false;
             _notice = "YAML saved.";
         }
         catch (WorkflowValidationException ex)
@@ -438,6 +465,7 @@ else
     {
         _selectedNodeIndex = index;
         SyncSelectedNode();
+        _canvasSelectedNode = _selectedNode?.Id;
     }
 
     private void OnChoicesChanged()
@@ -477,8 +505,7 @@ else
         var nodes = new List<WorkflowNodeSpec>(_spec.Nodes);
         nodes.RemoveAt(index);
         _spec.Nodes = nodes;
-        _selectedNodeIndex = -1;
-        SyncSelectedNode();
+        SelectNode(-1);
     }
 
     private void MoveNode(int index, int delta)
@@ -500,29 +527,6 @@ else
         SelectNode(target);
     }
 
-    private async Task RenderPreviewAsync()
-    {
-        if (_spec is null)
-        {
-            return;
-        }
-
-        _rendering = true;
-        _errors = [];
-        try
-        {
-            _render = await Api.RenderWorkflowSpecAsync(_spec);
-        }
-        catch (WorkflowValidationException ex)
-        {
-            _errors = [.. ex.Errors];
-        }
-        finally
-        {
-            _rendering = false;
-        }
-    }
-
     private async Task SaveSpecAsync()
     {
         if (_spec is null)
@@ -537,9 +541,9 @@ else
             _workflow = await Api.UpdateWorkflowSpecAsync(Id, _spec);
             _yaml = _workflow.Yaml;
             _spec = await Api.GetWorkflowSpecAsync(Id);
+            _savedSpec = SpecText();
             SyncSelectedNode();
-            _render = null;
-            _notice = "Workflow saved from the structured editor.";
+            _notice = "Workflow saved.";
         }
         catch (WorkflowValidationException ex)
         {

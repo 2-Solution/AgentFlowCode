@@ -134,7 +134,8 @@ code, .mono {
    MainLayout.razor.css; only the content container lives here. */
 
 .af-container {
-    max-width: 1100px;
+    /* Lists use wide windows; running text keeps a readable line. */
+    max-width: 1600px;
     margin: 0 auto;
     padding: var(--space-6);
 }
@@ -752,4 +753,202 @@ textarea.af-input {
 
 tr.is-clickable {
     cursor: pointer;
+}
+
+.af-container p {
+    max-width: 90ch;
+}
+
+.card > .section-label:first-child,
+.wf-panel .section-label:first-child {
+    margin-top: 0;
+}
+
+/* Workflow designer (issue #33): one bar on top, the rest of the window is
+   for the work; only the panels scroll. */
+.af-container:has(> .wf-designer) {
+    max-width: none;
+    padding: var(--space-4);
+}
+
+.wf-designer {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    height: calc(100dvh - 2 * var(--space-4));
+    min-height: 480px;
+}
+
+.wf-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+}
+
+.wf-title {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+}
+
+.wf-title h1 {
+    margin: 0;
+    font-size: 18px;
+    white-space: nowrap;
+}
+
+.wf-description {
+    color: var(--text-muted);
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wf-tabs,
+.wf-actions {
+    display: flex;
+    gap: var(--space-1);
+}
+
+.wf-tabs .is-active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+}
+
+.wf-body-forms > .wf-panel {
+    align-self: start;
+    max-height: 100%;
+    box-sizing: border-box;
+}
+
+.canvas-view-controls {
+    flex-wrap: wrap;
+}
+
+.canvas-toolbar .btn {
+    white-space: nowrap;
+}
+
+/* The closed form of a list page is just its button, next to the heading. */
+h1 + .card:has(> .section-disclosure:only-child > :only-child) {
+    margin-top: calc(-1 * var(--space-6) - var(--space-4));
+    padding: 0;
+    border-color: transparent;
+    background: none;
+}
+
+.wf-head .btn-small {
+    padding: 6px var(--space-3);
+}
+
+.wf-designer .validation-errors,
+.wf-designer .validation-ok {
+    margin: 0;
+}
+
+.wf-body {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    gap: var(--space-3);
+}
+
+.wf-body-canvas {
+    grid-template-columns: minmax(0, 1fr) 340px;
+}
+
+.wf-body-forms {
+    grid-template-columns: minmax(220px, 300px) minmax(380px, 1fr) minmax(360px, 1.2fr);
+}
+
+.wf-body-yaml {
+    grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.wf-body-yaml textarea.af-input {
+    resize: none;
+    line-height: 1.55;
+}
+
+.wf-canvas {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.wf-canvas .canvas-toolbar {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.wf-canvas .canvas-surface {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+}
+
+.wf-panel {
+    min-width: 0;
+    overflow: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+}
+
+.wf-panel .af-table td {
+    padding: 6px var(--space-2);
+}
+
+.wf-panel .af-table td:last-child {
+    white-space: nowrap;
+    text-align: right;
+}
+
+/* Two columns where the panel is wide enough, one in the side panel. */
+.wf-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0 var(--space-4);
+}
+
+.wf-edges {
+    margin-top: var(--space-4);
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.wf-edges summary {
+    cursor: pointer;
+}
+
+@media (max-width: 1099.98px) {
+    .wf-designer {
+        height: auto;
+    }
+
+    .wf-body-canvas,
+    .wf-body-forms {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wf-body-yaml textarea.af-input {
+        min-height: 60vh;
+    }
+
+    .wf-canvas .canvas-surface {
+        flex: none;
+        height: clamp(320px, 60vh, 640px);
+    }
+
+    .wf-title {
+        flex-wrap: wrap;
+    }
 }
