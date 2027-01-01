@@ -111,6 +111,23 @@ public sealed class InferenceWorkflowRefinerTests
         result.Spec.Id.ShouldBe("refined");
     }
 
+    [Fact]
+    public async Task RefineAsync_RequestCarriesAGenerousMaxTokensBudget()
+    {
+        // Reasoning models spend completion tokens on hidden reasoning and
+        // return an empty content otherwise (issue 6 follow-up, 2027-01-01):
+        // the request must carry an explicit max_tokens budget.
+        string? captured = null;
+        var clients = new FakeInferenceClientFactory(new CapturingHandler(
+            body => captured = body, ChatCompletion("this is not yaml: [")));
+        var refiner = new InferenceWorkflowRefiner(new DefaultInferenceRegistry(), clients);
+
+        await refiner.RefineAsync(Draft, []);
+
+        captured.ShouldNotBeNull();
+        captured.ShouldContain("\"max_tokens\":4096");
+    }
+
     private static string ChatCompletion(string content)
     {
         var payload = new
@@ -161,6 +178,20 @@ public sealed class InferenceWorkflowRefinerTests
                 Content = new StringContent(response, Encoding.UTF8, "application/json"),
             };
             return Task.FromResult(answer);
+        }
+    }
+
+    private sealed class CapturingHandler(Action<string> capture, string response) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            capture(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var answer = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(response, Encoding.UTF8, "application/json"),
+            };
+            return answer;
         }
     }
 }

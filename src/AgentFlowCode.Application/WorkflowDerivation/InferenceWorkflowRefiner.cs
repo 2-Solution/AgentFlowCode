@@ -61,6 +61,14 @@ public sealed class InferenceWorkflowRefiner(
                 Content = new StringContent(JsonSerializer.Serialize(new
                 {
                     model = system.DefaultModel,
+
+                    // Reasoning models spend their completion budget on
+                    // reasoning tokens before emitting the answer: without a
+                    // generous max_tokens the YAML content arrives empty
+                    // (finish_reason=length) and the refinement degrades to
+                    // the heuristic draft. Observed with a vLLM-served
+                    // reasoning model on 2027-01-01.
+                    max_tokens = 4096,
                     messages = new object[]
                     {
                         new { role = "system", content = "You refine deterministic agent workflow drafts. You answer with YAML only." },
