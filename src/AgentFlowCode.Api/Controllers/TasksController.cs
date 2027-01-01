@@ -160,6 +160,10 @@ public sealed class TasksController(
                 answered.Mode.ToString(), answered.Answer, answered.AskedAt, answered.AnsweredAt,
                 answered.AutoAnswered));
         }
+        catch (InvalidQuestionChoiceException ex)
+        {
+            return this.BadRequest(new ValidationProblemDto([ex.Message]));
+        }
         catch (InvalidOperationException ex)
         {
             return this.Conflict(new ValidationProblemDto([ex.Message]));

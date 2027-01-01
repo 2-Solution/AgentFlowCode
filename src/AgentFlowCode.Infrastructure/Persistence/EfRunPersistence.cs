@@ -25,9 +25,13 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var tasks = await db.Tasks
             .Include(t => t.Definition)
-            .OrderByDescending(t => t.CreatedAt)
             .ToListAsync(cancellationToken);
-        return tasks;
+
+        // SQLite cannot translate ORDER BY on DateTimeOffset, so sort client-side
+        // (task counts are small; PostgreSQL would accept the database-side sort).
+        return tasks
+            .OrderByDescending(t => t.CreatedAt)
+            .ToList();
     }
 
     public async Task AddTaskAsync(TaskItem task, CancellationToken cancellationToken = default)
@@ -47,10 +51,14 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
     public async Task<WorkflowRun?> GetLatestRunAsync(Guid taskId, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        return await IncludeChildren(db.WorkflowRuns)
+        var runs = await IncludeChildren(db.WorkflowRuns)
             .Where(r => r.TaskId == taskId)
+            .ToListAsync(cancellationToken);
+
+        // SQLite cannot translate ORDER BY on DateTimeOffset, so sort client-side.
+        return runs
             .OrderByDescending(r => r.StartedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+            .FirstOrDefault();
     }
 
     public async Task AddRunAsync(WorkflowRun run, CancellationToken cancellationToken = default)

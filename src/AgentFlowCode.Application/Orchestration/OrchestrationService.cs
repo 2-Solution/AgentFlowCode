@@ -99,13 +99,15 @@ public sealed class OrchestrationService(
 
             if (!spec.Choices.Contains(choice, StringComparer.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException(
+                throw new InvalidQuestionChoiceException(
                     $"Choice '{choice}' is not allowed; allowed: {string.Join(", ", spec.Choices)}.");
             }
 
             var request = context.PendingRequest;
             question.Answer = choice;
             question.AnsweredAt = DateTimeOffset.UtcNow;
+            var node = run.NodeRuns.FirstOrDefault(n => n.NodeId == question.NodeId);
+            node?.State = NodeRunState.Completed;
             run.State = RunState.Running;
             context.PendingRequest = null;
             context.PendingQuestionId = null;
@@ -302,7 +304,6 @@ public sealed class OrchestrationService(
                 Mode = mode,
             };
             context.Run.Questions.Add(question);
-            node.State = NodeRunState.WaitingForUser;
             context.Run.CurrentNodeId = nodeId;
 
             if (autoAnswer)
@@ -318,6 +319,8 @@ public sealed class OrchestrationService(
                 context.PendingQuestionId = null;
 
                 await persistence.SaveRunAsync(context.Run, context.Cts.Token);
+                await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionRaised,
+                    $"Question '{spec.Prompt}' raised at node '{nodeId}'.");
                 await this.AddEventAsync(context, nodeId, RunEventTypes.QuestionAnswered,
                     $"Question '{spec.Prompt}' auto-answered with '{spec.DefaultChoice}'{reason}.");
 
@@ -325,6 +328,7 @@ public sealed class OrchestrationService(
             }
             else
             {
+                node.State = NodeRunState.WaitingForUser;
                 context.Run.State = mode == QuestionMode.Pause ? RunState.Paused : RunState.WaitingForUser;
                 context.PendingRequest = request.Request;
                 context.PendingQuestionId = question.Id;

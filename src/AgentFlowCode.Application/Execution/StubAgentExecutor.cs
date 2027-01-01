@@ -8,17 +8,28 @@ using Microsoft.Agents.AI.Workflows;
 /// (e.g. a headless CLI agent) will replace this behind the same executor
 /// contract in a later slice (see docs/adr/0008-agent-adapters.md).
 /// </summary>
-/// <param name="id">Executor id, equal to the workflow node id.</param>
-/// <param name="role">Agent role (architect, implementer, ...).</param>
-/// <param name="harness">Agent harness identifier (currently: stub).</param>
-internal sealed class StubAgentExecutor(string id, string role, string harness)
-    : Executor<FlowMessage, FlowMessage>(id)
+internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
 {
+    private readonly string role;
+    private readonly string harness;
+
+    /// <param name="id">Executor id, equal to the workflow node id.</param>
+    /// <param name="role">Agent role (architect, implementer, ...).</param>
+    /// <param name="harness">Agent harness identifier (currently: stub).</param>
+    public StubAgentExecutor(string id, string role, string harness)
+        : base(id)
+    {
+        this.role = role;
+        this.harness = harness;
+    }
+
     public override ValueTask<FlowMessage> HandleAsync(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        var content = $"[{role}/{harness}] {role} handled '{message.Content}'.";
+        var content = $"[{this.role}/{this.harness}] {this.role} handled '{message.Content}'.";
 
-        return ValueTask.FromResult(new FlowMessage(id, content));
+        return ValueTask.FromResult(new FlowMessage(NodeId, content));
     }
+
+    private string NodeId => this.Id;
 }
