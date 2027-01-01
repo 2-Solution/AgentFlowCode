@@ -1,0 +1,64 @@
+# AgentFlowCode dev stack: PostgreSQL 18 + API + Blazor UI.
+# Host ports 5100 (API) and 5152 (UI) — chosen free on the dev workstation.
+# PostgreSQL stays inside the compose network (no host port).
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: agentflow
+      POSTGRES_USER: agentflow
+      # Dev-only credential; never reuse a real password here.
+      POSTGRES_PASSWORD: CHANGE_ME
+    volumes:
+      # postgres:18 stores data under /var/lib/postgresql (version-specific
+      # subdirectories, see docker-library/postgres#1259).
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentflow -d agentflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  api:
+    build:
+      context: .
+      dockerfile: src/AgentFlowCode.Api/Dockerfile
+    environment:
+      Database__Provider: Postgres
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=agentflow;Username=agentflow;Password=CHANGE_ME"
+      ASPNETCORE_ENVIRONMENT: Production
+    ports:
+      - "5100:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+
+  web:
+    build:
+      context: .
+      dockerfile: src/AgentFlowCode.Web/Dockerfile
+    environment:
+      # The UI reaches the API through the compose service name.
+      Api__BaseUrl: "http://api:8080"
+      ASPNETCORE_ENVIRONMENT: Production
+    ports:
+      - "5152:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+
+volumes:
+  postgres-data:

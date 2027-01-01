@@ -15,4 +15,12 @@
     <ProjectReference Include="..\AgentFlowCode.Api\AgentFlowCode.Api.csproj" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- The Api project is referenced for its controllers, hub and contracts,
+         but it is also a standalone executable host that ships its own
+         appsettings*.json. Without this switch its content files flow into
+         the Web publish output and clash with the Web ones (NETSDK1152). -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
+  </PropertyGroup>
+
 </Project>

@@ -25,6 +25,31 @@ Run lifecycle: `Pending → Running → (WaitingForUser | Paused) → Completed 
 Failed`; node runs: `Pending → Running → (WaitingForUser) → Completed |
 Failed`, with `Iteration` counting loop re-runs.
 
+## Containers and configuration
+
+- `compose.yaml` (repo root) is the dev stack: PostgreSQL 18, the API on
+  host port 5100 and the UI on 5152; images are built from
+  `src/AgentFlowCode.Api/Dockerfile` and `src/AgentFlowCode.Web/Dockerfile`
+  (multi-stage, .NET 10 SDK/ASP.NET LTS images, non-root `app` user, see
+  ADR 0005 for the database profile).
+- Both hosts read their configuration from standard ASP.NET config, so every
+  setting is overridable by environment variable:
+  - `Database:Provider` / `ConnectionStrings:Postgres` pick the database
+    (compose sets Postgres, `dotnet run` defaults to SQLite).
+  - `Api:BaseUrl` is the address the UI uses for REST and SignalR
+    (`src/AgentFlowCode.Web/Startup.cs`); compose sets it to
+    `http://api:8080` (the service name), outside Docker it defaults to
+    `http://localhost:5000`.
+- The Web project references the Api project because the controllers, hub
+  and contracts live there. Api is also a standalone executable host, so its
+  `appsettings*.json` would clash with the Web ones on `dotnet publish`
+  (NETSDK1152); the Web project sets `ErrorOnDuplicatePublishOutputFiles=false`
+  and its own `appsettings.json` wins the copy.
+- `System.Text.Json` is pinned to 11.0.1 in the Api project: the transitive
+  11.0.0 (via Serilog.Settings.Configuration →
+  Microsoft.Extensions.DependencyModel) carries high-severity advisories
+  (NU1903).
+
 ## Architecture decisions and tests
 
 Every architecture decision is an ADR in `docs/adr/`; start at

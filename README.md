@@ -54,6 +54,38 @@ dotnet run --project src/AgentFlowCode.Web   # UI on http://localhost:5052
   PostgreSQL run the API with `--environment Postgres` or set
   `Database:Provider=Postgres` and the `ConnectionStrings:Postgres` value.
 
+## Run in Docker
+
+The dev stack is `compose.yaml` at the repository root: PostgreSQL 18
+(LTS), the API and the Blazor UI, each on a free port of this machine
+(5000/5052 are occupied by other services; the stack uses **5100/5152**).
+
+```sh
+docker compose build
+docker compose up -d      # postgres -> api -> web start in dependency order
+docker compose logs -f    # follow the logs
+docker compose down       # stop (data stays in the postgres-data volume)
+```
+
+| Service  | Host port | Inside the container | What you get                     |
+|----------|-----------|----------------------|----------------------------------|
+| api      | 5100      | 8080                 | REST + SignalR, health, Swagger (Production mode: Swagger is off) |
+| web      | 5152      | 8080                 | Blazor UI                        |
+| postgres | —         | 5432                 | only on the compose network      |
+
+- API health: `curl http://localhost:5100/health`; UI: <http://localhost:5152>.
+- The API runs with `Database__Provider=Postgres` and the connection string
+  via `ConnectionStrings__Postgres` (dev password `CHANGE_ME`, never reuse
+  a real one); data persists in the named volume `postgres-data`.
+- The UI reaches the API through the service name — the base URL is the
+  config value `Api:BaseUrl`, overridable with `Api__BaseUrl` (set in
+  `compose.yaml` to `http://api:8080`).
+- Back to SQLite (outside Docker): `dotnet run --project src/AgentFlowCode.Api`
+  uses `Database:Provider=Sqlite` by default; inside a container switch
+  `Database__Provider=Sqlite` and drop `ConnectionStrings__Postgres`.
+- Each image is a multi-stage build on `mcr.microsoft.com/dotnet/sdk:10.0` /
+  `aspnet:10.0` and runs as the image's non-root `app` user (uid 1654).
+
 ## Tests
 
 ```sh
