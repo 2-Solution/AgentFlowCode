@@ -14,7 +14,11 @@ public sealed class SidebarNavigationTests : IDisposable
 {
     private readonly BunitContext context = new();
 
-    public SidebarNavigationTests() => this.context.AddAuthorization().SetAuthorized("Tess Tester");
+    public SidebarNavigationTests()
+    {
+        this.context.AddAuthorization().SetAuthorized("Tess Tester");
+        this.context.JSInterop.Mode = JSRuntimeMode.Loose;
+    }
 
     public void Dispose() => this.context.Dispose();
 
@@ -25,10 +29,10 @@ public sealed class SidebarNavigationTests : IDisposable
     {
         var cut = this.RenderLayout();
 
-        cut.FindAll(".af-sidebar .af-nav a").Count.ShouldBe(7);
+        cut.FindAll(".af-sidebar .af-nav a").Count.ShouldBe(6);
         cut.Markup.ShouldContain("Tasks");
         cut.Markup.ShouldContain("Workflows");
-        cut.Markup.ShouldContain("Inference Systems");
+        cut.Markup.ShouldContain("Talk to the AI");
         cut.Markup.ShouldContain("Projects");
         cut.FindAll(".af-sidebar .af-logo").ShouldHaveSingleItem();
         cut.FindAll(".af-wordmark").Count.ShouldBeGreaterThanOrEqualTo(1);
@@ -63,6 +67,7 @@ public sealed class SidebarNavigationTests : IDisposable
 
         cut.Markup.ShouldNotContain("blazor:on");
         cut.Find(".af-collapse-toggle").GetAttribute("data-nav").ShouldBe("collapse");
+        cut.FindAll("[data-nav=talk]").Count.ShouldBe(2); // In the menu, and in the bar of a phone.
         cut.Find(".af-hamburger").GetAttribute("data-nav").ShouldBe("menu");
         cut.Find(".af-backdrop").GetAttribute("data-nav").ShouldBe("close");
         cut.FindAll(".af-sidebar .af-nav a").ShouldAllBe(a => a.HasAttribute("title"));

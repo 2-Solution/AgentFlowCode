@@ -56,6 +56,7 @@ gets one; cross-reference them instead of repeating.
 | [0049](0049-gemini-and-opencode.md) | Gemini CLI and OpenCode as coding agents |
 | [0050](0050-run-isolation.md) | An agent sees only the worktree of its task (issue #29) |
 | [0051](0051-page-pictures.md) | One picture per page: the start as a talk, the resources as things |
+| [0052](0052-conversation-and-mcp.md) | Talk to the AI on every page, and the same tools over MCP |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

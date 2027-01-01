@@ -40,27 +40,6 @@ public sealed class CatalogPagesComponentTests : IDisposable
     }
 
     [Fact]
-    public void InferenceSystems_ShowsRegistryEntries()
-    {
-        this.handler.Responses["api/inference-systems"] =
-            """
-            [
-                {"id": "00000000-0000-0000-0000-000000000002", "name": "local-aipc", "type": "openai-compatible", "baseUrl": "http://localhost/v1", "defaultModel": "qwen3", "models": ["qwen3"], "apiKeyEnvVar": "LOCALAI_API_KEY", "notes": null, "isDefault": true}
-            ]
-            """;
-
-        using var context = new BunitContext();
-        context.Services.AddSingleton(new ApiClient(new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
-
-        var cut = context.Render<InferenceSystems>();
-
-        cut.FindAll("table.af-table tbody tr").Count.ShouldBe(1);
-        cut.Markup.ShouldContain("local-aipc");
-        cut.Markup.ShouldContain("LOCALAI_API_KEY");
-        cut.Markup.ShouldContain("yes");
-    }
-
-    [Fact]
     public void Projects_ShowsProjectsAndDefaultCounts()
     {
         this.handler.Responses["api/projects"] =

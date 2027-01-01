@@ -4,6 +4,8 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
+using AgentFlowCode.Api.Assistant;
+using AgentFlowCode.Application.Assistant;
 using AgentFlowCode.Application.Users;
 using AgentFlowCode.Domain;
 using Microsoft.AspNetCore.Authentication;
@@ -278,11 +280,20 @@ public sealed class SignInService(IUserStore users, ILdapDirectory ldap, IOption
 
 /// <summary>Reads the session token of a request: "Authorization: Bearer ...", for the live connection also "access_token".</summary>
 public sealed class SessionAuthenticationHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, IUserStore users)
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, IUserStore users, IAccessKeyStore keys)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "Session";
     public const string AdminRole = "admin";
+
+    /// <summary>Begin of every access key (ADR 0052).</summary>
+    public const string KeyPrefix = "afc_";
+    public const string KeyClaim = "access-key";
+    public const string ChangingKey = "change";
+    public const string ReadingKey = "read";
+
+    /// <summary>A directory or provider cannot end a key here, so its people must come by now and then.</summary>
+    private static readonly TimeSpan LongestAbsence = TimeSpan.FromDays(30);
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -296,13 +307,43 @@ public sealed class SessionAuthenticationHandler(
         }
 
         var hash = SignInService.HashOf(token);
+        if (token.StartsWith(KeyPrefix, StringComparison.Ordinal))
+        {
+            return await this.CheckKeyAsync(hash);
+        }
+
         if (await users.FindBySessionAsync(hash, DateTimeOffset.UtcNow, this.Context.RequestAborted) is not { } user)
         {
             return AuthenticateResult.Fail("The session is unknown or over.");
         }
 
-        var identity = new ClaimsIdentity(
-            [new(ClaimTypes.NameIdentifier, user.Id.ToString()), new(ClaimTypes.Name, user.DisplayName), new("session", hash)], SchemeName);
+        return Ticket(user, new Claim("session", hash));
+    }
+
+    /// <summary>An access key opens /mcp alone; the tools there pass it on with a mark only this process knows.</summary>
+    private async Task<AuthenticateResult> CheckKeyAsync(string hash)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!this.Request.Path.StartsWithSegments(McpTools.Path) && !IsFromTool(this.Request.Headers[ToolRunner.PassHeader].ToString()))
+        {
+            return AuthenticateResult.Fail("An access key is only for MCP.");
+        }
+
+        if (await keys.FindAsync(hash, now, this.Context.RequestAborted) is not var (key, user)
+            || (user.Source != UserSource.Local && (user.LastSignInAt is null || now - user.LastSignInAt > LongestAbsence)))
+        {
+            return AuthenticateResult.Fail("The access key is unknown or over.");
+        }
+
+        return Ticket(user, new Claim(KeyClaim, key.MayChange ? ChangingKey : ReadingKey));
+    }
+
+    private static bool IsFromTool(string pass) =>
+        CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(pass), Encoding.UTF8.GetBytes(ToolRunner.Pass));
+
+    private static AuthenticateResult Ticket(User user, Claim proof)
+    {
+        var identity = new ClaimsIdentity([new(ClaimTypes.NameIdentifier, user.Id.ToString()), new(ClaimTypes.Name, user.DisplayName), proof], SchemeName);
         if (user.IsAdmin)
         {
             identity.AddClaim(new Claim(ClaimTypes.Role, AdminRole));

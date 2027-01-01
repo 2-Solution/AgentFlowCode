@@ -292,6 +292,32 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<AccessKey>(entity =>
+        {
+            entity.ToTable("access_keys");
+            entity.Property(k => k.Name).HasMaxLength(100);
+            entity.Property(k => k.TokenHash).HasMaxLength(64);
+            entity.HasIndex(k => k.TokenHash).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(k => k.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ConversationMessage>(entity =>
+        {
+            entity.ToTable("conversation_messages");
+            entity.HasIndex(m => m.UserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Suggestion>(entity =>
+        {
+            entity.ToTable("suggestions");
+            entity.Property(s => s.Tool).HasMaxLength(64);
+            entity.Property(s => s.State).HasConversion<string>().HasMaxLength(16);
+            entity.HasIndex(s => s.UserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ConversationMessage>().WithMany().HasForeignKey(s => s.MessageId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<ProjectStage>(entity =>
         {
             entity.ToTable("project_stages");

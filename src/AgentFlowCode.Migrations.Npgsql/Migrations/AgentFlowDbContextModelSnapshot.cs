@@ -23,6 +23,47 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AgentFlowCode.Domain.AccessKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("MayChange")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("access_keys", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.AgentQuestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -269,6 +310,37 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsUnique();
 
                     b.ToTable("backlog_workflow_mappings", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.ConversationMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExtrasJson")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("FromPerson")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("conversation_messages", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.InferenceSystem", b =>
@@ -692,6 +764,51 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.ToTable("stage_records", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.Suggestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ArgumentsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EffectJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Problem")
+                        .HasColumnType("text");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Tool")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("suggestions", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.TaskItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -979,6 +1096,15 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.ToTable("backlog_repository_links");
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.AccessKey", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.AgentQuestion", b =>
                 {
                     b.HasOne("AgentFlowCode.Domain.WorkflowRun", null)
@@ -1027,6 +1153,15 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .WithMany()
                         .HasForeignKey("WorkflowId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.ConversationMessage", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -1089,6 +1224,21 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.HasOne("AgentFlowCode.Domain.ProjectStage", null)
                         .WithMany()
                         .HasForeignKey("StageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.Suggestion", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.ConversationMessage", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AgentFlowCode.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

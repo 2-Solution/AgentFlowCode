@@ -35,7 +35,7 @@ public sealed class ButtonStateRegressionTests
     }
 
     [Fact]
-    public void InferenceSystems_EditButton_ClickReactsAndOpensTheEditForm()
+    public void Ai_EditButton_ClickReactsAndOpensTheEditForm()
     {
         using var context = new BunitContext();
         var handler = new FakeHttp();
@@ -46,7 +46,8 @@ public sealed class ButtonStateRegressionTests
             ]
             """;
         context.Services.AddSingleton(new ApiClient(Client(handler)));
-        var cut = context.Render<InferenceSystems>();
+        context.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var cut = context.Render<Ai>();
 
         var edit = cut.FindAll("button.btn-small").First(b => b.TextContent.Trim() == "Edit");
         edit.Click();

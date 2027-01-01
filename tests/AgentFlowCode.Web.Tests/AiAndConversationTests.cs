@@ -1,0 +1,131 @@
+namespace AgentFlowCode.Web.Tests;
+
+using System.Net;
+using System.Text;
+using AgentFlowCode.Web.Components.Pages;
+using AgentFlowCode.Web.Components.Shared;
+using AgentFlowCode.Web.Services;
+using Bunit;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+using Xunit;
+
+/// <summary>The page AI and the conversation (ADR 0052).</summary>
+public sealed class AiAndConversationTests : IDisposable
+{
+    private const string Suggestion = "00000000-0000-0000-0000-00000000000c";
+    private readonly Backend backend = new();
+    private readonly BunitContext context = new();
+
+    public AiAndConversationTests()
+    {
+        this.context.JSInterop.Mode = JSRuntimeMode.Loose;
+        this.context.JSInterop.Setup<string>("agentFlowTalk.page").SetResult("/workflows");
+        this.context.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        this.context.Services.AddSingleton(new ApiClient(new HttpClient(this.backend) { BaseAddress = new Uri("http://localhost/") }));
+        this.backend.Answers["POST api/assistant/messages"] = "{}";
+    }
+
+    public void Dispose() => this.context.Dispose();
+
+    [Fact]
+    public void Ai_ShowsHandsAndHeads_WithStateAndUse()
+    {
+        this.backend.Answers["GET api/agents"] = """[{"harness":"codex","problem":null,"signedInBy":null},{"harness":"claude","problem":null,"signedInBy":"subscription"}]""";
+        this.backend.Answers["GET api/inference-systems"] = """[{"id":"00000000-0000-0000-0000-000000000002","name":"house","type":"openai-compatible","baseUrl":"http://10.0.0.5/v1","defaultModel":"qwen","models":[],"isDefault":true}]""";
+        this.backend.Answers["GET api/workflows"] = """[{"id":"00000000-0000-0000-0000-000000000001","name":"w","description":"","version":"1","title":"Delivery","createdAt":"2027-01-01T10:00:00Z","updatedAt":"2027-01-01T10:00:00Z"}]""";
+        this.backend.Answers["GET api/workflows/00000000-0000-0000-0000-000000000001/spec"] = """{"id":"w","title":"Delivery","nodes":[{"id":"a","title":"Implementer","harness":"claude"},{"id":"b","title":"Architect","harness":"inference","inference":"house"}]}""";
+        this.backend.Answers["GET api/access-keys"] = "[]";
+
+        var cut = this.context.Render<Ai>();
+
+        cut.FindAll(".crew-card h3").Select(h => h.TextContent).ShouldBe(["Claude Code", "Codex", "house"]);
+        var (claude, codex, house) = (cut.FindAll(".crew-card")[0], cut.FindAll(".crew-card")[1], cut.FindAll(".crew-card")[2]);
+        claude.TextContent.ShouldContain("Ready");
+        claude.TextContent.ShouldContain("Delivery: Implementer");
+        codex.TextContent.ShouldContain("agent-login codex");
+        codex.TextContent.ShouldContain("No workflow uses it yet");
+        house.TextContent.ShouldContain("Runs in your network");
+        house.TextContent.ShouldContain("Delivery: Architect");
+    }
+
+    [Fact]
+    public void AccessKey_IsShownOnce_WithTheCommandForClaudeCode()
+    {
+        this.backend.Answers["GET api/access-keys"] = "[]";
+        this.backend.Answers["POST api/access-keys"] = """{"key":{"id":"00000000-0000-0000-0000-00000000000e","name":"Laptop","mayChange":false,"createdAt":"2027-01-01T10:00:00Z","expiresAt":"2027-04-01T10:00:00Z"},"token":"afc_123"}""";
+        var cut = this.context.Render<AccessKeys>();
+
+        cut.Find(".key-form input.af-input").Input("Laptop");
+        cut.Find(".key-form").Submit();
+
+        cut.FindAll(".key-text")[1].TextContent.ShouldBe("claude mcp add --transport http agentflowcode http://localhost:5100/mcp --header \"Authorization: Bearer afc_123\"");
+        cut.Find(".talk-card button").Click();
+        cut.Markup.ShouldNotContain("afc_123");
+    }
+
+    [Fact]
+    public void Suggestion_SaysWhatItDoes_AndWaitsForTheYes()
+    {
+        this.Talk($$"""{"id":2,"fromPerson":false,"text":"Shall we?","at":"2027-01-01T10:00:00Z","shows":[],"questions":[],"suggestions":[{"id":"{{Suggestion}}","title":"Start work","effect":[{"name":"Project","value":"Shop"}],"state":"Open"}]}""");
+        this.backend.Answers[$"POST api/assistant/suggestions/{Suggestion}/accept"] = "{}";
+        var cut = this.context.Render<Conversation>();
+
+        cut.Find(".chat-suggestion").TextContent.ShouldContain("Shop");
+        this.backend.Sent.ShouldNotContain(s => s.StartsWith("POST", StringComparison.Ordinal));
+        cut.Find(".chat-decide .btn-primary").Click();
+        this.backend.Sent.ShouldContain(s => s.StartsWith($"POST api/assistant/suggestions/{Suggestion}/accept", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Questions_ComeOneAfterTheOther_AndGoOutTogether()
+    {
+        this.Talk("""{"id":2,"fromPerson":false,"text":"","at":"2027-01-01T10:00:00Z","shows":[],"suggestions":[],"questions":[{"question":"Colour?","choices":["Red","Blue"]},{"question":"For whom?","choices":[]}]}""");
+        var cut = this.context.Render<Conversation>();
+
+        cut.Find(".talk-steps").TextContent.ShouldContain("1 of 2");
+        cut.FindAll(".talk-choice")[1].Click();
+        cut.Find(".talk-question h2").TextContent.ShouldBe("For whom?");
+        this.backend.Sent.ShouldNotContain(s => s.StartsWith("POST", StringComparison.Ordinal));
+        cut.Find(".talk-own input").Input("Children");
+        cut.Find(".talk-own").Submit();
+
+        var sent = this.backend.Sent.Single(s => s.StartsWith("POST", StringComparison.Ordinal));
+        sent.ShouldContain("Colour?\\nBlue\\n\\nFor whom?\\nChildren");
+        sent.ShouldContain("\"/workflows\"");
+    }
+
+    [Fact]
+    public void ARefusedMessage_KeepsTheText()
+    {
+        this.Talk();
+        this.backend.Answers["POST api/assistant/messages"] = "400 {\"errors\":[\"Not now.\"]}";
+        var cut = this.context.Render<Conversation>();
+
+        cut.Find("textarea").Input("Add a test");
+        cut.Find(".talk-compose").Submit();
+
+        cut.Find(".validation-errors").TextContent.ShouldBe("Not now.");
+        cut.Find("textarea").GetAttribute("value").ShouldBe("Add a test");
+    }
+
+    private void Talk(string message = "") =>
+        this.backend.Answers["GET api/assistant"] = $$"""{"model":"house","isThinking":false,"problem":null,"messages":[{{message}}]}""";
+
+    private sealed class Backend : HttpMessageHandler
+    {
+        public Dictionary<string, string> Answers { get; } = [];
+
+        public List<string> Sent { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var key = $"{request.Method} {request.RequestUri!.AbsolutePath.TrimStart('/')}";
+            this.Sent.Add(key + " " + (request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken)));
+            var answer = this.Answers.GetValueOrDefault(key);
+            var status = answer is null ? HttpStatusCode.NotFound : answer.StartsWith("400 ", StringComparison.Ordinal) ? HttpStatusCode.BadRequest : HttpStatusCode.OK;
+            return new HttpResponseMessage(status) { Content = new StringContent(status == HttpStatusCode.BadRequest ? answer![4..] : answer ?? "", Encoding.UTF8, "application/json") };
+        }
+    }
+}

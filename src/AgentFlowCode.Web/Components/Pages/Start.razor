@@ -59,16 +59,14 @@
                         <span class="talk-run-head"><strong>@task.Title</strong><TaskStateBadge Run="task.Run" /></span>
                         @if (run is not null)
                         {
-                            <span class="talk-progress" role="img" aria-label="@Done(run) of @run.Graph.Nodes.Count steps done">
-                                @foreach (var node in run.Graph.Nodes) { <span class="is-@node.State.ToLowerInvariant()" title="@node.Title"></span> }
-                            </span>
+                            <RunProgress Run="run" />
                         }
                     </a>
                 }
             </section>
         }
 
-        @if (_ended.Count > 0)
+        @if (_ended.Count > 0 && !_talking)
         {
             <section class="talk-turn" aria-label="Finished">
                 <p class="talk-says">@(_waiting.Count + _running.Count == 0 ? "Nothing is running. This came out last." : "This came out last.")</p>
@@ -94,19 +92,7 @@
         <p class="hint" role="status">@(_failed ? "The server does not answer. I keep trying." : "One moment ...")</p>
     }
 
-    @if (_projects.Count > 0)
-    {
-        <form class="talk-compose" @onsubmit="StartAsync">
-            @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
-            <textarea aria-label="What should be built or fixed" placeholder="What should be built or fixed?" rows="2" maxlength="2000" @bind="_wish" @bind:event="oninput"></textarea>
-            <div>
-                <label>in <select aria-label="Project" @bind="_projectId">
-                    @foreach (var project in _projects) { <option value="@project.Id">@project.Name</option> }
-                </select></label>
-                <button type="submit" class="btn btn-primary" disabled="@(_starting || string.IsNullOrWhiteSpace(_wish))">@(_starting ? "Starting ..." : "Start")</button>
-            </div>
-        </form>
-    }
+    <Conversation OnStartPage="true" Projects="_projects" Start="StartAsync" Talking="talking => _talking = talking" />
 </div>
 
 @code {
@@ -122,14 +108,9 @@
     private string _answer = string.Empty;
     private string? _answerError;
     private bool _sending;
-    private string _wish = string.Empty;
-    private Guid _projectId;
-    private bool _starting;
-    private string? _error;
+    private bool _talking;
 
     private string Greeting => _name is null ? "What shall we build?" : $"What shall we build, {_name}?";
-
-    private static int Done(RunDto run) => run.Graph.Nodes.Count(n => n.State == "Completed");
 
     protected override async Task OnInitializedAsync()
     {
@@ -137,7 +118,6 @@
         {
             _name = (await Api.GetMeAsync()).DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
             _projects = await Api.ListProjectsAsync();
-            _projectId = _projects.FirstOrDefault()?.Id ?? default;
         }
         catch (HttpRequestException)
         {
@@ -228,37 +208,30 @@
     }
 
     /// <summary>Puts the wish into the backlog of the project and starts the workflow that is set for it there.</summary>
-    private async Task StartAsync()
+    private async Task<string?> StartAsync(Guid projectId, string wish)
     {
-        if (_starting || string.IsNullOrWhiteSpace(_wish))
-        {
-            return;
-        }
-
-        (_starting, _error) = (true, null);
         try
         {
-            if ((await Api.GetProjectAsync(_projectId))?.Backlogs.FirstOrDefault(b => b.SourceType == "Local") is not { } backlog)
+            if ((await Api.GetProjectAsync(projectId))?.Backlogs.FirstOrDefault(b => b.SourceType == "Local") is not { } backlog)
             {
-                _error = "The tickets of this project live elsewhere. Choose one of them under Tasks.";
-                return;
+                return "The tickets of this project live elsewhere. Choose one of them under Tasks.";
             }
 
-            var wish = _wish.Trim();
             var title = wish.Split('\n')[0].Trim();
             title = title.Length > 100 ? title[..99] + "…" : title;
-            var item = await Api.AddBacklogItemAsync(_projectId, backlog.Id, new CreateBacklogItemRequest(title, wish));
+            var item = await Api.AddBacklogItemAsync(projectId, backlog.Id, new CreateBacklogItemRequest(title, wish));
             try
             {
-                var created = await Api.CreateTaskAsync(new CreateTaskRequest(_projectId, item.Id, title, wish));
+                var created = await Api.CreateTaskAsync(new CreateTaskRequest(projectId, item.Id, title, wish));
                 Navigation.NavigateTo($"tasks/{created.Task.Id}");
+                return null;
             }
             catch (WorkflowValidationException)
             {
                 // The project decides which workflow runs; without one the wish must not stay behind as a ticket.
                 if ((await Api.ListTasksAsync()).All(t => t.BacklogItemId != item.Id))
                 {
-                    await Api.DeleteBacklogItemAsync(_projectId, backlog.Id, item.Id);
+                    await Api.DeleteBacklogItemAsync(projectId, backlog.Id, item.Id);
                 }
 
                 throw;
@@ -266,15 +239,11 @@
         }
         catch (WorkflowValidationException e)
         {
-            _error = string.Join(" ", e.Errors);
+            return string.Join(" ", e.Errors);
         }
         catch (HttpRequestException)
         {
-            _error = "The server does not answer. Your text is still here.";
-        }
-        finally
-        {
-            _starting = false;
+            return "The server does not answer. Your text is still here.";
         }
     }
 

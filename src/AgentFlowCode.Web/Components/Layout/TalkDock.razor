@@ -1,0 +1,51 @@
+@using AgentFlowCode.Web.Components.Shared
+@inject IJSRuntime Js
+@implements IAsyncDisposable
+@* The talk beside every page but the start page, which is one itself. Closed it
+   takes no room: the button is in the menu, and wwwroot/js/sidebar.js opens it. *@
+
+<aside class="af-dock" id="af-dock" aria-label="Talk to the AI">
+    <div class="af-dock-head">
+        <strong>AI</strong>
+        <button type="button" data-nav="talk-close" aria-label="Close the conversation" title="Close">
+            <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4.5 4.5l9 9M13.500 4.500l-9 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+        </button>
+    </div>
+    @if (_open) { <Conversation /> }
+</aside>
+
+@code {
+    private DotNetObjectReference<TalkDock>? _self;
+    private bool _open;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            await Js.InvokeVoidAsync("agentFlowTalk.follow", _self);
+        }
+    }
+
+    /// <summary>Called by the menu script.</summary>
+    [JSInvokable]
+    public void Opened(bool open)
+    {
+        _open = open;
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("agentFlowTalk.follow", (object?)null);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        {
+            // The browser is gone already.
+        }
+
+        _self?.Dispose();
+    }
+}

@@ -1,6 +1,8 @@
 namespace AgentFlowCode.Api;
 
+using AgentFlowCode.Api.Assistant;
 using AgentFlowCode.Api.Security;
+using AgentFlowCode.Application.Assistant;
 using AgentFlowCode.Application.Users;
 using AgentFlowCode.Infrastructure.Backlogs;
 using AgentFlowCode.Infrastructure.Users;
@@ -47,9 +49,20 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IUserStore, EfUserStore>();
         services.AddSingleton<ILdapDirectory, LdapDirectory>();
         services.AddSingleton<SignInService>();
+        services.AddSingleton<IAccessKeyStore, EfAccessKeyStore>();
         services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
         services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+        // The AI in the app, and the same tools for programs over MCP (ADR 0052).
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IConversationStore, EfConversationStore>();
+        services.AddSingleton<IAssistantModel, AssistantModel>();
+        services.AddSingleton<ToolRunner>();
+        services.AddSingleton<ConversationService>();
+        services.AddHttpClient(ToolRunner.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
+        McpTools.Add(services);
 
         services.AddSignalR();
         services.AddEndpointsApiExplorer();
@@ -193,6 +206,7 @@ public sealed class Startup(IConfiguration configuration)
         {
             endpoints.MapControllers();
             endpoints.MapHub<RunsHub>("/hubs/runs");
+            endpoints.MapMcp(McpTools.Path);
             endpoints.MapHealthChecks("/health").AllowAnonymous();
         });
     }

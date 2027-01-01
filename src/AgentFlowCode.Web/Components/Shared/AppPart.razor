@@ -1,0 +1,118 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@implements IDisposable
+@* A live part of the app, shown where the AI talks about it (ADR 0052). *@
+
+@if (_gone)
+{
+    <p class="hint">This is not there any more.</p>
+}
+else if (_task is not null)
+{
+    <a class="talk-card talk-run" href="tasks/@Id">
+        <span class="talk-run-head"><strong>@_task.Title</strong><TaskStateBadge Run="State" /></span>
+        @if (_run is not null) { <RunProgress Run="_run" /> }
+    </a>
+}
+else if (_project is not null)
+{
+    <a class="talk-card talk-run" href="projects/@Id">
+        <span class="talk-run-head"><strong>@_project.Name</strong><span class="hint">Project</span></span>
+        <span class="hint">@(_project.Repositories.Count == 0 ? "No code connected yet" : string.Join(", ", _project.Repositories.Select(r => r.Name)))</span>
+    </a>
+}
+else if (_workflow is not null)
+{
+    <a class="talk-card talk-run" href="workflows/@Id">
+        <span class="talk-run-head"><strong>@(_workflow.Title ?? _workflow.Name)</strong><span class="hint">Workflow</span></span>
+        <ol class="part-steps">@foreach (var node in _workflow.Graph?.Nodes ?? []) { <li class="@(node.HasQuestion ? "asks" : null)">@node.Title</li> }</ol>
+    </a>
+}
+else if (Kind == "ai")
+{
+    <a class="talk-card talk-run" href="ai"><strong>Who works for you</strong><span class="hint">The coding agents and models, and whether they are ready</span></a>
+}
+else if (Kind == "resources")
+{
+    <a class="talk-card talk-run" href="resources"><strong>Your resources</strong><span class="hint">The machines and services around your projects</span></a>
+}
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private TaskDto? _task;
+    private RunDto? _run;
+    private ProjectDetailDto? _project;
+    private WorkflowDetailDto? _workflow;
+    private bool _gone;
+
+    [Parameter, EditorRequired] public string Kind { get; set; } = string.Empty;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && Kind == "task")
+        {
+            _ = FollowAsync(_stop.Token);
+        }
+    }
+
+    private TaskRunDto? State => _run is null ? null : new TaskRunDto(
+        _run.State, _run.Graph.Nodes.FirstOrDefault(n => n.State is "Running" or "WaitingForUser" or "Failed")?.Title, _run.CompletedAt ?? _run.StartedAt);
+
+    private async Task LoadAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        try
+        {
+            switch (Kind)
+            {
+                case "task":
+                    _task = await Api.GetTaskAsync(id, _stop.Token);
+                    _run = _task is null ? null : await Api.GetLatestRunAsync(id, _stop.Token);
+                    break;
+                case "project":
+                    _project = await Api.GetProjectAsync(id, _stop.Token);
+                    break;
+                case "workflow":
+                    _workflow = await Api.GetWorkflowAsync(id, _stop.Token);
+                    break;
+            }
+
+            _gone = _task is null && _project is null && _workflow is null;
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        {
+            // What was there stays.
+        }
+    }
+
+    private async Task FollowAsync(CancellationToken stop)
+    {
+        try
+        {
+            while (_run?.State is not ("Completed" or "Failed"))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stop);
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page was left.
+        }
+    }
+
+    public void Dispose() => _stop.Cancel();
+}

@@ -48,7 +48,7 @@ public static class Surroundings
             new(ServerKey, "Your server", DeviceArt.Server, true, DeviceState.Good, "Running",
                 "AgentFlowCode runs here, and the agents work here on copies of your code.",
                 [.. local.Select(x => ($"{x.Repository.Name} ({x.Project.Name})", $"projects/{x.Project.Id}"))],
-                [.. local.Select(x => (x.Repository.Name, x.Repository.Location))], ("Coding agents", "agents")),
+                [.. local.Select(x => (x.Repository.Name, x.Repository.Location))], ("Coding agents and models", "ai")),
         };
 
         foreach (var host in systems.GroupBy(s => HostOf(s.BaseUrl) ?? s.Name, StringComparer.OrdinalIgnoreCase))
@@ -59,7 +59,7 @@ public static class Surroundings
                 "model:" + host.Key, string.Join(", ", host.Select(s => s.Name)), DeviceArt.Model, IsInNetwork(host.Key), DeviceState.Unknown, "Set up",
                 IsInNetwork(host.Key) ? "Runs AI models in your own network. What they read stays with you." : "Runs AI models at a provider.",
                 isDefault ? [("Used by every step that names no other model", "workflows")] : [],
-                [("Address", host.Key), .. models.Select(m => ("Model", m))], ("Inference systems", "inference-systems")));
+                [("Address", host.Key), .. models.Select(m => ("Model", m))], ("Coding agents and models", "ai")));
         }
 
         foreach (var stages in projects.SelectMany(p => p.Stages.Select(s => (p.Project, Stage: s))).GroupBy(x => StageHost(x.Stage), StringComparer.OrdinalIgnoreCase))
@@ -79,8 +79,8 @@ public static class Surroundings
             devices.Add(new Device(
                 "agent:" + agent.Harness, AgentName(agent.Harness), DeviceArt.Service, false,
                 agent.Problem is null ? DeviceState.Good : DeviceState.Bad, agent.Problem is null ? "Signed in" : "Not available",
-                agent.Problem ?? "Writes and checks code for you. It is sent the code of its task.", [],
-                agent.SignedInBy is null ? [] : [("Signed in by", agent.SignedInBy)], ("Coding agents", "agents")));
+                agent.Problem ?? "Writes and checks code for you. It gets the code of its task.", [],
+                agent.SignedInBy is null ? [] : [("Signed in by", agent.SignedInBy)], ("Coding agents and models", "ai")));
         }
 
         foreach (var host in projects.SelectMany(p => p.Project.Repositories.Where(r => r.SourceType != "LocalGit").Select(r => (p.Project, Repository: r)))
@@ -108,15 +108,9 @@ public static class Surroundings
             DeviceState.Good, "You are here", "You are looking at this page with it right now.", [], []);
     }
 
-    public static string AgentName(string harness) => harness switch
-    {
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        "copilot" => "GitHub Copilot",
-        _ => harness,
-    };
+    public static string AgentName(string harness) => RunView.RunCardMapper.HarnessName(harness);
 
-    private static string? HostOf(string address) =>
+    public static string? HostOf(string address) =>
         Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? uri.Host : null;
 
     public static bool IsInNetwork(string host)

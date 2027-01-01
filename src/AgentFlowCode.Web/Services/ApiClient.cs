@@ -52,6 +52,34 @@ public sealed class ApiClient
         response.EnsureSuccessStatusCode();
     }
 
+    // ------------------------------------------------------------ the AI
+
+    public async Task<ConversationDto> GetConversationAsync(CancellationToken cancellationToken = default) =>
+        (await http.GetFromJsonAsync<ConversationDto>("api/assistant", cancellationToken))!;
+
+    public Task SayAsync(SayRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync("api/assistant/messages", request, cancellationToken));
+
+    public Task DecideAsync(Guid suggestionId, bool yes, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsync($"api/assistant/suggestions/{suggestionId}/{(yes ? "accept" : "decline")}", null, cancellationToken));
+
+    public Task ForgetConversationAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(http.DeleteAsync("api/assistant", cancellationToken));
+
+    public async Task<IReadOnlyList<AccessKeyDto>> ListAccessKeysAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<AccessKeyDto>>("api/access-keys", cancellationToken) ?? [];
+
+    public async Task<AccessKeyCreatedDto> CreateAccessKeyAsync(CreateAccessKeyRequest request, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/access-keys", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<AccessKeyCreatedDto>(cancellationToken))!;
+    }
+
+    public Task RemoveAccessKeyAsync(Guid id, CancellationToken cancellationToken = default) =>
+        SendAsync(http.DeleteAsync($"api/access-keys/{id}", cancellationToken));
+
     // ------------------------------------------------------------ catalog
 
     public async Task<IReadOnlyList<WorkflowSummaryDto>> ListWorkflowsAsync(CancellationToken cancellationToken = default)
@@ -528,6 +556,18 @@ public sealed class ApiClient
     {
         var tasks = await http.GetFromJsonAsync<List<TaskDto>>("api/tasks", cancellationToken);
         return tasks ?? [];
+    }
+
+    public async Task<TaskDto?> GetTaskAsync(Guid taskId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.GetAsync($"api/tasks/{taskId}", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<TaskDto>(cancellationToken);
     }
 
     public async Task<RunDto?> GetLatestRunAsync(Guid taskId, CancellationToken cancellationToken = default)

@@ -87,6 +87,8 @@ services:
     environment:
       # The UI reaches the API through the compose service name.
       Api__BaseUrl: "http://api:8080"
+      # Address of the API for programs that use MCP (ADR 0052); empty: this host, port 5100.
+      Api__PublicUrl: ${API_PUBLIC_URL:-}
       Authentication__Oidc__Authority: ${OIDC_AUTHORITY:-}
       Authentication__Oidc__ClientId: ${OIDC_CLIENT_ID:-}
       Authentication__Oidc__ClientSecretEnvVar: OIDC_CLIENT_SECRET

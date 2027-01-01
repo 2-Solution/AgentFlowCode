@@ -1,0 +1,267 @@
+@page "/ai"
+@page "/agents"
+@page "/inference-systems"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* Who works for the person: agents with hands, models that think (ADR 0052). *@
+
+<PageTitle>AI</PageTitle>
+<div class="crew">
+    <header class="page-head">
+        <div><h1>AI</h1><p>Who works for you, and what each of them gets to see.</p></div>
+        <button type="button" class="btn" disabled="@_busy" @onclick="LoadAsync">@(_busy ? "Checking ..." : "Check again")</button>
+    </header>
+
+    <section aria-labelledby="crew-hands">
+        <h2 id="crew-hands">Can work on your code</h2>
+        <p class="hint">They read and change files and run commands, each in a closed room on your server with a copy of the code.</p>
+        @if (_agents is null) { <p class="hint" role="status">@(_busy ? "Asking the agents ..." : "The agents do not answer.")</p> }
+        <div class="crew-row">
+            @foreach (var agent in (_agents ?? []).OrderBy(a => a.Problem is not null).ThenBy(a => a.SignedInBy is null))
+            {
+                var ready = agent is { Problem: null, SignedInBy: not null };
+                <article class="crew-card" @key="agent.Harness">
+                    <WorkerPicture Hands="true" Ready="ready" />
+                    <h3>@RunCardMapper.HarnessName(agent.Harness)</h3>
+                    <span class="badge @(agent.Problem is not null ? "badge-failed" : ready ? "badge-completed" : "badge-pending")">@(agent.Problem is not null ? "Not available" : ready ? "Ready" : "Not signed in")</span>
+                    <p>@(agent.Problem ?? (agent.SignedInBy == "own server" ? "Thinks with the model server you set for it." : "Its provider sees the code of the task."))</p>
+                    @Uses(_byAgent, agent.Harness, null)
+                    @if (agent.Problem is null)
+                    {
+                        <details>
+                            <summary>@(ready ? $"Signed in by {agent.SignedInBy}" : "Sign in")</summary>
+                            <p>On the server, in the folder of <span class="mono">compose.yaml</span>:</p>
+                            <pre>docker compose exec agents agent-login @agent.Harness</pre>
+                            <p>It shows an address. Open it, confirm, and press "Check again".</p>
+                            @if (Keys.GetValueOrDefault(agent.Harness) is { } key) { <p>Or with a key: set <span class="mono">@key</span> for the container and start it again. A key goes before a subscription.</p> }
+                            @if (agent.Harness == "opencode")
+                            {
+                                <p>It works with the model you choose: set <span class="mono">OPENCODE_MODEL</span>, such as <span class="mono">anthropic/claude-sonnet-5-5</span>.
+                                For a server of your own, such as LocalAI, set <span class="mono">OPENCODE_BASE_URL</span> as well; its key goes into <span class="mono">LOCALAI_API_KEY</span>.</p>
+                            }
+                        </details>
+                    }
+                </article>
+            }
+        </div>
+    </section>
+
+    <section aria-labelledby="crew-heads">
+        <h2 id="crew-heads">Can think and answer</h2>
+        <p class="hint">Models plan, check and answer, also in the conversation here. They touch no files.</p>
+        <div class="crew-row">
+            @foreach (var system in _systems)
+            {
+                <article class="crew-card" @key="system.Id">
+                    <WorkerPicture Ready="true" />
+                    <h3>@system.Name</h3>
+                    @if (system.IsDefault) { <span class="badge badge-accent">Talks with you</span> }
+                    <p>@(Surroundings.HostOf(system.BaseUrl) is { } host && Surroundings.IsInNetwork(host) ? "Runs in your network. What it reads stays there." : "Runs at a provider, which sees what it reads.")</p>
+                    @Uses(_byModel, system.Name, system.IsDefault ? "Every step that names no other" : null)
+                    <details>
+                        <summary>Address and model</summary>
+                        <dl><dt>Address</dt><dd class="mono">@system.BaseUrl</dd><dt>Model</dt><dd class="mono">@system.DefaultModel</dd>
+                            <dt>Name of the key</dt><dd class="mono">@(system.ApiKeyEnvVar ?? "none")</dd>
+                            @if (system.Notes is { Length: > 0 }) { <dt>Notes</dt><dd>@system.Notes</dd> }</dl>
+                        <button type="button" class="btn btn-small" @onclick="() => Edit(system)">Edit</button>
+                        <button type="button" class="btn btn-small" @onclick="() => DeleteAsync(system)">@(_deleting == system.Id ? "Really delete?" : "Delete")</button>
+                    </details>
+                </article>
+            }
+            @if (!_formOpen) { <button type="button" class="crew-card crew-add" @onclick="New">@(_systems.Count == 0 ? "Set up a model" : "Add a model")</button> }
+        </div>
+        @if (_formOpen)
+        {
+            <div class="talk-card crew-form">
+                <strong>@(_editingId is null ? "New model" : $"Edit {_formName}")</strong>
+                <label class="af-label" for="is-name">Name (workflows use it)</label>
+                <input id="is-name" class="af-input" @bind="_formName" placeholder="local-aipc" />
+                <label class="af-label" for="is-baseurl">Address (OpenAI-compatible)</label>
+                <input id="is-baseurl" class="af-input" @bind="_formBaseUrl" placeholder="http://host:8080/v1" />
+                <label class="af-label" for="is-model">Default model</label>
+                <input id="is-model" class="af-input" @bind="_formDefaultModel" placeholder="qwen3:32b" />
+                <label class="af-label" for="is-models">More models (one per line)</label>
+                <textarea id="is-models" class="af-input mono" rows="3" @bind="_formModelsText"></textarea>
+                <label class="af-label" for="is-envvar">Name of the variable with the key, never the key itself</label>
+                <input id="is-envvar" class="af-input mono" @bind="_formApiKeyEnvVar" placeholder="LOCALAI_API_KEY (optional)" />
+                <label class="af-label" for="is-notes">Notes</label>
+                <input id="is-notes" class="af-input" @bind="_formNotes" />
+                <label class="af-check"><input type="checkbox" @bind="_formIsDefault" /> Talks with you, and does every step that names no other model</label>
+                @if (_errors.Count > 0)
+                {
+                    <div class="validation-errors" role="alert">@foreach (var error in _errors) { <div>@error</div> }</div>
+                }
+                <div>
+                    <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@_saving">@(_saving ? "Saving..." : "Save")</button>
+                    <button type="button" class="btn" @onclick="Close">Cancel</button>
+                </div>
+            </div>
+        }
+    </section>
+
+    <section aria-labelledby="crew-programs">
+        <h2 id="crew-programs">May use AgentFlowCode from outside</h2>
+        <p class="hint">Programs such as Claude Code on your computer can look things up here and start work, over MCP. Each needs a key of its own and has your rights, but cannot give approvals or delete.</p>
+        <AccessKeys />
+    </section>
+</div>
+
+@code {
+    private static readonly Dictionary<string, string> Keys = new()
+    {
+        ["claude"] = "ANTHROPIC_API_KEY", ["codex"] = "CODEX_API_KEY", ["copilot"] = "COPILOT_GITHUB_TOKEN", ["gemini"] = "GEMINI_API_KEY",
+    };
+
+    private IReadOnlyList<AgentSignInDto>? _agents;
+    private IReadOnlyList<InferenceSystemDto> _systems = [];
+    private ILookup<string, (Guid Workflow, string Title, string Step)> _byAgent = Empty;
+    private ILookup<string, (Guid Workflow, string Title, string Step)> _byModel = Empty;
+    private bool _busy;
+    private Guid? _deleting;
+
+    private Guid? _editingId;
+    private bool _formOpen;
+    private string _formName = string.Empty;
+    private string _formBaseUrl = string.Empty;
+    private string _formDefaultModel = string.Empty;
+    private string _formModelsText = string.Empty;
+    private string _formApiKeyEnvVar = string.Empty;
+    private string _formNotes = string.Empty;
+    private bool _formIsDefault;
+    private List<string> _errors = [];
+    private bool _saving;
+
+    private static ILookup<string, (Guid, string, string)> Empty => Array.Empty<(Guid, string, string)>().ToLookup(_ => string.Empty);
+
+    private RenderFragment Uses(ILookup<string, (Guid Workflow, string Title, string Step)> uses, string name, string? always) => __builder =>
+    {
+        var found = uses[name].GroupBy(u => (u.Workflow, u.Title)).ToList();
+        @if (found.Count + (always is null ? 0 : 1) > 0)
+        {
+            <ul class="crew-uses">
+                @if (always is not null) { <li>@always</li> }
+                @foreach (var workflow in found) { <li><a href="workflows/@workflow.Key.Workflow">@workflow.Key.Title</a>: @string.Join(", ", workflow.Select(w => w.Step).Distinct())</li> }
+            </ul>
+        }
+        else { <p class="hint">No workflow uses it yet.</p> }
+    };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        var agents = TryAsync(async () => _agents = await Api.ListAgentsAsync(), () => _agents = null);
+        await TryAsync(async () => _systems = await Api.ListInferenceSystemsAsync(), () => { });
+        StateHasChanged();
+        await TryAsync(LoadUsesAsync, () => { });
+        await agents; // Takes the longest: it asks every one of them.
+        _busy = false;
+    }
+
+    private async Task LoadUsesAsync()
+    {
+        var specs = await Task.WhenAll((await Api.ListWorkflowsAsync()).Select(async w =>
+        {
+            try
+            {
+                return (w, Spec: await Api.GetWorkflowSpecAsync(w.Id));
+            }
+            catch (WorkflowValidationException)
+            {
+                return (w, Spec: null); // It cannot run as it is, so it uses nobody.
+            }
+        }));
+        var steps = specs.Where(s => s.Spec is not null).SelectMany(s => s.Spec!.Nodes.SelectMany(n => (n.Branches ?? []).SelectMany(b => b).Prepend(n))
+            .Select(n => (s.w.Id, Title: s.w.Title ?? s.w.Name, Node: n, s.Spec.InferenceDefault))).ToList();
+        _byAgent = steps.Where(s => s.Node.Harness.Length > 0).ToLookup(s => s.Node.Harness.ToLowerInvariant(), s => (s.Id, s.Title, s.Node.Title));
+        _byModel = steps.Where(s => (s.Node.Inference ?? (s.Node.Harness == "inference" ? s.InferenceDefault : null)) is not null)
+            .ToLookup(s => (s.Node.Inference ?? s.InferenceDefault)!, s => (s.Id, s.Title, s.Node.Title));
+    }
+
+    private static async Task TryAsync(Func<Task> action, Action failed)
+    {
+        try
+        {
+            await action();
+        }
+        catch (HttpRequestException)
+        {
+            failed();
+        }
+    }
+
+    private void New()
+    {
+        Close();
+        _formIsDefault = _systems.Count == 0;
+        _formOpen = true;
+    }
+
+    private void Edit(InferenceSystemDto system)
+    {
+        _editingId = system.Id;
+        _formName = system.Name;
+        _formBaseUrl = system.BaseUrl;
+        _formDefaultModel = system.DefaultModel;
+        _formModelsText = string.Join('\n', system.Models);
+        _formApiKeyEnvVar = system.ApiKeyEnvVar ?? string.Empty;
+        _formNotes = system.Notes ?? string.Empty;
+        _formIsDefault = system.IsDefault;
+        _errors = [];
+        _formOpen = true;
+    }
+
+    private void Close()
+    {
+        (_editingId, _formOpen, _formIsDefault, _errors) = (null, false, false, []);
+        _formName = _formBaseUrl = _formDefaultModel = _formModelsText = _formApiKeyEnvVar = _formNotes = string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        _errors = [];
+        _saving = true;
+        try
+        {
+            await Api.SaveInferenceSystemAsync(new SaveInferenceSystemRequest(
+                _formName, "openai-compatible", _formBaseUrl, _formDefaultModel,
+                _formModelsText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+                string.IsNullOrWhiteSpace(_formApiKeyEnvVar) ? null : _formApiKeyEnvVar.Trim(),
+                string.IsNullOrWhiteSpace(_formNotes) ? null : _formNotes.Trim(), _formIsDefault), _editingId);
+            _systems = await Api.ListInferenceSystemsAsync();
+            Close();
+        }
+        catch (WorkflowValidationException e)
+        {
+            _errors = [.. e.Errors];
+        }
+        catch (HttpRequestException)
+        {
+            _errors = ["The server does not answer. Nothing is lost; save again."];
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(InferenceSystemDto system)
+    {
+        if (_deleting != system.Id)
+        {
+            _deleting = system.Id;
+            return;
+        }
+
+        _deleting = null;
+        await TryAsync(async () =>
+        {
+            await Api.DeleteInferenceSystemAsync(system.Id);
+            _systems = await Api.ListInferenceSystemsAsync();
+        }, () => { });
+    }
+}

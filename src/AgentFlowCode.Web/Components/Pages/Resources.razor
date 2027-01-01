@@ -42,7 +42,7 @@
                     <ul>
                         @foreach (var agent in _agents)
                         {
-                            <li><a href="agents">@Surroundings.AgentName(agent.Harness)</a> <span class="hint">@(agent.Problem is not null ? "not available" : agent.SignedInBy is null ? "not signed in" : "ready")</span></li>
+                            <li><a href="ai">@Surroundings.AgentName(agent.Harness)</a> <span class="hint">@(agent.Problem is not null ? "not available" : agent.SignedInBy is null ? "not signed in" : "ready")</span></li>
                         }
                     </ul>
                 }

@@ -1,0 +1,73 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject IConfiguration Configuration
+@inject NavigationManager Navigation
+@* Access keys for programs that speak MCP (ADR 0052). *@
+
+@if (_created is not null)
+{
+    <div class="talk-card" role="status">
+        <strong>The key for @_created.Key.Name. You see it only now.</strong>
+        <pre class="key-text">@_created.Token</pre>
+        <span>For Claude Code, run this on your computer:</span>
+        <pre class="key-text">claude mcp add --transport http agentflowcode @Address --header "Authorization: Bearer @_created.Token"</pre>
+        <span class="hint">Other programs need the address @Address and the header "Authorization: Bearer" with the key.</span>
+        <button type="button" class="btn" @onclick="() => _created = null">I have kept it</button>
+    </div>
+}
+@if (_keys.Count > 0)
+{
+    <ul class="talk-list">
+        @foreach (var key in _keys)
+        {
+            <li @key="key.Id">
+                <span><strong>@key.Name</strong> <span class="hint">@(key.MayChange ? "reads and changes" : "only reads"), until @key.ExpiresAt.ToLocalTime().ToString("yyyy-MM-dd"), @(key.LastUsedAt is { } used ? $"last used {used.ToLocalTime():yyyy-MM-dd}" : "never used")</span></span>
+                <button type="button" class="btn btn-small" @onclick="() => TryAsync(() => Api.RemoveAccessKeyAsync(key.Id))">Remove</button>
+            </li>
+        }
+    </ul>
+}
+<form class="key-form" @onsubmit="CreateAsync">
+    <input class="af-input" aria-label="Program" placeholder="Which program? For example: Claude Code on my laptop" maxlength="100" @bind="_name" @bind:event="oninput" />
+    <label><input type="checkbox" @bind="_mayChange" /> It may also change things and start work</label>
+    <button type="submit" class="btn" disabled="@string.IsNullOrWhiteSpace(_name)">Create a key</button>
+</form>
+@if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
+
+@code {
+    private IReadOnlyList<AccessKeyDto> _keys = [];
+    private AccessKeyCreatedDto? _created;
+    private string _name = string.Empty;
+    private bool _mayChange;
+    private string? _error;
+
+    /// <summary>Programs talk to the API, which listens next to the UI unless it is set otherwise.</summary>
+    private string Address => (Configuration["Api:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : $"http://{new Uri(Navigation.BaseUri).Host}:5100") + "/mcp";
+
+    protected override Task OnInitializedAsync() => TryAsync(() => Task.CompletedTask);
+
+    private Task CreateAsync() => TryAsync(async () =>
+    {
+        _created = await Api.CreateAccessKeyAsync(new CreateAccessKeyRequest(_name.Trim(), _mayChange));
+        (_name, _mayChange) = (string.Empty, false);
+    });
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        _error = null;
+        try
+        {
+            await action();
+            _keys = await Api.ListAccessKeysAsync();
+        }
+        catch (WorkflowValidationException e)
+        {
+            _error = string.Join(" ", e.Errors);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "The server does not answer.";
+        }
+    }
+}

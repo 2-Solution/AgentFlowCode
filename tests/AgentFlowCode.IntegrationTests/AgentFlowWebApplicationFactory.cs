@@ -1,10 +1,13 @@
 namespace AgentFlowCode.IntegrationTests;
 
 using AgentFlowCode.Api;
+using AgentFlowCode.Api.Assistant;
 using AgentFlowCode.Api.Security;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 
 /// <summary>
 /// Boots the real API over the in-memory test host. Each factory instance
@@ -63,5 +66,9 @@ public sealed class AgentFlowWebApplicationFactory : WebApplicationFactory<Agent
         builder.UseSetting("ConnectionStrings:Sqlite", $"Data Source={this.databaseFile}");
         builder.UseSetting("Filesystem:Root", this.ReposRoot);
         builder.UseEnvironment("Development");
+
+        // The tools of the AI call the API itself, and the test host has no port.
+        builder.ConfigureTestServices(services => services.AddHttpClient(ToolRunner.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(p => ((TestServer)p.GetRequiredService<IServer>()).CreateHandler()));
     }
 }

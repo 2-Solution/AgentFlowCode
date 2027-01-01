@@ -74,7 +74,7 @@ public sealed class StartAndResourcesTests : IDisposable
         cut.Find(".talk-compose textarea").Input("Guests can order");
         cut.Find(".talk-compose").Submit();
 
-        cut.Find(".talk-compose .validation-errors").TextContent.ShouldContain("No workflow is wired.");
+        cut.Find(".chat .validation-errors").TextContent.ShouldContain("No workflow is wired.");
         cut.Find(".talk-compose textarea").GetAttribute("value").ShouldBe("Guests can order");
         this.backend.Sent.ShouldContain(s => s.StartsWith("DELETE", StringComparison.Ordinal));
     }
