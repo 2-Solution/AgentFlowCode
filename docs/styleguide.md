@@ -139,7 +139,12 @@ stripped) and the footer renders `v<AppVersion.Value>`.
   cursor, no text selection); the viewport pans only from background
   presses; a drag suppresses the click that follows it; "Reset layout"
   (shown while any node was moved) restores the shared layout; wheel zoom
-  is anchored at the cursor and its step follows the scroll delta.
+  is anchored at the cursor and its step follows the scroll delta
+  (`WheelStep` per normalized notch, ADR 0028). The canvas claims pinch and
+  ctrl+wheel (`touch-action: none`, `overscroll-behavior: contain`,
+  non-passive wheel listener in `flowcanvas.js`) so the page itself never
+  zooms; Fit/Follow always move the camera (measured viewport, else the
+  960x540 fallback).
 - Status is never color-only: every node carries the state as a text badge.
 
 ## Token list

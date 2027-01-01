@@ -25,9 +25,16 @@ public sealed record FlowCamera(double Scale, double X, double Y)
     public static FlowCamera Identity { get; } = new(1, 0, 0);
 
     /// <summary>
-    /// Frames the whole content in the viewport: largest scale that fits,
-    /// capped at 1 (never magnifies a small graph), centered in both axes.
-    /// Non-positive dimensions fall back to the identity transform.
+    /// Margin (viewport pixels) kept around the content when fitting, so the
+    /// framed graph never touches the viewport edge or the view controls.
+    /// </summary>
+    public const int FitPaddingPx = 24;
+
+    /// <summary>
+    /// Frames the whole content in the viewport: largest scale that fits
+    /// (inside <see cref="FitPaddingPx"/> of every edge), capped at 1 (never
+    /// magnifies a small graph), centered in both axes. Non-positive
+    /// dimensions fall back to the identity transform.
     /// </summary>
     public static FlowCamera Fit(double viewportWidth, double viewportHeight, double contentWidth, double contentHeight)
     {
@@ -36,7 +43,9 @@ public sealed record FlowCamera(double Scale, double X, double Y)
             return Identity;
         }
 
-        var scale = Math.Min(Math.Min(viewportWidth / contentWidth, viewportHeight / contentHeight), 1.0);
+        var usableWidth = Math.Max(viewportWidth - 2 * FitPaddingPx, 1);
+        var usableHeight = Math.Max(viewportHeight - 2 * FitPaddingPx, 1);
+        var scale = Math.Min(Math.Min(usableWidth / contentWidth, usableHeight / contentHeight), 1.0);
         scale = Math.Clamp(scale, MinScale, MaxScale);
         var x = (viewportWidth - contentWidth * scale) / 2;
         var y = (viewportHeight - contentHeight * scale) / 2;
@@ -49,17 +58,25 @@ public sealed record FlowCamera(double Scale, double X, double Y)
     /// changes by <c>factor</c>.
     /// </summary>
     public FlowCamera ZoomBy(double factor, double vpX, double vpY)
+        => ZoomAbout(this, factor, (vpX - X) / Scale, (vpY - Y) / Scale, vpX, vpY);
+
+    /// <summary>
+    /// Scales around a content point (issue #16): the content point under
+    /// <c>(contentX, contentY)</c> stays under <c>(vpX, vpY)</c> while the
+    /// scale changes by <c>factor</c>. Used for the wheel/pinch zoom, where
+    /// the anchor is measured from the CURRENT camera (client coordinates),
+    /// not from the camera that produced the rendered frame — zooming twice
+    /// before a render still anchors exactly on the cursor.
+    /// </summary>
+    public FlowCamera ZoomAbout(FlowCamera current, double factor, double contentX, double contentY, double vpX, double vpY)
     {
-        var next = Math.Clamp(Scale * factor, MinScale, MaxScale);
-        if (Math.Abs(next - Scale) < double.Epsilon)
+        var next = Math.Clamp(current.Scale * factor, MinScale, MaxScale);
+        if (Math.Abs(next - current.Scale) < double.Epsilon)
         {
-            return this;
+            return current;
         }
 
-        // Content coordinate under the viewport point before and after.
-        var cx = (vpX - X) / Scale;
-        var cy = (vpY - Y) / Scale;
-        return new FlowCamera(next, vpX - cx * next, vpY - cy * next);
+        return new FlowCamera(next, vpX - contentX * next, vpY - contentY * next);
     }
 
     /// <summary>Translates the content by a viewport-pixel delta (drag to pan).</summary>

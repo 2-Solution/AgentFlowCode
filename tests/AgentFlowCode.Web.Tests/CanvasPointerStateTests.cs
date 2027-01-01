@@ -150,9 +150,11 @@ public sealed class CanvasPointerStateTests
         var state = new CanvasPointerState { Camera = new FlowCamera(1, 0, 0) };
 
         var one = state.ZoomAt(100, 400, 300);
-        var three = state.ZoomAt(200, 400, 300);
+        var two = state.ZoomAt(100, 400, 300);
 
-        three.Scale.ShouldBeLessThan(one.Scale);
+        // Two events of one notch each: the step compounds (1 → 1/step → 1/step²).
+        two.Scale.ShouldBeLessThan(one.Scale);
+        two.Scale.ShouldBe(one.Scale / CanvasPointerState.WheelStep, 0.0001);
     }
 
     [Fact]
@@ -182,6 +184,61 @@ public sealed class CanvasPointerStateTests
         }
 
         state.Camera.Scale.ShouldBe(FlowCamera.MinScale);
+    }
+
+    // ------------------------------------------------------------ issue #16
+
+    [Fact]
+    public void WheelStep_IsDynamicallyVisiblePerNotch()
+    {
+        // Issue #16: 1.1 per notch felt static; the agreed range is 1.15–1.25.
+        CanvasPointerState.WheelStep.ShouldBeInRange(1.15, 1.25);
+    }
+
+    [Theory]
+    [InlineData(1, 3, 9)]     // line mode (Chrome trackpad): 3 lines = one notch
+    [InlineData(2, 0.5, 50)]  // page mode (Firefox trackpad): half a page = 50 px
+    [InlineData(0, 100, 100)] // pixel mode: unchanged
+    public void NormalizeDelta_MapsEveryModeToPixelUnits(int mode, double raw, double expected)
+    {
+        CanvasPointerState.NormalizeDeltaY(raw, mode).ShouldBe(expected, 0.0001);
+    }
+
+    [Fact]
+    public void Notches_RoundToTheSmallestMeaningfulStep()
+    {
+        // A third of a notch (deltaY 33) still zooms; a hair (deltaY 10) does not.
+        CanvasPointerState.NotchesFromDelta(33).ShouldBe(0.5, 0.0001);
+        CanvasPointerState.NotchesFromDelta(10).ShouldBe(0, 0.0001);
+        CanvasPointerState.NotchesFromDelta(100).ShouldBe(1, 0.0001);
+        CanvasPointerState.NotchesFromDelta(-100000).ShouldBe(-CanvasPointerState.MaxNotchesPerEvent, 0.0001);
+    }
+
+    [Fact]
+    public void ZoomViewportAt_UsesTheCurrentCameraWithoutASync()
+    {
+        // Issue #16: no caller-side sync — two zooms before a render both
+        // anchor on the same content point.
+        var start = new FlowCamera(1, -30, -20);
+        var state = new CanvasPointerState { Camera = start };
+
+        state.ZoomViewportAt(-1, 400, 300).ShouldBeTrue();
+        state.ZoomViewportAt(-1, 400, 300).ShouldBeTrue();
+
+        var camera = state.Camera;
+        var contentX = (400 - start.X) / start.Scale;
+        var contentY = (300 - start.Y) / start.Scale;
+        (contentX * camera.Scale + camera.X).ShouldBe(400, 0.01);
+        (contentY * camera.Scale + camera.Y).ShouldBe(300, 0.01);
+        camera.Scale.ShouldBe(CanvasPointerState.WheelStep * CanvasPointerState.WheelStep, 0.0001);
+    }
+
+    [Fact]
+    public void ZoomViewportAt_ZeroNotchesDoesNotMove()
+    {
+        var state = new CanvasPointerState { Camera = new FlowCamera(1, 5, 6) };
+        state.ZoomViewportAt(0, 100, 100).ShouldBeFalse();
+        state.Camera.ShouldBe(new FlowCamera(1, 5, 6));
     }
 
     [Fact]

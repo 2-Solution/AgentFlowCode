@@ -2,6 +2,7 @@ namespace AgentFlowCode.Web.Tests;
 
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Web.Components.Shared;
+using AgentFlowCode.Web.Services;
 using Bunit;
 using Microsoft.AspNetCore.Components.Web;
 using Shouldly;
@@ -287,11 +288,66 @@ public sealed class WorkflowCanvasInteractionTests
         var before = ReadScale(cut);
         surface.Wheel(new WheelEventArgs { DeltaY = 100 });
         var oneNotch = ReadScale(cut);
-        surface.Wheel(new WheelEventArgs { DeltaY = 200 });
-        var threeNotches = ReadScale(cut);
+        surface.Wheel(new WheelEventArgs { DeltaY = 100 });
+        var twoNotches = ReadScale(cut);
 
         oneNotch.ShouldBeLessThan(before);
-        threeNotches.ShouldBeLessThan(oneNotch);
+        twoNotches.ShouldBeLessThan(oneNotch);
+    }
+
+    // ------------------------------------------------------------ issue #16
+
+    [Fact]
+    public void JsWheel_LineModeDelta_ZoomsLikeAPixelNotch()
+    {
+        // Issue #16: trackpad wheel deltas arrive in lines (Chrome) — the
+        // editor canvas must zoom like a pixel notch, not almost nothing.
+        using var context = new BunitContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, Spec())
+            .Add(p => p.SpecChanged, () => { })
+            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+
+        var before = ReadScale(cut);
+        // 150 lines × 3 px = 450 px → 4.5 notches out.
+        cut.Find(".canvas-surface").Wheel(new WheelEventArgs { DeltaY = 150, DeltaMode = 1 });
+        var after = ReadScale(cut);
+
+        after.ShouldBeLessThan(before);
+        Math.Abs(after - Math.Pow(1 / CanvasPointerState.WheelStep, 4.5)).ShouldBeLessThan(0.001);
+    }
+
+    [Fact]
+    public void JsWheel_AnchorsAtTheReportedCursor()
+    {
+        // The JS listener reports the cursor position (clientX/Y) with the
+        // delta; the content point under the cursor stays under it.
+        using var context = new BunitContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, Spec())
+            .Add(p => p.SpecChanged, () => { })
+            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+
+        // One notch IN at the reported cursor (negative deltaY).
+        cut.InvokeAsync(() => cut.Instance.OnCanvasWheel(0, -100, 0, 250, 120, false));
+        var style = cut.Find(".canvas-content").GetAttribute("style") ?? string.Empty;
+        // Identity camera, anchor (250, 120): new X = 250 - 250*1.2, Y likewise.
+        style.ShouldContain("scale(1.2)");
+        style.ShouldContain("translate(-50px, -24px)");
+    }
+
+    [Fact]
+    public void FitButton_AnimatesTheCameraToTheFit()
+    {
+        using var context = new BunitContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, WideSpec())
+            .Add(p => p.SpecChanged, () => { })
+            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+
+        cut.FindAll("button").Single(b => b.TextContent == "Fit").Click();
+
+        cut.Find(".canvas-content").ClassList.ShouldContain("is-animating");
     }
 
     private static double ReadScale(Bunit.IRenderedComponent<WorkflowCanvas> cut)

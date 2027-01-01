@@ -3,6 +3,7 @@ namespace AgentFlowCode.Web.Tests;
 using System.Globalization;
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Web.Components.Shared;
+using AgentFlowCode.Web.Services;
 using Bunit;
 using Microsoft.AspNetCore.Components.Web;
 using Shouldly;
@@ -343,15 +344,15 @@ public sealed class RunGraphInteractionTests
         var before = ReadCamera(cut);
         viewport.Wheel(new WheelEventArgs { DeltaY = 100 });
         var oneNotch = ReadCamera(cut);
-        viewport.Wheel(new WheelEventArgs { DeltaY = 200 });
-        var threeNotches = ReadCamera(cut);
+        viewport.Wheel(new WheelEventArgs { DeltaY = 100 });
+        var twoNotches = ReadCamera(cut);
 
-        // One notch down zooms out by the wheel step; three notches zoom out
-        // farther (the step compounds with the delta).
+        // One notch down zooms out by the wheel step; a second notch zooms
+        // out farther (the step compounds).
         oneNotch.Scale.ShouldBeLessThan(before.Scale);
         oneNotch.Scale.ShouldBeGreaterThan(before.Scale * 0.8);
-        threeNotches.Scale.ShouldBeLessThan(oneNotch.Scale);
-        threeNotches.Scale.ShouldBeLessThan(before.Scale * 0.8);
+        twoNotches.Scale.ShouldBeLessThan(oneNotch.Scale);
+        twoNotches.Scale.ShouldBeLessThan(before.Scale * 0.8);
     }
 
     [Fact]
@@ -396,6 +397,194 @@ public sealed class RunGraphInteractionTests
     }
 
     [Fact]
+    public void FitButton_WithViewportMeasurement_FramesTheWholeGraph()
+    {
+        // Issue #16: Fit must move the camera from whatever it is — including
+        // when the browser measurement DID arrive (the deployed defect: the
+        // measurement never came, so Fit/Follow were silent no-ops).
+        var graph = CreateWideGraph();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph));
+
+        var viewport = cut.Find(".flow-viewport");
+        InvokeViewport(cut, 1000, 500);
+        var measured = ReadCamera(cut);
+        measured.Scale.ShouldBeLessThan(1);
+
+        // Zoom in past the fit, then Fit again: the camera returns to the fit.
+        viewport.Wheel(new WheelEventArgs { DeltaY = -100 });
+        ReadCamera(cut).Scale.ShouldBeGreaterThan(measured.Scale);
+
+        cut.FindAll("button").Single(b => b.TextContent == "Fit").Click();
+        ReadCamera(cut).ShouldBe(measured);
+    }
+
+    [Fact]
+    public void FollowButton_WithViewportMeasurement_CentersTheActiveNode()
+    {
+        // Issue #16: Follow centers the active node even after the operator
+        // zoomed/panned away (before: silent no-op without a measurement).
+        var graph = CreateWideGraph();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph)
+            .Add(p => p.ActiveNodeId, "n2")
+            .Add(p => p.RunState, "WaitingForUser"));
+
+        InvokeViewport(cut, 1000, 500);
+        var viewport = cut.Find(".flow-viewport");
+        // The viewport report centers n2 (column center 610, row center 57)
+        // in the fallback viewport width and the measured height:
+        // 960/2 - 610 = -130, 500/2 - 57 = 193.
+        var centered = ReadCamera(cut);
+        centered.X.ShouldBe(-130, 0.5);
+        centered.Y.ShouldBe(193, 0.5);
+        // Three notches out at the viewport center (500, 250): the content
+        // point under the center stays there. The rendered transform is
+        // rounded to thousandths (TransformStyle).
+        viewport.Wheel(new WheelEventArgs { DeltaY = 300 });
+        var before = ReadCamera(cut);
+        var contentX = (500 - centered.X) / centered.Scale;
+        var contentY = (250 - centered.Y) / centered.Scale;
+        (contentX * before.Scale + before.X).ShouldBe(500, 0.5);
+        (contentY * before.Scale + before.Y).ShouldBe(250, 0.5);
+        before.Scale.ShouldBe(Math.Pow(1 / CanvasPointerState.WheelStep, 3), 0.001);
+
+        cut.FindAll("button").Single(b => b.TextContent == "Follow").Click();
+
+        var camera = ReadCamera(cut);
+        // Follow re-centers n2: -130, 193.
+        camera.X.ShouldBe(-130, 0.5);
+        camera.Y.ShouldBe(193, 0.5);
+        camera.Scale.ShouldBe(1);
+    }
+
+    [Fact]
+    public void FollowButton_WithoutMeasurement_StillCentersAtTheFallbackSize()
+    {
+        // Issue #13 fallback kept for Follow (it used to be a no-op): the
+        // fallback viewport is 960 wide, node n3 (layout left 800) centers at -410.
+        var graph = CreateWideGraph();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph)
+            .Add(p => p.ActiveNodeId, "n3")
+            .Add(p => p.RunState, "Running"));
+
+        cut.FindAll("button").Single(b => b.TextContent == "Follow").Click();
+
+        ReadCamera(cut).X.ShouldBe(-410, 0.5);
+    }
+
+    [Fact]
+    public void WheelZoom_LineModeDelta_ZoomsLikeAPixelNotch()
+    {
+        // Issue #16: Chrome reports trackpad wheel deltas in LINES
+        // (deltaY 3 per notch); the raw value must not make the zoom static.
+        var graph = CreateGraph();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        var cut = context.Render<RunGraph>(parameters => parameters.Add(p => p.Graph, graph));
+
+        var viewport = cut.Find(".flow-viewport");
+        // 150 lines × 3 px = 450 px → 4.5 notches out.
+        viewport.Wheel(new WheelEventArgs { DeltaY = 150, DeltaMode = 1 });
+        ReadCamera(cut).Scale.ShouldBe(Math.Pow(1 / CanvasPointerState.WheelStep, 4.5), 0.001);
+    }
+
+    [Fact]
+    public void WheelZoom_FractionalDelta_StillZooms()
+    {
+        // Trackpads emit fractional deltas; a third of a notch must not round to nothing.
+        var graph = CreateGraph();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        var cut = context.Render<RunGraph>(parameters => parameters.Add(p => p.Graph, graph));
+
+        cut.Find(".flow-viewport").Wheel(new WheelEventArgs { DeltaY = 30 });
+        ReadCamera(cut).Scale.ShouldBeLessThan(1);
+    }
+
+    [Fact]
+    public void JsWheel_WithMeasuredViewport_AnchorsAtTheReportedCursor()
+    {
+        // The JS listener reports the real cursor position (clientX/Y) and
+        // the delta mode; the anchor must hold for that content point.
+        var graph = CreateWideGraph();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph)
+            .Add(p => p.ActiveNodeId, "n1")
+            .Add(p => p.RunState, "Running"));
+
+        InvokeViewport(cut, 1000, 500);
+        // The viewport report centers the active node (n1), so that is the
+        // "before" camera; one notch in at (300, 200) anchors that content point.
+        var before = ReadCamera(cut);
+        InvokeCanvasWheel(cut, 0, -100, 0, 300, 200, false);
+        var after = ReadCamera(cut);
+
+        after.Scale.ShouldBeGreaterThan(before.Scale);
+        var contentX = (300 - before.X) / before.Scale;
+        var contentY = (200 - before.Y) / before.Scale;
+        (contentX * after.Scale + after.X).ShouldBe(300, 0.5);
+        (contentY * after.Scale + after.Y).ShouldBe(200, 0.5);
+    }
+
+    [Fact]
+    public void JsWheel_TwiceBeforeRender_StillAnchorsOnTheCursor()
+    {
+        // Issue #16: two wheel events in one frame must compound on the
+        // CURRENT camera — an anchor derived from the rendered (stale)
+        // camera would drift away from the cursor.
+        var graph = CreateGraph();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        var cut = context.Render<RunGraph>(parameters => parameters.Add(p => p.Graph, graph));
+
+        var start = ReadCamera(cut);
+        InvokeCanvasWheel(cut, 0, -100, 0, 400, 300, false);
+        InvokeCanvasWheel(cut, 0, -100, 0, 400, 300, false);
+        var after = ReadCamera(cut);
+
+        // Two notches in compound on the current camera.
+        after.Scale.ShouldBe(Math.Pow(CanvasPointerState.WheelStep, 2), 0.001);
+        // The content point under (400, 300) after the FIRST zoom stays there.
+        var midScale = start.Scale * CanvasPointerState.WheelStep;
+        var midX = 400 - (400 - start.X) / start.Scale * midScale;
+        var midY = 300 - (300 - start.Y) / start.Scale * midScale;
+        var contentX = (400 - midX) / midScale;
+        var contentY = (300 - midY) / midScale;
+        (contentX * after.Scale + after.X).ShouldBe(400, 0.5);
+        (contentY * after.Scale + after.Y).ShouldBe(300, 0.5);
+    }
+
+    [Fact]
+    public void Fit_FollowAndZoom_KeyboardPaths_MoveTheCamera()
+    {
+        // Issue #16: the keyboard shortcuts share the Fit/Follow code paths.
+        var graph = CreateWideGraph();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph)
+            .Add(p => p.ActiveNodeId, "n3")
+            .Add(p => p.RunState, "Running"));
+
+        var viewport = cut.Find(".flow-viewport");
+        viewport.KeyDown("0");
+        ReadCamera(cut).Scale.ShouldBeLessThan(1);
+
+        viewport.KeyDown("a");
+        ReadCamera(cut).X.ShouldBe(-410, 0.5);
+    }
+
+    [Fact]
     public void ActiveNode_CarriesTheAnimationClassesWhileRunIsLive()
     {
         var graph = CreateGraph();
@@ -429,6 +618,14 @@ public sealed class RunGraphInteractionTests
         cut.FindAll(".flow-live-run").Count.ShouldBe(0);
         cut.FindAll(".flow-node.is-running").Count.ShouldBe(0);
     }
+
+    /// <summary>Simulates the flowcanvas.js viewport report (ResizeObserver/rAF).</summary>
+    private static void InvokeViewport(Bunit.IRenderedComponent<RunGraph> cut, double width, double height)
+        => cut.InvokeAsync(() => cut.Instance.OnViewport(width, height));
+
+    /// <summary>Simulates a wheel event reported by flowcanvas.js.</summary>
+    private static void InvokeCanvasWheel(Bunit.IRenderedComponent<RunGraph> cut, double deltaX, double deltaY, int deltaMode, double clientX, double clientY, bool ctrlKey)
+        => cut.InvokeAsync(() => cut.Instance.OnCanvasWheel(deltaX, deltaY, deltaMode, clientX, clientY, ctrlKey));
 
     private static (double Scale, double X, double Y) ReadCamera(Bunit.IRenderedComponent<RunGraph> cut)
     {

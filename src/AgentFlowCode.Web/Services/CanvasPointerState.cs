@@ -19,8 +19,33 @@ namespace AgentFlowCode.Web.Services;
 /// </summary>
 public sealed class CanvasPointerState
 {
-    /// <summary>Wheel step per standard notch: gentler than the old 1.15.</summary>
-    public const double WheelStep = 1.1;
+    /// <summary>
+    /// Wheel step per standard notch (|deltaY| = 100): a clearly visible
+    /// zoom per notch (issue #16 — 1.1 per notch felt static; 1.15 and 1.25
+    /// are the agreed range, this sits in the middle).
+    /// </summary>
+    public const double WheelStep = 1.2;
+
+    /// <summary>deltaMode "pixel" (DOM_DELTA_PIXEL, the normal case).</summary>
+    public const int DeltaModePixels = 0;
+
+    /// <summary>
+    /// The deltaY of one standard notch for line (1) and page (2) mode —
+    /// Chrome reports trackpad/pinch wheel events in lines, Firefox in pages;
+    /// without normalization a line-mode notch (deltaY 3) would zoom almost
+    /// nothing (issue #16: "wheel zoom feels static").
+    /// </summary>
+    public const double NotchDeltaYLine = 3;
+    public const double NotchDeltaYPage = 100;
+
+    /// <summary>
+    /// Smallest |deltaY| still treated as a notch: trackpads emit fractional
+    /// deltas; below this a notch rounds to nothing and the zoom would stall.
+    /// </summary>
+    public const double MinimumNotchDeltaY = 0.5;
+
+    /// <summary>Clamp for a single event so a huge trackpad fling cannot jump the whole scale range.</summary>
+    public const double MaxNotchesPerEvent = 6;
 
     /// <summary>
     /// A gesture moving farther than this (px) is a drag, not a click — the
@@ -178,13 +203,61 @@ public sealed class CanvasPointerState
     }
 
     /// <summary>
-    /// Wheel zoom: the scroll delta drives the step (one standard notch ≈
-    /// 100 deltaY → WheelStep; scrolling up (negative deltaY) zooms in;
-    /// cursor point (viewport coordinates).
+    /// Wheel zoom: the scroll delta drives the step (one standard notch →
+    /// WheelStep; scrolling up (negative deltaY) zooms in; cursor point
+    /// (viewport coordinates). The delta mode is normalized first
+    /// (<see cref="NormalizeDeltaY"/>), so line- and page-mode wheels
+    /// (trackpads in Chrome, trackpads in Firefox) zoom like pixel wheels.
     /// </summary>
-    public FlowCamera ZoomAt(double deltaY, double anchorX, double anchorY)
+    public FlowCamera ZoomAt(double deltaY, double anchorX, double anchorY, int deltaMode = DeltaModePixels)
     {
-        var notches = deltaY / 100.0;
+        var normalized = NormalizeDeltaY(deltaY, deltaMode);
+        var notches = NotchesFromDelta(normalized);
+        return ZoomByNotches(notches, anchorX, anchorY);
+    }
+
+    /// <summary>
+    /// Converts a wheel delta to notches (|deltaY| = 100 → one notch),
+    /// rounded to the nearest <see cref="MinimumNotchDeltaY"/> and clamped
+    /// per event. Zero for deltas too small to be one.
+    /// </summary>
+    public static double NotchesFromDelta(double normalizedDeltaY)
+    {
+        var notches = normalizedDeltaY / 100.0;
+        if (notches == 0)
+        {
+            return 0;
+        }
+
+        var rounded = Math.Round(notches / MinimumNotchDeltaY) * MinimumNotchDeltaY;
+        return Math.Clamp(rounded, -MaxNotchesPerEvent, MaxNotchesPerEvent);
+    }
+
+    /// <summary>
+    /// Normalizes a wheel delta to pixel mode: one line (deltaMode 1) is
+    /// <see cref="NotchDeltaYLine"/> and one page (deltaMode 2) is
+    /// <see cref="NotchDeltaYPage"/> pixel units. Page mode is deliberately
+    /// modest: a trackpad page flick must not jump the camera by a whole
+    /// notch scale.
+    /// </summary>
+    public static double NormalizeDeltaY(double deltaY, int deltaMode)
+    {
+        if (deltaMode == 1)
+        {
+            return deltaY * NotchDeltaYLine;
+        }
+
+        if (deltaMode == 2)
+        {
+            return deltaY * NotchDeltaYPage;
+        }
+
+        return deltaY;
+    }
+
+    /// <summary>Zoom by an explicit notch count (scroll down zooms out).</summary>
+    public FlowCamera ZoomByNotches(double notches, double anchorX, double anchorY)
+    {
         if (notches == 0)
         {
             return _camera;
@@ -203,6 +276,32 @@ public sealed class CanvasPointerState
         var contentY = (anchorY - _camera.Y) / _camera.Scale;
         _camera = new FlowCamera(next, anchorX - contentX * next, anchorY - contentY * next);
         return _camera;
+    }
+
+    /// <summary>
+    /// Wheel/pinch zoom at a viewport point, computed from the CURRENT camera
+    /// (<see cref="Camera"/>) instead of a camera the caller synced earlier
+    /// (issue #16: a stale camera anchored the zoom on the wrong content
+    /// point). Returns false when the camera did not move.
+    /// </summary>
+    public bool ZoomViewportAt(double notches, double anchorX, double anchorY)
+    {
+        if (notches == 0)
+        {
+            return false;
+        }
+
+        var before = _camera;
+        // Content point under the anchor with the current camera; the new
+        // camera keeps it under the anchor.
+        var after = before.ZoomAbout(before, Math.Pow(WheelStep, -notches), (anchorX - before.X) / before.Scale, (anchorY - before.Y) / before.Scale, anchorX, anchorY);
+        if (after == before)
+        {
+            return false;
+        }
+
+        _camera = after;
+        return true;
     }
 
     /// <summary>Drops a node's offset (Reset layout).</summary>

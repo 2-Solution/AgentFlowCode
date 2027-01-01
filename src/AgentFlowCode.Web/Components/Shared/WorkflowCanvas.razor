@@ -145,11 +145,9 @@
     private const double KeyboardPan = 60;
 
     private readonly CanvasPointerState _pointer = new();
+    private readonly CanvasCameraController _cameraController = new();
     private GraphLayout.Result _layout = EmptyLayout();
-    private FlowCamera _camera = FlowCamera.Identity;
     private bool _cameraAnimating;
-    private double _viewportWidth;
-    private double _viewportHeight;
     private double _pointerLastX = -1;
     private double _pointerLastY = -1;
     private double _lastCursorX = -1;
@@ -160,6 +158,13 @@
     private IJSObjectReference? _jsModule;
     private DotNetObjectReference<WorkflowCanvas>? _jsHelper;
     private ElementReference _surface;
+
+    /// <summary>Camera session (issue #16): measurement, wheel zoom, fit.</summary>
+    private FlowCamera _camera => _cameraController.Camera;
+
+    private double ViewportWidth => _cameraController.ViewportWidth;
+
+    private double ViewportHeight => _cameraController.ViewportHeight;
 
     private static GraphLayout.Result EmptyLayout() =>
         new(new Dictionary<string, (int Left, int Top)>(), new Dictionary<string, int>(), 0, 0);
@@ -216,90 +221,107 @@
         {
             try
             {
+                // flowcanvas.js reports the viewport and claims the wheel
+                // over the surface (issue #16: the page must not zoom).
                 _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/flowcanvas.js");
                 _jsHelper = DotNetObjectReference.Create(this);
                 await _jsModule.InvokeVoidAsync("initFlowCanvas", _surface, _jsHelper);
             }
             catch (Exception ex) when (RunGraph.IsInteropUnavailable(ex))
             {
-                // No JS interop (static render, tests): keep the identity camera.
+                // No JS interop (static render, tests): the @onwheel
+                // fallback and the fallback viewport size keep the canvas usable.
             }
         }
     }
 
+    /// <summary>Viewport size reported by flowcanvas.js (ResizeObserver + rAF).</summary>
     [JSInvokable]
     public void OnViewport(double width, double height)
     {
-        if (width <= 0 || height <= 0 || (Math.Abs(width - _viewportWidth) < 0.5 && Math.Abs(height - _viewportHeight) < 0.5))
+        if (!_cameraController.UpdateViewport(width, height))
         {
             return;
         }
 
-        _viewportWidth = width;
-        _viewportHeight = height;
         if (_layout.Width > 0)
         {
-            _camera = FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height);
+            _cameraController.FitTo(_layout.Width, _layout.Height);
         }
 
         StateHasChanged();
     }
 
     /// <summary>
-    /// Fallback viewport size when no measurement arrived (no JavaScript, or
-    /// the module has not reported yet): Fit and the zoom buttons still work
-    /// instead of doing nothing (issue #13).
+    /// Wheel/pinch zoom reported by flowcanvas.js (non-passive listener, so
+    /// the page never zooms — issue #16). Anchored at the real cursor
+    /// position; the delta mode is normalized (trackpads report lines/pages).
     /// </summary>
-    private const double FallbackViewportWidth = 960;
-    private const double FallbackViewportHeight = 540;
-
-    private double ViewportWidth => _viewportWidth > 0 ? _viewportWidth : FallbackViewportWidth;
-
-    private double ViewportHeight => _viewportHeight > 0 ? _viewportHeight : FallbackViewportHeight;
-
-    private void EnsureViewport()
+    [JSInvokable]
+    public void OnCanvasWheel(double deltaX, double deltaY, int deltaMode, double clientX, double clientY, bool ctrlKey)
     {
-        if (_viewportWidth <= 0)
+        var notches = CanvasPointerState.NotchesFromDelta(CanvasPointerState.NormalizeDeltaY(deltaY, deltaMode));
+        if (notches == 0)
         {
-            _viewportWidth = FallbackViewportWidth;
-            _viewportHeight = FallbackViewportHeight;
+            return;
         }
+
+        var anchorX = Math.Clamp(clientX, 0d, ViewportWidth);
+        var anchorY = Math.Clamp(clientY, 0d, ViewportHeight);
+        if (!_pointer.ZoomViewportAt(notches, anchorX, anchorY))
+        {
+            return;
+        }
+
+        _cameraController.Camera = _pointer.Camera;
+        _cameraAnimating = false;
+        StateHasChanged();
     }
 
     private void Fit()
     {
-        if (_layout.Width > 0)
+        if (_cameraController.FitTo(_layout.Width, _layout.Height))
         {
-            EnsureViewport();
-            SetCamera(FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height), animated: true);
+            _cameraAnimating = true;
+            StateHasChanged();
         }
     }
 
     private void ZoomIn()
     {
-        EnsureViewport();
-        SetCamera(_camera.ZoomBy(CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: true);
+        _cameraController.ZoomByButton(zoomIn: true);
+        _cameraAnimating = true;
     }
 
     private void ZoomOut()
     {
-        EnsureViewport();
-        SetCamera(_camera.ZoomBy(1 / CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: true);
+        _cameraController.ZoomByButton(zoomIn: false);
+        _cameraAnimating = true;
     }
 
+    /// <summary>
+    /// Blazor's @onwheel fallback (fires when the JS module is absent —
+    /// static render, tests); the JS listener normally claims the wheel
+    /// first. Anchors at the last measured cursor position, else the
+    /// viewport center (issue #13).
+    /// </summary>
     private void OnWheel(WheelEventArgs args)
     {
-        // Issue #13: the scroll delta drives the step and the zoom anchors at
-        // the cursor, same interaction as the run canvas. The measured cursor
-        // position wins whenever it is known (Blazor reports wheel
-        // offsetX/offsetY as −1 on real wheel events); only before the first
-        // mouse move the viewport center is the anchor.
+        var notches = CanvasPointerState.NotchesFromDelta(CanvasPointerState.NormalizeDeltaY(args.DeltaY, (int)args.DeltaMode));
+        if (notches == 0)
+        {
+            return;
+        }
+
         var anchorX = _lastCursorX >= 0 ? _lastCursorX : ViewportWidth / 2;
         var anchorY = _lastCursorY >= 0 ? _lastCursorY : ViewportHeight / 2;
-        _pointer.Camera = _camera;
-        var camera = _pointer.ZoomAt(args.DeltaY, anchorX, anchorY);
+        if (!_pointer.ZoomViewportAt(notches, anchorX, anchorY))
+        {
+            return;
+        }
+
+        _cameraController.Camera = _pointer.Camera;
         _cameraAnimating = false;
-        SetCamera(camera, animated: false);
     }
 
     private void ResetLayout()
@@ -342,11 +364,11 @@
 
         // The cursor anchor for the wheel zoom (issue #13): the raw position,
         // clamped into the measured viewport when there is one.
-        _lastCursorX = _viewportWidth > 0 && _viewportHeight > 0
-            ? Math.Clamp(_pointerLastX, 0, _viewportWidth)
+        _lastCursorX = _cameraController.IsMeasured
+            ? Math.Clamp(_pointerLastX, 0, ViewportWidth)
             : _pointerLastX;
-        _lastCursorY = _viewportWidth > 0 && _viewportHeight > 0
-            ? Math.Clamp(_pointerLastY, 0, _viewportHeight)
+        _lastCursorY = _cameraController.IsMeasured
+            ? Math.Clamp(_pointerLastY, 0, ViewportHeight)
             : _pointerLastY;
 
         if (!_pointer.IsGesture)
@@ -367,21 +389,11 @@
         _pointer.Move(_pointerLastX, _pointerLastY, _camera.Scale);
         if (_pointer.DraggingNodeId is null && !_pointer.IsNodePressed)
         {
-            _camera = _camera.PanBy(dx, dy);
+            _cameraController.PanBy(dx, dy);
         }
     }
 
     private void EndDrag() => _pointer.End();
-
-    private void SetCamera(FlowCamera camera, bool animated)
-    {
-        if (animated && _camera != camera)
-        {
-            _cameraAnimating = true;
-        }
-
-        _camera = camera;
-    }
 
     private async Task NotifyChanged() => await SpecChanged.InvokeAsync();
 
@@ -477,25 +489,25 @@
             {
                 case "+":
                 case "=":
-                    EnsureViewport();
-                    SetCamera(_camera.ZoomBy(CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: false);
+                    ZoomIn();
+                    _cameraAnimating = false;
                     break;
                 case "-":
                 case "_":
-                    EnsureViewport();
-                    SetCamera(_camera.ZoomBy(1 / CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: false);
+                    ZoomOut();
+                    _cameraAnimating = false;
                     break;
                 case "ArrowLeft":
-                    _camera = _camera.PanBy(KeyboardPan, 0);
+                    _cameraController.PanBy(KeyboardPan, 0);
                     break;
                 case "ArrowRight":
-                    _camera = _camera.PanBy(-KeyboardPan, 0);
+                    _cameraController.PanBy(-KeyboardPan, 0);
                     break;
                 case "ArrowUp":
-                    _camera = _camera.PanBy(0, KeyboardPan);
+                    _cameraController.PanBy(0, KeyboardPan);
                     break;
                 case "ArrowDown":
-                    _camera = _camera.PanBy(0, -KeyboardPan);
+                    _cameraController.PanBy(0, -KeyboardPan);
                     break;
                 case "0":
                     Fit();
@@ -503,6 +515,8 @@
                 default:
                     return;
             }
+
+            StateHasChanged();
         }
     }
 

@@ -13,12 +13,17 @@ public sealed class FlowCameraTests
     [Fact]
     public void Fit_ScalesDownToContainTheCanvasAndCentersIt()
     {
+        // Content 1600x800: the height axis is the tight one.
         var camera = FlowCamera.Fit(800, 400, 1600, 800);
 
-        camera.Scale.ShouldBe(0.5);
+        // Issue #16: the fit keeps FitPaddingPx around the content, so the
+        // scale is (viewport - 2*padding) / content, not viewport / content.
+        var expected = (400d - 2 * FlowCamera.FitPaddingPx) / 800d;
+        camera.Scale.ShouldBe(expected, 0.0001);
         // Centered: the content center lands on the viewport center.
-        camera.X.ShouldBe(0);
-        camera.Y.ShouldBe(0);
+        // (X keeps the FitPadding symmetric: (800 - 1600*scale) / 2.)
+        camera.X.ShouldBe((800d - 1600d * expected) / 2, 0.0001);
+        camera.Y.ShouldBe((400d - 800d * expected) / 2, 0.0001);
     }
 
     [Fact]
@@ -50,6 +55,37 @@ public sealed class FlowCameraTests
         camera.X.ShouldBe(-100); // 800/2 - 500
         camera.Y.ShouldBe(-100); // 400/2 - 300
         camera.Scale.ShouldBe(1.0);
+    }
+
+    // ------------------------------------------------------------ issue #16
+
+    [Fact]
+    public void Fit_KeepsAPaddingAroundTheContent()
+    {
+        // Issue #16: the framed graph must not touch the viewport edge —
+        // the fit shrinks content that is wider or taller than the usable
+        // viewport (viewport - 2*FitPadding).
+        var camera = FlowCamera.Fit(1000, 500, 1200, 800);
+        camera.Scale.ShouldBeLessThan(1);
+        // Content 1200x800 at the fit scale leaves 2*FitPadding on the tight axis.
+        var tight = Math.Min(1000d - 2 * FlowCamera.FitPaddingPx, 500d - 2 * FlowCamera.FitPaddingPx);
+        (tight / 800d).ShouldBeLessThanOrEqualTo(camera.Scale + 0.0001);
+    }
+
+    [Fact]
+    public void ZoomAbout_KeepsTheContentPointUnderTheViewportPoint()
+    {
+        // The camera argument is the CURRENT camera; the content coordinates
+        // are where the anchor points into it.
+        var current = new FlowCamera(0.8, -120, -40);
+        var contentX = (300 - current.X) / current.Scale;
+        var contentY = (220 - current.Y) / current.Scale;
+
+        var zoomed = current.ZoomAbout(current, 1.25, contentX, contentY, 300, 220);
+
+        zoomed.Scale.ShouldBe(1, 0.0001);
+        (contentX * zoomed.Scale + zoomed.X).ShouldBe(300, 0.01);
+        (contentY * zoomed.Scale + zoomed.Y).ShouldBe(220, 0.01);
     }
 
     [Fact]
