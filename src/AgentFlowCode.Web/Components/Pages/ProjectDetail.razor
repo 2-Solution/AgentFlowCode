@@ -145,6 +145,56 @@ else
     </div>
 
     <div class="card">
+        <div class="section-label">Workflow assignment</div>
+        <div class="hint">A project runs its tasks with a workflow of the catalog: a global one or its own custom workflow (ADR 0020). Backlog item-type mappings (ADR 0013) stay more specific.</div>
+        <div style="display:flex; gap: var(--space-3); align-items:center; flex-wrap: wrap;">
+            <div>
+                <label class="af-label" for="project-workflow">Assigned workflow</label>
+                <select id="project-workflow" class="af-input" style="max-width: 28rem;" @bind="_assignedWorkflowId" @bind:after="SaveAssignmentAsync">
+                    <option value="">(none)</option>
+                    @foreach (var workflow in _workflows)
+                    {
+                        <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)@(workflow.ProjectId is not null ? " (custom)" : "")</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <div class="section-label" style="margin-top: var(--space-3);">Derive workflow from repository</div>
+        <div class="hint">Scans the repository for agent skills, guidelines and pipeline definitions and proposes a deterministic workflow draft (ADR 0020).</div>
+        <div style="display:flex; gap: var(--space-3); align-items:center; flex-wrap: wrap;">
+            <div>
+                <label class="af-label" for="derive-repository">Repository (localGit)</label>
+                <select id="derive-repository" class="af-input" style="max-width: 28rem;" @bind="_deriveRepositoryId">
+                    @if (_localGitRepositories.Count == 0)
+                    {
+                        <option value="">(no localGit repository)</option>
+                    }
+                    @foreach (var repository in _localGitRepositories)
+                    {
+                        <option value="@repository.Id">@repository.Name (@repository.Location)</option>
+                    }
+                </select>
+            </div>
+            <button class="btn" @onclick="PreviewWorkflowAsync" disabled="@(LocalGitRepositoryId == null)" style="margin-top: var(--space-4);">
+                Preview workflow
+            </button>
+        </div>
+        @if (_previewing)
+        {
+            <div class="hint">Deriving the draft from the repository...</div>
+        }
+        @if (_preview is not null)
+        {
+            <div style="margin-top: var(--space-3);">
+                <WorkflowPreviewDialog Preview="_preview" WorkflowName="_previewWorkflowName"
+                    WorkflowNameChanged="name => _previewWorkflowName = name"
+                    Busy="_previewBusy" Adopt="AdoptPreviewAsync" Export="ExportPreviewAsync"
+                    CancelCallback="ClosePreview" />
+            </div>
+        }
+    </div>
+
+    <div class="card">
         <div class="section-label">Product backlogs</div>
         <table class="af-table">
             <thead>
@@ -378,6 +428,15 @@ else
     private Guid _mappingWorkflowId;
     private Guid _selectedDefaultWorkflowId;
 
+    // Workflow assignment and repo-derived preview (ADR 0020).
+    private Guid _assignedWorkflowId;
+    private Guid? LocalGitRepositoryId => _deriveRepositoryId == default ? null : _deriveRepositoryId;
+    private Guid _deriveRepositoryId;
+    private bool _previewing;
+    private bool _previewBusy;
+    private WorkflowPreviewResponseDto? _preview;
+    private string _previewWorkflowName = string.Empty;
+
     private List<string> _errors = [];
 
     protected override async Task OnInitializedAsync()
@@ -399,6 +458,140 @@ else
     {
         _project = await Api.GetProjectAsync(Id);
         _notFound = _project is null;
+        if (_project is not null && _assignedWorkflowId == default)
+        {
+            _assignedWorkflowId = _project.DefaultWorkflowId ?? default;
+        }
+    }
+
+    private IReadOnlyList<ProjectRepositoryDto> _localGitRepositories =>
+        _project?.Repositories.Where(r => r.SourceType == "localGit").ToList() ?? [];
+
+    private async Task SaveAssignmentAsync()
+    {
+        _errors = [];
+        try
+        {
+            var updated = await Api.SetWorkflowAssignmentAsync(
+                Id, _assignedWorkflowId == default ? Guid.Empty : _assignedWorkflowId);
+            if (updated is not null)
+            {
+                _project = updated;
+            }
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+    }
+
+    private async Task PreviewWorkflowAsync()
+    {
+        if (LocalGitRepositoryId is not { } repositoryId)
+        {
+            return;
+        }
+
+        _errors = [];
+        _previewing = true;
+        _preview = null;
+        try
+        {
+            var preview = await Api.PreviewRepositoryWorkflowAsync(Id, repositoryId);
+            if (preview is null)
+            {
+                _errors = ["The repository was not found."];
+                return;
+            }
+
+            _preview = preview;
+            _previewWorkflowName = preview.HasDraft
+                ? preview.Draft.Title.Replace("Derived workflow: ", string.Empty) + " workflow"
+                : string.Empty;
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _previewing = false;
+        }
+    }
+
+    private void ClosePreview() => _preview = null;
+
+    private async Task AdoptPreviewAsync()
+    {
+        if (_preview?.Draft is not { } draft || !_preview.HasDraft)
+        {
+            return;
+        }
+
+        _previewBusy = true;
+        _errors = [];
+        try
+        {
+            var yaml = _preview.Yaml
+                ?? throw new InvalidOperationException("The preview has no rendered YAML.");
+            var adopted = await Api.AdoptWorkflowAsync(Id, new SaveProjectWorkflowRequest(
+                string.IsNullOrWhiteSpace(_previewWorkflowName) ? draft.Title : _previewWorkflowName.Trim(),
+                yaml));
+            if (adopted is not null)
+            {
+                _project = adopted.Project;
+                _assignedWorkflowId = adopted.WorkflowId;
+                _workflows = [.. await Api.ListWorkflowsAsync()];
+                _preview = null;
+            }
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _previewBusy = false;
+        }
+    }
+
+    private async Task ExportPreviewAsync()
+    {
+        if (_preview?.Draft is not { } draft || !_preview.HasDraft)
+        {
+            return;
+        }
+
+        var backlog = _project?.Backlogs.FirstOrDefault(b => b.SourceType == "Local")
+            ?? _project?.Backlogs.FirstOrDefault();
+        if (backlog is null)
+        {
+            _errors = ["The project has no backlog to export the task to."];
+            return;
+        }
+
+        _previewBusy = true;
+        _errors = [];
+        try
+        {
+            var yaml = _preview.Yaml
+                ?? throw new InvalidOperationException("The preview has no rendered YAML.");
+            var exported = await Api.ExportWorkflowTaskAsync(Id, backlog.Id, new ExportWorkflowTaskRequest(
+                string.IsNullOrWhiteSpace(_previewWorkflowName) ? draft.Title : _previewWorkflowName.Trim(),
+                yaml));
+            if (exported is null)
+            {
+                _errors = ["The workflow export failed; the backlog may not be a local one."];
+            }
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _previewBusy = false;
+        }
     }
 
     private void StartEditing()

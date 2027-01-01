@@ -250,6 +250,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("DefaultWorkflowId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -439,6 +442,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -462,6 +468,8 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Name");
+
+                    b.HasIndex("ProjectId");
 
                     b.ToTable("workflows", (string)null);
                 });

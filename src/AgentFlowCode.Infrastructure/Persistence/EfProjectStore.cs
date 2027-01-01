@@ -285,6 +285,21 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         return true;
     }
 
+    public async Task<bool> SetWorkflowAssignmentAsync(
+        Guid projectId, Guid? workflowId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId, cancellationToken);
+        if (tracked is null)
+        {
+            return false;
+        }
+
+        tracked.DefaultWorkflowId = workflowId;
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<Guid?> ResolveWorkflowIdAsync(
         Guid backlogItemId, CancellationToken cancellationToken = default)
     {
@@ -305,9 +320,28 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
             return mapped;
         }
 
-        return await db.Set<ProjectBacklog>()
+        // ADR 0020: the project's workflow assignment (its own custom
+        // workflow or an assigned catalog workflow) outranks the backlog
+        // default (the former "global default" of ADR 0013).
+        var backlog = await db.Set<ProjectBacklog>()
             .Where(b => b.Id == item.BacklogId)
-            .Select(b => b.DefaultWorkflowId)
+            .Select(b => new { b.ProjectId, b.DefaultWorkflowId })
             .FirstOrDefaultAsync(cancellationToken);
+        if (backlog is null)
+        {
+            return null;
+        }
+
+        var projectWorkflowId = await db.Projects
+            .Where(p => p.Id == backlog.ProjectId)
+            .Select(p => p.DefaultWorkflowId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (projectWorkflowId is { } assigned
+            && await db.Workflows.AnyAsync(w => w.Id == assigned, cancellationToken))
+        {
+            return assigned;
+        }
+
+        return backlog.DefaultWorkflowId;
     }
 }

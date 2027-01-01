@@ -9,6 +9,7 @@ using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.Orchestration;
 using AgentFlowCode.Application.Stores;
+using AgentFlowCode.Application.WorkflowDerivation;
 using AgentFlowCode.Domain;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Infrastructure;
@@ -71,6 +72,13 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IInferenceSystemRegistry, InferenceSystemRegistry>();
         services.AddSingleton<IBacklogItemStore, EfBacklogItemStore>();
         services.AddSingleton<IBacklogSourceFactory, BacklogSourceFactory>();
+
+        // Repo-derived workflow preview (ADR 0020): heuristic scanner, the
+        // optional LLM refinement pass over the configured default inference
+        // system and the allow-listed read access to repository directories.
+        services.AddSingleton<RepoWorkflowScanner>();
+        services.AddSingleton<IWorkflowRefiner, InferenceWorkflowRefiner>();
+        services.AddSingleton<IRepoFileAccess, RepoFileAccess>();
 
         // Infrastructure (EF Core: SQLite default, PostgreSQL via Database:Provider).
         var provider = this.Configuration.GetValue<string>("Database:Provider") ?? "Sqlite";

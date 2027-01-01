@@ -57,7 +57,19 @@ public interface IProjectStore
 
     Task<bool> DeleteWorkflowMappingAsync(Guid mappingId, CancellationToken cancellationToken = default);
 
-    /// <summary>The workflow a backlog item should run: type mapping first, then the backlog default.</summary>
+    /// <summary>
+    /// Sets or clears the project's workflow assignment (ADR 0020): the id
+    /// of a catalog workflow (global or project-owned custom) or null.
+    /// Returns false when the project does not exist.
+    /// </summary>
+    Task<bool> SetWorkflowAssignmentAsync(Guid projectId, Guid? workflowId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The workflow a backlog item should run (ADR 0013 + ADR 0020): the
+    /// item-type mapping first, then the project's workflow assignment
+    /// (own custom workflow or assigned catalog workflow), then the backlog
+    /// default. Null when none applies.
+    /// </summary>
     Task<Guid?> ResolveWorkflowIdAsync(Guid backlogItemId, CancellationToken cancellationToken = default);
 }
 

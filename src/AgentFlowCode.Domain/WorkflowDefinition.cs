@@ -17,6 +17,14 @@ public sealed class WorkflowDefinition
     /// <summary>Free-form version label of the definition (e.g. "1.0").</summary>
     public string Version { get; set; } = "1.0";
 
+    /// <summary>
+    /// Project this workflow belongs to (ADR 0020). Null for a global
+    /// catalog workflow; set for a project-scoped custom workflow (e.g. one
+    /// adopted from a repository-derived draft). Soft reference, no foreign
+    /// key — deleting a project leaves its custom workflows in the catalog.
+    /// </summary>
+    public Guid? ProjectId { get; set; }
+
     /// <summary>The raw declarative YAML definition.</summary>
     public string Yaml { get; set; } = string.Empty;
 

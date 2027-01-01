@@ -13,6 +13,7 @@ public sealed record WorkflowSummaryDto(
     string Version,
     string? WorkflowId,
     string? Title,
+    Guid? ProjectId,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
@@ -24,6 +25,7 @@ public sealed record WorkflowDetailDto(
     string Yaml,
     string? WorkflowId,
     string? Title,
+    Guid? ProjectId,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     GraphDto Graph);
@@ -75,6 +77,7 @@ public sealed record ProjectDetailDto(
     Guid Id,
     string Name,
     string Description,
+    Guid? DefaultWorkflowId,
     DateTimeOffset CreatedAt,
     IReadOnlyList<ProjectRepositoryDto> Repositories,
     IReadOnlyList<ProjectBacklogDto> Backlogs);
@@ -154,6 +157,41 @@ public sealed record WorkflowResolutionDto(
 public sealed record BacklogItemsResponse(bool Connected, string State, IReadOnlyList<BacklogItemDto> Items);
 
 // ---------------------------------------------------------------------------
+// Project workflow assignment and repo-derived workflow preview (ADR 0020)
+// ---------------------------------------------------------------------------
+
+/// <summary>One line of the derivation report: which file fed which proposed action.</summary>
+public sealed record WorkflowDerivationReportEntryDto(
+    string File,
+    string Signal,
+    string Strength,
+    string? ProposedActionId,
+    string? ProposedTitle,
+    string? Note);
+
+/// <summary>Repository-derived workflow preview: the draft spec, its graph and the report.</summary>
+public sealed record WorkflowPreviewResponseDto(
+    bool HasDraft,
+    WorkflowSpec Draft,
+    string? Yaml,
+    GraphDto? Graph,
+    IReadOnlyList<WorkflowDerivationReportEntryDto> Report,
+    bool RefinedByLlm,
+    string? RefinementNote);
+
+/// <summary>Adopt a workflow YAML as the project's own custom workflow (ADR 0020).</summary>
+public sealed record SaveProjectWorkflowRequest(string Name, string Yaml);
+
+/// <summary>Result of adopting a custom workflow: the catalog entry and the updated project.</summary>
+public sealed record AdoptWorkflowResponse(Guid WorkflowId, ProjectDetailDto Project);
+
+/// <summary>Sets or clears the project's workflow assignment (Guid.Empty clears).</summary>
+public sealed record SaveWorkflowAssignmentRequest(Guid WorkflowId);
+
+/// <summary>Export a workflow as a backlog task that asks for maintaining it in the repository.</summary>
+public sealed record ExportWorkflowTaskRequest(string Name, string Yaml);
+
+// ---------------------------------------------------------------------------
 // Mapping
 // ---------------------------------------------------------------------------
 
@@ -167,6 +205,7 @@ public static class CatalogMapper
         workflow.Version,
         workflow.WorkflowId,
         workflow.Title,
+        workflow.ProjectId,
         workflow.CreatedAt,
         workflow.UpdatedAt);
 
@@ -211,6 +250,7 @@ public static class CatalogMapper
         project.Id,
         project.Name,
         project.Description,
+        project.DefaultWorkflowId,
         project.CreatedAt,
         project.Repositories.Select(ToDto).ToList(),
         project.Backlogs.Select(ToDto).ToList());
@@ -224,6 +264,7 @@ public static class CatalogMapper
         workflow.Yaml,
         workflow.WorkflowId,
         workflow.Title,
+        workflow.ProjectId,
         workflow.CreatedAt,
         workflow.UpdatedAt,
         graph is null

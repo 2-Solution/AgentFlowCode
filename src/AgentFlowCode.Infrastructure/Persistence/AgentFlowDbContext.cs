@@ -43,6 +43,10 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(d => d.Yaml).IsRequired();
             entity.Property(d => d.WorkflowId).HasMaxLength(200);
             entity.Property(d => d.Title).HasMaxLength(200);
+            // Project-scoped custom workflow (ADR 0020): soft reference to
+            // the owning project, no foreign key (see the ADR).
+            entity.Property(d => d.ProjectId);
+            entity.HasIndex(d => d.ProjectId);
             entity.HasIndex(d => d.Name);
         });
 
@@ -68,6 +72,10 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.HasKey(p => p.Id);
             entity.Property(p => p.Name).HasMaxLength(200).IsRequired();
             entity.Property(p => p.Description).HasMaxLength(2000);
+            // Project workflow assignment (ADR 0020): soft reference to a
+            // catalog workflow, no foreign key (a workflow can be deleted
+            // without blocking, the assignment then resolves to nothing).
+            entity.Property(p => p.DefaultWorkflowId);
             entity.HasMany(p => p.Repositories)
                 .WithOne()
                 .HasForeignKey(r => r.ProjectId)

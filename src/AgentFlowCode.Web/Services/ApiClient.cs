@@ -293,6 +293,66 @@ public sealed class ApiClient(HttpClient http)
         return await response.Content.ReadFromJsonAsync<WorkflowResolutionDto>(cancellationToken);
     }
 
+    public async Task<WorkflowPreviewResponseDto?> PreviewRepositoryWorkflowAsync(
+        Guid projectId, Guid repositoryId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsync(
+            $"api/projects/{projectId}/repositories/{repositoryId}/workflow-preview", content: null, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<WorkflowPreviewResponseDto>(cancellationToken);
+    }
+
+    public async Task<AdoptWorkflowResponse?> AdoptWorkflowAsync(
+        Guid projectId, SaveProjectWorkflowRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync($"api/projects/{projectId}/workflow", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<AdoptWorkflowResponse>(cancellationToken);
+    }
+
+    public async Task<ProjectDetailDto?> SetWorkflowAssignmentAsync(
+        Guid projectId, Guid workflowId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync(
+            $"api/projects/{projectId}/workflow-assignment", new SaveWorkflowAssignmentRequest(workflowId), cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken);
+    }
+
+    public async Task<BacklogItemDto?> ExportWorkflowTaskAsync(
+        Guid projectId, Guid backlogId, ExportWorkflowTaskRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync(
+            $"api/projects/{projectId}/backlogs/{backlogId}/workflow-export", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound
+            || response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<BacklogItemDto>(cancellationToken);
+    }
+
     public async Task<TaskCreatedResponse> CreateTaskAsync(CreateTaskRequest request, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync("api/tasks", request, cancellationToken);

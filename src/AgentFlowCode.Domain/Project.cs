@@ -13,6 +13,15 @@ public sealed class Project
 
     public string Description { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Workflow the project assigns to tasks (ADR 0020): the id of a
+    /// catalog workflow — either a global one or a workflow this project
+    /// owns itself (a custom workflow, <see cref="WorkflowDefinition.ProjectId"/>).
+    /// Soft reference (no foreign key): a workflow can be deleted without
+    /// blocking, the assignment then simply resolves to nothing.
+    /// </summary>
+    public Guid? DefaultWorkflowId { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public List<ProjectRepository> Repositories { get; set; } = [];

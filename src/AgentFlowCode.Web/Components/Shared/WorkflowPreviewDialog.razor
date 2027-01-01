@@ -1,0 +1,96 @@
+@* Preview of a repository-derived workflow draft (ADR 0020): the draft is
+   rendered with the server-side SVG graph, the derivation report lists the
+   repository files that fed each proposed action. The preview is NOT
+   persisted; "Adopt as project workflow" saves it as the project's custom
+   workflow, "Export as backlog task" creates a backlog task that asks for
+   maintaining the workflow in the repository (no repo writes). *@
+@using AgentFlowCode.Api.Contracts
+<div class="card">
+    <div class="section-label">Derived workflow preview</div>
+    @if (!Preview.HasDraft)
+    {
+        <div class="validation-ok">
+            No recognizable material in this repository: no agent skills, guidelines or
+            parseable pipeline definitions were found. Nothing was proposed.
+        </div>
+    }
+    else
+    {
+        @if (Preview.RefinementNote is not null)
+        {
+            <div class="hint">@Preview.RefinementNote</div>
+        }
+        @if (Preview.Graph is { } graph)
+        {
+            <RunGraph Graph="graph" />
+        }
+    }
+
+    <div class="section-label" style="margin-top: var(--space-3);">Derivation report</div>
+    <table class="af-table">
+        <thead>
+        <tr>
+            <th>Repository file</th>
+            <th>Signal</th>
+            <th>Strength</th>
+            <th>Proposed action</th>
+            <th>Note</th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (var entry in Preview.Report)
+        {
+            <tr>
+                <td class="mono">@entry.File</td>
+                <td>@entry.Signal</td>
+                <td>@entry.Strength</td>
+                <td>@(entry.ProposedTitle ?? "-")</td>
+                <td>@(entry.Note ?? "-")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+
+    <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3); flex-wrap: wrap;">
+        <div>
+            <label class="af-label" for="preview-workflow-name">Workflow name</label>
+            <input id="preview-workflow-name" class="af-input" value="@WorkflowName"
+                @oninput="OnNameInput" />
+        </div>
+        <button class="btn btn-primary" @onclick="AdoptAsync" disabled="@(Busy || !Preview.HasDraft)">
+            @(Busy ? "Working..." : "Adopt as project workflow")
+        </button>
+        <button class="btn" @onclick="ExportAsync" disabled="@(Busy || !Preview.HasDraft)">
+            Export as backlog task
+        </button>
+        <button class="btn" @onclick="() => CancelCallback.InvokeAsync()" disabled="Busy">Close</button>
+    </div>
+</div>
+
+@code {
+    /// <summary>The derived preview (draft spec, graph, report).</summary>
+    [Parameter, EditorRequired] public WorkflowPreviewResponseDto Preview { get; set; } = null!;
+
+    /// <summary>Name to adopt/export the draft under (repo name by default, editable).</summary>
+    [Parameter] public string WorkflowName { get; set; } = string.Empty;
+
+    /// <summary>True while an adopt/export call is running.</summary>
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public EventCallback<string> WorkflowNameChanged { get; set; }
+
+    /// <summary>Adopts the draft as the project's custom workflow.</summary>
+    [Parameter] public EventCallback Adopt { get; set; }
+
+    /// <summary>Exports the draft as a backlog task in the project's backlog.</summary>
+    [Parameter] public EventCallback Export { get; set; }
+
+    [Parameter] public EventCallback CancelCallback { get; set; }
+
+    private Task OnNameInput(ChangeEventArgs args) =>
+        this.WorkflowNameChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty);
+
+    private Task AdoptAsync() => this.Adopt.InvokeAsync();
+
+    private Task ExportAsync() => this.Export.InvokeAsync();
+}

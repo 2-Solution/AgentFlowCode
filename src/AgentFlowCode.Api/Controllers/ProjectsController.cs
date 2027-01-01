@@ -3,6 +3,8 @@ namespace AgentFlowCode.Api.Controllers;
 using System.Text.RegularExpressions;
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Application.Backlogs;
+using AgentFlowCode.Application.WorkflowDerivation;
+using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Domain;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +13,9 @@ using Microsoft.AspNetCore.Mvc;
 /// Project endpoints: CRUD for projects with their repositories and backlogs
 /// incl. the source wiring (Jira, GitHub, GitLab, Azure DevOps, local Git) and the
 /// backlog-repository links (ADR 0011). Credentials are stored by env
-/// reference only (ADR 0012).
+/// reference only (ADR 0012). Also carries the project workflow assignment,
+/// the repo-derived workflow preview and the workflow export as backlog task
+/// (ADR 0020).
 /// </summary>
 [ApiController]
 [Route("api/projects")]
@@ -20,6 +24,10 @@ public sealed partial class ProjectsController(
     IProjectStore store,
     IWorkflowStore workflowStore,
     IBacklogSourceFactory backlogSources,
+    IRepoFileAccess repoFiles,
+    RepoWorkflowScanner workflowScanner,
+    IWorkflowRefiner workflowRefiner,
+    WorkflowLoader workflowLoader,
     ILogger<ProjectsController> logger) : ControllerBase
 {
     // ---------------------------------------------------------------- project
@@ -514,6 +522,214 @@ public sealed partial class ProjectsController(
         }
 
         return this.Ok(new WorkflowResolutionDto(catalogId, workflow.Name, workflow.Title, null));
+    }
+
+    // ------------------------------------------- workflow assignment/derivation
+
+    /// <summary>
+    /// Sets the project's workflow assignment (ADR 0020): a catalog workflow
+    /// (global or project-owned custom). Guid.Empty clears the assignment.
+    /// </summary>
+    [HttpPut("{id:guid}/workflow-assignment")]
+    [ProducesResponseType(typeof(ProjectDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetWorkflowAssignment(
+        Guid id, [FromBody] SaveWorkflowAssignmentRequest request, CancellationToken cancellationToken)
+    {
+        if (await store.GetAsync(id, cancellationToken) is null)
+        {
+            return this.NotFound();
+        }
+
+        if (request.WorkflowId != Guid.Empty
+            && await workflowStore.GetAsync(request.WorkflowId, cancellationToken) is null)
+        {
+            return this.BadRequest(new ValidationProblemDto(
+                [$"Workflow '{request.WorkflowId}' does not exist in the catalog."]));
+        }
+
+        await store.SetWorkflowAssignmentAsync(
+            id, request.WorkflowId == Guid.Empty ? null : request.WorkflowId, cancellationToken);
+        var updated = await store.GetAsync(id, cancellationToken);
+        return this.Ok(CatalogMapper.ToDto(updated!));
+    }
+
+    /// <summary>
+    /// Adopts a workflow YAML as the project's own custom workflow and
+    /// assigns it (ADR 0020): the definition enters the catalog scoped to
+    /// the project and becomes the project's workflow assignment.
+    /// </summary>
+    [HttpPost("{id:guid}/workflow")]
+    [ProducesResponseType(typeof(AdoptWorkflowResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AdoptWorkflow(
+        Guid id, [FromBody] SaveProjectWorkflowRequest request, CancellationToken cancellationToken)
+    {
+        if (await store.GetAsync(id, cancellationToken) is null)
+        {
+            return this.NotFound();
+        }
+
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            errors.Add("Name is required.");
+        }
+
+        (WorkflowDefinitionModel? model, WorkflowGraph? graph) = (null, null);
+        if (string.IsNullOrWhiteSpace(request.Yaml))
+        {
+            errors.Add("Yaml is required.");
+        }
+        else
+        {
+            try
+            {
+                (model, graph) = workflowLoader.Validate(request.Yaml);
+            }
+            catch (WorkflowParseException ex)
+            {
+                errors.AddRange(ex.Errors);
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return this.BadRequest(new ValidationProblemDto(errors));
+        }
+
+        var workflow = new Domain.WorkflowDefinition
+        {
+            Name = request.Name.Trim(),
+            Description = "Project custom workflow (ADR 0020).",
+            Yaml = request.Yaml,
+            ProjectId = id,
+            WorkflowId = model!.Id,
+            Title = model.Title,
+        };
+        await workflowStore.AddAsync(workflow, cancellationToken);
+        await store.SetWorkflowAssignmentAsync(id, workflow.Id, cancellationToken);
+        logger.LogInformation("Adopted workflow {WorkflowCatalogId} ({WorkflowId}) for project {ProjectId}",
+            workflow.Id, model.Id, id);
+
+        var updated = await store.GetAsync(id, cancellationToken);
+        return this.CreatedAtAction(
+            nameof(this.Get), new { id }, new AdoptWorkflowResponse(workflow.Id, CatalogMapper.ToDto(updated!)));
+    }
+
+    /// <summary>
+    /// Derives a workflow preview from a repository of the project (ADR 0020):
+    /// a deterministic heuristic scan of the repository directory below the
+    /// configured root (ADR 0015), optionally refined by the configured
+    /// inference system. The preview is not persisted.
+    /// </summary>
+    [HttpPost("{id:guid}/repositories/{repositoryId:guid}/workflow-preview")]
+    [ProducesResponseType(typeof(WorkflowPreviewResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> PreviewRepositoryWorkflow(
+        Guid id, Guid repositoryId, CancellationToken cancellationToken)
+    {
+        if (await store.GetAsync(id, cancellationToken) is null)
+        {
+            return this.NotFound();
+        }
+
+        var repository = await store.GetRepositoryAsync(id, repositoryId, cancellationToken);
+        if (repository is null)
+        {
+            return this.NotFound();
+        }
+
+        if (repository.SourceType != RepositorySourceType.LocalGit)
+        {
+            return this.BadRequest(new ValidationProblemDto(
+                ["The workflow preview can only be derived from localGit repositories."]));
+        }
+
+        var derivation = workflowScanner.Derive(repository.Location);
+        var refinement = await workflowRefiner.RefineAsync(derivation.Draft, derivation.Report, cancellationToken);
+        var spec = refinement?.Spec ?? derivation.Draft;
+
+        string? yaml = null;
+        GraphDto? graph = null;
+        if (spec.Nodes.Count > 0)
+        {
+            yaml = WorkflowYamlWriter.Write(spec);
+            var parsed = workflowLoader.Validate(yaml);
+            graph = RunMapper.ToGraphDto(parsed.Graph);
+        }
+
+        return this.Ok(new WorkflowPreviewResponseDto(
+            spec.Nodes.Count > 0,
+            spec,
+            yaml,
+            graph,
+            derivation.Report.Select(entry => new WorkflowDerivationReportEntryDto(
+                entry.File, entry.Signal, entry.Strength, entry.ProposedActionId, entry.ProposedTitle, entry.Note))
+                .ToList(),
+            refinement is not null,
+            refinement?.Note));
+    }
+
+    /// <summary>
+    /// Exports a workflow as a backlog task (ADR 0020): the task asks for
+    /// maintaining the deterministic workflow as agent guidelines in the
+    /// repository. No repository or filesystem write happens here — the
+    /// backlog wiring (ADR 0013) processes the task in a run.
+    /// </summary>
+    [HttpPost("{id:guid}/backlogs/{backlogId:guid}/workflow-export")]
+    [ProducesResponseType(typeof(BacklogItemDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ExportWorkflowTask(
+        Guid id, Guid backlogId, [FromBody] ExportWorkflowTaskRequest request, CancellationToken cancellationToken)
+    {
+        var backlog = await store.GetBacklogAsync(id, backlogId, cancellationToken);
+        if (backlog is null)
+        {
+            return this.NotFound();
+        }
+
+        if (backlog.SourceType != BacklogSourceType.Local)
+        {
+            return this.Conflict(new ValidationProblemDto(
+                ["The workflow export can only be added to local backlogs; remote sources are not connected yet."]));
+        }
+
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            errors.Add("Name is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Yaml))
+        {
+            errors.Add("Yaml is required.");
+        }
+
+        if (errors.Count > 0)
+        {
+            return this.BadRequest(new ValidationProblemDto(errors));
+        }
+
+        var item = new BacklogItem
+        {
+            BacklogId = backlogId,
+            ItemTypeName = "Task",
+            Title = $"Maintain deterministic workflow guidelines: {request.Name.Trim()}",
+            Description = "The deterministic workflow was derived and adopted in AgentFlowCode; "
+                + "maintain it as agent guidelines in the repository (ADR 0020).\n\n"
+                + "```yaml\n" + request.Yaml.Trim() + "\n```",
+        };
+        await store.AddBacklogItemAsync(item, cancellationToken);
+        logger.LogInformation("Exported workflow as backlog item {BacklogItemId} in backlog {BacklogId}",
+            item.Id, backlogId);
+
+        return this.CreatedAtAction(nameof(this.ListBacklogItems), new { id, backlogId }, CatalogMapper.ToDto(item));
     }
 
     // ------------------------------------------------------------------ helpers
