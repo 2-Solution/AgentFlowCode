@@ -118,7 +118,9 @@
         try
         {
             _name = (await Api.GetMeAsync()).DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            _projects = await Api.ListProjectsAsync();
+            // The one somebody worked on last comes first.
+            var last = (await Api.ListTasksAsync()).Where(t => t.ProjectId is not null).GroupBy(t => t.ProjectId!.Value).ToDictionary(g => g.Key, g => g.Max(t => t.CreatedAt));
+            _projects = [.. (await Api.ListProjectsAsync()).OrderByDescending(p => last.GetValueOrDefault(p.Id))];
         }
         catch (HttpRequestException)
         {

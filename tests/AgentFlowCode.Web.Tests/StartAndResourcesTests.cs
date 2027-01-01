@@ -87,6 +87,23 @@ public sealed class StartAndResourcesTests : IDisposable
         this.backend.Sent.ShouldContain(s => s.StartsWith("DELETE", StringComparison.Ordinal));
     }
 
+    /// <summary>A choice of one is none; of several, the project worked on last is the likely one.</summary>
+    [Fact]
+    public void Start_AsksForTheProject_OnlyWhenThereAreSeveral()
+    {
+        const string Blog = "00000000-0000-0000-0000-000000000033";
+        this.context.Render<Start>().FindAll(".talk-compose select").ShouldBeEmpty();
+
+        this.backend.Answers["GET api/projects"] = $$"""
+            [{"id":"{{Project}}","name":"Shop","description":"","repositoryCount":1,"backlogCount":1,"createdAt":"2027-01-01T10:00:00Z"},
+             {"id":"{{Blog}}","name":"Blog","description":"","repositoryCount":1,"backlogCount":1,"createdAt":"2027-01-01T10:00:00Z"}]
+            """;
+        this.backend.Answers["GET api/tasks"] = $$"""[{"id":"{{TaskId}}","title":"x","description":"","createdAt":"2027-01-01T11:00:00Z","projectId":"{{Blog}}"}]""";
+        var cut = this.context.Render<Start>();
+        cut.Find(".talk-compose label").TextContent.ShouldStartWith("Project:");
+        cut.Find(".talk-compose select").GetAttribute("value").ShouldBe(Blog);
+    }
+
     [Fact]
     public void Resources_ShowWhatIsSetUp_AndTheDeviceInFrontOfThePerson()
     {
