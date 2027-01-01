@@ -203,7 +203,7 @@ public sealed class OrchestrationServiceTests
         // The run stays parked; the question can still be answered.
         run.State.ShouldBe(RunState.WaitingForUser);
         await this.service.AnswerQuestionAsync(run.Id, question.Id, "Nothing open.");
-        await WaitForAsync(() => run.Questions.Count == 2);
+        await WaitForAsync(() => run.State == RunState.Completed);
     }
 
     [Fact]

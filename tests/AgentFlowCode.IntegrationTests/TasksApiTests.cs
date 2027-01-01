@@ -98,7 +98,7 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
         var waiting = await this.WaitForAsync(client, created, run => run.State == "WaitingForUser");
         var question = waiting.Questions.Single(q => q.Answer is null);
         // The agent proposed the options itself (ADR 0029); typing stays possible.
-        question.Choices.Count.ShouldBe(3);
+        question.Choices.Length.ShouldBe(3);
 
         var response = await client.PostAsJsonAsync(
             $"/api/tasks/{created.Task.Id}/runs/{created.RunId}/questions/{question.Id}/answer",
