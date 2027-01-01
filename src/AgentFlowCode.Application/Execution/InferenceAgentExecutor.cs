@@ -126,7 +126,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         }
     }
 
-    private string SystemPrompt(bool mayAsk) => RoleInstructions.For(this.role, !this.proposesChoices && this.dossier?.HasPlan == true, this.instructions)
+    private string SystemPrompt(bool mayAsk) => RoleInstructions.For(this.role, !this.proposesChoices && this.dossier?.HasPlan == true, this.instructions, this.dossier?.SplitsWork == true)
         + "\n\nYou have no tools: you cannot read files or run commands, so never say you did."
         + "\n\n" + Handoff.Instruction
         + (this.proposesChoices && mayAsk ? "\n\n" + AgentQuestionProposal.Instruction : string.Empty)

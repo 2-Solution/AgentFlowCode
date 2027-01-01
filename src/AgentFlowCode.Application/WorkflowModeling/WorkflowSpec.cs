@@ -131,6 +131,9 @@ public sealed record WorkflowNodeSpec
     /// <summary>What the agent may use; null for the default of its role (ADR 0035).</summary>
     public IReadOnlyList<string>? Tools { get; set; }
 
+    /// <summary>How many implementers work at the same time, one per work package (ADR 0048).</summary>
+    public int Parallel { get; set; } = 1;
+
     /// <summary>Set for a step of the system (ADR 0035).</summary>
     public SystemSpec? System { get; set; }
 

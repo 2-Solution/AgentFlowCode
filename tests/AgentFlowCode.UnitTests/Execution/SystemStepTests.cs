@@ -4,6 +4,7 @@ using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.WorkflowModeling;
 using Microsoft.Agents.AI.Workflows;
+using NSubstitute;
 using Shouldly;
 using Xunit;
 
@@ -77,6 +78,9 @@ public sealed class SystemStepTests
     [InlineData("run: checks, commands: [make test]", "run: checks", "need at least one")]
     [InlineData("onFailure: code", "onFailure: nowhere", "another step")]
     [InlineData("run: openPullRequest", "run: launch", "must be one of")]
+    [InlineData("run: openPullRequest", "run: notify", "needs a 'channel'")]
+    [InlineData("run: openPullRequest", "run: openPullRequest, channel: team", "needs a 'channel'")]
+    [InlineData("id: open, run: openPullRequest", "id: open, run: awaitReview", "needs an earlier step")]
     [InlineData("id: open, run: openPullRequest", "id: open, run: awaitChecks", "needs an earlier step")]
     [InlineData("run: openPullRequest", "run: deploy", "names the stage")]
     [InlineData("run: openPullRequest", "run: loadTest, stage: s, load: { users: 9999 }", "at most 200 users")]
@@ -156,10 +160,101 @@ public sealed class SystemStepTests
         Should.Throw<WorkflowParseException>(() => new WorkflowYamlParser().Parse(Flow.Replace(from, to, StringComparison.Ordinal)))
             .Message.ShouldContain(expected);
 
-    private async Task<string?> RunAsync(string yaml, List<Domain.RunStep>? steps = null)
+    private static readonly string Reviewed = Flow.Replace("  - { kind: System, id: merge,", "  - { kind: System, id: review, run: awaitReview, onFailure: code, maxLoops: 2 }\n  - { kind: System, id: merge,", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task Review_SendsEachCommentBackOnce_AndMergesAfterTheApproval()
+    {
+        // Issue #39: the same comment is still there when the new commit is up.
+        var old = new ReviewComment("1", "mia", "a.py:3", "Rename this");
+        this.fake.Reviews.Enqueue(new ReviewReport(ReviewState.Waiting, [], []));
+        this.fake.Reviews.Enqueue(new ReviewReport(ReviewState.ChangesRequested, ["mia"], [old]));
+        this.fake.Reviews.Enqueue(new ReviewReport(ReviewState.ChangesRequested, ["mia"], [old]));
+        this.fake.Reviews.Enqueue(new ReviewReport(ReviewState.Approved, ["mia"], []));
+
+        (await this.RunAsync(Reviewed)).ShouldBeNull();
+
+        this.fake.Log.ShouldBe(["agent", "checks c1", "open", "agent", "checks c2", "open", "merge c2"]);
+        this.fake.LastPrompt.ShouldContain("mia, a.py:3");
+        this.fake.LastPrompt.ShouldContain("Rename this");
+    }
+
+    [Fact]
+    public async Task Review_MergedByAPerson_IsNotMergedAgain()
+    {
+        this.fake.Reviews.Enqueue(new ReviewReport(ReviewState.Merged, [], []));
+
+        (await this.RunAsync(Reviewed)).ShouldBeNull();
+
+        this.fake.Log.ShouldNotContain(l => l.StartsWith("merge"));
+    }
+
+    [Fact]
+    public async Task Review_ClosedPullRequest_EndsTheRun()
+    {
+        this.fake.Reviews.Enqueue(new ReviewReport(ReviewState.Closed, [], []));
+
+        (await this.RunAsync(Reviewed)).ShouldNotBeNull().ShouldContain("closed without a merge");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("the channel answered 500")]
+    public async Task Notify_TellsPeople_AndNeverEndsTheRun(string? problem)
+    {
+        var notifier = NSubstitute.Substitute.For<INotifier>();
+        notifier.SendAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(problem);
+        var flow = Flow.Replace("  - { kind: System, id: merge,", "  - { kind: System, id: tell, run: notify, channel: team, message: Please look }\n  - { kind: System, id: merge,", StringComparison.Ordinal);
+
+        (await this.RunAsync(flow, notifier: notifier)).ShouldBeNull();
+
+        await notifier.Received(1).SendAsync("team", "Title", "Please look\n\nhttps://host/1", Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        this.fake.Log.ShouldContain("merge c1");
+    }
+
+    [Fact]
+    public async Task Packages_AreDoneByOneImplementerEach_AndACollisionIsDoneAgain()
+    {
+        const string flow = """
+            kind: Workflow
+            id: w
+            trigger: { kind: OnTaskCreated }
+            actions:
+              - { kind: InvokeAgent, id: split, agent: { name: o, role: orchestrator, harness: claude } }
+              - { kind: InvokeAgent, id: code, agent: { name: a, role: implementer, harness: claude, parallel: 2 } }
+            """;
+        this.fake.Answer = """
+            Plan
+            ```work-packages
+            {"packages":[{"title":"A","task":"a"},{"title":"B","task":"b"},{"title":"C","task":"c","dependsOn":["A"]}]}
+            ```
+            """;
+        this.fake.Collides = "B";
+
+        (await this.RunAsync(flow)).ShouldBeNull();
+
+        this.fake.Log.Count(l => l == "agent").ShouldBe(5); // The orchestrator, A, B, B again, C.
+        this.fake.Log.Where(l => l != "agent").ShouldBe(["package 1", "package 2", "take A", "take B", "remove 1", "remove 2"]);
+        this.fake.Prompts.ShouldContain(p => p.Contains("B: b") && p.Contains("collided"));
+        this.fake.MostAtOnce.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Editor_KeepsTheNewFields()
+    {
+        var yaml = Reviewed.Replace("harness: claude", "harness: claude, parallel: 3", StringComparison.Ordinal)
+            + "\n  - { kind: System, id: tell, run: notify, channel: team, message: Look }";
+        var again = new WorkflowYamlParser().Parse(WorkflowYamlWriter.Write(WorkflowYamlWriter.ToSpec(new WorkflowYamlParser().Parse(yaml))));
+
+        again.Actions[0].Agent!.Parallel.ShouldBe(3);
+        again.Actions[^1].System!.Channel.ShouldBe("team");
+        again.Actions[^1].System!.Message.ShouldBe("Look");
+    }
+
+    private async Task<string?> RunAsync(string yaml, List<Domain.RunStep>? steps = null, INotifier? notifier = null)
     {
         var factory = new MafWorkflowFactory(
-            new NoInference(), null, this.fake, this.fake, new SystemStepOptions(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(5)));
+            new NoInference(), null, this.fake, this.fake, new SystemStepOptions(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(5)) { ReviewInterval = TimeSpan.Zero, ReviewTimeout = TimeSpan.FromSeconds(5) }, notifier: notifier);
         var dossier = new RunDossier("Title", "Text") { Repository = new RunRepository(Guid.NewGuid(), "/r", "main"),
             Item = new RunItem("Bug", ["urgent"]),
             Journal = steps is null ? null : new RunJournal(Guid.NewGuid(), [.. steps], step =>
@@ -204,16 +299,63 @@ public sealed class SystemStepTests
         public Task<RunWorktree> OpenWorktreeAsync(RunRepository repository, CancellationToken cancellationToken) =>
             Task.FromResult(new RunWorktree("/w", "agentflow/x", "c0", "main"));
 
-        public Task<string> RunAsync(CodingStep step, CancellationToken cancellationToken)
+        public Queue<ReviewReport> Reviews { get; } = [];
+
+        public string Answer { get; set; } = "done";
+
+        public string? Collides { get; set; }
+
+        public List<string> Prompts { get; } = [];
+
+        public int MostAtOnce { get; private set; }
+
+        private int atOnce;
+
+        public Task<ReviewReport> ReviewAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
+            Task.FromResult(this.Reviews.Dequeue());
+
+        public Task<RunWorktree> OpenPackageAsync(RunWorktree run, int number, CancellationToken cancellationToken)
         {
-            this.Log.Add("agent");
+            this.Log.Add($"package {number}");
+            return Task.FromResult(run with { Path = $"/w-p{number}" });
+        }
+
+        public Task<bool> TakeOverAsync(RunWorktree run, RunWorktree package, string title, CancellationToken cancellationToken)
+        {
+            this.Log.Add($"take {title}");
+            return Task.FromResult(title != this.Collides);
+        }
+
+        public Task RemovePackageAsync(RunWorktree run, RunWorktree package, CancellationToken cancellationToken)
+        {
+            this.Log.Add($"remove {package.Path[^1]}");
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<AgentSignIn>> SignInsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<AgentSignIn>>([]);
+
+        public async Task<string> RunAsync(CodingStep step, CancellationToken cancellationToken)
+        {
+            lock (this.Log)
+            {
+                this.Log.Add("agent");
+                this.Prompts.Add(step.Prompt);
+                this.MostAtOnce = Math.Max(this.MostAtOnce, ++this.atOnce);
+            }
+
+            await Task.Delay(50, cancellationToken);
+            lock (this.Log)
+            {
+                this.atOnce--;
+            }
+
             if (this.FailAgent)
             {
                 throw new InvalidOperationException("no answer");
             }
 
             this.LastPrompt = step.Prompt;
-            return Task.FromResult("done");
+            return this.Answer;
         }
 
         public Task<string> CheckpointAsync(RunWorktree worktree, string message, CancellationToken cancellationToken)

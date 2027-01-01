@@ -209,7 +209,7 @@ else
     </div>;
 
     private static SystemSpec WithOperation(SystemSpec system, string operation) =>
-        WithStage(system with { Operation = operation, State = operation == SystemOperation.UpdateTicket ? system.State : null, Limit = operation == SystemOperation.StartWaves ? system.Limit ?? SystemSpec.DefaultLimit : null, Load = operation == SystemOperation.LoadTest ? system.Load ?? LoadSpec.Default : null },
+        WithStage(system with { Operation = operation, Channel = operation == SystemOperation.Notify ? system.Channel ?? "team" : null, Message = operation == SystemOperation.Notify ? system.Message ?? "This run needs you." : null, OnFailure = operation == SystemOperation.Notify ? null : system.OnFailure, State = operation == SystemOperation.UpdateTicket ? system.State : null, Limit = operation == SystemOperation.StartWaves ? system.Limit ?? SystemSpec.DefaultLimit : null, Load = operation == SystemOperation.LoadTest ? system.Load ?? LoadSpec.Default : null },
             SystemOperation.NeedsStage(operation) ? system.Stage ?? "staging" : null);
 
     /// <summary>Tests without a stage start the application themselves.</summary>
@@ -252,12 +252,14 @@ else
                     <option value="@SystemOperation.Checks">Run checks in the worktree</option>
                     <option value="@SystemOperation.OpenPullRequest">Open a pull request</option>
                     <option value="@SystemOperation.AwaitChecks">Wait for the checks of the code host</option>
+                    <option value="@SystemOperation.AwaitReview">Wait for a review by a person</option>
                     <option value="@SystemOperation.MergePullRequest">Merge the pull request</option>
                     <option value="@SystemOperation.EndToEndTests">Run end-to-end tests</option>
                     <option value="@SystemOperation.LoadTest">Run a load test</option>
                     <option value="@SystemOperation.Deploy">Deploy to a stage</option>
                     <option value="@SystemOperation.VerifyStage">Verify a stage</option>
                     <option value="@SystemOperation.Rollback">Roll back a stage</option>
+                    <option value="@SystemOperation.Notify">Notify people</option>
                     <option value="@SystemOperation.UpdateTicket">Update the ticket</option>
                     <option value="@SystemOperation.ApplyPlan">Write the plan into the backlog</option>
                     <option value="@SystemOperation.StartWaves">Work off the waves</option>
@@ -273,6 +275,27 @@ else
                     <input id="system-start" class="af-input mono" value="@system.Start" @onchange="e => node.System = system with { Start = Text(e) }" />
                     <label class="af-label" for="system-address">Address it answers at</label>
                     <input id="system-address" class="af-input mono" value="@system.Address" @onchange="e => node.System = system with { Address = Text(e) }" />
+                }
+                @if (system.Operation == SystemOperation.Notify)
+                {
+                    <label class="af-label" for="system-channel">Channel (set up on the server)</label>
+                    <input id="system-channel" class="af-input" list="system-channels" value="@system.Channel" @onchange="e => node.System = system with { Channel = Text(e) }" />
+                    <datalist id="system-channels">
+                        @foreach (var channel in _channels)
+                        {
+                            <option value="@channel"></option>
+                        }
+                    </datalist>
+                    @if (!_channels.Contains(system.Channel ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+                    {
+                        <p class="hint">The server has no channel with this name. The run goes on without the message.</p>
+                    }
+                    <label class="af-label" for="system-message">Message</label>
+                    <textarea id="system-message" class="af-input" rows="3" maxlength="@SystemSpec.MaxMessage" value="@system.Message" @onchange="e => node.System = system with { Message = Text(e) }"></textarea>
+                }
+                @if (system.Operation == SystemOperation.AwaitReview)
+                {
+                    <p class="hint">Only reviews of people with write access count. What they ask for goes to the step under "On failure".</p>
                 }
                 @if (system.Operation == SystemOperation.UpdateTicket)
                 {
@@ -303,9 +326,12 @@ else
                     <textarea id="system-commands" class="af-input mono" rows="4" value="@string.Join('\n', system.Commands)"
                         @onchange="e => node.System = system with { Commands = Lines(e.Value) }"></textarea>
                 }
+                @if (system.Operation != SystemOperation.Notify)
+                {
                 @StepChoice(node, "system-failure", "On failure go to", system.OnFailure, "(the run fails)", to => node.System = system with { OnFailure = to }, earlier: true)
                 <label class="af-label" for="system-loops">Rounds at most</label>
                 <input id="system-loops" class="af-input" type="number" min="1" value="@system.MaxLoops" @onchange="e => node.System = system with { MaxLoops = int.TryParse((string?)e.Value, out var n) && n > 0 ? n : 3 }" />
+                }
             </div>
             }
             else if (node.Branches is null && !node.IsDecision)
@@ -326,6 +352,11 @@ else
                     placeholder="(workflow or registry default)" />
                 <label class="af-label" for="node-instructions">Duties of the agent (empty: those of its role)</label>
                 <textarea id="node-instructions" class="af-input" rows="5" value="@node.Instructions" @onchange="e => node.Instructions = Text(e)"></textarea>
+                @if (string.Equals(node.Role, StepCatalog.Implementer, StringComparison.OrdinalIgnoreCase))
+                {
+                    @Number("node-parallel", "Implementers at the same time", node.Parallel, n => node.Parallel = Math.Clamp(n, 1, AgentFlowCode.Application.Execution.WorkPackages.MaxParallel))
+                    <p class="hint">More than one: the orchestrator splits the work, each implementer does one package in its own copy.</p>
+                }
                 <div class="af-label">Tools of the agent</div>
                 @foreach (var tool in new[] { AgentTool.Write, AgentTool.Shell })
                 {
@@ -544,6 +575,15 @@ else
         _cardLayout = _workflow.Layout;
         try
         {
+            _channels = await Api.ListNotificationChannelsAsync();
+        }
+        catch (HttpRequestException)
+        {
+            // Only a help for typing.
+        }
+
+        try
+        {
             _spec = await Api.GetWorkflowSpecAsync(Id);
             _savedSpec = SpecText();
             SyncSelectedNode();
@@ -556,6 +596,7 @@ else
     }
 
     private IReadOnlyDictionary<string, double[]>? _cardLayout;
+    private IReadOnlyList<string> _channels = [];
 
     /// <summary>Moved cards are saved at once; they are no part of the definition (ADR 0032).</summary>
     private async Task SaveLayoutAsync(IReadOnlyDictionary<string, double[]> layout)

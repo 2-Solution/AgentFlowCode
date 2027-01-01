@@ -22,6 +22,7 @@ using AgentFlowCode.Application.WorkflowDerivation;
 using AgentFlowCode.Domain;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Infrastructure;
+using AgentFlowCode.Infrastructure.Notifications;
 using AgentFlowCode.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +83,10 @@ public sealed class Startup(IConfiguration configuration)
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }); // A test stage must not lead to production.
         services.AddHttpClient(PullRequests.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.Configure<NotificationOptions>(this.Configuration.GetSection(NotificationOptions.SectionName));
+        services.AddHttpClient(Notifier.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers(); // The address is a secret.
+        services.AddSingleton<INotifier, Notifier>();
         services.AddSingleton<IMafWorkflowFactory, MafWorkflowFactory>();
         services.AddSingleton<WorkflowLoader>();
         services.AddSingleton<OrchestrationService>();

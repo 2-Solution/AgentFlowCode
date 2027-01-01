@@ -20,7 +20,11 @@ internal static class RoleInstructions
     /// <param name="role">Role of the workflow step.</param>
     /// <param name="isPlanApproved">An architect after the approval verifies instead of planning.</param>
     /// <param name="own">What the workflow says instead.</param>
-    public static string For(string role, bool isPlanApproved, string? own = null) => role.ToLowerInvariant() switch
+    /// <param name="splits">An orchestrator may split the work among several implementers.</param>
+    public static string For(string role, bool isPlanApproved, string? own = null, bool splits = false) =>
+        splits && role.Equals(StepCatalog.Orchestrator, StringComparison.OrdinalIgnoreCase) ? $"{For(role, isPlanApproved, own)}\n\n{WorkPackages.Instruction}" : Duties(role, isPlanApproved, own);
+
+    private static string Duties(string role, bool isPlanApproved, string? own) => role.ToLowerInvariant() switch
     {
         StepCatalog.Triage => $"""
             {(string.IsNullOrWhiteSpace(own) ? Triage : own.Trim())}

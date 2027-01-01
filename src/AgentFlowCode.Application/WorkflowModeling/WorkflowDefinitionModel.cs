@@ -4,7 +4,7 @@ namespace AgentFlowCode.Application.WorkflowModeling;
 /// Parsed agent declaration of a workflow action.
 /// </summary>
 public sealed record AgentSpec(string Name, string Role, string Harness, string? InferenceSystem = null,
-    IReadOnlyList<string>? Tools = null, string? Instructions = null);
+    IReadOnlyList<string>? Tools = null, string? Instructions = null, int Parallel = 1);
 
 /// <summary>
 /// Parsed question declaration attached to a workflow action.

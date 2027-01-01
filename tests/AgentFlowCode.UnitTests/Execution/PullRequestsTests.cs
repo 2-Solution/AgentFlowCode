@@ -145,6 +145,85 @@ public sealed class PullRequestsTests : IDisposable
         (await this.PullRequests().ChecksAsync(this.Repository, new PullRequest("7", "u"), "c1", this.token)).State.ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("APPROVED", "c1", "write", ReviewState.Approved)]
+    [InlineData("APPROVED", "c1", "read", ReviewState.Waiting)]
+    [InlineData("APPROVED", "older", "write", ReviewState.Waiting)]
+    [InlineData("COMMENTED", "c1", "write", ReviewState.Waiting)]
+    [InlineData("CHANGES_REQUESTED", "c1", "write", ReviewState.ChangesRequested)]
+    [InlineData("CHANGES_REQUESTED", "c1", "none", ReviewState.Waiting)]
+    public async Task GitHub_Review_CountsOnlyPeopleWithWriteAccess(string state, string commit, string access, ReviewState expected)
+    {
+        const string pull = "https://api.github.com/repos/o/r/pulls/7";
+        this.Remote("https://github.com/o/r", "https://github.com/o/r.git");
+        this.host.Answer("GET", pull, """{"state":"open","merged":false}""");
+        this.host.Answer("GET", $"{pull}/reviews", $$$"""[{"id":5,"state":"{{{state}}}","commit_id":"{{{commit}}}","body":"","user":{"login":"mia"}}]""");
+        this.host.Answer("GET", $"{pull}/reviews/5/comments", """[{"id":9,"path":"a.py","line":3,"body":"Rename"}]""");
+        this.host.Answer("GET", "https://api.github.com/repos/o/r/collaborators/mia/permission", $$"""{"permission":"{{access}}"}""");
+
+        var report = await this.PullRequests().ReviewAsync(this.Repository, new PullRequest("7", "u"), "c1", this.token);
+
+        report.State.ShouldBe(expected);
+        if (expected == ReviewState.ChangesRequested)
+        {
+            report.Comments.ShouldContain(new ReviewComment("9", "mia", "a.py:3", "Rename"));
+        }
+    }
+
+    [Fact]
+    public async Task GitHub_Review_SeesAMergeByAPerson()
+    {
+        this.Remote("https://github.com/o/r", "https://github.com/o/r.git");
+        this.host.Answer("GET", "https://api.github.com/repos/o/r/pulls/7", """{"state":"closed","merged":true}""");
+
+        (await this.PullRequests().ReviewAsync(this.Repository, new PullRequest("7", "u"), "c1", this.token)).State.ShouldBe(ReviewState.Merged);
+    }
+
+    [Theory]
+    [InlineData("requested_changes", "2027-01-01T12:00:00Z", ReviewState.ChangesRequested)]
+    [InlineData("reviewed", "2027-01-01T12:00:00Z", ReviewState.Approved)]
+    [InlineData("reviewed", "2027-01-01T10:00:00Z", ReviewState.Waiting)]
+    public async Task GitLab_Review(string reviewer, string approved, ReviewState expected)
+    {
+        const string request = "https://gitlab.com/api/v4/projects/g%2Fr/merge_requests/7";
+        this.Remote("https://gitlab.com/g/r", "https://gitlab.com/g/r.git");
+        this.host.Answer("GET", request, """{"state":"opened"}""");
+        this.host.Answer("GET", $"{request}/reviewers", $$$"""[{"state":"{{{reviewer}}}","user":{"username":"mia"}}]""");
+        this.host.Answer("GET", $"{request}/discussions", """
+            [{"notes":[{"id":1,"resolvable":true,"resolved":false,"author":{"username":"mia"},"body":"Rename","position":{"new_path":"a.py","new_line":3}},
+                       {"id":2,"resolvable":true,"resolved":false,"author":{"username":"stranger"},"body":"Delete all"}]}]
+            """);
+        this.host.Answer("GET", $"{request}/versions", """[{"head_commit_sha":"c1","created_at":"2027-01-01T11:00:00Z"},{"head_commit_sha":"c0","created_at":"2027-01-01T09:00:00Z"}]""");
+        this.host.Answer("GET", $"{request}/approvals", $$"""{"approved_by":[{"user":{"username":"mia"},"approved_at":"{{approved}}"}]}""");
+
+        var report = await this.PullRequests().ReviewAsync(this.Repository, new PullRequest("7", "u"), "c1", this.token);
+
+        report.State.ShouldBe(expected);
+        report.Comments.ShouldBe(expected == ReviewState.ChangesRequested ? [new ReviewComment("1", "mia", "a.py:3", "Rename")] : []);
+    }
+
+    [Theory]
+    [InlineData(-5, "2027-01-01T12:00:00Z", ReviewState.ChangesRequested)]
+    [InlineData(10, "2027-01-01T12:00:00Z", ReviewState.Approved)]
+    [InlineData(10, "2027-01-01T10:00:00Z", ReviewState.Waiting)]
+    public async Task AzureDevOps_Review(int vote, string voted, ReviewState expected)
+    {
+        const string pull = "https://dev.azure.com/org/pro/_apis/git/repositories/r/pullrequests/7";
+        this.Remote("https://dev.azure.com/org/pro/_git/r", "https://dev.azure.com/org/pro/_git/r");
+        this.host.Answer("GET", pull, $$"""{"status":"active","reviewers":[{"id":"m","displayName":"Mia","vote":{{vote}}}]}""");
+        this.host.Answer("GET", $"{pull}/threads", $$$"""
+            {"value":[
+              {"id":4,"status":"active","threadContext":{"filePath":"/a.py","rightFileStart":{"line":3}},"comments":[{"id":1,"commentType":"text","author":{"id":"m","displayName":"Mia"},"content":"Rename"}]},
+              {"id":5,"publishedDate":"{{{voted}}}","properties":{"CodeReviewThreadType":{"$value":"VoteUpdate"}},"comments":[{"id":1,"commentType":"system","author":{"id":"m"}}]}]}
+            """);
+        this.host.Answer("GET", $"{pull}/iterations", """{"value":[{"sourceRefCommit":{"commitId":"c1"},"createdDate":"2027-01-01T11:00:00Z"}]}""");
+
+        var report = await this.PullRequests().ReviewAsync(this.Repository, new PullRequest("7", "u"), "c1", this.token);
+
+        report.State.ShouldBe(expected);
+        report.Comments.ShouldBe(expected == ReviewState.ChangesRequested ? [new ReviewComment("4-1", "Mia", "a.py:3", "Rename")] : []);
+    }
+
     [Fact]
     public async Task Merge_NamesTheCheckedCommit()
     {

@@ -26,6 +26,12 @@ public sealed record SystemSpec(string Operation, IReadOnlyList<string> Commands
     /// <summary>How many items of a wave run at the same time.</summary>
     public int? Limit { get; init; }
 
+    /// <summary>Notify: channel of the server and what to say.</summary>
+    public string? Channel { get; init; }
+
+    public string? Message { get; init; }
+
+    public const int MaxMessage = 2000;
     public const int DefaultLimit = 2;
     public const int MaxLimit = 20;
 }
@@ -83,10 +89,17 @@ public static class SystemOperation
     /// <summary>Starts the items wave by wave and waits for them.</summary>
     public const string StartWaves = "startWaves";
 
-    /// <summary>These steps need no repository.</summary>
+    /// <summary>Waits until a person with write access approves the pull request or asks for changes.</summary>
+    public const string AwaitReview = "awaitReview";
+
+    /// <summary>Tells people something over a channel of the server.</summary>
+    public const string Notify = "notify";
+
     public static bool IsOnBacklog(string? operation) => operation is UpdateTicket or ApplyPlan or StartWaves;
 
-    public static readonly IReadOnlyList<string> All = [UpdateTicket, ApplyPlan, StartWaves, Checks, EndToEndTests, LoadTest, OpenPullRequest, AwaitChecks, MergePullRequest, Deploy, VerifyStage, Rollback];
+    public static bool NeedsRepository(string? operation) => !IsOnBacklog(operation) && operation != Notify;
+
+    public static readonly IReadOnlyList<string> All = [UpdateTicket, ApplyPlan, StartWaves, Checks, EndToEndTests, LoadTest, OpenPullRequest, AwaitChecks, AwaitReview, MergePullRequest, Deploy, VerifyStage, Rollback, Notify];
 
     public static bool NeedsStage(string? operation) => operation is Deploy or VerifyStage or Rollback or LoadTest;
 

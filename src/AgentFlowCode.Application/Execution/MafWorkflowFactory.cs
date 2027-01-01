@@ -35,10 +35,15 @@ public interface IMafWorkflowFactory
 /// registry default, in that order.
 /// </summary>
 public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null, ICodingAgents? codingAgents = null,
-    IPullRequests? pullRequests = null, SystemStepOptions? systemSteps = null, Stages.StageTools? stages = null) : IMafWorkflowFactory
+    IPullRequests? pullRequests = null, SystemStepOptions? systemSteps = null, Stages.StageTools? stages = null, INotifier? notifier = null) : IMafWorkflowFactory
 {
     public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null)
     {
+        if (dossier is not null)
+        {
+            dossier.SplitsWork = EnumerateActions(model).Any(a => a.Agent is { Parallel: > 1 });
+        }
+
         var executors = new Dictionary<string, Executor>(StringComparer.OrdinalIgnoreCase);
         var reviewers = ReviewersOf(model);
         foreach (var action in model.Actions.Where(a => a.IsParallel))
@@ -273,10 +278,10 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
 
         if (action.System is { } system)
         {
-            if (SystemOperation.IsOnBacklog(system.Operation))
+            if (!SystemOperation.NeedsRepository(system.Operation))
             {
                 return new SystemStepExecutor(
-                    action.Id, system, action.Flow, dossier ?? new RunDossier(model.Title, string.Empty), codingAgents!, pullRequests!, stages, systemSteps ?? SystemStepOptions.Default);
+                    action.Id, system, action.Flow, dossier ?? new RunDossier(model.Title, string.Empty), codingAgents!, pullRequests!, stages, systemSteps ?? SystemStepOptions.Default, notifier);
             }
 
             return codingAgents is null || pullRequests is null || dossier is null
@@ -318,7 +323,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
             }
 
             return new CodingAgentExecutor(
-                action.Id, agent.Role, agent.Harness, tools, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents, agent.Instructions);
+                action.Id, agent.Role, agent.Harness, tools, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents, agent.Instructions, agent.Parallel);
         }
 
         var inferenceSystem = ResolveSystem(action, model, inference);

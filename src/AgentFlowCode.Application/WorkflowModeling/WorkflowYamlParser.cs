@@ -43,6 +43,8 @@ public static class WorkflowYaml
         [YamlMember(Alias = "run")] public string? Run { get; set; }
         [YamlMember(Alias = "stage")] public string? Stage { get; set; }
         [YamlMember(Alias = "state")] public string? State { get; set; }
+        [YamlMember(Alias = "channel")] public string? Channel { get; set; }
+        [YamlMember(Alias = "message")] public string? Message { get; set; }
         [YamlMember(Alias = "limit")] public int? Limit { get; set; }
         [YamlMember(Alias = "start")] public string? Start { get; set; }
         [YamlMember(Alias = "address")] public string? Address { get; set; }
@@ -94,6 +96,7 @@ public static class WorkflowYaml
 
         /// <summary>What the agent may use: read, write, shell (ADR 0035).</summary>
         [YamlMember(Alias = "tools")] public List<string>? Tools { get; set; }
+        [YamlMember(Alias = "parallel")] public int? Parallel { get; set; }
     }
 
     public sealed class QuestionDto
@@ -203,7 +206,7 @@ public sealed class WorkflowYamlParser
         {
             // A plan and its waves need a backlog, every other system step a ticket with a worktree.
             var needsBacklog = step.System!.Operation is SystemOperation.ApplyPlan or SystemOperation.StartWaves;
-            if (triggerKind is not null && needsBacklog != (triggerKind == WorkflowSpec.OnBacklog))
+            if (triggerKind is not null && step.System.Operation != SystemOperation.Notify && needsBacklog != (triggerKind == WorkflowSpec.OnBacklog))
             {
                 errors.Add($"system step '{step.Id}': run: {step.System.Operation} belongs to a workflow that works on {(needsBacklog ? "a backlog (trigger.kind: OnBacklog)" : "a ticket")}.");
             }
@@ -213,7 +216,7 @@ public sealed class WorkflowYamlParser
         foreach (var step in modelActions)
         {
             opened |= step.System?.Operation == SystemOperation.OpenPullRequest;
-            if (!opened && step.System?.Operation is SystemOperation.AwaitChecks or SystemOperation.MergePullRequest)
+            if (!opened && step.System?.Operation is SystemOperation.AwaitChecks or SystemOperation.AwaitReview or SystemOperation.MergePullRequest)
             {
                 errors.Add($"system step '{step.Id}' needs an earlier step with run: {SystemOperation.OpenPullRequest}.");
             }
@@ -401,7 +404,7 @@ public sealed class WorkflowYamlParser
             "InvokeAgent",
             actionId,
             action.Title ?? actionId,
-            new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference, ParseTools(label, action.Agent?.Tools, errors), OptionalText(action.Agent?.Instructions, $"action '{label}'.agent.instructions", errors)),
+            new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference, ParseTools(label, action.Agent?.Tools, errors), OptionalText(action.Agent?.Instructions, $"action '{label}'.agent.instructions", errors), Math.Clamp(action.Agent?.Parallel ?? 1, 1, Execution.WorkPackages.MaxParallel)),
             question);
     }
 
@@ -549,6 +552,12 @@ public sealed class WorkflowYamlParser
             errors.Add($"system step '{label}': 'limit' belongs to run: startWaves and is between 1 and {SystemSpec.MaxLimit}.");
         }
 
+        var hasMessage = !string.IsNullOrWhiteSpace(action.Message) && !string.IsNullOrWhiteSpace(action.Channel);
+        if (operation == SystemOperation.Notify ? !hasMessage || action.Message!.Length > SystemSpec.MaxMessage : action.Message is not null || action.Channel is not null)
+        {
+            errors.Add($"system step '{label}': run: notify needs a 'channel' and a 'message' of at most {SystemSpec.MaxMessage} characters; other steps have neither.");
+        }
+
         if (action.MaxLoops is < 1)
         {
             errors.Add($"system step '{label}'.maxLoops must be at least 1.");
@@ -562,6 +571,7 @@ public sealed class WorkflowYamlParser
                 {
                     Stage = action.Stage?.Trim(), Start = action.Start?.Trim(), Address = action.Address?.Trim(),
                     Load = operation == SystemOperation.LoadTest ? load ?? LoadSpec.Default : null,
+                    Channel = action.Channel?.Trim(), Message = action.Message?.Trim(),
                     State = state, Limit = operation == SystemOperation.StartWaves ? action.Limit ?? SystemSpec.DefaultLimit : null,
                 },
             };

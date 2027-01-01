@@ -40,6 +40,9 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
         RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
         await (await this.HostAsync(repository, cancellationToken)).ChecksAsync(pullRequest, commit, cancellationToken);
 
+    public async Task<ReviewReport> ReviewAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
+        await (await this.HostAsync(repository, cancellationToken)).ReviewAsync(pullRequest, commit, cancellationToken);
+
     public async Task MergeAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
         await (await this.HostAsync(repository, cancellationToken)).MergeAsync(pullRequest, commit, cancellationToken);
 
@@ -123,6 +126,8 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
 
         public abstract Task<CheckReport> ChecksAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken);
 
+        public abstract Task<ReviewReport> ReviewAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken);
+
         public abstract Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken);
 
         public abstract Task<PipelineRun> StartAsync(string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken);
@@ -168,6 +173,32 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
                 : checks.Count == 0 ? new CheckReport(CheckState.None, string.Empty)
                 : new CheckReport(checks.Any(c => c.State == CheckState.Pending) ? CheckState.Pending : CheckState.Passed, string.Empty);
         }
+
+        /// <summary>One word against it counts more than any approval.</summary>
+        protected static ReviewReport Review(IReadOnlyList<string> against, IReadOnlyList<ReviewComment> comments, IReadOnlyList<string> approved) =>
+            against.Count > 0 ? new ReviewReport(ReviewState.ChangesRequested, against, comments)
+            : new ReviewReport(approved.Count > 0 ? ReviewState.Approved : ReviewState.Waiting, approved, []);
+
+        protected static ReviewReport Over(bool merged) => new(merged ? ReviewState.Merged : ReviewState.Closed, [], []);
+
+        protected async Task<List<JsonNode>> PagesAsync(string url, CancellationToken cancellationToken)
+        {
+            var all = new List<JsonNode>();
+            for (var page = 1; ; page++)
+            {
+                var found = (await this.SendAsync(HttpMethod.Get, $"{url}?per_page=100&page={page}", null, cancellationToken)).AsArray();
+                all.AddRange(found.Select(n => n!));
+                if (found.Count < 100)
+                {
+                    return all;
+                }
+            }
+        }
+
+        protected static string? Place(string file, string line) => file.Length == 0 ? null : line.Length == 0 ? file.TrimStart('/') : $"{file.TrimStart('/')}:{line}";
+
+        protected static DateTimeOffset? Time(JsonNode? node) =>
+            DateTimeOffset.TryParse(Text(node), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var time) ? time : null;
 
         protected static string Text(JsonNode? node) => node?.ToString() ?? string.Empty;
     }
@@ -217,6 +248,47 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
             }
 
             return Summarize(checks);
+        }
+
+        public override async Task<ReviewReport> ReviewAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        {
+            var pull = $"{this.api}/pulls/{pullRequest.Id}";
+            var state = await this.SendAsync(HttpMethod.Get, pull, null, cancellationToken);
+            if (Text(state["state"]) == "closed")
+            {
+                return Over(Text(state["merged"]) == "true");
+            }
+
+            // The last word of each person about exactly this commit.
+            var last = (await this.PagesAsync($"{pull}/reviews", cancellationToken))
+                .Where(r => Text(r["commit_id"]) == commit && Text(r["state"]) is "APPROVED" or "CHANGES_REQUESTED" or "DISMISSED" && Text(r["user"]?["login"]).Length > 0)
+                .GroupBy(r => Text(r["user"]!["login"])).Select(g => g.Last()).ToList();
+            List<string> against = [], approved = [];
+            var comments = new List<ReviewComment>();
+            foreach (var review in last.Where(r => Text(r["state"]) != "DISMISSED"))
+            {
+                // Anyone can review in a public repository.
+                var person = Text(review["user"]!["login"]);
+                var access = await this.SendAsync(HttpMethod.Get, $"{this.api}/collaborators/{Uri.EscapeDataString(person)}/permission", null, cancellationToken);
+                if (Text(access["permission"]) is not ("admin" or "write"))
+                {
+                    continue;
+                }
+
+                if (Text(review["state"]) == "APPROVED")
+                {
+                    approved.Add(person);
+                    continue;
+                }
+
+                against.Add(person);
+                var body = Text(review["body"]);
+                comments.Add(new ReviewComment($"r{Text(review["id"])}", person, null, body.Length > 0 ? body : "asked for changes."));
+                comments.AddRange((await this.PagesAsync($"{pull}/reviews/{Text(review["id"])}/comments", cancellationToken))
+                    .Select(c => new ReviewComment(Text(c["id"]), person, Place(Text(c["path"]), Text(c["line"] ?? c["original_line"])), Text(c["body"]))));
+            }
+
+            return Review(against, comments, approved);
         }
 
         public override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
@@ -282,6 +354,35 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
                 "failed" or "canceled" => CheckState.Failed,
                 _ => CheckState.Pending,
             })]);
+        }
+
+        public override async Task<ReviewReport> ReviewAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        {
+            var request = $"{this.api}/merge_requests/{pullRequest.Id}";
+            var state = await this.SendAsync(HttpMethod.Get, request, null, cancellationToken);
+            if (Text(state["state"]) is "merged" or "closed")
+            {
+                return Over(Text(state["state"]) == "merged");
+            }
+
+            var against = (await this.PagesAsync($"{request}/reviewers", cancellationToken)).Where(r => Text(r["state"]) == "requested_changes")
+                .Select(r => Text(r["user"]?["username"])).ToList();
+            if (against.Count > 0)
+            {
+                var comments = (await this.PagesAsync($"{request}/discussions", cancellationToken)).SelectMany(d => d["notes"]!.AsArray())
+                    .Where(n => Text(n!["resolvable"]) == "true" && Text(n["resolved"]) != "true" && against.Contains(Text(n["author"]?["username"])))
+                    .Select(n => new ReviewComment(Text(n!["id"]), Text(n["author"]!["username"]), Place(Text(n["position"]?["new_path"]), Text(n["position"]?["new_line"])), Text(n["body"]))).ToList();
+                comments.AddRange(against.Where(p => comments.All(c => c.Author != p)).Select(p => new ReviewComment($"by-{p}", p, null, "asked for changes.")));
+                return Review(against, comments, []);
+            }
+
+            // An approval stays at a new commit unless the project resets it, so
+            // only one given after this commit arrived counts.
+            var versions = (await this.PagesAsync($"{request}/versions", cancellationToken)).ToList();
+            var since = versions.Where(v => Text(v["head_commit_sha"]) == commit).Select(v => Time(v["created_at"])).Max();
+            var approvals = await this.SendAsync(HttpMethod.Get, $"{request}/approvals", null, cancellationToken);
+            return Review([], [], [.. (approvals["approved_by"] as JsonArray ?? [])
+                .Where(a => since is not null && (Time(a!["approved_at"]) is { } at ? at >= since : versions.Count == 1)).Select(a => Text(a!["user"]?["username"]))]);
         }
 
         public override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
@@ -363,6 +464,38 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
                     "rejected" or "broken" => CheckState.Failed,
                     _ => CheckState.Pending,
                 }))]);
+        }
+
+        public override async Task<ReviewReport> ReviewAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        {
+            var pull = await this.PullAsync(pullRequest, cancellationToken);
+            if (Text(pull["status"]) is "completed" or "abandoned")
+            {
+                return Over(Text(pull["status"]) == "completed");
+            }
+
+            var path = $"{this.repository}/pullrequests/{pullRequest.Id}";
+            var threads = (await this.SendAsync(HttpMethod.Get, $"{path}/threads?{Version}", null, cancellationToken))["value"]!.AsArray();
+            var people = (pull["reviewers"] as JsonArray ?? []).Where(r => Text(r!["isContainer"]) != "true").Select(r => (Id: Text(r!["id"]), Name: Text(r["displayName"]), Vote: (int?)r["vote"] ?? 0)).ToList();
+            var against = people.Where(p => p.Vote < 0).ToList();
+            if (against.Count > 0)
+            {
+                var comments = threads.Where(t => Text(t!["status"]) is "active" or "pending").SelectMany(t => t!["comments"]!.AsArray()
+                    .Where(c => Text(c!["commentType"]) == "text" && against.Any(p => p.Id == Text(c["author"]?["id"])))
+                    .Select(c => new ReviewComment(
+                        $"{Text(t["id"])}-{Text(c!["id"])}", Text(c["author"]!["displayName"]), Place(Text(t["threadContext"]?["filePath"]), Text(t["threadContext"]?["rightFileStart"]?["line"])), Text(c["content"])))).ToList();
+                comments.AddRange(against.Where(p => comments.All(c => c.Author != p.Name)).Select(p => new ReviewComment($"by-{p.Id}", p.Name, null, "asked for changes.")));
+                return Review([.. against.Select(p => p.Name)], comments, []);
+            }
+
+            // A vote stays at a new commit unless a policy resets it, so only one
+            // given after this commit arrived counts. Votes are threads, too.
+            var iterations = (await this.SendAsync(HttpMethod.Get, $"{path}/iterations?{Version}", null, cancellationToken))["value"]!.AsArray();
+            var since = iterations.Where(i => Text(i!["sourceRefCommit"]?["commitId"]) == commit).Select(i => Time(i!["createdDate"])).Max();
+            bool VotedSince(string person) => since is not null && threads.Any(t =>
+                Text(t!["properties"]?["CodeReviewThreadType"]?["$value"]) == "VoteUpdate" && Time(t["publishedDate"]) >= since
+                && t["comments"]!.AsArray().Any(c => Text(c!["author"]?["id"]) == person));
+            return Review([], [], [.. people.Where(p => p.Vote > 0 && VotedSince(p.Id)).Select(p => p.Name)]);
         }
 
         public override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)

@@ -17,6 +17,9 @@ public interface IAgentProcesses
 {
     string? WhyUnavailable(string? harness);
 
+    /// <summary>How each agent is signed in; one that is not is missing.</summary>
+    Task<Dictionary<string, string>> SignInsAsync(CancellationToken cancellationToken);
+
     Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken);
 }
 
@@ -44,6 +47,26 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         : !File.Exists(entry.Command) ? $"the program '{entry.Command}' does not exist."
         : !options.UseBubblewrap && entry.UserId is null ? $"CodingAgents:Harnesses:{harness}:UserId is not set."
         : null;
+
+    public async Task<Dictionary<string, string>> SignInsAsync(CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (File.Exists(options.LoginProgram))
+        {
+            var (_, output, _) = await ProcessRunner.RunAsync(options.LoginProgram, ["status"], "/", null, BasicEnvironment, cancellationToken);
+            foreach (var line in output.Split('\n').Where(l => l.EndsWith(": signed in", StringComparison.Ordinal)))
+            {
+                found[line[..line.IndexOf(':')]] = "subscription";
+            }
+        }
+
+        foreach (var (name, harness) in options.Harnesses.Where(h => h.Value.KeyVariables.Any(v => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(v)))))
+        {
+            found[name] = "API key"; // The programs prefer it, too.
+        }
+
+        return found;
+    }
 
     public async Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken)
     {

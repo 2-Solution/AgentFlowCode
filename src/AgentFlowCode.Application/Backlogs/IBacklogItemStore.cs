@@ -22,7 +22,11 @@ public interface IBacklogItemStore
 
     Task AddAsync(BacklogItem item, CancellationToken cancellationToken = default);
 
-    Task UpdateAsync(BacklogItem item, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Saves the item and the record of its changes together: who sees the new
+    /// state (a run that waits for it) also finds who set it.
+    /// </summary>
+    Task UpdateAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default);
 
     Task<bool> DeleteAsync(Guid itemId, CancellationToken cancellationToken = default);
 }

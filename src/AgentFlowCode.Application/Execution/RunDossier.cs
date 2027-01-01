@@ -44,6 +44,12 @@ public sealed class RunDossier(string title, string description)
 
     public bool IsMerged { get; set; }
 
+    /// <summary>True when a step of the workflow works with several implementers.</summary>
+    public bool SplitsWork { get; set; }
+
+    /// <summary>How the orchestrator split the work.</summary>
+    public IReadOnlyList<WorkPackage> Packages { get; set; } = [];
+
     /// <summary>The project with the stages, if the task has one.</summary>
     public Guid? ProjectId { get; init; }
 

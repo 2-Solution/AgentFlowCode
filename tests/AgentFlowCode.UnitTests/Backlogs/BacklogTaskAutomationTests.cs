@@ -227,7 +227,7 @@ public sealed class BacklogTaskAutomationTests
             return Task.CompletedTask;
         }
 
-        public Task UpdateAsync(BacklogItem item, CancellationToken cancellationToken = default)
+        public Task UpdateAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default)
         {
             var index = this.Items.FindIndex(i => i.Id == item.Id);
             this.Items[index] = item;

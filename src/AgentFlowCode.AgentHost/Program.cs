@@ -53,6 +53,8 @@ var processes = new LocalAgentProcesses(options);
 
 app.MapGet("/status", (string? harness) => processes.WhyUnavailable(string.IsNullOrEmpty(harness) ? null : harness) ?? string.Empty);
 
+app.MapGet("/sign-ins", (CancellationToken cancellationToken) => processes.SignInsAsync(cancellationToken));
+
 app.MapPost("/run", async (AgentRequest request, CancellationToken cancellationToken) =>
 {
     // One directory right below the root, whatever the caller sends.

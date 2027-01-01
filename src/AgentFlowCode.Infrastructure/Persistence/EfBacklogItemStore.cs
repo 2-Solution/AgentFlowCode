@@ -40,7 +40,7 @@ public sealed class EfBacklogItemStore(IDbContextFactory<AgentFlowDbContext> con
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task UpdateAsync(BacklogItem item, CancellationToken cancellationToken = default)
+    public async Task UpdateAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var tracked = await db.Set<BacklogItem>().FirstOrDefaultAsync(i => i.Id == item.Id, cancellationToken);
@@ -60,6 +60,7 @@ public sealed class EfBacklogItemStore(IDbContextFactory<AgentFlowDbContext> con
         tracked.WorkedBy = item.WorkedBy;
         tracked.AssignedTo = item.AssignedTo;
         tracked.WorkflowId = item.WorkflowId;
+        db.AddRange(changes);
         await db.SaveChangesAsync(cancellationToken);
     }
 

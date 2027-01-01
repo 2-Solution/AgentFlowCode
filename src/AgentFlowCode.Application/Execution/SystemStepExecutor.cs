@@ -12,6 +12,11 @@ public sealed record SystemStepOptions(TimeSpan PollInterval, TimeSpan NoCheckGr
     /// <summary>How long a stage may take to answer after a deployment.</summary>
     public TimeSpan HealthTimeout { get; init; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>People answer slower than machines.</summary>
+    public TimeSpan ReviewInterval { get; init; } = TimeSpan.FromMinutes(1);
+
+    public TimeSpan ReviewTimeout { get; init; } = TimeSpan.FromDays(14);
+
     public static readonly SystemStepOptions Default = new(TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(60));
 }
 
@@ -21,7 +26,7 @@ public sealed record SystemStepOptions(TimeSpan PollInterval, TimeSpan NoCheckGr
 /// gets the token this needs.
 /// </summary>
 internal sealed class SystemStepExecutor(
-    string id, SystemSpec spec, StepFlow flow, RunDossier dossier, ICodingAgents agents, IPullRequests pullRequests, StageTools? stages, SystemStepOptions options)
+    string id, SystemSpec spec, StepFlow flow, RunDossier dossier, ICodingAgents agents, IPullRequests pullRequests, StageTools? stages, SystemStepOptions options, INotifier? notifier = null)
     : Executor<FlowMessage, FlowMessage>(id)
 {
     private int failures;
@@ -49,7 +54,7 @@ internal sealed class SystemStepExecutor(
         }
 
         this.failures++;
-        return new FlowMessage(this.Id, $"{outcome.Text}{(spec.Stage is null && !SystemOperation.IsOnBacklog(spec.Operation) ? $" Fix the cause (round {this.failures} of {spec.MaxLoops})." : string.Empty)}\n\n{outcome.Output}")
+        return new FlowMessage(this.Id, $"{outcome.Text}{(spec.Stage is null && SystemOperation.NeedsRepository(spec.Operation) ? $" Fix the cause (round {this.failures} of {spec.MaxLoops})." : string.Empty)}\n\n{outcome.Output}")
         {
             Decision = FindingsDecision.Loop,
             IsFollowUp = true,
@@ -62,6 +67,14 @@ internal sealed class SystemStepExecutor(
 
     private async Task<Outcome> WorkAsync(CancellationToken cancellationToken)
     {
+        if (spec.Operation == SystemOperation.Notify)
+        {
+            // Nobody would want a run to fail because a chat is down.
+            var problem = notifier is null ? "the server has no channels" : await notifier.SendAsync(
+                spec.Channel!, dossier.Title, dossier.PullRequest is { } pull ? $"{spec.Message}\n\n{pull.Url}" : spec.Message!, dossier.TaskId, cancellationToken);
+            return new Outcome(problem is null ? $"Told '{spec.Channel}'." : $"'{spec.Channel}' was not told: {problem}.");
+        }
+
         if (SystemOperation.IsOnBacklog(spec.Operation))
         {
             return await this.WorkOnBacklogAsync(cancellationToken);
@@ -105,6 +118,9 @@ internal sealed class SystemStepExecutor(
             case SystemOperation.VerifyStage:
                 return await this.VerifyStageAsync(commit, cancellationToken);
 
+            case SystemOperation.AwaitReview:
+                return await this.AwaitReviewAsync(repository, commit, cancellationToken);
+
             case SystemOperation.AwaitChecks:
                 var report = await this.AwaitChecksAsync(repository, commit, cancellationToken);
                 return report.State == CheckState.Failed
@@ -114,6 +130,11 @@ internal sealed class SystemStepExecutor(
                         : $"All checks of the pull request passed for {Short(commit)}.");
 
             default:
+                if (dossier.IsMerged)
+                {
+                    return new Outcome($"{this.PullRequest.Url} is merged already.");
+                }
+
                 // The rule holds here, whatever the workflow did before: what is
                 // merged is exactly the commit that passed. Waiting covers a
                 // host that has not registered its checks yet.
@@ -371,6 +392,41 @@ internal sealed class SystemStepExecutor(
 
     private PullRequest PullRequest => dossier.PullRequest
         ?? throw new InvalidOperationException($"Step '{this.Id}' needs a pull request; put a step with run: {SystemOperation.OpenPullRequest} before it.");
+
+    private async Task<Outcome> AwaitReviewAsync(RunRepository repository, string commit, CancellationToken cancellationToken)
+    {
+        var started = DateTimeOffset.UtcNow;
+        while (true)
+        {
+            var report = await pullRequests.ReviewAsync(repository, this.PullRequest, commit, cancellationToken);
+            switch (report.State)
+            {
+                case ReviewState.Approved:
+                    return new Outcome($"{string.Join(", ", report.People)} approved {Short(commit)}.");
+
+                case ReviewState.Merged:
+                    return new Outcome($"{this.PullRequest.Url} was merged by a person.", Merged: true);
+
+                case ReviewState.Closed:
+                    throw new InvalidOperationException($"{this.PullRequest.Url} was closed without a merge.");
+
+                case ReviewState.ChangesRequested when report.Comments.Where(c => !dossier.Posted.Contains("review:" + c.Id)).ToList() is { Count: > 0 } open:
+                    // Each comment goes back once; the next round waits for a new word.
+                    var text = string.Join("\n\n", open.Select(c => $"- {c.Author}{(c.Place is null ? string.Empty : $", {c.Place}")}:\n  {Cut(c.Text).ReplaceLineEndings("\n  ")}"));
+                    return this.Failed($"{string.Join(", ", report.People)} asked for changes of {Short(commit)}.", text.Length > 30_000 ? text[..30_000] + "…" : text)
+                        with { Posted = [.. open.Select(c => "review:" + c.Id)] };
+            }
+
+            if (DateTimeOffset.UtcNow - started >= options.ReviewTimeout)
+            {
+                throw new InvalidOperationException($"Step '{this.Id}': nobody reviewed {this.PullRequest.Url} within {options.ReviewTimeout.TotalDays:0} days.");
+            }
+
+            await Task.Delay(options.ReviewInterval, cancellationToken);
+        }
+
+        static string Cut(string text) => text.Length > 4000 ? text[..4000] + "…" : text;
+    }
 
     private async Task<CheckReport> AwaitChecksAsync(RunRepository repository, string commit, CancellationToken cancellationToken)
     {
