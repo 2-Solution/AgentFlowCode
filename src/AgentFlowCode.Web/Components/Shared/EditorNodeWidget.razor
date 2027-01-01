@@ -1,0 +1,61 @@
+@using AgentFlowCode.Web.Services.Graph
+
+@* The editor canvas node card (ADR 0027): title and meta lines from the
+   shared card, the connect button (click starts a connection, clicking a
+   target node completes it) and the remove button. Selection rides on the
+   library's .diagram-node.selected wrapper *and* the card's is-selected
+   class (the wrapper's border-color must not win the cascade); the card
+   itself carries no click handlers — the canvas discriminates click from
+   drag through the diagram's pointer events. *@
+
+<div class="canvas-node @Node.Id @(Node.Data.IsFork ? "canvas-node-fork" : "") @(Node.Selected ? "is-selected" : "")"
+     title="@($"{Node.Data.Title} — {NodeStateVisuals.Label(Node.Data.State)}")">
+    <div class="canvas-node-title">@Node.Data.Title</div>
+    @if (Node.LoopFrom is not null)
+    {
+        <span class="canvas-edge-loop" title="Question loop — click the card's loop button to remove it">↻</span>
+    }
+    @foreach (var line in Node.Data.Meta)
+    {
+        var parts = line.Split(" / ", 2);
+        <div class="canvas-node-meta">
+            @if (parts.Length == 2)
+            {
+                <span class="mono">@parts[0]</span> <span>/</span> @parts[1]
+            }
+            else
+            {
+                @line
+            }
+        </div>
+    }
+    @if (NodeActions is not null)
+    {
+        <button class="canvas-port" title="Connect from this node"
+            @onclick="() => NodeActions.Raise(new CanvasNodeAction(CanvasNodeActionKind.Connect, Node.Id))"
+            @onclick:stopPropagation="true">→</button>
+        @if (Node.Removable)
+        {
+            <button class="canvas-node-remove" title="Remove node"
+                @onclick="() => NodeActions.Raise(new CanvasNodeAction(CanvasNodeActionKind.Remove, Node.Id))"
+                @onclick:stopPropagation="true">×</button>
+        }
+        @if (Node.LoopFrom is not null)
+        {
+            <button class="canvas-loop-clear" title="Remove the loop edge"
+                @onclick="() => NodeActions.Raise(new CanvasNodeAction(CanvasNodeActionKind.ClearLoop, Node.LoopFrom))"
+                @onclick:stopPropagation="true">loop</button>
+        }
+    }
+</div>
+
+@code {
+    /// <summary>The node whose card this renders (set by the ZBD NodeRenderer).</summary>
+    [Parameter, EditorRequired] public CanvasNodeModel Node { get; set; } = null!;
+
+    /// <summary>
+    /// The canvas's node-card actions (connect/remove/clear-loop), cascaded
+    /// by the shared host; null on canvases without buttons.
+    /// </summary>
+    [CascadingParameter] public CanvasNodeActions? NodeActions { get; set; }
+}

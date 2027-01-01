@@ -86,8 +86,18 @@ as well.
   the first choice button is the primary one. A free-text question (ADR
   0024, `RunQuestionPanel`) renders an `af-input` answer field plus a
   primary submit button in `.question-answer` (input flexes, submit stays
-  a control).
-- `.event-log` — monospace, muted timestamps, one line per run event.
+  a control). In the run view the panel additionally carries
+  `.run-question-overlay` (issue #15): it anchors bottom-right
+  (absolute, `--space-4` insets, max-width 380 px, `max-height` 70 % with
+  internal scroll, compact typography) over the canvas container
+  (`.run-canvas-overlay`, `position: relative`) instead of pushing the
+  graph down; below 900 px it falls back to the stacked flow under the
+  canvas. No entrance animation, so `prefers-reduced-motion` is not
+  engaged.
+- `.event-log` — monospace, muted timestamps, one line per run event. In
+  the run view the log sits in a secondary, collapsible `.events-card`
+  (issue #15): a header row with a small toggle, the list closed by
+  default and capped at 240 px.
 - **Sidebar navigation** (ADR 0017, styled in `MainLayout.razor.css`) — a
   left `af-sidebar` (surface background, border, 240 px) with the logo +
   "AgentFlowCode" wordmark, one inline-SVG icon per `NavLink`
@@ -118,7 +128,8 @@ stripped) and the footer renders `v<AppVersion.Value>`.
   share the AgentFlow-inspired visual language (ADR 0025): a dotted-grid
   paper ground with a soft top glow (`--canvas-ground`, `--canvas-dot`,
   `--canvas-glow`), HTML node cards (180x74, shared `GraphLayout`
-  geometry) over an SVG edge layer, all inside one camera transform.
+  geometry) over an SVG edge layer, all inside the Z.Blazor.Diagrams
+  camera transform (ADR 0027).
 - Node state colors come from the status tokens above, applied through the
   `state-<status>` CSS classes: completed/failed get the status border,
   pending gets a dashed muted border without elevation, running and waiting
@@ -135,16 +146,17 @@ stripped) and the footer renders `v<AppVersion.Value>`.
   soft glow (`--flow-mid`, `--flow-light`). The camera follows the active
   node (0.6 s eased transition); drag/wheel cancels it. All motion is gated
   by `prefers-reduced-motion`.
-- Interaction (ADR 0026): node cards are individually draggable (grab
-  cursor, no text selection); the viewport pans only from background
+- Interaction (ADR 0026, ADR 0028): node cards are individually draggable
+  (grab cursor, no text selection); the viewport pans only from background
   presses; a drag suppresses the click that follows it; "Reset layout"
   (shown while any node was moved) restores the shared layout; wheel zoom
-  is anchored at the cursor and its step follows the scroll delta
-  (`WheelStep` per normalized notch, ADR 0028). The canvas claims pinch and
-  ctrl+wheel (`touch-action: none`, `overscroll-behavior: contain`,
-  non-passive wheel listener in `flowcanvas.js`) so the page itself never
-  zooms; Fit/Follow always move the camera (measured viewport, else the
-  960x540 fallback).
+  is anchored at the cursor and its step follows the normalized scroll
+  delta (`WheelStepPer100Px` per 100 px on a 0.5-step grid, ADR 0028). The
+  canvas claims pinch and ctrl+wheel (`touch-action: none`,
+  `overscroll-behavior: contain`, non-passive capture listener in
+  `canvas-claims-wheel.js`) so the page itself never zooms; Fit/Follow
+  always move the camera (library/container measurement, first-render JS
+  fallback, else the 960x540 fallback viewport).
 - Status is never color-only: every node carries the state as a text badge.
 
 ## Token list

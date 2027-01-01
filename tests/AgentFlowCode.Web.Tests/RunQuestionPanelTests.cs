@@ -70,6 +70,23 @@ public sealed class RunQuestionPanelTests
     }
 
     [Fact]
+    public void Render_QuestionPanel_CarriesOverlayAnchorClass()
+    {
+        // Issue #15: in the run view the panel anchors bottom-right over the
+        // canvas; the overlay hook class must be part of the component
+        // markup (the positioning lives in the app.css media query).
+        using var context = new BunitContext();
+
+        var cut = context.Render<RunQuestionPanel>(parameters => parameters
+            .Add(p => p.Question, new QuestionDto(
+                Guid.NewGuid(), "code-reviewer", "Approve the implementation?",
+                ["approve", "revise"], "Ask", null, DateTimeOffset.UtcNow, null, false)));
+
+        var root = cut.Find(".question-modal");
+        root.ClassList.Contains("run-question-overlay").ShouldBeTrue();
+    }
+
+    [Fact]
     public void Render_WithError_ShowsTheError()
     {
         using var context = new BunitContext();

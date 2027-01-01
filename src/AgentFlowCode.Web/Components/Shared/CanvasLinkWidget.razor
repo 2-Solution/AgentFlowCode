@@ -1,0 +1,47 @@
+@using AgentFlowCode.Web.Services.Graph
+@using Blazor.Diagrams.Components
+@implements IDisposable
+@* The canvas link (ADR 0025 visuals, ADR 0027 library): our stroke classes
+   (loop = dashed amber, live = moving dash + glow) wrapped around the ZBD
+   LinkWidget (path + arrow marker + labels). The colors come from the link
+   model's state palette; the path itself is the WorkflowPathGenerator's.
+   Editor loop edges are clickable: the widget watches the diagram's
+   PointerClick for its own link and raises the canvas's ClearLoop action. *@
+
+<g class="@(Link.IsLoop ? "flow-link-loop" : "") @(Link.IsLive ? "flow-link-live" : "")"
+   data-link-key="@Link.EdgeKey">
+    <LinkWidget Link="Link" />
+</g>
+
+@code {
+    /// <summary>The link whose path this renders (set by the ZBD LinkRenderer).</summary>
+    [Parameter, EditorRequired] public CanvasLinkModel Link { get; set; } = null!;
+
+    [CascadingParameter] public Blazor.Diagrams.BlazorDiagram? Diagram { get; set; }
+
+    [CascadingParameter] public CanvasNodeActions? Actions { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Link.ClearOnClick && Diagram is not null)
+        {
+            Diagram.PointerClick += OnPointerClick;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Diagram is not null)
+        {
+            Diagram.PointerClick -= OnPointerClick;
+        }
+    }
+
+    private void OnPointerClick(Blazor.Diagrams.Core.Models.Base.Model? model, Blazor.Diagrams.Core.Events.PointerEventArgs e)
+    {
+        if (model is CanvasLinkModel { ClearOnClick: true } clicked && ReferenceEquals(clicked, Link) && clicked.From is { } from)
+        {
+            Actions?.Raise(new CanvasNodeAction(CanvasNodeActionKind.ClearLoop, from));
+        }
+    }
+}

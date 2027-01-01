@@ -2,8 +2,11 @@
 
 @* Question panel of the run view: a choice question renders its choice
    buttons, a free-text question (ADR 0024) an input field with a submit
-   button. The parent owns answering and error display. *@
-<div class="question-modal">
+   button. The parent owns answering and error display. In the run view the
+   panel is an overlay card anchored bottom-right over the canvas
+   (.run-question-overlay, issue #15); below 900 px it falls back to the
+   stacked flow (media query in app.css). *@
+<div class="question-modal run-question-overlay">
     <div class="section-label" style="border-bottom: none; margin-top: 0;">Question at @Question.NodeId (@Question.Mode)</div>
     <div class="question-prompt">@Question.Prompt</div>
     @if (Question.Choices.Count == 0)

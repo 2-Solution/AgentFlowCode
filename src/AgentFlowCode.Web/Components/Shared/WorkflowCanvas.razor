@@ -1,7 +1,17 @@
 @using AgentFlowCode.Application.WorkflowModeling
 @using AgentFlowCode.Web.Services
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+@using AgentFlowCode.Web.Services.Graph
+@implements IDisposable
+
+@* Editor canvas (ADR 0025 visuals, ADR 0027 library): the same interaction
+   base as the run canvas — pan, wheel zoom, fit, node dragging, Reset
+   layout — over the layered GraphLayout ranks. No run state exists here:
+   every card is pending, selection drives the structured form. Connecting
+   still works through the port buttons; loop edges are removed by clicking
+   the edge (or the loop label on the card). The surface keeps the keyboard
+   handlers (Escape/Delete) around the library canvas; node clicks arrive
+   through the diagram's pointer events, so a click on a card selects or
+   completes a connection without any DOM event handler. *@
 
 <div class="canvas-toolbar">
     <button class="btn btn-small" @onclick="AddNodeClicked">Add node</button>
@@ -9,7 +19,7 @@
         <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
         <button type="button" class="btn btn-small" @onclick="ZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
         <button type="button" class="btn btn-small" @onclick="Fit" title="Fit the whole workflow to the view (0)" aria-label="Fit to view">Fit</button>
-        @if (_pointer.HasMovedNodes)
+        @if (_movedNodes.Count > 0)
         {
             <button type="button" class="btn btn-small" @onclick="ResetLayout" title="Undo the manual node positions" aria-label="Reset layout">Reset layout</button>
         }
@@ -24,109 +34,10 @@
     }
 </div>
 
-@* Editor canvas: layered layout (left-to-right, never wraps — GraphLayout),
-   inside the same camera transform as the run canvas. *@
-<div class="canvas-surface" @onclick="OnSurfaceClick" tabindex="0" @onkeydown="OnSurfaceKeyDown"
-     @onwheel="OnWheel" @onmousedown="OnMouseDown" @onmousemove="OnMouseMove"
-     @onmouseup="EndDrag" @onmouseleave="EndDrag" @ref="_surface"
-     aria-label="Workflow canvas. Plus and minus zoom, arrow keys pan, 0 fits the view. Drag a card to move it.">
-    <div class="canvas-content @(_cameraAnimating ? "is-animating" : "")" style="@_camera.TransformStyle">
-        <svg class="canvas-edges" width="@_layout.Width" height="@_layout.Height">
-            <defs>
-                <marker id="canvas-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-                    <path d="M0,0 L7,3 L0,6 z" fill="var(--text-muted)" />
-                </marker>
-                <marker id="canvas-arrow-loop" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-                    <path d="M0,0 L7,3 L0,6 z" fill="var(--status-waiting)" />
-                </marker>
-            </defs>
-            @foreach (var edge in Edges)
-            {
-                if (!_layout.Positions.TryGetValue(edge.From, out var a) || !_layout.Positions.TryGetValue(edge.To, out var b))
-                {
-                    continue;
-                }
-
-                if (edge.IsLoop)
-                {
-                    var midX = (a.Left + b.Left) / 2 + GraphLayout.NodeWidth / 2;
-                    var midY = Math.Min(a.Top, b.Top) - 40;
-                    <path class="canvas-edge canvas-edge-loop"
-                        d="@($"M{a.Left + GraphLayout.NodeWidth / 2},{a.Top} Q{midX},{midY} {b.Left + GraphLayout.NodeWidth / 2},{b.Top}")"
-                        marker-end="url(#canvas-arrow-loop)" @onclick="() => ClearLoop(edge.From)" />
-                }
-                else
-                {
-                    var x1 = a.Left + GraphLayout.NodeWidth;
-                    var y1 = a.Top + NodeHeight / 2;
-                    var x2 = b.Left;
-                    var y2 = b.Top + NodeHeight / 2;
-                    <line class="canvas-edge" x1="@x1" y1="@y1" x2="@x2" y2="@y2" marker-end="url(#canvas-arrow)" />
-                }
-            }
-        </svg>
-        @foreach (var loop in Edges.Where(e => e.IsLoop))
-        {
-            if (!_layout.Positions.TryGetValue(loop.From, out var a) || !_layout.Positions.TryGetValue(loop.To, out var b))
-            {
-                continue;
-            }
-
-            var lMidX = (a.Left + b.Left) / 2 + GraphLayout.NodeWidth / 2;
-            var lMidY = Math.Min(a.Top, b.Top) - 46;
-            <div class="canvas-edge-label" style="@($"left:{lMidX - 60}px; top:{lMidY}px; width:120px;")"
-                @onclick="() => ClearLoop(loop.From)">@(loop.Label ?? "loop")</div>
-        }
-        @foreach (var node in Spec.Nodes)
-        {
-            var nodeId = node.Id;
-            if (!_layout.Positions.TryGetValue(nodeId, out var position))
-            {
-                continue;
-            }
-
-            var (left, top) = _pointer.PositionOf(nodeId, position);
-            <div class="canvas-node @(nodeId == (SelectedNodeId ?? _selectedNode) ? "is-selected" : "") @(node.Branches is not null ? "canvas-node-fork" : "")"
-                style="@($"left:{left}px; top:{top}px;")"
-                @onmousedown="e => OnNodeMouseDown(e, nodeId)"
-                @onclick="() => OnNodeClickWrapper(nodeId)"
-                @onclick:stopPropagation="true">
-                <div class="canvas-node-title">@node.Title</div>
-                @if (node.Branches is { } branches)
-                {
-                    <div class="canvas-node-meta">parallel fork - @branches.Count branches</div>
-                }
-                else
-                {
-                    <div class="canvas-node-meta"><span class="mono">@node.AgentName</span> / @node.Role</div>
-                }
-                @if (node.Question?.LoopTarget is not null)
-                {
-                    <div class="canvas-node-meta">loop &rarr; @node.Question.LoopTarget</div>
-                }
-                <button class="canvas-port" title="Connect from this node"
-                    @onclick="() => StartConnection(nodeId)" @onclick:stopPropagation="true">→</button>
-                <button class="canvas-node-remove" title="Remove node"
-                    @onclick="() => RemoveNodeClicked(nodeId)" @onclick:stopPropagation="true">×</button>
-            </div>
-        }
-        @foreach (var member in BranchMembers)
-        {
-            var nodeId = member.Id;
-            if (!_layout.Positions.TryGetValue(nodeId, out var position))
-            {
-                continue;
-            }
-
-            var (mLeft, mTop) = _pointer.PositionOf(member.Id, position);
-            <div class="canvas-node" style="@($"left:{mLeft}px; top:{mTop}px;")"
-                @onmousedown="e => OnNodeMouseDown(e, member.Id)"
-                @onclick="() => OnNodeClickWrapper(member.Id)" @onclick:stopPropagation="true">
-                <div class="canvas-node-title">@member.Title</div>
-                <div class="canvas-node-meta"><span class="mono">@member.AgentName</span> / @member.Role</div>
-            </div>
-        }
-    </div>
+<div class="canvas-surface canvas-content" tabindex="0" @onkeydown="OnSurfaceKeyDown">
+    <FlowCanvasHost @ref="_host" Diagram="_diagram" NodeActions="_actions"
+                    OnNodeClicked="OnNodeClicked" OnNodeClickedDirect="OnNodeClickDirect" OnNodeDragged="OnNodeDragged"
+                    AriaLabel="Workflow canvas. Plus and minus zoom, arrow keys pan, 0 fits the view. Drag a card to move it." />
 </div>
 
 @code {
@@ -141,259 +52,230 @@
 
     [Parameter] public EventCallback<string> SelectedNodeIdChanged { get; set; }
 
-    private const int NodeHeight = 74;
-    private const double KeyboardPan = 60;
+    private FlowCanvasHost? _host;
 
-    private readonly CanvasPointerState _pointer = new();
-    private readonly CanvasCameraController _cameraController = new();
+    /// <summary>
+    /// Test seam (bUnit): the host's Fit, callable without pointer events
+    /// (the host measures the viewport through JS, bUnit cannot).
+    /// </summary>
+    private void FitDirect() => _host?.Fit();
+    private Blazor.Diagrams.BlazorDiagram? _diagram;
     private GraphLayout.Result _layout = EmptyLayout();
-    private bool _cameraAnimating;
-    private double _pointerLastX = -1;
-    private double _pointerLastY = -1;
-    private double _lastCursorX = -1;
-    private double _lastCursorY = -1;
+    private string _builtFor = "";
     private string? _pendingFrom;
     private string? _message;
     private string? _selectedNode;
-    private IJSObjectReference? _jsModule;
-    private DotNetObjectReference<WorkflowCanvas>? _jsHelper;
-    private ElementReference _surface;
+    private CanvasNodeActions _actions = null!;
 
-    /// <summary>Camera session (issue #16): measurement, wheel zoom, fit.</summary>
-    private FlowCamera _camera => _cameraController.Camera;
+    /// <summary>Operator-dragged node positions, kept across spec rebuilds (issue #13).</summary>
+    private readonly Dictionary<string, Blazor.Diagrams.Core.Geometry.Point> _dragOffsets = [];
 
-    private double ViewportWidth => _cameraController.ViewportWidth;
+    /// <summary>Node ids the operator moved (the Reset layout button shows).</summary>
+    private HashSet<string> _movedNodes = [];
 
-    private double ViewportHeight => _cameraController.ViewportHeight;
+    private IReadOnlyList<WorkflowEdgeSpec> Edges => Spec.Edges;
 
     private static GraphLayout.Result EmptyLayout() =>
         new(new Dictionary<string, (int Left, int Top)>(), new Dictionary<string, int>(), 0, 0);
 
-    private IReadOnlyList<WorkflowEdgeSpec> Edges => Spec.Edges;
+    protected override void OnInitialized()
+    {
+        _actions = new CanvasNodeActions(OnNodeAction);
+        Recompute();
+        _diagram = BuildDiagram();
+    }
+
+    protected override void OnParametersSet()
+    {
+        Recompute();
+        SyncSelection();
+        ApplyOffsets();
+    }
 
     /// <summary>
-    /// Parallel-branch members: referenced by edges but not top-level nodes
-    /// (they live inside the fork node's Branches), so they get a card of
-    /// their own instead of edges to an invisible node.
+    /// Re-lays out and rebuilds the diagram when the spec changed. Node
+    /// identity is the spec node id; operator drags survive a rebuild
+    /// through <see cref="_dragOffsets"/> (the spec stays the source of
+    /// truth — ADR 0026/0027).
     /// </summary>
-    private IReadOnlyList<WorkflowNodeSpec> BranchMembers =>
-    [
-        .. Spec.Nodes
-            .Where(n => n.Branches is not null)
-            .SelectMany(n => n.Branches!)
-            .SelectMany(branch => branch),
-    ];
-
-    protected override void OnParametersSet() => Recompute();
-
     private void Recompute()
     {
-        // Layered layout over the same rules as the run canvas and the SVG
-        // export: left-to-right ranks, never wraps.
-        var edges = Edges.ToList();
-        var nodes = Spec.Nodes.Select(n => n.Id).ToList();
-        foreach (var edge in edges)
+        var signature = Signature();
+        if (signature == _builtFor && _diagram is not null)
         {
-            // Branch members are referenced by edges but not top-level nodes.
-            if (!nodes.Contains(edge.From))
-            {
-                nodes.Add(edge.From);
-            }
-
-            if (!nodes.Contains(edge.To))
-            {
-                nodes.Add(edge.To);
-            }
+            return;
         }
 
+        _builtFor = signature;
+
+        var edges = Edges.ToList();
+        var nodes = WorkflowCanvasMapper.NodeIdsOf(Spec, edges);
         if (nodes.Count == 0)
         {
             _layout = EmptyLayout();
+            _diagram = CanvasDiagramFactory.CreateDiagram();
             return;
         }
 
+        // Layered layout over the same rules as the run canvas and the SVG
+        // export: left-to-right ranks, never wraps.
         _layout = GraphLayout.Compute(new GraphLayout.Input(nodes, [.. edges.Select(e => (From: e.From, To: e.To, IsLoop: e.IsLoop))]));
+        _diagram = BuildDiagram();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private string Signature() => string.Join(";",
+        Spec.Nodes.Select(n => $"{n.Id}:{n.Title}:{n.AgentName}:{n.Role}:{n.Question?.LoopTarget}:{n.Branches?.Count ?? 0}"),
+        Edges.Select(e => $"{e.From}>{e.To}:{e.IsLoop}:{e.Label}"));
+
+    private Blazor.Diagrams.BlazorDiagram BuildDiagram()
     {
-        if (firstRender)
+        var nodesById = Spec.Nodes.ToDictionary(n => n.Id);
+        var loopSources = WorkflowCanvasMapper.LoopSourcesByTarget(Edges);
+
+        // Build creates the diagram; the editor replaces the node widget
+        // with its own card. The replacement must happen on the diagram
+        // Build returns — the factory's mapping is per-diagram, so
+        // registering before Build would be lost.
+        var diagram = CanvasDiagramFactory.Build(
+            _layout,
+            id => CardOf(id, nodesById, loopSources),
+            new CanvasEdgeInput(WorkflowCanvasMapper.EdgesOf(Edges)),
+            nodeOf: model =>
+            {
+                model.Removable = nodesById.ContainsKey(model.Id);
+                model.LoopFrom = loopSources.GetValueOrDefault(model.Id);
+            },
+            offsets: _dragOffsets);
+
+        diagram.RegisterComponent<CanvasNodeModel, EditorNodeWidget>(replace: true);
+
+        // Selection goes through the library's API (Selected has an
+        // internal setter); applied once the diagram is complete.
+        var selectedId = SelectedNodeId ?? _selectedNode;
+        if (selectedId is not null)
         {
-            try
+            var selected = diagram.Nodes.OfType<CanvasNodeModel>().FirstOrDefault(n => n.Id == selectedId);
+            if (selected is not null)
             {
-                // flowcanvas.js reports the viewport and claims the wheel
-                // over the surface (issue #16: the page must not zoom).
-                _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/flowcanvas.js");
-                _jsHelper = DotNetObjectReference.Create(this);
-                await _jsModule.InvokeVoidAsync("initFlowCanvas", _surface, _jsHelper);
-            }
-            catch (Exception ex) when (RunGraph.IsInteropUnavailable(ex))
-            {
-                // No JS interop (static render, tests): the @onwheel
-                // fallback and the fallback viewport size keep the canvas usable.
+                diagram.SelectModel(selected, unselectOthers: true);
             }
         }
+
+        return diagram;
     }
 
-    /// <summary>Viewport size reported by flowcanvas.js (ResizeObserver + rAF).</summary>
-    [JSInvokable]
-    public void OnViewport(double width, double height)
+    /// <summary>Card for one laid-out node id (top-level spec node or branch member).</summary>
+    private NodeCard CardOf(string id, IReadOnlyDictionary<string, WorkflowNodeSpec> nodesById, IReadOnlyDictionary<string, string> loopSources)
     {
-        if (!_cameraController.UpdateViewport(width, height))
+        if (nodesById.TryGetValue(id, out var node))
         {
-            return;
+            return WorkflowCanvasMapper.EditorCardOf(node, removable: true);
         }
 
-        if (_layout.Width > 0)
-        {
-            _cameraController.FitTo(_layout.Width, _layout.Height);
-        }
-
-        StateHasChanged();
+        var member = WorkflowCanvasMapper.BranchMembers(Spec).FirstOrDefault(m => m.Id == id);
+        return member is not null ? WorkflowCanvasMapper.CardOf(member) : NodeCard.Empty(id);
     }
 
     /// <summary>
-    /// Wheel/pinch zoom reported by flowcanvas.js (non-passive listener, so
-    /// the page never zooms — issue #16). Anchored at the real cursor
-    /// position; the delta mode is normalized (trackpads report lines/pages).
+    /// Keeps operator drags across rebuilds (positions already live in the
+    /// freshly built diagram through the offsets).
     /// </summary>
-    [JSInvokable]
-    public void OnCanvasWheel(double deltaX, double deltaY, int deltaMode, double clientX, double clientY, bool ctrlKey)
+    private void ApplyOffsets()
     {
-        var notches = CanvasPointerState.NotchesFromDelta(CanvasPointerState.NormalizeDeltaY(deltaY, deltaMode));
-        if (notches == 0)
+        if (_dragOffsets.Count == 0 || _diagram is not { } diagram)
         {
             return;
         }
 
-        var anchorX = Math.Clamp(clientX, 0d, ViewportWidth);
-        var anchorY = Math.Clamp(clientY, 0d, ViewportHeight);
-        if (!_pointer.ZoomViewportAt(notches, anchorX, anchorY))
+        diagram.Batch(() =>
+        {
+            foreach (var node in diagram.Nodes.OfType<CanvasNodeModel>())
+            {
+                if (_dragOffsets.TryGetValue(node.Id, out var at))
+                {
+                    node.Position = at;
+                    node.RefreshLinks();
+                }
+            }
+        });
+    }
+
+    private void SyncSelection()
+    {
+        var selected = SelectedNodeId ?? _selectedNode;
+        if (_diagram is not { } diagram)
         {
             return;
         }
 
-        _cameraController.Camera = _pointer.Camera;
-        _cameraAnimating = false;
+        foreach (var node in diagram.Nodes.OfType<CanvasNodeModel>())
+        {
+            var shouldBeSelected = node.Id == selected;
+            if (node.Selected != shouldBeSelected)
+            {
+                if (shouldBeSelected)
+                {
+                    diagram.SelectModel(node, unselectOthers: true);
+                }
+                else
+                {
+                    diagram.UnselectModel(node);
+                }
+            }
+        }
+    }
+
+    // --------------------------------------------------- pointer / clicks
+
+    /// <summary>
+    /// A click on a card (the library's click event: a press that did not
+    /// move): complete a pending connection or select the node.
+    /// </summary>
+    private void OnNodeClicked(CanvasNodeModel node) => _ = OnNodeClick(node.Id);
+
+    /// <summary>Test seam: the same handler, callable without pointer events.</summary>
+    public void OnNodeClickDirect(CanvasNodeModel node) => _ = OnNodeClick(node.Id);
+
+    private void OnNodeDragged(CanvasNodeModel node)
+    {
+        _dragOffsets[node.Id] = node.Position;
+        _movedNodes.Add(node.Id);
         StateHasChanged();
     }
 
-    private void Fit()
+    // ------------------------------------------------------------ actions
+
+    private void OnNodeAction(CanvasNodeAction action) => _ = DispatchNodeAction(action);
+
+    private async Task DispatchNodeAction(CanvasNodeAction action)
     {
-        if (_cameraController.FitTo(_layout.Width, _layout.Height))
+        switch (action.Kind)
         {
-            _cameraAnimating = true;
-            StateHasChanged();
+            case CanvasNodeActionKind.Connect:
+                StartConnection(action.NodeId);
+                break;
+            case CanvasNodeActionKind.Remove:
+                await RemoveNodeClicked(action.NodeId);
+                break;
+            case CanvasNodeActionKind.ClearLoop:
+                await ClearLoop(action.NodeId);
+                break;
         }
     }
 
-    private void ZoomIn()
-    {
-        _cameraController.ZoomByButton(zoomIn: true);
-        _cameraAnimating = true;
-    }
+    private void ZoomIn() => _host?.ZoomIn();
 
-    private void ZoomOut()
-    {
-        _cameraController.ZoomByButton(zoomIn: false);
-        _cameraAnimating = true;
-    }
+    private void ZoomOut() => _host?.ZoomOut();
 
-    /// <summary>
-    /// Blazor's @onwheel fallback (fires when the JS module is absent —
-    /// static render, tests); the JS listener normally claims the wheel
-    /// first. Anchors at the last measured cursor position, else the
-    /// viewport center (issue #13).
-    /// </summary>
-    private void OnWheel(WheelEventArgs args)
-    {
-        var notches = CanvasPointerState.NotchesFromDelta(CanvasPointerState.NormalizeDeltaY(args.DeltaY, (int)args.DeltaMode));
-        if (notches == 0)
-        {
-            return;
-        }
-
-        var anchorX = _lastCursorX >= 0 ? _lastCursorX : ViewportWidth / 2;
-        var anchorY = _lastCursorY >= 0 ? _lastCursorY : ViewportHeight / 2;
-        if (!_pointer.ZoomViewportAt(notches, anchorX, anchorY))
-        {
-            return;
-        }
-
-        _cameraController.Camera = _pointer.Camera;
-        _cameraAnimating = false;
-    }
+    private void Fit() => _host?.Fit();
 
     private void ResetLayout()
     {
-        _pointer.ResetLayout();
+        _dragOffsets.Clear();
+        _movedNodes = [];
+        ApplyOffsets();
         StateHasChanged();
     }
-
-    private void OnNodeMouseDown(MouseEventArgs args, string nodeId)
-    {
-        // Issue #13: a press on a node card drags THAT node (offset per node
-        // id); the surface pan only starts on the background. The press
-        // position anchors the drag (bUnit does not populate ClientX/Y for
-        // synthetic events, so fall back to the tracked position).
-        _pointer.BeginNodeDrag(nodeId, args.ClientX > 0 ? args.ClientX : _pointerLastX, args.ClientY > 0 ? args.ClientY : _pointerLastY);
-        _pointerLastX = args.ClientX > 0 ? args.ClientX : _pointerLastX;
-        _pointerLastY = args.ClientY > 0 ? args.ClientY : _pointerLastY;
-        _cameraAnimating = false;
-        StateHasChanged();
-    }
-
-    private void OnMouseDown(MouseEventArgs args)
-    {
-        if (args.Button != 0)
-        {
-            return;
-        }
-
-        _pointer.BeginPan(args.ClientX, args.ClientY);
-        _cameraAnimating = false;
-    }
-
-    private void OnMouseMove(MouseEventArgs args)
-    {
-        var dx = args.ClientX - _pointerLastX;
-        var dy = args.ClientY - _pointerLastY;
-        var hasPrevious = _pointerLastX >= 0 || _pointerLastY >= 0;
-        _pointerLastX = args.ClientX;
-        _pointerLastY = args.ClientY;
-
-        // The cursor anchor for the wheel zoom (issue #13): the raw position,
-        // clamped into the measured viewport when there is one.
-        _lastCursorX = _cameraController.IsMeasured
-            ? Math.Clamp(_pointerLastX, 0, ViewportWidth)
-            : _pointerLastX;
-        _lastCursorY = _cameraController.IsMeasured
-            ? Math.Clamp(_pointerLastY, 0, ViewportHeight)
-            : _pointerLastY;
-
-        if (!_pointer.IsGesture)
-        {
-            return;
-        }
-
-        // Only a move with a previous position carries a delta; the first
-        // move after a press only anchors (no jump).
-        if (!hasPrevious)
-        {
-            return;
-        }
-
-        // Node offsets are content coordinates; the camera scale converts the
-        // screen delta into content movement. A background press pans; a node
-        // press (bubbled move included) never pans.
-        _pointer.Move(_pointerLastX, _pointerLastY, _camera.Scale);
-        if (_pointer.DraggingNodeId is null && !_pointer.IsNodePressed)
-        {
-            _cameraController.PanBy(dx, dy);
-        }
-    }
-
-    private void EndDrag() => _pointer.End();
 
     private async Task NotifyChanged() => await SpecChanged.InvokeAsync();
 
@@ -408,6 +290,8 @@
     private async Task RemoveNodeClicked(string nodeId)
     {
         WorkflowCanvasOps.RemoveNode(Spec, nodeId);
+        _dragOffsets.Remove(nodeId);
+        _movedNodes.Remove(nodeId);
         if (_selectedNode == nodeId)
         {
             _selectedNode = null;
@@ -422,21 +306,6 @@
     {
         _pendingFrom = nodeId;
         _message = null;
-    }
-
-    /// <summary>
-    /// Click on a node card: a drag that just ended suppresses the click
-    /// (issue #13 — moving a node must not also connect or select it).
-    /// </summary>
-    private Task OnNodeClickWrapper(string nodeId)
-    {
-        if (_pointer.ConsumeClickSuppression())
-        {
-            _pointer.End();
-            return Task.CompletedTask;
-        }
-
-        return OnNodeClick(nodeId);
     }
 
     private async Task OnNodeClick(string nodeId)
@@ -483,66 +352,11 @@
         {
             await RemoveNodeClicked(selected);
         }
-        else
-        {
-            switch (args.Key)
-            {
-                case "+":
-                case "=":
-                    ZoomIn();
-                    _cameraAnimating = false;
-                    break;
-                case "-":
-                case "_":
-                    ZoomOut();
-                    _cameraAnimating = false;
-                    break;
-                case "ArrowLeft":
-                    _cameraController.PanBy(KeyboardPan, 0);
-                    break;
-                case "ArrowRight":
-                    _cameraController.PanBy(-KeyboardPan, 0);
-                    break;
-                case "ArrowUp":
-                    _cameraController.PanBy(0, KeyboardPan);
-                    break;
-                case "ArrowDown":
-                    _cameraController.PanBy(0, -KeyboardPan);
-                    break;
-                case "0":
-                    Fit();
-                    break;
-                default:
-                    return;
-            }
-
-            StateHasChanged();
-        }
+        // Zoom/pan keys are handled by the canvas host itself.
     }
 
-    private async Task OnSurfaceClick()
+    public void Dispose()
     {
-        if (_pendingFrom is not null)
-        {
-            _pendingFrom = null;
-            _message = "Connection cancelled.";
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_jsModule is not null)
-        {
-            try
-            {
-                await _jsModule.DisposeAsync();
-            }
-            catch (Exception ex) when (ex is JSException or JSDisconnectedException or ObjectDisposedException)
-            {
-                // Already gone with the circuit.
-            }
-        }
-
-        _jsHelper?.Dispose();
+        // The diagram is a plain model; the host unsubscribes on dispose.
     }
 }

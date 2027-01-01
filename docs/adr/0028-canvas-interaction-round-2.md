@@ -1,89 +1,101 @@
-# 0028 — Canvas interaction round 2: one camera controller, delta-normalized wheel zoom, page-claiming wheel listener
+# 0028 — Canvas interaction round 2: delta-driven wheel zoom and a page-claiming wheel listener (on Z.Blazor.Diagrams)
 
 - Status: Accepted
-- Date: 2027-01-01
+- Date: 2027-01-01 (rewritten on the Z.Blazor.Diagrams canvas, ADR 0027)
 
 ## Context
 
 Issue #16 (follow-up to #13, ADR 0026) reported three defects on the
-deployed live run canvas:
+deployed live run canvas, originally fixed on the hand-written canvas;
+main has since replaced that canvas with Z.Blazor.Diagrams (ADR 0027),
+so the fixes were re-applied on the library layer:
 
 1. **Fit and Follow did nothing** — even after #13's fallback viewport.
    Browser evidence (Playwright against the deployed page): clicking the
    buttons sends the Blazor event and the server replies, but the content
-   transform never changes — the viewport measurement (`OnViewport`) never
-   arrives from the page, so the camera operations run against a size they
-   were told to ignore; the deployed build also predates #13's fallback.
-2. **Wheel zoom felt static** — one notch changed the scale by the old
-   `WheelStep` 1.1, and trackpads (Chrome reports line-mode deltas of ~3,
-   Firefox page-mode deltas) produced almost no visible step; the anchor was
-   measured from the camera of the last *render*, so consecutive events in
-   one frame anchored on a stale camera.
-3. **Two-finger trackpad pinch zoomed the PAGE** — the wheel handler was a
-   passive Blazor `@onwheel`; the browser zoomed the document as well.
+   transform never changes — the viewport measurement never arrives from
+   the page, so the camera operations run against a size they were told to
+   ignore.
+2. **Wheel zoom felt static** — Z.Blazor.Diagrams' `ZoomBehavior` applies
+   a fixed `ScaleFactor` per wheel event and ignores the delta: Chrome
+   trackpads report line-mode deltas of ~3, Firefox page-mode deltas —
+   both feel frozen next to a mouse notch; the step also did not follow
+   the scroll speed.
+3. **Two-finger trackpad pinch zoomed the PAGE** — the library's wheel
+   handler is a Blazor `@onwheel`, which the browser registers as
+   passive: `preventDefault()` is impossible, so the browser zooms the
+   document on top of the canvas for pinch and ctrl+wheel.
 
 ## Decision Drivers
 
-- Both canvases (run view `RunGraph` and editor `WorkflowCanvas`) must
-  behave identically — the copies drifted (stale anchor, silent no-ops).
-- The camera math stays in `FlowCamera` (pure, unit-tested) and the
-  interaction state stays in `CanvasPointerState` (ADR 0026).
-- The page must never zoom from a canvas gesture; the canvas must keep
-  working without JavaScript (progressive enhancement).
-- No new dependencies (same constraint as ADR 0014/0022/0025/0026).
+- Both canvases (run view `RunGraph` and editor `WorkflowCanvas`) share
+  one host (`FlowCanvasHost`), so one fix covers both — the copies of the
+  old hand-written canvas had drifted.
+- The camera math stays in `CanvasCamera` (pure, unit-tested); the
+  pan/zoom is applied through the library's `Diagram.SetPan/SetZoom`
+  (ADR 0027: no hand-written transforms).
+- The page must never zoom from a canvas gesture.
+- No new dependencies (same constraint as ADR 0014/0022/0025/0026/0027).
 
 ## Decision
 
-### One camera session: `CanvasCameraController` (Web/Services)
+### Fit/Follow never no-op
 
-- Both canvases share one controller that owns the camera, the viewport
-  measurement (`IsMeasured`, fallback 960x540) and the operations
-  `ZoomAt` / `ZoomByButton` / `FitTo` / `CenterOn` / `PanBy`. The components
-  only translate DOM/JS events into its calls.
-- Fit/Follow/zoom **never** depend on the measurement: without it the
-  fallback viewport is used, so the buttons are never silent no-ops.
+- The library measures its canvas itself (`ResizeObserver` +
+  `getBoundingClientRect` in `DiagramCanvas.OnAfterRenderAsync`) and
+  reports it through `Diagram.Container`/`ContainerChanged`; the host
+  keeps that size and fits the graph the first time it is measured.
+- The host additionally measures the viewport once in its own
+  `OnAfterRenderAsync` (through the library's JS helper) when the library
+  stayed silent, and re-fits whenever the graph arrives after the
+  measurement (`OnParametersSet`) — the root causes of the original
+  defect (measurement never arriving, init not wired) are both covered.
+- Without any measurement the 960x540 fallback viewport is used
+  (`CanvasCamera.Viewport`), so Fit/Follow always move the camera.
 
-### Wheel zoom: normalized delta, notch grid, current-camera anchor
+### Wheel zoom: normalized delta, proportional step, cursor anchor
 
-- `NormalizeDeltaY` maps line mode (deltaMode 1, Chrome trackpads: 3 px per
-  line) and page mode (deltaMode 2, Firefox trackpads) to pixel units
-  (3 px per line, 100 px per page); `NotchesFromDelta` converts to notches
-  (|deltaY| = 100 → one notch), rounds to a 0.5-notch grid and clamps per
-  event (±6 notches).
-- `WheelStep` is 1.2 per notch (agreed range 1.15–1.25); scrolling up zooms
-  in, down zooms out; the step compounds across events.
-- The anchor is computed from the **current** camera (`ZoomViewportAt` /
-  `FlowCamera.ZoomAbout`), not from the rendered frame — two wheel events
-  before a render still anchor exactly on the cursor.
-- `@onwheel` stays as the no-JavaScript fallback; the JS listener normally
-  claims the wheel first.
+- `CanvasCamera.NormalizeDeltaY` maps line mode (deltaMode 1, ~33 px per
+  line) and page mode (deltaMode 2, ~100 px per page) to pixel units.
+- `CanvasCamera.WheelZoomFactor` applies one `WheelStepPer100Px` (1.1)
+  per 100 normalized px on a 0.5-step grid, clamped to
+  `MaxWheelNotchesPerEvent` (6) notches per event (fling clamp); deltas
+  below half a step are ignored. Scroll down zooms out.
+- The library's own zoom stays enabled (it anchors exactly at the
+  cursor); the host accumulates the claimed wheel deltas and applies the
+  proportional part on top, anchored at the latest cursor position
+  (`FlowCanvasHost.OnCanvasWheel`, batched per renderer queue).
+- The zoom buttons keep the coarser `WheelStep` (1.2) per notch.
 
-### The canvas claims the wheel: non-passive listener in `flowcanvas.js`
+### The page claims the wheel: `canvas-claims-wheel.js`
 
-- `initFlowCanvas` registers a capture-phase, **non-passive** `wheel`
-  listener (`{ passive: false }`) on the viewport and calls
-  `preventDefault()` — this stops the page zoom for two-finger pinch and
-  ctrl+wheel — then reports the event to .NET (`OnCanvasWheel` with the
-  real cursor position and delta mode) via `InvokeAsync`.
-- `initFlowCanvas` returns a `{ dispose }` handle and disposes any earlier
-  registration on the same element; the components call it from
-  `OnAfterRenderAsync` and dispose on detach.
-- CSS: `touch-action: none` (already present) plus
-  `overscroll-behavior: contain` on `.flow-viewport` and `.canvas-surface`.
+- The old `flowcanvas.js` approach is ported: a capture-phase,
+  **non-passive** `wheel` listener (`{ capture: true, passive: false }`)
+  that calls `preventDefault()` whenever the cursor is over a canvas
+  (`.af-canvas-host`) — the page never zooms from a canvas gesture. The
+  library's own (passive) handler is untouched and still runs on the
+  bubble phase: capture listeners on the document always execute before
+  target listeners.
+- The listener is registered once on the document (not per canvas) and
+  attached from `FlowCanvasHost.OnAfterRenderAsync` through a dynamic
+  import; it reports each event once per wheel gesture to
+  `OnCanvasWheel`. Detach runs on disposal.
+- CSS: `touch-action: none` (library and host) plus
+  `overscroll-behavior: contain` on `.flow-viewport` and
+  `.canvas-surface`.
 
 ## Consequences
 
-- `CanvasCameraController` is pure state and unit-tested
-  (`CanvasCameraControllerTests`); the canvas interaction is covered by
-  bUnit tests that drive both the Blazor events and the JS-invokable
-  methods (`RunGraphInteractionTests`, `WorkflowCanvasInteractionTests`).
-- The wheel step is bigger (1.2 vs 1.1) and the delta modes are normalized,
-  so trackpad users get a visible step per gesture; the clamp keeps a huge
-  fling from jumping the whole scale range.
-- The page never zooms from a canvas gesture; browsers without JavaScript
-  keep the `@onwheel` fallback (page zoom still possible there — accepted,
-  because the fallback exists for no-JS rendering, not for gestures).
-- ADR 0027 (Z.Blazor.Diagrams) rewrites the canvas library; this controller
-  and the pointer state are the interaction layer those components must
-  keep calling (merge note: rebase this branch on the Z.Blazor.Diagrams
-  canvas before merging).
+- `CanvasCamera`'s wheel math is pure and covered by
+  `CanvasCameraWheelTests`; the claimed-wheel path through the host is
+  covered by `RunGraphInteractionTests` (`OnCanvasWheel` moves the
+  camera one step out, anchored at the cursor). The library's pointer
+  pipeline cannot be dispatched under bUnit (ADR 0027 documents the gap).
+- Trackpad users get a visible, delta-proportional step per gesture; the
+  clamp keeps a huge fling from jumping the whole scale range.
+- The page never zooms from a canvas gesture; without JavaScript the
+  canvas renders with the identity camera and the fallback viewport
+  (browser zoom stays possible there — accepted, the no-JS path is for
+  rendering, not for gestures).
+- The document-level listener is scoped to `.af-canvas-host` by
+  hit-testing, so wheels elsewhere on the page keep their default.

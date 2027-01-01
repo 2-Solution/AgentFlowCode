@@ -359,8 +359,9 @@ label.af-label {
 
 /* ------------------------------------------------------- flow canvas (ADR 0025) */
 /* The run canvas and the editor canvas share this visual language: dotted
-   paper ground with a soft glow, HTML node cards, SVG edges, one camera
-   transform (translate + scale) driven from FlowCamera. */
+   paper ground with a soft glow, HTML node cards, SVG edges; on the
+   Z.Blazor.Diagrams layer (ADR 0027) the camera is the library's
+   translate + scale transform, driven through FlowCanvasHost. */
 
 @property --sweep-angle {
     syntax: "<angle>";
@@ -397,9 +398,10 @@ label.af-label {
     overflow: hidden;
     cursor: grab;
     outline: none;
-    /* Issue #16: the canvas owns every touch/wheel gesture inside it — a
-       two-finger trackpad pinch or ctrl+wheel must zoom the canvas (claimed
-       by the non-passive listener in flowcanvas.js), never the page. */
+    /* Issue #16 / ADR 0028: the canvas owns every touch/wheel gesture
+       inside it — a two-finger trackpad pinch or ctrl+wheel must zoom the
+       canvas (claimed by the non-passive capture listener in
+       canvas-claims-wheel.js), never the page. */
     touch-action: none;
     overscroll-behavior: contain;
     user-select: none;
@@ -777,7 +779,8 @@ label.af-label {
     overflow: hidden;
     outline: none;
     cursor: grab;
-    /* Issue #16: see .flow-viewport — the canvas claims pinch/ctrl+wheel. */
+    /* Issue #16 / ADR 0028: see .flow-viewport — the canvas claims
+       pinch/ctrl+wheel (canvas-claims-wheel.js). */
     touch-action: none;
     overscroll-behavior: contain;
     background:
@@ -837,6 +840,18 @@ label.af-label {
     cursor: pointer;
 }
 
+/* The loop marker on the target card (ADR 0027): the loop edge itself is a
+   library-rendered link; the card's marker carries the same waiting color
+   and points at the card's loop-clear button. */
+.canvas-node .canvas-edge-loop {
+    position: absolute;
+    right: var(--space-2);
+    top: var(--space-1);
+    color: var(--status-waiting);
+    font-size: 13px;
+    line-height: 1;
+}
+
 .canvas-edge-label {
     fill: var(--text-muted);
     font-size: 11px;
@@ -887,6 +902,19 @@ label.af-label {
     color: var(--text-muted);
     cursor: crosshair;
     font-size: 11px;
+    line-height: 1;
+    padding: 0;
+}
+
+.canvas-loop-clear {
+    position: absolute;
+    left: var(--space-1);
+    bottom: var(--space-1);
+    border: none;
+    background: none;
+    color: var(--status-waiting);
+    cursor: pointer;
+    font-size: 10px;
     line-height: 1;
     padding: 0;
 }
@@ -966,4 +994,80 @@ textarea.af-input {
     border-top: 1px dashed var(--border);
     margin-top: var(--space-4);
     padding-top: var(--space-2);
+}
+
+/* ==========================================================================
+   Issue #15: the run question is an overlay card over the run canvas
+   instead of a block below it, and the events card below the canvas is a
+   compact, collapsible secondary surface.
+   ========================================================================== */
+
+/* Positioning context for the overlay: the canvas fills the container and
+   the question card anchors bottom-right inside it. */
+.run-canvas-overlay {
+    position: relative;
+}
+
+.run-canvas-overlay > .flow-view {
+    margin-bottom: 0;
+}
+
+/* The overlay card: same amber-bordered surface as the stacked
+   .question-modal, compacted and limited to ~380 px so it covers only the
+   corner of the graph it needs. */
+.run-question-overlay {
+    position: absolute;
+    right: var(--space-4);
+    bottom: var(--space-4);
+    z-index: 3;
+    width: 100%;
+    max-width: 380px;
+    margin: 0;
+    padding: var(--space-3);
+    /* Long content scrolls inside the card instead of growing over the
+       canvas. */
+    max-height: 70%;
+    overflow-y: auto;
+}
+
+/* Compact typography inside the overlay card. */
+.run-question-overlay .section-label {
+    margin: 0 0 var(--space-1) 0;
+    padding-bottom: 0;
+    border-bottom: none;
+    font-size: 11px;
+}
+
+.run-question-overlay .question-prompt {
+    font-size: 13px;
+    margin-bottom: var(--space-2);
+}
+
+.run-question-overlay .question-choices {
+    gap: var(--space-1);
+}
+
+.run-question-overlay .btn {
+    font-size: 12px;
+    padding: var(--space-1) var(--space-2);
+}
+
+/* Below ~900 px the canvas is too small to spare a corner: the question
+   panel falls back to the stacked flow under it (the pre-#15 behaviour). */
+@media (max-width: 900px) {
+    .run-canvas-overlay > .flow-view {
+        margin-bottom: var(--space-4);
+    }
+
+    .run-question-overlay {
+        position: static;
+        max-width: none;
+        max-height: none;
+        overflow: visible;
+    }
+}
+
+/* Secondary events card: visually quieter than the graph, compact list. */
+.events-card .event-log {
+    max-height: 240px;
 }
