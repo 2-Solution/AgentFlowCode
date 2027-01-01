@@ -7,8 +7,14 @@ using AgentFlowCode.Domain;
 // Request DTOs
 // ---------------------------------------------------------------------------
 
-/// <summary>Create-task request.</summary>
-public sealed record CreateTaskRequest(string Name, string Description, string Yaml);
+/// <summary>Create-task request: a task references a project, a catalog workflow
+/// and (optionally) a backlog item; it never carries workflow YAML itself.</summary>
+public sealed record CreateTaskRequest(
+    Guid ProjectId,
+    Guid WorkflowId,
+    Guid? BacklogItemId,
+    string Title,
+    string Description);
 
 /// <summary>Answer-question request.</summary>
 public sealed record AnswerQuestionRequest(string Choice);
@@ -129,21 +135,7 @@ public static class RunMapper
     {
         var states = run.NodeRuns.ToDictionary(n => n.NodeId, n => n.State);
         var mermaid = MermaidExporter.Export(graph, states, run.CurrentNodeId);
-
-        var graphDto = new GraphDto(
-            graph.Id,
-            graph.Title,
-            graph.Description,
-            graph.TriggerKind,
-            graph.Nodes
-                .Select(n => new GraphNodeDto(
-                    n.Id, n.Title, n.Role, n.AgentName, n.Harness, n.HasQuestion,
-                    states.GetValueOrDefault(n.Id).ToString()))
-                .ToList(),
-            graph.Edges
-                .Select(e => new GraphEdgeDto(e.From, e.To, e.Label, e.IsLoop))
-                .ToList(),
-            mermaid);
+        var graphDto = ToGraphDto(graph, states, run.CurrentNodeId);
 
         return new RunDto(
             run.Id,
@@ -170,5 +162,29 @@ public static class RunMapper
                 .OrderBy(e => e.Timestamp)
                 .Select(e => new RunEventDto(e.Id, e.NodeId, e.Type, e.Message, e.Timestamp))
                 .ToList());
+    }
+
+    /// <summary>Maps the renderable graph model to its DTO (without run state).</summary>
+    public static GraphDto ToGraphDto(WorkflowGraph graph) => ToGraphDto(graph, null, null);
+
+    private static GraphDto ToGraphDto(
+        WorkflowGraph graph,
+        IReadOnlyDictionary<string, NodeRunState>? states,
+        string? activeNodeId)
+    {
+        return new GraphDto(
+            graph.Id,
+            graph.Title,
+            graph.Description,
+            graph.TriggerKind,
+            graph.Nodes
+                .Select(n => new GraphNodeDto(
+                    n.Id, n.Title, n.Role, n.AgentName, n.Harness, n.HasQuestion,
+                    states?.GetValueOrDefault(n.Id).ToString() ?? NodeRunState.Pending.ToString()))
+                .ToList(),
+            graph.Edges
+                .Select(e => new GraphEdgeDto(e.From, e.To, e.Label, e.IsLoop))
+                .ToList(),
+            MermaidExporter.Export(graph, states, activeNodeId));
     }
 }

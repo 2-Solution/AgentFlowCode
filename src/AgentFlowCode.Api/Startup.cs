@@ -4,6 +4,7 @@ using AgentFlowCode.Api.Hubs;
 using AgentFlowCode.Application;
 using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Orchestration;
+using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Infrastructure;
 using AgentFlowCode.Infrastructure.Persistence;
@@ -38,6 +39,11 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<WorkflowLoader>();
         services.AddSingleton<IOrchestrationService, OrchestrationService>();
         services.AddSingleton<IRunEventBroadcaster, SignalRunEventBroadcaster>();
+
+        // Catalog stores (EF Core, ADR 0011).
+        services.AddSingleton<IWorkflowStore, EfWorkflowStore>();
+        services.AddSingleton<IInferenceSystemStore, EfInferenceSystemStore>();
+        services.AddSingleton<IProjectStore, EfProjectStore>();
 
         // Infrastructure (EF Core: SQLite default, PostgreSQL via Database:Provider).
         var provider = this.Configuration.GetValue<string>("Database:Provider") ?? "Sqlite";

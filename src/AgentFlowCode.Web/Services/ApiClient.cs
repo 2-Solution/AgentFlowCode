@@ -14,6 +14,45 @@ public sealed class WorkflowValidationException(IReadOnlyList<string> errors)
 /// </summary>
 public sealed class ApiClient(HttpClient http)
 {
+    // ------------------------------------------------------------ catalog
+
+    public async Task<IReadOnlyList<WorkflowSummaryDto>> ListWorkflowsAsync(CancellationToken cancellationToken = default)
+    {
+        var workflows = await http.GetFromJsonAsync<List<WorkflowSummaryDto>>("api/workflows", cancellationToken);
+        return workflows ?? [];
+    }
+
+    public async Task<IReadOnlyList<ProjectSummaryDto>> ListProjectsAsync(CancellationToken cancellationToken = default)
+    {
+        var projects = await http.GetFromJsonAsync<List<ProjectSummaryDto>>("api/projects", cancellationToken);
+        return projects ?? [];
+    }
+
+    public async Task<ProjectDetailDto?> GetProjectAsync(Guid projectId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.GetAsync($"api/projects/{projectId}", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken);
+    }
+
+    public async Task<BacklogItemsResponse?> ListBacklogItemsAsync(
+        Guid projectId, Guid backlogId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.GetAsync($"api/projects/{projectId}/backlogs/{backlogId}/items", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<BacklogItemsResponse>(cancellationToken);
+    }
+
     public async Task<TaskCreatedResponse> CreateTaskAsync(CreateTaskRequest request, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync("api/tasks", request, cancellationToken);

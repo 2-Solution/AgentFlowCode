@@ -1,7 +1,6 @@
 @page "/"
 @rendermode InteractiveServer
 @using AgentFlowCode.Api.Contracts
-@using AgentFlowCode.Application
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 @inject NavigationManager Navigation
@@ -9,21 +8,54 @@
 <h1>Tasks</h1>
 
 <div class="card">
-    <div class="section-label">Create task</div>
-    <label class="af-label" for="task-name">Name</label>
-    <input id="task-name" class="af-input" @bind="_name" placeholder="Feature X implementation" />
-    <label class="af-label" for="task-description">Description</label>
-    <input id="task-description" class="af-input" @bind="_description" placeholder="What should the flow accomplish?" />
-    <label class="af-label" for="task-sample">Workflow sample</label>
-    <select id="task-sample" class="af-input" @bind="_selectedSample" @bind:after="OnSampleChanged">
-        <option value="">(empty)</option>
-        @foreach (var sample in SampleWorkflows.All)
+    <div class="section-label">Create task from the catalog</div>
+    <label class="af-label" for="task-project">Project</label>
+    <select id="task-project" class="af-input" @bind="_selectedProjectId" @bind:after="OnProjectChanged">
+        <option value="">(select a project)</option>
+        @foreach (var project in _projects)
         {
-            <option value="@sample.Key">@sample.Key</option>
+            <option value="@project.Id">@project.Name</option>
         }
     </select>
-    <label class="af-label" for="task-yaml">Workflow YAML</label>
-    <textarea id="task-yaml" class="af-input" @bind="_yaml"></textarea>
+
+    <label class="af-label" for="task-workflow">Workflow</label>
+    <select id="task-workflow" class="af-input" @bind="_selectedWorkflowId">
+        <option value="">(select a workflow)</option>
+        @foreach (var workflow in _workflows)
+        {
+            <option value="@workflow.Id">@(workflow.Title ?? workflow.Name) (@workflow.Version)</option>
+        }
+    </select>
+
+    <label class="af-label" for="task-backlog">Backlog</label>
+    <select id="task-backlog" class="af-input" @bind="_selectedBacklogId" @bind:after="OnBacklogChanged">
+        <option value="">(manual task, no backlog item)</option>
+        @foreach (var backlog in _backlogs)
+        {
+            <option value="@backlog.Id">@backlog.Name (@backlog.SourceType)</option>
+        }
+    </select>
+
+    @if (_backlogState is not null && !_backlogState.Connected)
+    {
+        <div class="validation-errors">Backlog source "@_backlogState.State": not connected yet. Create the task without a backlog item or pick a local backlog.</div>
+    }
+    else if (_backlogItems.Count > 0)
+    {
+        <label class="af-label" for="task-backlog-item">Backlog item</label>
+        <select id="task-backlog-item" class="af-input" @bind="_selectedBacklogItemId">
+            <option value="">(none)</option>
+            @foreach (var item in _backlogItems)
+            {
+                <option value="@item.Id">@(item.ExternalId is null ? item.Title : $"{item.ExternalId} {item.Title}")</option>
+            }
+        </select>
+    }
+
+    <label class="af-label" for="task-title">Title</label>
+    <input id="task-title" class="af-input" @bind="_title" placeholder="Feature X implementation" />
+    <label class="af-label" for="task-description">Description</label>
+    <input id="task-description" class="af-input" @bind="_description" placeholder="What should the flow accomplish?" />
     @if (_errors.Count > 0)
     {
         <div class="validation-errors">
@@ -51,7 +83,8 @@
         <table class="af-table">
             <thead>
             <tr>
-                <th>Name</th>
+                <th>Title</th>
+                <th>Project</th>
                 <th>Workflow</th>
                 <th>Created</th>
                 <th></th>
@@ -62,7 +95,8 @@
             {
                 <tr>
                     <td>@task.Title</td>
-                    <td><span class="mono">@task.WorkflowName</span></td>
+                    <td>@task.ProjectName</td>
+                    <td><span class="mono">@(task.WorkflowTitle ?? task.WorkflowName)</span></td>
                     <td>@task.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
                     <td><a href="tasks/@task.Id">Open run</a></td>
                 </tr>
@@ -74,23 +108,53 @@
 
 @code {
     private List<TaskDto> _tasks = [];
-    private string _name = string.Empty;
+    private List<ProjectSummaryDto> _projects = [];
+    private List<WorkflowSummaryDto> _workflows = [];
+    private List<ProjectBacklogDto> _backlogs = [];
+    private List<BacklogItemDto> _backlogItems = [];
+    private BacklogItemsResponse? _backlogState;
+
+    private Guid _selectedProjectId;
+    private Guid _selectedWorkflowId;
+    private Guid _selectedBacklogId;
+    private Guid _selectedBacklogItemId;
+    private string _title = string.Empty;
     private string _description = string.Empty;
-    private string? _selectedSample;
-    private string _yaml = string.Empty;
     private List<string> _errors = [];
     private bool _creating;
 
     protected override async Task OnInitializedAsync()
     {
         _tasks = [.. await Api.ListTasksAsync()];
+        _projects = [.. await Api.ListProjectsAsync()];
+        _workflows = [.. await Api.ListWorkflowsAsync()];
     }
 
-    private void OnSampleChanged()
+    private async Task OnProjectChanged()
     {
-        if (_selectedSample is not null && SampleWorkflows.All.TryGetValue(_selectedSample, out var yaml))
+        _backlogs.Clear();
+        _backlogItems.Clear();
+        _backlogState = null;
+        _selectedBacklogId = default;
+        _selectedBacklogItemId = default;
+
+        var project = await Api.GetProjectAsync(_selectedProjectId);
+        if (project is not null)
         {
-            _yaml = yaml;
+            _backlogs = [.. project.Backlogs];
+        }
+    }
+
+    private async Task OnBacklogChanged()
+    {
+        _backlogItems.Clear();
+        _backlogState = null;
+        _selectedBacklogItemId = default;
+
+        if (_selectedBacklogId != default)
+        {
+            _backlogState = await Api.ListBacklogItemsAsync(_selectedProjectId, _selectedBacklogId);
+            _backlogItems = _backlogState?.Items.Count > 0 ? [.. _backlogState.Items] : [];
         }
     }
 
@@ -100,7 +164,12 @@
         _creating = true;
         try
         {
-            var created = await Api.CreateTaskAsync(new CreateTaskRequest(_name, _description, _yaml));
+            var created = await Api.CreateTaskAsync(new CreateTaskRequest(
+                _selectedProjectId,
+                _selectedWorkflowId,
+                _selectedBacklogItemId == default ? null : _selectedBacklogItemId,
+                _title,
+                _description));
             Navigation.NavigateTo($"tasks/{created.Task.Id}");
         }
         catch (WorkflowValidationException ex)

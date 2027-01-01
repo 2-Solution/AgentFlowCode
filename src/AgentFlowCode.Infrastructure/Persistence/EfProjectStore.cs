@@ -1,0 +1,243 @@
+namespace AgentFlowCode.Infrastructure.Persistence;
+
+using AgentFlowCode.Application.Stores;
+using AgentFlowCode.Domain;
+using Microsoft.EntityFrameworkCore;
+
+/// <summary>
+/// EF Core implementation of <see cref="IProjectStore"/>; aggregate loads
+/// include the repositories, the backlogs and their repository links.
+/// </summary>
+public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> contextFactory) : IProjectStore
+{
+    public async Task<IReadOnlyList<Project>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var projects = await db.Projects.ToListAsync(cancellationToken);
+        return projects.OrderByDescending(p => p.CreatedAt).ToList();
+    }
+
+    public async Task<Project?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Projects
+            .Include(p => p.Repositories)
+            .Include(p => p.Backlogs)
+            .ThenInclude(b => b.Repositories)
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+    }
+
+    public async Task AddAsync(Project project, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.Projects.Add(project);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdateBasicsAsync(Project project, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Projects.FirstOrDefaultAsync(p => p.Id == project.Id, cancellationToken);
+        if (tracked is null)
+        {
+            throw new InvalidOperationException($"Project '{project.Id}' does not exist.");
+        }
+
+        tracked.Name = project.Name;
+        tracked.Description = project.Description;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<ProjectDeleteResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var referenced = await db.Tasks.AnyAsync(t => t.ProjectId == id, cancellationToken);
+        if (referenced)
+        {
+            return ProjectDeleteResult.ReferencedByTasks;
+        }
+
+        var tracked = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+        if (tracked is null)
+        {
+            return ProjectDeleteResult.NotFound;
+        }
+
+        db.Projects.Remove(tracked);
+        await db.SaveChangesAsync(cancellationToken);
+        return ProjectDeleteResult.Deleted;
+    }
+
+    public async Task<ProjectRepository?> GetRepositoryAsync(
+        Guid projectId, Guid repositoryId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Set<ProjectRepository>()
+            .FirstOrDefaultAsync(r => r.Id == repositoryId && r.ProjectId == projectId, cancellationToken);
+    }
+
+    public async Task AddRepositoryAsync(ProjectRepository repository, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.Set<ProjectRepository>().Add(repository);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdateRepositoryAsync(ProjectRepository repository, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Set<ProjectRepository>()
+            .FirstOrDefaultAsync(r => r.Id == repository.Id, cancellationToken);
+        if (tracked is null)
+        {
+            throw new InvalidOperationException($"Repository '{repository.Id}' does not exist.");
+        }
+
+        tracked.Name = repository.Name;
+        tracked.SourceType = repository.SourceType;
+        tracked.Location = repository.Location;
+        tracked.DefaultBranch = repository.DefaultBranch;
+        tracked.TokenEnvVar = repository.TokenEnvVar;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> DeleteRepositoryAsync(
+        Guid projectId, Guid repositoryId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Set<ProjectRepository>()
+            .FirstOrDefaultAsync(r => r.Id == repositoryId && r.ProjectId == projectId, cancellationToken);
+        if (tracked is null)
+        {
+            return false;
+        }
+
+        db.Set<ProjectRepository>().Remove(tracked);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<ProjectBacklog?> GetBacklogAsync(
+        Guid projectId, Guid backlogId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Set<ProjectBacklog>()
+            .Include(b => b.Repositories)
+            .FirstOrDefaultAsync(b => b.Id == backlogId && b.ProjectId == projectId, cancellationToken);
+    }
+
+    public async Task AddBacklogAsync(ProjectBacklog backlog, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.Set<ProjectBacklog>().Add(backlog);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdateBacklogAsync(ProjectBacklog backlog, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Set<ProjectBacklog>()
+            .Include(b => b.Repositories)
+            .FirstOrDefaultAsync(b => b.Id == backlog.Id, cancellationToken);
+        if (tracked is null)
+        {
+            throw new InvalidOperationException($"Backlog '{backlog.Id}' does not exist.");
+        }
+
+        tracked.Name = backlog.Name;
+        tracked.SourceType = backlog.SourceType;
+        tracked.BaseUrl = backlog.BaseUrl;
+        tracked.ProjectKey = backlog.ProjectKey;
+        tracked.TokenEnvVar = backlog.TokenEnvVar;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> DeleteBacklogAsync(
+        Guid projectId, Guid backlogId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Set<ProjectBacklog>()
+            .FirstOrDefaultAsync(b => b.Id == backlogId && b.ProjectId == projectId, cancellationToken);
+        if (tracked is null)
+        {
+            return false;
+        }
+
+        db.Set<ProjectBacklog>().Remove(tracked);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> SetBacklogRepositoriesAsync(
+        Guid backlogId, IReadOnlyList<Guid> repositoryIds, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var backlog = await db.Set<ProjectBacklog>()
+            .Include(b => b.Repositories)
+            .FirstOrDefaultAsync(b => b.Id == backlogId, cancellationToken);
+        if (backlog is null)
+        {
+            return false;
+        }
+
+        var repositories = await db.Set<ProjectRepository>()
+            .Where(r => repositoryIds.Contains(r.Id) && r.ProjectId == backlog.ProjectId)
+            .ToListAsync(cancellationToken);
+
+        if (repositories.Count != repositoryIds.Distinct().Count())
+        {
+            // Some ids do not exist or do not belong to the backlog's project.
+            return false;
+        }
+
+        backlog.Repositories.Clear();
+        foreach (var repository in repositories)
+        {
+            backlog.Repositories.Add(repository);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<BacklogItem>> ListBacklogItemsAsync(
+        Guid backlogId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var items = await db.Set<BacklogItem>()
+            .Where(i => i.BacklogId == backlogId)
+            .ToListAsync(cancellationToken);
+        return items.OrderBy(i => i.CreatedAt).ToList();
+    }
+
+    public async Task<BacklogItem?> GetBacklogItemAsync(
+        Guid backlogItemId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Set<BacklogItem>()
+            .FirstOrDefaultAsync(i => i.Id == backlogItemId, cancellationToken);
+    }
+
+    public async Task AddBacklogItemAsync(BacklogItem item, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.Set<BacklogItem>().Add(item);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> DeleteBacklogItemAsync(
+        Guid backlogItemId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Set<BacklogItem>()
+            .FirstOrDefaultAsync(i => i.Id == backlogItemId, cancellationToken);
+        if (tracked is null)
+        {
+            return false;
+        }
+
+        db.Set<BacklogItem>().Remove(tracked);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}

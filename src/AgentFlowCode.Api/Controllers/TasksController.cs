@@ -3,6 +3,7 @@ namespace AgentFlowCode.Api.Controllers;
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Application;
 using AgentFlowCode.Application.Orchestration;
+using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Domain;
 using Microsoft.AspNetCore.Mvc;
@@ -17,53 +18,76 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class TasksController(
     IRunPersistence persistence,
     IOrchestrationService orchestration,
+    IWorkflowStore workflowStore,
+    IProjectStore projectStore,
     WorkflowLoader loader,
     ILogger<TasksController> logger) : ControllerBase
 {
-    /// <summary>Create a task from a YAML workflow definition and start a run.</summary>
+    /// <summary>
+    /// Create a task from the catalog (project + workflow, optionally a
+    /// backlog item) and start a run. The task never carries workflow YAML.
+    /// </summary>
     [HttpPost]
     [ProducesResponseType(typeof(TaskCreatedResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateTask([FromBody] CreateTaskRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.Title))
         {
-            return this.BadRequest(new ValidationProblemDto(["Name is required."]));
+            errors.Add("Title is required.");
         }
 
-        WorkflowLoadResult load;
-        try
+        var project = request.ProjectId != default
+            ? await projectStore.GetAsync(request.ProjectId, cancellationToken)
+            : null;
+        if (project is null)
         {
-            load = new WorkflowLoader(loader.WorkflowFactory).Load(request.Yaml);
+            errors.Add($"Project '{request.ProjectId}' does not exist.");
         }
-        catch (WorkflowParseException ex)
+
+        var workflow = request.WorkflowId != default
+            ? await workflowStore.GetAsync(request.WorkflowId, cancellationToken)
+            : null;
+        if (workflow is null)
         {
-            return this.BadRequest(new ValidationProblemDto(ex.Errors));
+            errors.Add($"Workflow '{request.WorkflowId}' does not exist in the catalog.");
+        }
+
+        if (request.BacklogItemId is { } backlogItemId && project is not null)
+        {
+            var item = await projectStore.GetBacklogItemAsync(backlogItemId, cancellationToken);
+            if (item is null || await projectStore.GetBacklogAsync(request.ProjectId, item.BacklogId, cancellationToken) is null)
+            {
+                errors.Add($"Backlog item '{backlogItemId}' does not exist in this project.");
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return this.BadRequest(new ValidationProblemDto(errors));
         }
 
         var task = new TaskItem
         {
-            Title = request.Name.Trim(),
+            Title = request.Title.Trim(),
             Description = request.Description,
-            Workflow = new WorkflowDefinition
-            {
-                Name = load.Model.Title,
-                Yaml = request.Yaml,
-                WorkflowId = load.Model.Id,
-                Title = load.Model.Title,
-            },
+            ProjectId = request.ProjectId,
+            WorkflowId = request.WorkflowId,
+            BacklogItemId = request.BacklogItemId,
         };
 
         await persistence.AddTaskAsync(task, cancellationToken);
         var run = await orchestration.StartRunAsync(task.Id, cancellationToken);
 
-        logger.LogInformation("Created task {TaskId} (workflow {WorkflowId}) and started run {RunId}",
-            task.Id, load.Model.Id, run.Id);
+        logger.LogInformation("Created task {TaskId} (workflow {WorkflowCatalogId}) and started run {RunId}",
+            task.Id, task.WorkflowId, run.Id);
 
+        var created = await persistence.GetTaskAsync(task.Id, cancellationToken);
         return this.CreatedAtAction(
             nameof(this.GetLatestRun),
             new { taskId = task.Id },
-            new TaskCreatedResponse(RunMapper.ToTaskDto(task), run.Id, run.State.ToString()));
+            new TaskCreatedResponse(RunMapper.ToTaskDto(created ?? task), run.Id, run.State.ToString()));
     }
 
     /// <summary>List all tasks.</summary>
