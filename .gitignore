@@ -5,3 +5,6 @@ TestResults/
 *.db
 *.db-shm
 *.db-wal
+
+# Local NuGet fallback cache (never commit packages)
+tools/.packages/
