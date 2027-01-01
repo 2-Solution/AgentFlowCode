@@ -115,6 +115,7 @@ public sealed class CatalogPagesComponentTests : IDisposable
     {
         // Regression (issue #2, ADR 0015): localGit repositories pick the
         // location from the server's directory listing instead of free text.
+        // Issue #7: the create form is hidden until "New repository" is clicked.
         this.handler.Responses["api/workflows"] = "[]";
         this.handler.Responses["api/filesystem/directories"] =
             """{"path": "", "directories": [{"name": "AgentFlowCode", "relativePath": "AgentFlowCode"}]}""";
@@ -136,6 +137,8 @@ public sealed class CatalogPagesComponentTests : IDisposable
         var cut = context.Render<ProjectDetail>(parameters => parameters
             .Add(p => p.Id, Guid.Parse("00000000-0000-0000-0000-000000000003")));
 
+        cut.Markup.ShouldNotContain("directory-picker");
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "New repository").Click();
         cut.Markup.ShouldContain("directory-picker");
         cut.Markup.ShouldContain("AgentFlowCode");
         cut.Markup.ShouldContain("Use this directory");

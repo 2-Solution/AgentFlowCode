@@ -1,0 +1,38 @@
+@*
+    Connection status dot for external sources (issue #7). Green =
+    connected, red = misconfigured/unreachable/http_<code>, neutral gray =
+    not checked yet. State text next to the dot so status is never
+    color-only (styleguide rule).
+*@
+<span class="conn-dot @CssClass" title="@Title">
+    <span class="conn-dot-mark"></span>@StateText
+</span>
+
+@code {
+    /// <summary>Source state as reported by the backlog source state machine
+    /// (ADR 0016): "connected", "misconfigured", "unreachable", "http_<code>"
+    /// or null when the state has not been checked yet.</summary>
+    [Parameter] public string? State { get; set; }
+
+    private string? CheckedState => string.IsNullOrWhiteSpace(State) ? null : State.Trim();
+
+    /// <summary>Green = connected, red = misconfigured/unreachable/http error, gray = not checked.</summary>
+    public string CssClass => CheckedState switch
+    {
+        "connected" => "conn-dot-connected",
+        "misconfigured" or "unreachable" => "conn-dot-failed",
+        { } other when other.StartsWith("http_", StringComparison.Ordinal) => "conn-dot-failed",
+        _ => "conn-dot-unchecked",
+    };
+
+    /// <summary>Text next to the dot; status is never color-only.</summary>
+    public string StateText => CheckedState switch
+    {
+        "connected" => "connected",
+        "misconfigured" or "unreachable" => CheckedState,
+        { } other when other.StartsWith("http_", StringComparison.Ordinal) => other,
+        _ => "not checked",
+    };
+
+    private string Title => $"Connection state: {StateText}";
+}

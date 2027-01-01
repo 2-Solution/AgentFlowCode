@@ -594,3 +594,57 @@ textarea.af-input {
     resize: vertical;
     font-size: 13px;
 }
+
+/* ==========================================================================
+   Issue #7: connection status dots and click-revealed form sections.
+   Isolated section — merge with care, other branches append below too.
+   ========================================================================== */
+
+/* Status dot for external connections (backlogs, repositories). Green =
+   connected, red = misconfigured/unreachable/http_<code>, gray = not
+   checked yet. Reuses the existing status tokens; the text next to the
+   dot keeps status from being color-only. */
+.conn-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.conn-dot-mark {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    flex: none;
+}
+
+.conn-dot-connected { color: var(--status-completed); }
+.conn-dot-connected .conn-dot-mark { background: var(--status-completed); }
+
+.conn-dot-failed { color: var(--status-failed); }
+.conn-dot-failed .conn-dot-mark { background: var(--status-failed); }
+
+.conn-dot-unchecked { color: var(--status-pending); }
+.conn-dot-unchecked .conn-dot-mark { background: var(--status-pending); }
+
+/* Click-revealed form sections: the toggle button row sits below the
+   table, the form renders only while open. */
+.section-disclosure { margin-top: var(--space-3); }
+
+/* Sub-section header inside a card (e.g. the per-backlog item lists). */
+.subsection-label {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 600;
+    margin: var(--space-3) 0 var(--space-2) 0;
+}
+
+/* Per-backlog item list inside the Product backlogs card. */
+.backlog-items-block {
+    border-top: 1px dashed var(--border);
+    margin-top: var(--space-4);
+    padding-top: var(--space-2);
+}

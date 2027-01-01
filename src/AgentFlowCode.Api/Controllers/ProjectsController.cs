@@ -223,6 +223,32 @@ public sealed partial class ProjectsController(
             : this.NotFound();
     }
 
+    /// <summary>
+    /// Lightweight connection-state probe for a repository row (issue #7):
+    /// localGit checks that the configured directory exists below the
+    /// allow-listed root (ADR 0015); github/gitlab/azureDevOps repositories
+    /// are pure references (ADR 0019) with no connector to probe yet and
+    /// report "not_checked". Never throws for a bad location — a missing
+    /// directory is the "unreachable" state, not an error.
+    /// </summary>
+    [HttpGet("{id:guid}/repositories/{repositoryId:guid}/state")]
+    [ProducesResponseType(typeof(ConnectionStateResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetRepositoryState(
+        Guid id, Guid repositoryId, CancellationToken cancellationToken)
+    {
+        var repository = await store.GetRepositoryAsync(id, repositoryId, cancellationToken);
+        if (repository is null)
+        {
+            return this.NotFound();
+        }
+
+        var state = repository.SourceType == RepositorySourceType.LocalGit
+            ? (repoFiles.DirectoryExists(repository.Location.Trim()) ? "connected" : "unreachable")
+            : "not_checked";
+        return this.Ok(new ConnectionStateResponse(state));
+    }
+
     // ---------------------------------------------------------------- backlogs
 
     /// <summary>Add a backlog to the project.</summary>
@@ -249,6 +275,13 @@ public sealed partial class ProjectsController(
 
         var backlog = ToDomain(request);
         backlog.ProjectId = id;
+        if (request.DefaultWorkflowId is { } defaultWorkflowId && defaultWorkflowId != Guid.Empty)
+        {
+            // The create form offers the ADR 0013 fallback workflow; honor it
+            // (the mapping helper above only covers the shared fields).
+            backlog.DefaultWorkflowId = defaultWorkflowId;
+        }
+
         await store.AddBacklogAsync(backlog, cancellationToken);
         if (request.RepositoryIds is { Count: > 0 })
         {

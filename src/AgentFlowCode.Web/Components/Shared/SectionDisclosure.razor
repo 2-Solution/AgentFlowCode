@@ -1,0 +1,49 @@
+@*
+    Reveal-on-click wrapper for create/edit forms (issue #7). The child
+    content renders only after the toggle button was clicked; call
+    Reset() after submit or cancel to hide the section again.
+*@
+<div class="section-disclosure">
+    <div style="display:flex; justify-content:flex-end; margin-bottom: var(--space-2);">
+        <button type="button" class="btn btn-small" @onclick="Toggle">@ToggleLabel</button>
+    </div>
+    @if (Open)
+    {
+        @ChildContent
+    }
+</div>
+
+@code {
+    /// <summary>Label of the reveal button while the section is closed.</summary>
+    [Parameter] public string OpenLabel { get; set; } = "New";
+
+    /// <summary>Label of the hide button while the section is open.</summary>
+    [Parameter] public string CloseLabel { get; set; } = "Close";
+
+    /// <summary>The form content; rendered only while the section is open.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Whether the section is currently open.</summary>
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary>Fires whenever the open state changes.</summary>
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+
+    private string ToggleLabel => Open ? CloseLabel : OpenLabel;
+
+    private async Task Toggle()
+    {
+        Open = !Open;
+        await OpenChanged.InvokeAsync(Open);
+    }
+
+    /// <summary>Hides the section (call after submit or cancel).</summary>
+    public async Task Reset()
+    {
+        if (Open)
+        {
+            Open = false;
+            await OpenChanged.InvokeAsync(Open);
+        }
+    }
+}

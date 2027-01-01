@@ -73,6 +73,15 @@ as well.
   `--accent-soft`.
 - `.af-input` — `--surface-raised` background, 6 px radius, focus ring in
   `--accent`.
+- `.conn-dot` — connection status dot for external sources (issue #7): an
+  8 px `--radius-pill` mark plus the state text (`connected`,
+  `misconfigured`, `unreachable`, `http_<code>`, `not checked`). Classes
+  `conn-dot-connected` (mark `--status-completed`), `conn-dot-failed`
+  (mark `--status-failed`) and `conn-dot-unchecked` (mark `--status-pending`).
+  The text next to the dot keeps the status from being color-only.
+- `.section-disclosure` — create/edit form that renders only after a
+  "New …" button was clicked (toggle right-aligned above the form,
+  "Close" collapses it again; no content renders while closed).
 - `.question-modal` — surface panel with amber (`--status-waiting`) border;
   the first choice button is the primary one.
 - `.event-log` — monospace, muted timestamps, one line per run event.

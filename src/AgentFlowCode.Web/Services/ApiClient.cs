@@ -198,6 +198,37 @@ public sealed class ApiClient(HttpClient http)
         response.EnsureSuccessStatusCode();
     }
 
+    /// <summary>Updates a repository of the project (issue #7: edit in the UI).</summary>
+    public async Task<ProjectRepositoryDto> UpdateRepositoryAsync(
+        Guid projectId, Guid repositoryId, SaveRepositoryRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync(
+            $"api/projects/{projectId}/repositories/{repositoryId}", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ProjectRepositoryDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while updating a repository.");
+    }
+
+    /// <summary>
+    /// Lightweight connection-state probe for a repository row (issue #7):
+    /// "connected", "unreachable" (localGit directory missing) or
+    /// "not_checked" (repository types without a connector yet).
+    /// </summary>
+    public async Task<ConnectionStateResponse?> GetRepositoryStateAsync(
+        Guid projectId, Guid repositoryId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.GetAsync(
+            $"api/projects/{projectId}/repositories/{repositoryId}/state", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ConnectionStateResponse>(cancellationToken);
+    }
+
     public async Task<ProjectBacklogDto> AddBacklogAsync(Guid projectId, SaveBacklogRequest request, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync($"api/projects/{projectId}/backlogs", request, cancellationToken);

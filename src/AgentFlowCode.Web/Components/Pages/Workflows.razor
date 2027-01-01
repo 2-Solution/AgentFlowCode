@@ -8,47 +8,52 @@
 <h1>Workflows</h1>
 
 <div class="card">
-    <div class="section-label">New workflow</div>
-    <label class="af-label" for="wf-name">Name</label>
-    <input id="wf-name" class="af-input" @bind="_name" placeholder="arch-impl-review" />
-    <label class="af-label" for="wf-description">Description</label>
-    <input id="wf-description" class="af-input" @bind="_description" placeholder="What this flow does" />
-    <label class="af-label" for="wf-yaml">Workflow YAML</label>
-    <textarea id="wf-yaml" class="af-input mono" rows="14" @oninput="OnYamlInput"
-        placeholder="@SampleYaml">@_yaml</textarea>
-    @if (_validation is not null)
-    {
-        @if (_validation.IsValid)
-        {
-            <div class="validation-ok">Valid workflow: @_validation.Title (@_validation.WorkflowId)</div>
-        }
-        else
-        {
-            <div class="validation-errors">
-                @foreach (var error in _validation.Errors)
-                {
-                    <div>@error</div>
-                }
-            </div>
-        }
-    }
-    @if (_errors.Count > 0)
-    {
-        <div class="validation-errors">
-            @foreach (var error in _errors)
+    <SectionDisclosure Open="_formOpen" OpenChanged="value => _formOpen = value"
+        OpenLabel="New workflow" CloseLabel="Close">
+        <ChildContent>
+            <div class="section-label">New workflow</div>
+            <label class="af-label" for="wf-name">Name</label>
+            <input id="wf-name" class="af-input" @bind="_name" placeholder="arch-impl-review" />
+            <label class="af-label" for="wf-description">Description</label>
+            <input id="wf-description" class="af-input" @bind="_description" placeholder="What this flow does" />
+            <label class="af-label" for="wf-yaml">Workflow YAML</label>
+            <textarea id="wf-yaml" class="af-input mono" rows="14" @oninput="OnYamlInput"
+                placeholder="@SampleYaml">@_yaml</textarea>
+            @if (_validation is not null)
             {
-                <div>@error</div>
+                @if (_validation.IsValid)
+                {
+                    <div class="validation-ok">Valid workflow: @_validation.Title (@_validation.WorkflowId)</div>
+                }
+                else
+                {
+                    <div class="validation-errors">
+                        @foreach (var error in _validation.Errors)
+                        {
+                            <div>@error</div>
+                        }
+                    </div>
+                }
             }
-        </div>
-    }
-    <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-        <button class="btn" @onclick="ValidateAsync" disabled="_validating">
-            @(_validating ? "Validating..." : "Validate")
-        </button>
-        <button class="btn btn-primary" @onclick="CreateAsync" disabled="_creating">
-            @(_creating ? "Creating..." : "Create workflow")
-        </button>
-    </div>
+            @if (_errors.Count > 0)
+            {
+                <div class="validation-errors">
+                    @foreach (var error in _errors)
+                    {
+                        <div>@error</div>
+                    }
+                </div>
+            }
+            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
+                <button class="btn" @onclick="ValidateAsync" disabled="_validating">
+                    @(_validating ? "Validating..." : "Validate")
+                </button>
+                <button class="btn btn-primary" @onclick="CreateAsync" disabled="_creating">
+                    @(_creating ? "Creating..." : "Create workflow")
+                </button>
+            </div>
+        </ChildContent>
+    </SectionDisclosure>
 </div>
 
 <div class="card">
@@ -115,6 +120,7 @@
     private List<string> _errors = [];
     private bool _validating;
     private bool _creating;
+    private bool _formOpen;
 
     protected override async Task OnInitializedAsync()
     {

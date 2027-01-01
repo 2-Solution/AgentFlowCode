@@ -48,6 +48,10 @@ else
             }
         </div>
     }
+    @if (_notice is not null)
+    {
+        <div class="validation-ok">@_notice</div>
+    }
 
     <div class="card">
         <div class="section-label">Repositories</div>
@@ -59,6 +63,7 @@ else
                 <th>Location</th>
                 <th>Branch</th>
                 <th>Token env var</th>
+                <th>State</th>
                 <th></th>
             </tr>
             </thead>
@@ -71,77 +76,89 @@ else
                     <td class="mono">@repository.Location</td>
                     <td class="mono">@(repository.DefaultBranch ?? "-")</td>
                     <td class="mono">@(repository.TokenEnvVar ?? "-")</td>
-                    <td><button class="btn btn-small" @onclick="() => DeleteRepositoryAsync(repository)">Delete</button></td>
+                    <td><ConnectionDot State="@(_repositoryStates.GetValueOrDefault(repository.Id)?.State)" /></td>
+                    <td>
+                        <button class="btn btn-small" @onclick="() => EditRepository(repository)">Edit</button>
+                        <button class="btn btn-small" @onclick="() => DeleteRepositoryAsync(repository)">Delete</button>
+                    </td>
                 </tr>
             }
             </tbody>
         </table>
-        <div class="section-label" style="margin-top: var(--space-3);">Add repository</div>
-        <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-            <div>
-                <label class="af-label" for="repo-name">Name</label>
-                <input id="repo-name" class="af-input" @bind="_repoName" />
-                <label class="af-label" for="repo-type">Source type</label>
-                <select id="repo-type" class="af-input" @bind="_repoSourceType" @bind:after="OnRepoSourceTypeChanged">
-                    <option value="localGit">localGit</option>
-                    <option value="github">github</option>
-                    <option value="gitlab">gitlab</option>
-                    <option value="azureDevOps">azureDevOps</option>
-                </select>
-            </div>
-            <div>
-                @if (_repoSourceType == "localGit")
-                {
-                    <div class="af-label">Location (pick the repository directory on the server)</div>
-                    <div class="directory-picker">
-                        <div class="hint mono">/@_pickerPath</div>
-                        @if (_pickerError is not null)
+        <SectionDisclosure Open="_repoFormOpen" OpenChanged="value => _repoFormOpen = value"
+            OpenLabel="New repository" CloseLabel="Close">
+            <ChildContent>
+                <div class="section-label">@(_repoEditingId is null ? "Add repository" : $"Edit repository: {_repoName}")</div>
+                <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
+                    <div>
+                        <label class="af-label" for="repo-name">Name</label>
+                        <input id="repo-name" class="af-input" @bind="_repoName" />
+                        <label class="af-label" for="repo-type">Source type</label>
+                        <select id="repo-type" class="af-input" @bind="_repoSourceType" @bind:after="OnRepoSourceTypeChanged">
+                            <option value="localGit">localGit</option>
+                            <option value="github">github</option>
+                            <option value="gitlab">gitlab</option>
+                            <option value="azureDevOps">azureDevOps</option>
+                        </select>
+                    </div>
+                    <div>
+                        @if (_repoSourceType == "localGit")
                         {
-                            <div class="validation-errors">@_pickerError</div>
-                        }
-                        @if (_pickerLoading)
-                        {
-                            <div class="hint">Loading directories...</div>
+                            <div class="af-label">Location (pick the repository directory on the server)</div>
+                            <div class="directory-picker">
+                                <div class="hint mono">/@_pickerPath</div>
+                                @if (_pickerError is not null)
+                                {
+                                    <div class="validation-errors">@_pickerError</div>
+                                }
+                                @if (_pickerLoading)
+                                {
+                                    <div class="hint">Loading directories...</div>
+                                }
+                                else
+                                {
+                                    @if (_pickerPath.Length > 0)
+                                    {
+                                        var parent = _pickerPath.Contains('/')
+                                            ? _pickerPath[.._pickerPath.LastIndexOf('/')]
+                                            : string.Empty;
+                                        <button type="button" class="btn btn-small" @onclick="() => OpenDirectoryAsync(parent)">&larr; ..</button>
+                                    }
+                                    @foreach (var entry in _pickerEntries)
+                                    {
+                                        var relativePath = entry.RelativePath;
+                                        <button type="button" class="btn btn-small" @onclick="() => OpenDirectoryAsync(relativePath)">
+                                            @entry.Name
+                                        </button>
+                                    }
+                                    <div style="margin-top: var(--space-2);">
+                                        <button type="button" class="btn btn-primary" @onclick="UsePickedDirectory" disabled="@(_pickerPath.Length == 0)">
+                                            Use this directory
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                            <div class="hint">Selected location: <span class="mono">@(_repoLocation.Length > 0 ? _repoLocation : "-")</span></div>
                         }
                         else
                         {
-                            @if (_pickerPath.Length > 0)
-                            {
-                                var parent = _pickerPath.Contains('/')
-                                    ? _pickerPath[.._pickerPath.LastIndexOf('/')]
-                                    : string.Empty;
-                                <button type="button" class="btn btn-small" @onclick="() => OpenDirectoryAsync(parent)">&larr; ..</button>
-                            }
-                            @foreach (var entry in _pickerEntries)
-                            {
-                                var relativePath = entry.RelativePath;
-                                <button type="button" class="btn btn-small" @onclick="() => OpenDirectoryAsync(relativePath)">
-                                    @entry.Name
-                                </button>
-                            }
-                            <div style="margin-top: var(--space-2);">
-                                <button type="button" class="btn btn-primary" @onclick="UsePickedDirectory" disabled="@(_pickerPath.Length == 0)">
-                                    Use this directory
-                                </button>
-                            </div>
+                            <label class="af-label" for="repo-location">Location (URL)</label>
+                            <input id="repo-location" class="af-input" @bind="_repoLocation" />
                         }
+                        <label class="af-label" for="repo-branch">Default branch</label>
+                        <input id="repo-branch" class="af-input" @bind="_repoBranch" placeholder="main" />
+                        <label class="af-label" for="repo-token">Token env var (name only)</label>
+                        <input id="repo-token" class="af-input mono" @bind="_repoToken" placeholder="(github/gitlab only)" />
                     </div>
-                    <div class="hint">Selected location: <span class="mono">@(_repoLocation.Length > 0 ? _repoLocation : "-")</span></div>
-                }
-                else
-                {
-                    <label class="af-label" for="repo-location">Location (URL)</label>
-                    <input id="repo-location" class="af-input" @bind="_repoLocation" />
-                }
-                <label class="af-label" for="repo-branch">Default branch</label>
-                <input id="repo-branch" class="af-input" @bind="_repoBranch" placeholder="main" />
-                <label class="af-label" for="repo-token">Token env var (name only)</label>
-                <input id="repo-token" class="af-input mono" @bind="_repoToken" placeholder="(github/gitlab only)" />
-            </div>
-        </div>
-        <div style="margin-top: var(--space-3);">
-            <button class="btn" @onclick="AddRepositoryAsync">Add repository</button>
-        </div>
+                </div>
+                <div style="margin-top: var(--space-3); display:flex; gap: var(--space-2);">
+                    <button class="btn btn-primary" @onclick="SaveRepositoryAsync" disabled="_savingRepository">
+                        @(_savingRepository ? "Saving..." : (_repoEditingId is null ? "Add repository" : "Save repository"))
+                    </button>
+                    <button class="btn" @onclick="CancelRepositoryForm">Cancel</button>
+                </div>
+            </ChildContent>
+        </SectionDisclosure>
     </div>
 
     <div class="card">
@@ -203,6 +220,7 @@ else
                 <th>Source</th>
                 <th>Base URL</th>
                 <th>Project key</th>
+                <th>State</th>
                 <th>Relates to repositories</th>
                 <th>Default workflow</th>
                 <th></th>
@@ -216,6 +234,7 @@ else
                     <td>@backlog.SourceType</td>
                     <td class="mono">@(backlog.BaseUrl ?? "-")</td>
                     <td class="mono">@(backlog.ProjectKey ?? "-")</td>
+                    <td><ConnectionDot State="@(_backlogItemsByBacklog.GetValueOrDefault(backlog.Id)?.State)" /></td>
                     <td>
                         @foreach (var repositoryId in backlog.RepositoryIds)
                         {
@@ -229,106 +248,155 @@ else
                     </td>
                     <td>@(WorkflowName(backlog.DefaultWorkflowId) ?? "-")</td>
                     <td>
-                        <button class="btn btn-small" @onclick="() => SelectBacklog(backlog)">Items</button>
+                        <button class="btn btn-small" @onclick="() => SelectBacklog(backlog)">Wiring</button>
+                        <button class="btn btn-small" @onclick="() => EditBacklog(backlog)">Edit</button>
                         <button class="btn btn-small" @onclick="() => DeleteBacklogAsync(backlog)">Delete</button>
                     </td>
                 </tr>
             }
             </tbody>
         </table>
-        <div class="section-label" style="margin-top: var(--space-3);">Add backlog</div>
-        <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
-            <div>
-                <label class="af-label" for="backlog-name">Name</label>
-                <input id="backlog-name" class="af-input" @bind="_backlogName" />
-                <label class="af-label" for="backlog-type">Source type</label>
-                <select id="backlog-type" class="af-input" @bind="_backlogSourceType">
-                    <option value="local">local</option>
-                    <option value="jira">jira</option>
-                    <option value="github">github</option>
-                    <option value="gitlab">gitlab</option>
-                    <option value="azureDevOps">azureDevOps</option>
-                </select>
-                @if (_backlogSourceType == "azureDevOps")
+        <SectionDisclosure Open="_backlogFormOpen" OpenChanged="value => _backlogFormOpen = value"
+            OpenLabel="New backlog" CloseLabel="Close">
+            <ChildContent>
+                <div class="section-label">@(_backlogEditingId is null ? "Add backlog" : $"Edit backlog: {_backlogName}")</div>
+                <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
+                    <div>
+                        <label class="af-label" for="backlog-name">Name</label>
+                        <input id="backlog-name" class="af-input" @bind="_backlogName" />
+                        <label class="af-label" for="backlog-type">Source type</label>
+                        <select id="backlog-type" class="af-input" @bind="_backlogSourceType">
+                            <option value="local">local</option>
+                            <option value="jira">jira</option>
+                            <option value="github">github</option>
+                            <option value="gitlab">gitlab</option>
+                            <option value="azureDevOps">azureDevOps</option>
+                        </select>
+                        @if (_backlogSourceType == "azureDevOps")
+                        {
+                            <div class="hint">Cloud: no base URL, project key "org/project" or "org/project/team". Server: base URL to the instance, project key "project" or "project/team".</div>
+                        }
+                    </div>
+                    <div>
+                        <label class="af-label" for="backlog-url">Base URL (Jira/GitLab; Azure DevOps Server)</label>
+                        <input id="backlog-url" class="af-input" @bind="_backlogBaseUrl" />
+                        <label class="af-label" for="backlog-key">Project key (owner/repo for GitHub, org/project for Azure DevOps cloud, project for Azure DevOps Server)</label>
+                        <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" placeholder="owner/repo for GitHub, org/project for Azure DevOps" />
+                        <label class="af-label" for="backlog-token">Token env var (name only)</label>
+                        <input id="backlog-token" class="af-input mono" @bind="_backlogToken" placeholder="(remote sources only)" />
+                    </div>
+                    <div>
+                        <label class="af-label" for="backlog-default-workflow">Default workflow (fallback, ADR 0013)</label>
+                        <select id="backlog-default-workflow" class="af-input" @bind="_backlogDefaultWorkflowId">
+                            <option value="">(none)</option>
+                            @foreach (var workflow in _workflows)
+                            {
+                                <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                            }
+                        </select>
+                        <div class="af-label">Relates to repositories</div>
+                        @foreach (var repository in _project.Repositories)
+                        {
+                            var repositoryId = repository.Id;
+                            <label class="af-check">
+                                <input type="checkbox" checked="@_backlogLinkedRepositoryIds.Contains(repositoryId)"
+                                    @onchange="args => ToggleBacklogRepository(repositoryId, args.Value)" /> @repository.Name
+                            </label>
+                        }
+                    </div>
+                </div>
+                <div style="margin-top: var(--space-3); display:flex; gap: var(--space-2);">
+                    <button class="btn btn-primary" @onclick="SaveBacklogFormAsync" disabled="_savingBacklog">
+                        @(_savingBacklog ? "Saving..." : (_backlogEditingId is null ? "Add backlog" : "Save backlog"))
+                    </button>
+                    <button class="btn" @onclick="CancelBacklogForm">Cancel</button>
+                </div>
+            </ChildContent>
+        </SectionDisclosure>
+
+        @* Connected backlogs list their imported items directly on the page
+           (issue #7): no extra click, the items load on page init and the
+           dot in the table above shares the same state. *@
+        @foreach (var backlog in _project.Backlogs)
+        {
+            var backlogId = backlog.Id;
+            var itemsResponse = _backlogItemsByBacklog.GetValueOrDefault(backlogId);
+            <div class="backlog-items-block">
+                <div style="display:flex; gap: var(--space-3); align-items:center;">
+                    <div class="subsection-label">Backlog items: @backlog.Name</div>
+                    <ConnectionDot State="@(itemsResponse?.State)" />
+                </div>
+                @if (itemsResponse is null)
                 {
-                    <div class="hint">Cloud: no base URL, project key "org/project" or "org/project/team". Server: base URL to the instance, project key "project" or "project/team".</div>
+                    <div class="hint">Items have not been loaded yet.</div>
                 }
-            </div>
-            <div>
-                <label class="af-label" for="backlog-url">Base URL (Jira/GitLab; Azure DevOps Server)</label>
-                <input id="backlog-url" class="af-input" @bind="_backlogBaseUrl" />
-                <label class="af-label" for="backlog-key">Project key (owner/repo for GitHub, org/project for Azure DevOps cloud, project for Azure DevOps Server)</label>
-                <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" placeholder="owner/repo for GitHub, org/project for Azure DevOps" />
-                <label class="af-label" for="backlog-token">Token env var (name only)</label>
-                <input id="backlog-token" class="af-input mono" @bind="_backlogToken" placeholder="(remote sources only)" />
-            </div>
-            <div>
-                <label class="af-label" for="backlog-default-workflow">Default workflow (fallback, ADR 0013)</label>
-                <select id="backlog-default-workflow" class="af-input" @bind="_backlogDefaultWorkflowId">
-                    <option value="">(none)</option>
-                    @foreach (var workflow in _workflows)
+                else if (!itemsResponse.Connected)
+                {
+                    <div class="hint">Backlog source "@itemsResponse.State": the backlog source is not connected. Check the configuration and credentials under Edit; items cannot be listed or created here.</div>
+                }
+                else
+                {
+                    <div class="hint">Creating a task from an item runs the workflow wired for its item type (ADR 0013) — configure it with the Wiring button above.</div>
+                    @if (itemsResponse.Items.Count == 0)
                     {
-                        <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                        <p>No backlog items.</p>
                     }
-                </select>
-                <div class="af-label">Relates to repositories</div>
-                @foreach (var repository in _project.Repositories)
-                {
-                    var repositoryId = repository.Id;
-                    <label class="af-check">
-                        <input type="checkbox" checked="@_backlogLinkedRepositoryIds.Contains(repositoryId)"
-                            @onchange="args => ToggleBacklogRepository(repositoryId, args.Value)" /> @repository.Name
-                    </label>
+                    else
+                    {
+                        <table class="af-table">
+                            <thead>
+                            <tr>
+                                <th>Item</th>
+                                <th>Type</th>
+                                <th>Title</th>
+                                <th>Description</th>
+                                <th></th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var item in itemsResponse.Items)
+                            {
+                                var currentItem = item;
+                                <tr>
+                                    <td class="mono">@(item.ExternalId ?? "-")</td>
+                                    <td>@item.ItemTypeName</td>
+                                    <td>@item.Title</td>
+                                    <td>@(item.Description ?? "-")</td>
+                                    <td>
+                                        <button class="btn btn-small" @onclick="() => CreateTaskFromItemAsync(backlog, currentItem)">Create task</button>
+                                        @if (backlog.SourceType == "Local")
+                                        {
+                                            <button class="btn btn-small" @onclick="() => DeleteItemAsync(backlog, currentItem)">Delete</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    }
+                    @if (backlog.SourceType == "Local")
+                    {
+                        <SectionDisclosure Open="@(_itemFormOpen.GetValueOrDefault(backlogId))"
+                            OpenChanged="value => _itemFormOpen[backlogId] = value"
+                            OpenLabel="New item" CloseLabel="Close">
+                            <ChildContent>
+                                <div class="section-label">Add item to @backlog.Name</div>
+                                <div style="display:flex; gap: var(--space-3); align-items:center; flex-wrap: wrap;">
+                                    <input class="af-input" style="max-width: 24rem;" @bind="_itemTitle" placeholder="New item title" />
+                                    <input class="af-input" style="max-width: 24rem;" @bind="_itemDescription" placeholder="Description (optional)" />
+                                    <input class="af-input" style="max-width: 10rem;" @bind="_itemType" placeholder="Type (Story)" />
+                                    <button class="btn btn-primary" @onclick="() => AddItemAsync(backlog)">Add item</button>
+                                </div>
+                            </ChildContent>
+                        </SectionDisclosure>
+                    }
                 }
             </div>
-        </div>
-        <div style="margin-top: var(--space-3);">
-            <button class="btn" @onclick="AddBacklogAsync">Add backlog</button>
-        </div>
+        }
     </div>
 
     @if (_selectedBacklog is not null)
     {
-        <div class="card">
-            <div class="section-label">Backlog items: @_selectedBacklog.Name</div>
-            @if (_backlogState is not null && !_backlogState.Connected)
-            {
-                <div class="validation-ok">
-                    Backlog source "@_backlogState.State": the backlog source is not connected. Check the configuration and credentials; items cannot be created or listed here.
-                </div>
-            }
-            else
-            {
-                <table class="af-table">
-                    <thead>
-                    <tr>
-                        <th>Item</th>
-                        <th>Title</th>
-                        <th>Description</th>
-                        <th></th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach (var item in _backlogItems)
-                    {
-                        <tr>
-                            <td class="mono">@(item.ExternalId ?? "-")</td>
-                            <td>@item.Title</td>
-                            <td>@(item.Description ?? "-")</td>
-                            <td><button class="btn btn-small" @onclick="() => DeleteItemAsync(item)">Delete</button></td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-                <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3);">
-                    <input class="af-input" style="max-width: 24rem;" @bind="_itemTitle" placeholder="New item title" />
-                    <input class="af-input" style="max-width: 24rem;" @bind="_itemDescription" placeholder="Description (optional)" />
-                    <input class="af-input" style="max-width: 10rem;" @bind="_itemType" placeholder="Type (Story)" />
-                    <button class="btn btn-primary" @onclick="AddItemAsync">Add item</button>
-                </div>
-            }
-        </div>
-
         <div class="card">
             <div class="section-label">Workflow wiring: @_selectedBacklog.Name</div>
             <div class="hint">Maps backlog item types to catalog workflows (ADR 0013). Items of a type without a mapping run the backlog's default workflow.</div>
@@ -358,17 +426,23 @@ else
                     </tbody>
                 </table>
             }
-            <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3);">
-                <input class="af-input" style="max-width: 12rem;" @bind="_mappingItemType" placeholder="Item type (Story)" />
-                <select class="af-input" style="max-width: 24rem;" @bind="_mappingWorkflowId">
-                    <option value="">(select a workflow)</option>
-                    @foreach (var workflow in _workflows)
-                    {
-                        <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
-                    }
-                </select>
-                <button class="btn" @onclick="AddMappingAsync">Wire item type</button>
-            </div>
+            <SectionDisclosure Open="_mappingFormOpen" OpenChanged="value => _mappingFormOpen = value"
+                OpenLabel="New wiring" CloseLabel="Close">
+                <ChildContent>
+                    <div class="section-label">Wire an item type of @_selectedBacklog.Name</div>
+                    <div style="display:flex; gap: var(--space-3); align-items:center; flex-wrap: wrap;">
+                        <input class="af-input" style="max-width: 12rem;" @bind="_mappingItemType" placeholder="Item type (Story)" />
+                        <select class="af-input" style="max-width: 24rem;" @bind="_mappingWorkflowId">
+                            <option value="">(select a workflow)</option>
+                            @foreach (var workflow in _workflows)
+                            {
+                                <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                            }
+                        </select>
+                        <button class="btn" @onclick="AddMappingAsync">Wire item type</button>
+                    </div>
+                </ChildContent>
+            </SectionDisclosure>
             <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3);">
                 <label class="af-label" for="selected-default-workflow">Default workflow</label>
                 <select id="selected-default-workflow" class="af-input" style="max-width: 24rem;" @bind="_selectedDefaultWorkflowId" @bind:after="SaveDefaultWorkflowAsync">
@@ -390,16 +464,24 @@ else
     private bool _notFound;
 
     private ProjectBacklogDto? _selectedBacklog;
-    private BacklogItemsResponse? _backlogState;
-    private List<BacklogItemDto> _backlogItems = [];
     private List<BacklogWorkflowMappingDto> _backlogMappings = [];
     private List<WorkflowSummaryDto> _workflows = [];
+
+    // Connection states (issue #7): the backlog state arrives with the
+    // auto-loaded items (same GET, no extra probe); repositories get a
+    // lightweight state probe. Keys missing from the dictionaries mean
+    // "not checked".
+    private Dictionary<Guid, BacklogItemsResponse?> _backlogItemsByBacklog = [];
+    private Dictionary<Guid, ConnectionStateResponse?> _repositoryStates = [];
 
     private string _repoName = string.Empty;
     private string _repoSourceType = "localGit";
     private string _repoLocation = string.Empty;
     private string _repoBranch = string.Empty;
     private string _repoToken = string.Empty;
+    private bool _repoFormOpen;
+    private Guid? _repoEditingId;
+    private bool _savingRepository;
 
     private bool _editing;
     private bool _savingProject;
@@ -419,14 +501,19 @@ else
     private string _backlogToken = string.Empty;
     private Guid _backlogDefaultWorkflowId;
     private List<Guid> _backlogLinkedRepositoryIds = [];
+    private bool _backlogFormOpen;
+    private Guid? _backlogEditingId;
+    private bool _savingBacklog;
 
     private string _itemTitle = string.Empty;
     private string _itemDescription = string.Empty;
     private string _itemType = string.Empty;
+    private Dictionary<Guid, bool> _itemFormOpen = [];
 
     private string _mappingItemType = string.Empty;
     private Guid _mappingWorkflowId;
     private Guid _selectedDefaultWorkflowId;
+    private bool _mappingFormOpen;
 
     // Workflow assignment and repo-derived preview (ADR 0020).
     private Guid _assignedWorkflowId;
@@ -438,11 +525,16 @@ else
     private string _previewWorkflowName = string.Empty;
 
     private List<string> _errors = [];
+    private string? _notice;
 
     protected override async Task OnInitializedAsync()
     {
         _workflows = [.. await Api.ListWorkflowsAsync()];
         await ReloadAsync();
+
+        // Connected backlogs show their items directly on the page (issue
+        // #7); the same calls deliver the connection states for the dots.
+        await ReloadConnectionsAsync();
 
         // The default repository source type is localGit: prime the picker.
         if (_repoSourceType == "localGit")
@@ -461,6 +553,44 @@ else
         if (_project is not null && _assignedWorkflowId == default)
         {
             _assignedWorkflowId = _project.DefaultWorkflowId ?? default;
+        }
+    }
+
+    /// <summary>
+    /// Refreshes the connection states: the items of every backlog (the GET
+    /// already reports the source state, so the dots cost nothing extra)
+    /// and the repository state probes. Runs on page load and after every
+    /// mutation.
+    /// </summary>
+    private async Task ReloadConnectionsAsync()
+    {
+        if (_project is null)
+        {
+            return;
+        }
+
+        foreach (var backlog in _project.Backlogs)
+        {
+            try
+            {
+                _backlogItemsByBacklog[backlog.Id] = await Api.ListBacklogItemsAsync(Id, backlog.Id);
+            }
+            catch (HttpRequestException)
+            {
+                _backlogItemsByBacklog[backlog.Id] = null;
+            }
+        }
+
+        foreach (var repository in _project.Repositories)
+        {
+            try
+            {
+                _repositoryStates[repository.Id] = await Api.GetRepositoryStateAsync(Id, repository.Id);
+            }
+            catch (HttpRequestException)
+            {
+                _repositoryStates[repository.Id] = null;
+            }
         }
     }
 
@@ -583,6 +713,11 @@ else
             {
                 _errors = ["The workflow export failed; the backlog may not be a local one."];
             }
+            else
+            {
+                _notice = $"Exported the workflow as backlog item \"{exported.Title}\" in {backlog.Name}.";
+                await ReloadConnectionsAsync();
+            }
         }
         catch (WorkflowValidationException ex)
         {
@@ -664,23 +799,74 @@ else
 
     private void UsePickedDirectory() => _repoLocation = _pickerPath;
 
-    private async Task AddRepositoryAsync()
+    private void ClearRepositoryForm()
+    {
+        _repoName = _repoLocation = _repoBranch = _repoToken = string.Empty;
+        _repoSourceType = "localGit";
+        _repoEditingId = null;
+    }
+
+    private void EditRepository(ProjectRepositoryDto repository)
+    {
+        _repoEditingId = repository.Id;
+        _repoName = repository.Name;
+        _repoSourceType = NormalizeRepositorySourceType(repository.SourceType);
+        _repoLocation = repository.Location ?? string.Empty;
+        _repoBranch = repository.DefaultBranch ?? string.Empty;
+        _repoToken = repository.TokenEnvVar ?? string.Empty;
+        _errors = [];
+        _repoFormOpen = true;
+    }
+
+    private void CancelRepositoryForm()
+    {
+        ClearRepositoryForm();
+        _repoFormOpen = false;
+    }
+
+    /// <summary>The DTO spells the enum name ("LocalGit"); the form uses the API spelling ("localGit").</summary>
+    private static string NormalizeRepositorySourceType(string sourceType) => sourceType switch
+    {
+        "LocalGit" => "localGit",
+        "GitHub" => "github",
+        "GitLab" => "gitlab",
+        "AzureDevOps" => "azureDevOps",
+        _ => sourceType,
+    };
+
+    private async Task SaveRepositoryAsync()
     {
         _errors = [];
+        _savingRepository = true;
         try
         {
-            await Api.AddRepositoryAsync(Id, new SaveRepositoryRequest(
+            var request = new SaveRepositoryRequest(
                 _repoName,
                 _repoSourceType,
                 _repoLocation,
                 string.IsNullOrWhiteSpace(_repoBranch) ? null : _repoBranch.Trim(),
-                string.IsNullOrWhiteSpace(_repoToken) ? null : _repoToken.Trim()));
-            _repoName = _repoLocation = _repoBranch = _repoToken = string.Empty;
+                string.IsNullOrWhiteSpace(_repoToken) ? null : _repoToken.Trim());
+            if (_repoEditingId is { } repositoryId)
+            {
+                await Api.UpdateRepositoryAsync(Id, repositoryId, request);
+            }
+            else
+            {
+                await Api.AddRepositoryAsync(Id, request);
+            }
+
+            ClearRepositoryForm();
+            _repoFormOpen = false;
             await ReloadAsync();
+            await ReloadConnectionsAsync();
         }
         catch (WorkflowValidationException ex)
         {
             _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _savingRepository = false;
         }
     }
 
@@ -691,6 +877,7 @@ else
         {
             await Api.DeleteRepositoryAsync(Id, repository.Id);
             await ReloadAsync();
+            await ReloadConnectionsAsync();
         }
         catch (WorkflowValidationException ex)
         {
@@ -698,7 +885,7 @@ else
         }
     }
 
-    private void ToggleBacklogRepository(Guid repositoryId, object value)
+    private void ToggleBacklogRepository(Guid repositoryId, object? value)
     {
         if (value is bool checkedValue && checkedValue)
         {
@@ -710,27 +897,90 @@ else
         }
     }
 
-    private async Task AddBacklogAsync()
+    private void ClearBacklogForm()
+    {
+        _backlogName = _backlogBaseUrl = _backlogProjectKey = _backlogToken = string.Empty;
+        _backlogSourceType = "local";
+        _backlogDefaultWorkflowId = default;
+        _backlogLinkedRepositoryIds = [];
+        _backlogEditingId = null;
+    }
+
+    private void EditBacklog(ProjectBacklogDto backlog)
+    {
+        _backlogEditingId = backlog.Id;
+        _backlogName = backlog.Name;
+        _backlogSourceType = NormalizeBacklogSourceType(backlog.SourceType);
+        _backlogBaseUrl = backlog.BaseUrl ?? string.Empty;
+        _backlogProjectKey = backlog.ProjectKey ?? string.Empty;
+        _backlogToken = backlog.TokenEnvVar ?? string.Empty;
+        _backlogDefaultWorkflowId = backlog.DefaultWorkflowId ?? default;
+        _backlogLinkedRepositoryIds = [.. backlog.RepositoryIds];
+        _errors = [];
+        _backlogFormOpen = true;
+    }
+
+    private void CancelBacklogForm()
+    {
+        ClearBacklogForm();
+        _backlogFormOpen = false;
+    }
+
+    /// <summary>The DTO spells the enum name ("Local"); the form uses the API spelling ("local").</summary>
+    private static string NormalizeBacklogSourceType(string sourceType) => sourceType switch
+    {
+        "Local" => "local",
+        "Jira" => "jira",
+        "GitHub" => "github",
+        "GitLab" => "gitlab",
+        "AzureDevOps" => "azureDevOps",
+        _ => sourceType,
+    };
+
+    private async Task SaveBacklogFormAsync()
     {
         _errors = [];
+        _savingBacklog = true;
         try
         {
-            await Api.AddBacklogAsync(Id, new SaveBacklogRequest(
+            var request = new SaveBacklogRequest(
                 _backlogName,
                 _backlogSourceType,
                 string.IsNullOrWhiteSpace(_backlogBaseUrl) ? null : _backlogBaseUrl.Trim(),
                 string.IsNullOrWhiteSpace(_backlogProjectKey) ? null : _backlogProjectKey.Trim(),
                 string.IsNullOrWhiteSpace(_backlogToken) ? null : _backlogToken.Trim(),
                 [.. _backlogLinkedRepositoryIds],
-                _backlogDefaultWorkflowId == default ? null : _backlogDefaultWorkflowId));
-            _backlogName = _backlogBaseUrl = _backlogProjectKey = _backlogToken = string.Empty;
-            _backlogDefaultWorkflowId = default;
-            _backlogLinkedRepositoryIds = [];
+                _backlogDefaultWorkflowId == default ? null : _backlogDefaultWorkflowId);
+            if (_backlogEditingId is { } backlogId)
+            {
+                // The update endpoint clears the default workflow on
+                // Guid.Empty and keeps it on null; an unchanged select
+                // position must keep the stored value, so edit sends the
+                // loaded id (or Guid.Empty when it was unset).
+                await Api.UpdateBacklogAsync(Id, backlogId, request with
+                {
+                    DefaultWorkflowId = _backlogDefaultWorkflowId == default
+                        ? Guid.Empty
+                        : _backlogDefaultWorkflowId,
+                });
+            }
+            else
+            {
+                await Api.AddBacklogAsync(Id, request);
+            }
+
+            ClearBacklogForm();
+            _backlogFormOpen = false;
             await ReloadAsync();
+            await ReloadConnectionsAsync();
         }
         catch (WorkflowValidationException ex)
         {
             _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _savingBacklog = false;
         }
     }
 
@@ -745,7 +995,9 @@ else
                 _selectedBacklog = null;
             }
 
+            _backlogItemsByBacklog.Remove(backlog.Id);
             await ReloadAsync();
+            await ReloadConnectionsAsync();
         }
         catch (WorkflowValidationException ex)
         {
@@ -756,31 +1008,60 @@ else
     private async Task SelectBacklog(ProjectBacklogDto backlog)
     {
         _selectedBacklog = backlog;
-        var response = await Api.ListBacklogItemsAsync(Id, backlog.Id);
-        _backlogState = response;
-        _backlogItems = [.. response?.Items ?? []];
         _backlogMappings = [.. await Api.ListWorkflowMappingsAsync(Id, backlog.Id)];
         _selectedDefaultWorkflowId = backlog.DefaultWorkflowId ?? default;
         _mappingItemType = string.Empty;
         _mappingWorkflowId = default;
+        _mappingFormOpen = false;
     }
 
-    private async Task AddItemAsync()
+    private async Task AddItemAsync(ProjectBacklogDto backlog)
     {
-        if (_selectedBacklog is null)
-        {
-            return;
-        }
-
         _errors = [];
         try
         {
-            await Api.AddBacklogItemAsync(Id, _selectedBacklog.Id, new CreateBacklogItemRequest(
+            await Api.AddBacklogItemAsync(Id, backlog.Id, new CreateBacklogItemRequest(
                 _itemTitle,
                 _itemDescription,
                 string.IsNullOrWhiteSpace(_itemType) ? null : _itemType.Trim()));
             _itemTitle = _itemDescription = _itemType = string.Empty;
-            await SelectBacklog(_selectedBacklog);
+            _itemFormOpen[backlog.Id] = false;
+            await ReloadConnectionsAsync();
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+    }
+
+    /// <summary>
+    /// Creates a task from a backlog item (ADR 0013): the workflow comes
+    /// from the backlog wiring, never from this request.
+    /// </summary>
+    private async Task CreateTaskFromItemAsync(ProjectBacklogDto backlog, BacklogItemDto item)
+    {
+        _errors = [];
+        _notice = null;
+        try
+        {
+            var created = await Api.CreateTaskAsync(new CreateTaskRequest(
+                Id, item.Id, item.Title, item.Description ?? string.Empty));
+            _notice = $"Task \"{created.Task.Title}\" created and run {created.RunId} started (workflow "
+                + $"{created.Task.WorkflowTitle ?? created.Task.WorkflowName ?? created.Task.WorkflowCatalogId?.ToString()}).";
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+    }
+
+    private async Task DeleteItemAsync(ProjectBacklogDto backlog, BacklogItemDto item)
+    {
+        _errors = [];
+        try
+        {
+            await Api.DeleteBacklogItemAsync(Id, backlog.Id, item.Id);
+            await ReloadConnectionsAsync();
         }
         catch (WorkflowValidationException ex)
         {
@@ -804,6 +1085,7 @@ else
             _mappingItemType = string.Empty;
             _mappingWorkflowId = default;
             _backlogMappings = [.. await Api.ListWorkflowMappingsAsync(Id, _selectedBacklog.Id)];
+            _mappingFormOpen = false;
             await ReloadAsync();
         }
         catch (WorkflowValidationException ex)
@@ -843,6 +1125,7 @@ else
                 backlog.RepositoryIds,
                 _selectedDefaultWorkflowId == default ? Guid.Empty : _selectedDefaultWorkflowId));
             await ReloadAsync();
+            await ReloadConnectionsAsync();
             var updated = _project?.Backlogs.FirstOrDefault(b => b.Id == backlog.Id);
             if (updated is not null)
             {
@@ -853,16 +1136,5 @@ else
         {
             _errors = [.. ex.Errors];
         }
-    }
-
-    private async Task DeleteItemAsync(BacklogItemDto item)
-    {
-        if (_selectedBacklog is null)
-        {
-            return;
-        }
-
-        await Api.DeleteBacklogItemAsync(Id, _selectedBacklog.Id, item.Id);
-        await SelectBacklog(_selectedBacklog);
     }
 }

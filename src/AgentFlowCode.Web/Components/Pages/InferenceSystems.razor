@@ -53,40 +53,45 @@ is stored here, never the key itself.</p>
 </div>
 
 <div class="card">
-    <div class="section-label">@( _editingId is null ? "New inference system" : $"Edit {_formName}")</div>
-    <label class="af-label" for="is-name">Name (referenced by workflows)</label>
-    <input id="is-name" class="af-input" @bind="_formName" placeholder="local-aipc" />
-    <label class="af-label" for="is-baseurl">Base URL (OpenAI-compatible)</label>
-    <input id="is-baseurl" class="af-input" @bind="_formBaseUrl" placeholder="http://host:8080/v1" />
-    <label class="af-label" for="is-model">Default model</label>
-    <input id="is-model" class="af-input" @bind="_formDefaultModel" placeholder="qwen3:32b" />
-    <label class="af-label" for="is-models">Additional models (one per line)</label>
-    <textarea id="is-models" class="af-input mono" rows="3" @bind="_formModelsText"></textarea>
-    <label class="af-label" for="is-envvar">API key environment variable (name only)</label>
-    <input id="is-envvar" class="af-input mono" @bind="_formApiKeyEnvVar" placeholder="LOCALAI_API_KEY (optional)" />
-    <label class="af-label" for="is-notes">Notes</label>
-    <input id="is-notes" class="af-input" @bind="_formNotes" />
-    <label class="af-check">
-        <input type="checkbox" @bind="_formIsDefault" /> Default system for workflows without an explicit binding
-    </label>
-    @if (_errors.Count > 0)
-    {
-        <div class="validation-errors">
-            @foreach (var error in _errors)
+    <SectionDisclosure Open="_formOpen" OpenChanged="value => _formOpen = value"
+        OpenLabel="New inference system" CloseLabel="Close">
+        <ChildContent>
+            <div class="section-label">@( _editingId is null ? "New inference system" : $"Edit {_formName}")</div>
+            <label class="af-label" for="is-name">Name (referenced by workflows)</label>
+            <input id="is-name" class="af-input" @bind="_formName" placeholder="local-aipc" />
+            <label class="af-label" for="is-baseurl">Base URL (OpenAI-compatible)</label>
+            <input id="is-baseurl" class="af-input" @bind="_formBaseUrl" placeholder="http://host:8080/v1" />
+            <label class="af-label" for="is-model">Default model</label>
+            <input id="is-model" class="af-input" @bind="_formDefaultModel" placeholder="qwen3:32b" />
+            <label class="af-label" for="is-models">Additional models (one per line)</label>
+            <textarea id="is-models" class="af-input mono" rows="3" @bind="_formModelsText"></textarea>
+            <label class="af-label" for="is-envvar">API key environment variable (name only)</label>
+            <input id="is-envvar" class="af-input mono" @bind="_formApiKeyEnvVar" placeholder="LOCALAI_API_KEY (optional)" />
+            <label class="af-label" for="is-notes">Notes</label>
+            <input id="is-notes" class="af-input" @bind="_formNotes" />
+            <label class="af-check">
+                <input type="checkbox" @bind="_formIsDefault" /> Default system for workflows without an explicit binding
+            </label>
+            @if (_errors.Count > 0)
             {
-                <div>@error</div>
+                <div class="validation-errors">
+                    @foreach (var error in _errors)
+                    {
+                        <div>@error</div>
+                    }
+                </div>
             }
-        </div>
-    }
-    <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-        <button class="btn btn-primary" @onclick="SaveAsync" disabled="_saving">
-            @(_saving ? "Saving..." : "Save")
-        </button>
-        @if (_editingId is not null)
-        {
-            <button class="btn" @onclick="CancelEdit">Cancel</button>
-        }
-    </div>
+            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
+                <button class="btn btn-primary" @onclick="SaveAsync" disabled="_saving">
+                    @(_saving ? "Saving..." : "Save")
+                </button>
+                @if (_editingId is not null)
+                {
+                    <button class="btn" @onclick="CancelEdit">Cancel</button>
+                }
+            </div>
+        </ChildContent>
+    </SectionDisclosure>
 </div>
 
 @code {
@@ -103,6 +108,7 @@ is stored here, never the key itself.</p>
 
     private List<string> _errors = [];
     private bool _saving;
+    private bool _formOpen;
 
     protected override async Task OnInitializedAsync()
     {
@@ -120,12 +126,14 @@ is stored here, never the key itself.</p>
         _formNotes = system.Notes ?? string.Empty;
         _formIsDefault = system.IsDefault;
         _errors = [];
+        _formOpen = true;
     }
 
     private void CancelEdit()
     {
         _editingId = null;
         ClearForm();
+        _formOpen = false;
     }
 
     private async Task SaveAsync()
@@ -150,6 +158,7 @@ is stored here, never the key itself.</p>
             _systems = [.. (await Api.ListInferenceSystemsAsync())];
             _editingId = null;
             ClearForm();
+            _formOpen = false;
         }
         catch (WorkflowValidationException ex)
         {

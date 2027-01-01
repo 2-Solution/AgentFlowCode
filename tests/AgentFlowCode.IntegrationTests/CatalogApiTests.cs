@@ -267,6 +267,90 @@ public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFacto
         workflowDelete.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
 
+    [Fact]
+    public async Task RepositoryStateProbe_ReportsLocalGitDirectoryAndUncheckedRemoteTypes()
+    {
+        // Issue #7: repository rows show a connection state dot; the probe
+        // endpoint is the lightweight source for it.
+        var client = this.factory.CreateClient();
+
+        var create = await client.PostAsJsonAsync("/api/projects", new { name = $"Project {Guid.NewGuid():N}", description = "state probe" });
+        create.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var project = await create.Content.ReadFromJsonAsync<JsonElement>();
+        var projectId = project.GetProperty("id").GetGuid();
+
+        // A localGit location that does not exist below the root: unreachable,
+        // not an error.
+        var missing = await client.PostAsJsonAsync($"/api/projects/{projectId}/repositories", new
+        {
+            name = "Missing directory",
+            sourceType = "localGit",
+            location = $"definitely-not-there-{Guid.NewGuid():N}",
+        });
+        missing.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var missingId = (await missing.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var missingState = await client.GetAsync($"/api/projects/{projectId}/repositories/{missingId}/state");
+        missingState.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await missingState.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetString()
+            .ShouldBe("unreachable");
+
+        // Remote repository types are pure references (ADR 0019) with no
+        // connector to probe yet: not_checked.
+        var remote = await client.PostAsJsonAsync($"/api/projects/{projectId}/repositories", new
+        {
+            name = "Remote reference",
+            sourceType = "github",
+            location = "https://github.com/example/repo",
+        });
+        remote.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var remoteId = (await remote.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var remoteState = await client.GetAsync($"/api/projects/{projectId}/repositories/{remoteId}/state");
+        remoteState.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await remoteState.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetString()
+            .ShouldBe("not_checked");
+
+        // Unknown repository: 404.
+        var unknown = await client.GetAsync($"/api/projects/{projectId}/repositories/{Guid.NewGuid()}/state");
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task CreateBacklog_HonorsTheDefaultWorkflowId()
+    {
+        // Regression (issue #7): the create form offers the ADR 0013 fallback
+        // workflow; the create path must persist it (the update path always
+        // did).
+        var client = this.factory.CreateClient();
+
+        var workflow = await client.PostAsJsonAsync("/api/workflows", new
+        {
+            name = $"Default wf {Guid.NewGuid():N}",
+            description = "",
+            version = "1.0",
+            yaml = SampleYaml,
+        });
+        workflow.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var workflowId = (await workflow.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var create = await client.PostAsJsonAsync("/api/projects", new { name = $"Project {Guid.NewGuid():N}", description = "default workflow" });
+        var projectId = (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var backlog = await client.PostAsJsonAsync($"/api/projects/{projectId}/backlogs", new
+        {
+            name = "With default",
+            sourceType = "local",
+            defaultWorkflowId = workflowId,
+        });
+        backlog.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var backlogId = (await backlog.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var detail = await client.GetAsync($"/api/projects/{projectId}");
+        var detailDto = await detail.Content.ReadFromJsonAsync<JsonElement>();
+        var created = detailDto.GetProperty("backlogs").EnumerateArray()
+            .Single(b => b.GetProperty("id").GetGuid() == backlogId);
+        created.GetProperty("defaultWorkflowId").GetGuid().ShouldBe(workflowId);
+    }
+
     private const string SampleYaml = """
         kind: Workflow
         id: catalog-test

@@ -156,6 +156,14 @@ public sealed record WorkflowResolutionDto(
 /// <summary>Backlog items of a source that is not connected yet (stub connectors).</summary>
 public sealed record BacklogItemsResponse(bool Connected, string State, IReadOnlyList<BacklogItemDto> Items);
 
+/// <summary>
+/// Operational state of an external connection (issue #7): the backlog
+/// source state machine (ADR 0016) — "connected", "misconfigured",
+/// "unreachable", "http_&lt;code&gt;" — plus "not_connected_yet" (stub
+/// connectors) and "not_checked" (repository types without a connector).
+/// </summary>
+public sealed record ConnectionStateResponse(string State);
+
 // ---------------------------------------------------------------------------
 // Project workflow assignment and repo-derived workflow preview (ADR 0020)
 // ---------------------------------------------------------------------------
