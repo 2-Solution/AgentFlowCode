@@ -9,4 +9,7 @@ public enum RepositorySourceType
     LocalGit,
     GitHub,
     GitLab,
+
+    /// <summary>An Azure DevOps (Services or Server) Git repository (ADR 0019).</summary>
+    AzureDevOps,
 }

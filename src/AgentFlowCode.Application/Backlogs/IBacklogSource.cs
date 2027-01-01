@@ -4,7 +4,7 @@ using AgentFlowCode.Domain;
 
 /// <summary>
 /// Reads the items of a backlog from its configured source (Jira, GitHub,
-/// GitLab or the local store). Implementations are selected per backlog
+/// GitLab, Azure DevOps or the local store). Implementations are selected per backlog
 /// source type by <see cref="IBacklogSourceFactory"/>; the workflows stay
 /// source-agnostic (ADR 0011).
 /// </summary>

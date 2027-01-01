@@ -11,8 +11,9 @@ public interface IBacklogSourceFactory
 
 /// <summary>
 /// Default factory: local backlogs read from the item store; GitHub reads
-/// the open issues of a repository (read-only, ADR 0016); Jira and GitLab
-/// are connector stubs that report "not connected yet" (ADR 0011).
+/// the open issues of a repository (read-only, ADR 0016); Azure DevOps
+/// reads the open work items of a project (read-only, ADR 0019); Jira and
+/// GitLab are connector stubs that report "not connected yet" (ADR 0011).
 /// </summary>
 public sealed class BacklogSourceFactory(
     IBacklogItemStore itemStore,
@@ -20,12 +21,14 @@ public sealed class BacklogSourceFactory(
 {
     private readonly LocalBacklogSource local = new(itemStore);
     private readonly GithubBacklogSource github = new(httpClientFactory);
+    private readonly AzureDevOpsBacklogSource azureDevOps = new(httpClientFactory);
     private readonly NotConnectedBacklogSource notConnected = new();
 
     public IBacklogSource Create(BacklogSourceType sourceType) => sourceType switch
     {
         BacklogSourceType.Local => this.local,
         BacklogSourceType.GitHub => this.github,
+        BacklogSourceType.AzureDevOps => this.azureDevOps,
         _ => this.notConnected,
     };
 }

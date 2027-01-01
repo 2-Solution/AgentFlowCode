@@ -11,4 +11,7 @@ public enum BacklogSourceType
     GitHub,
     GitLab,
     Local,
+
+    /// <summary>Azure Boards work items via the Azure DevOps REST API (ADR 0019).</summary>
+    AzureDevOps,
 }

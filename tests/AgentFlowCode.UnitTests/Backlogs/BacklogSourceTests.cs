@@ -7,8 +7,8 @@ using Xunit;
 
 /// <summary>
 /// Tests for the backlog-source abstraction: local backlogs read their items
-/// from the store, GitHub lists repository issues (ADR 0016); Jira and
-/// GitLab are "not connected yet" stubs.
+/// from the store, GitHub lists repository issues (ADR 0016), Azure DevOps
+/// lists work items (ADR 0019); Jira and GitLab are "not connected yet" stubs.
 /// </summary>
 public sealed class BacklogSourceTests
 {
@@ -48,6 +48,24 @@ public sealed class BacklogSourceTests
         var backlog = new ProjectBacklog { Name = "b", SourceType = BacklogSourceType.GitHub, ProjectKey = "not-a-repo" };
 
         var result = await this.factory.Create(BacklogSourceType.GitHub).GetItemsAsync(backlog);
+
+        result.Connected.ShouldBeFalse();
+        result.State.ShouldBe("misconfigured");
+        result.Items.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AzureDevOpsBacklog_IsRoutedToTheAzureDevOpsConnector()
+    {
+        this.factory.Create(BacklogSourceType.AzureDevOps).ShouldBeOfType<AzureDevOpsBacklogSource>();
+    }
+
+    [Fact]
+    public async Task AzureDevOpsBacklog_WithoutConfiguration_ReportsNotConnected()
+    {
+        var backlog = new ProjectBacklog { Name = "b", SourceType = BacklogSourceType.AzureDevOps, ProjectKey = "nope" };
+
+        var result = await this.factory.Create(BacklogSourceType.AzureDevOps).GetItemsAsync(backlog);
 
         result.Connected.ShouldBeFalse();
         result.State.ShouldBe("misconfigured");

@@ -86,6 +86,7 @@ else
                     <option value="localGit">localGit</option>
                     <option value="github">github</option>
                     <option value="gitlab">gitlab</option>
+                    <option value="azureDevOps">azureDevOps</option>
                 </select>
             </div>
             <div>
@@ -196,13 +197,18 @@ else
                     <option value="jira">jira</option>
                     <option value="github">github</option>
                     <option value="gitlab">gitlab</option>
+                    <option value="azureDevOps">azureDevOps</option>
                 </select>
+                @if (_backlogSourceType == "azureDevOps")
+                {
+                    <div class="hint">Cloud: no base URL, project key "org/project" or "org/project/team". Server: base URL to the instance, project key "project" or "project/team".</div>
+                }
             </div>
             <div>
-                <label class="af-label" for="backlog-url">Base URL (Jira/GitLab)</label>
+                <label class="af-label" for="backlog-url">Base URL (Jira/GitLab; Azure DevOps Server)</label>
                 <input id="backlog-url" class="af-input" @bind="_backlogBaseUrl" />
-                <label class="af-label" for="backlog-key">Project key (owner/repo for GitHub)</label>
-                <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" placeholder="owner/repo for GitHub" />
+                <label class="af-label" for="backlog-key">Project key (owner/repo for GitHub, org/project for Azure DevOps cloud, project for Azure DevOps Server)</label>
+                <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" placeholder="owner/repo for GitHub, org/project for Azure DevOps" />
                 <label class="af-label" for="backlog-token">Token env var (name only)</label>
                 <input id="backlog-token" class="af-input mono" @bind="_backlogToken" placeholder="(remote sources only)" />
             </div>
@@ -238,7 +244,7 @@ else
             @if (_backlogState is not null && !_backlogState.Connected)
             {
                 <div class="validation-ok">
-                    Backlog source "@_backlogState.State": this connector is not implemented yet, the backlog is not connected. Items cannot be created or listed here.
+                    Backlog source "@_backlogState.State": the backlog source is not connected. Check the configuration and credentials; items cannot be created or listed here.
                 </div>
             }
             else

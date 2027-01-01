@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 
 /// <summary>
 /// Project endpoints: CRUD for projects with their repositories and backlogs
-/// incl. the source wiring (Jira, GitHub, GitLab, local Git) and the
+/// incl. the source wiring (Jira, GitHub, GitLab, Azure DevOps, local Git) and the
 /// backlog-repository links (ADR 0011). Credentials are stored by env
 /// reference only (ADR 0012).
 /// </summary>
@@ -544,12 +544,12 @@ public sealed partial class ProjectsController(
             if (request.SourceType.Equals("localGit", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(request.TokenEnvVar))
             {
-                errors.Add("A token environment variable only applies to github/gitlab repositories.");
+                errors.Add("A token environment variable only applies to github/gitlab/azureDevOps repositories.");
             }
         }
         else
         {
-            errors.Add($"Repository source type '{request.SourceType}' is not one of: localGit, github, gitlab.");
+            errors.Add($"Repository source type '{request.SourceType}' is not one of: localGit, github, gitlab, azureDevOps.");
         }
     }
 
@@ -562,7 +562,7 @@ public sealed partial class ProjectsController(
 
         if (!TryParseBacklogSourceType(request.SourceType, out var sourceType))
         {
-            errors.Add($"Backlog source type '{request.SourceType}' is not one of: jira, github, gitlab, local.");
+            errors.Add($"Backlog source type '{request.SourceType}' is not one of: jira, github, gitlab, local, azureDevOps.");
             return;
         }
 
@@ -579,6 +579,32 @@ public sealed partial class ProjectsController(
             return;
         }
 
+        if (sourceType == BacklogSourceType.AzureDevOps)
+        {
+            // The Azure DevOps connector (ADR 0019) runs in one of two
+            // modes: cloud (no base URL, project key "org/project" or
+            // "org/project/team" against https://dev.azure.com) or Server
+            // (absolute http(s) base URL, project key "project" or
+            // "project/team").
+            var isServerMode = !string.IsNullOrWhiteSpace(request.BaseUrl);
+            if (isServerMode
+                && (!Uri.TryCreate(request.BaseUrl.Trim(), UriKind.Absolute, out var serverUrl)
+                    || (serverUrl.Scheme != Uri.UriSchemeHttp && serverUrl.Scheme != Uri.UriSchemeHttps)))
+            {
+                errors.Add("An Azure DevOps Server backlog needs an absolute http(s) connection URL.");
+            }
+
+            var keyPattern = isServerMode ? AzureDevOpsServerKeyRegex() : AzureDevOpsCloudKeyRegex();
+            if (!keyPattern.IsMatch(request.ProjectKey ?? string.Empty))
+            {
+                errors.Add(isServerMode
+                    ? "An Azure DevOps Server backlog needs a project key in the form 'project' or 'project/team'."
+                    : "An Azure DevOps cloud backlog needs a project key in the form 'org/project' or 'org/project/team'.");
+            }
+
+            return;
+        }
+
         if (sourceType != BacklogSourceType.Local && string.IsNullOrWhiteSpace(request.BaseUrl))
         {
             errors.Add($"Backlog source '{request.SourceType}' requires a connection URL.");
@@ -587,6 +613,12 @@ public sealed partial class ProjectsController(
 
     [GeneratedRegex(@"^[^\s/]+/[^\s/]+$")]
     private static partial Regex GithubRepositoryRegex();
+
+    [GeneratedRegex(@"^[^\s/]+/[^\s/]+(/[^\s/]+)?$")]
+    private static partial Regex AzureDevOpsCloudKeyRegex();
+
+    [GeneratedRegex(@"^[^\s/]+(/[^\s/]+)?$")]
+    private static partial Regex AzureDevOpsServerKeyRegex();
 
     private static void ValidateRepositoryIds(Project? project, IReadOnlyList<Guid>? repositoryIds, List<string> errors)
     {

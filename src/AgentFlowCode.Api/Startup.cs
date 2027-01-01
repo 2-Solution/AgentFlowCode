@@ -59,6 +59,14 @@ public sealed class Startup(IConfiguration configuration)
             client.DefaultRequestHeaders.UserAgent.ParseAdd("AgentFlowCode");
             client.Timeout = TimeSpan.FromSeconds(15);
         });
+        services.AddHttpClient(AzureDevOpsBacklogSource.HttpClientName, client =>
+        {
+            // Azure DevOps Services default; Server backlogs carry their own
+            // absolute base URL and address their project relative to it
+            // (ADR 0019).
+            client.BaseAddress = new Uri(AzureDevOpsBacklogSource.CloudApiBase);
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
         services.AddSingleton<IInferenceClientFactory, InferenceClientFactory>();
         services.AddSingleton<IInferenceSystemRegistry, InferenceSystemRegistry>();
         services.AddSingleton<IBacklogItemStore, EfBacklogItemStore>();
