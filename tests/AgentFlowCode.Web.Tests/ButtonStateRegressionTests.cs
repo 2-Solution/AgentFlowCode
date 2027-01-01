@@ -49,6 +49,7 @@ public sealed class ButtonStateRegressionTests
         context.Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         var cut = context.Render<Ai>();
 
+        cut.Find(".flow-exec").Click();
         var edit = cut.FindAll("button.btn-small").First(b => b.TextContent.Trim() == "Edit");
         edit.Click();
 

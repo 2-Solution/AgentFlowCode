@@ -292,6 +292,16 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<AgentAccess>(entity =>
+        {
+            entity.ToTable("agent_access");
+            entity.HasKey(a => a.Harness);
+            entity.Property(a => a.Harness).HasMaxLength(32);
+            entity.Property(a => a.By).HasConversion<string>().HasMaxLength(16);
+            entity.Property(a => a.Model).HasMaxLength(200);
+            entity.HasOne<InferenceSystem>().WithMany().HasForeignKey(a => a.InferenceSystemId).OnDelete(DeleteBehavior.SetNull);
+        });
+
         modelBuilder.Entity<AccessKey>(entity =>
         {
             entity.ToTable("access_keys");

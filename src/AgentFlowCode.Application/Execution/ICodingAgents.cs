@@ -1,5 +1,7 @@
 namespace AgentFlowCode.Application.Execution;
 
+using AgentFlowCode.Domain;
+
 /// <summary>The repository a run works on.</summary>
 /// <param name="RunId">Names the worktree and the branch.</param>
 /// <param name="Repository">Directory of the local repository.</param>
@@ -23,8 +25,17 @@ public sealed record RunWorktree(string Path, string Branch, string BaseCommit, 
 public sealed record CodingStep(string Harness, RunWorktree Worktree, string Prompt, bool MayWrite, bool MayUseShell = true);
 
 /// <param name="Problem">Why it cannot run here at all.</param>
-/// <param name="By">"subscription", "API key", or null when it is not signed in.</param>
-public sealed record AgentSignIn(string Harness, string? Problem, string? By);
+/// <param name="By">"subscription", "API key", "own server", or null when it has no access to a model.</param>
+public sealed record AgentSignIn(string Harness, string? Problem, string? By)
+{
+    /// <summary>What the server could use: "subscription", "API key", "own server".</summary>
+    public IReadOnlyList<string> Ways { get; init; } = [];
+
+    /// <summary>What was chosen for it; null when nobody set it up.</summary>
+    public AgentAccess? Access { get; init; }
+
+    public InferenceSystem? Endpoint { get; init; }
+}
 
 /// <summary>Result of the commands of a check step.</summary>
 public sealed record CommandResult(bool Passed, string Output);

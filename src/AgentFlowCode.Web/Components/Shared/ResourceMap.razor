@@ -1,0 +1,285 @@
+@using System.Globalization
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+@* The topology around AgentFlowCode: who connects to whom, how, and whether it
+   answers (ADR 0053). On its page with the details, in the talk as a live part. *@
+
+@if (_failed)
+{
+    <div class="validation-errors" role="alert">The API does not answer.</div>
+}
+else if (!_loaded)
+{
+    <p class="hint" role="status">Reading the configuration ...</p>
+}
+else
+{
+        @if (List)
+        {
+            <div class="ops-panel net-list">
+                <table class="af-table">
+                    <thead><tr><th>Name</th><th>Address</th><th>From</th><th>Link</th><th>State</th></tr></thead>
+                    <tbody>
+                        @foreach (var node in All)
+                        {
+                            <tr @key="node.Key" aria-selected="@(node.Key == _chosen ? "true" : "false")">
+                                <td><button type="button" class="net-pick" @onclick="() => Choose(node.Key)">@Mark(node) @node.Name</button></td>
+                                <td class="mono">@node.Address</td><td class="mono">@node.From</td><td class="mono">@node.Link</td>
+                                <td>@State(node)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="net-map"><div class="net-plane" style="height:@(Height)px">
+                <svg class="net-wires" viewBox="0 0 1000 @Height" preserveAspectRatio="none" aria-hidden="true">
+                    @foreach (var node in All)
+                    {
+                        <path class="@Look(node)" d="@Wire(node)" @key="node.Key" />
+                    }
+                </svg>
+
+                @if (_viewer is not null) { @Box(_viewer, 0, 17, WebY - NodeHeight / 2) <span class="net-link" style="left:17.4%;top:@(WebY - 11)px">@_viewer.Link</span> }
+
+                <section class="net-host @(_chosen == HostKey ? "is-chosen" : null)" style="top:@(HostTop)px" aria-label="AgentFlowCode">
+                    <button type="button" class="net-host-head" aria-pressed="@(_chosen == HostKey ? "true" : "false")" @onclick="() => Choose(HostKey)"><NetIcon /><strong>AgentFlowCode</strong></button>
+                    @foreach (var service in Services)
+                    {
+                        <div class="net-service" @key="service.Name"><span class="led is-@(service.State.ToString().ToLowerInvariant())"></span><span class="mono">@service.Name</span><span class="hint">@service.Text</span></div>
+                    }
+                </section>
+
+                @foreach (var (isPrivate, top, height) in _zones)
+                {
+                    <section class="net-zone @(isPrivate ? "is-private" : "is-public")" style="top:@(top)px;height:@(height)px" @key="isPrivate"><h2>@(isPrivate ? "Private network" : "Internet")</h2></section>
+                @foreach (var node in _nodes.Where(n => n.InNetwork == isPrivate))
+                {
+                    @Box(node, 67, 33, _tops[node.Key])
+                }
+                }
+                @if (_nodes.Count == 0) { <p class="net-none hint">No endpoints, repositories or stages configured yet.</p> }
+            </div></div>
+        }
+
+        @if (!Compact && All.FirstOrDefault(n => n.Key == _chosen) is { } chosen)
+        {
+            <SidePanel Title="@chosen.Name" OnClose="() => _chosen = null" @key="chosen.Key">
+                <Mark>@Mark(chosen)</Mark>
+                <ChildContent>
+                    <p>@State(chosen)</p>
+                    @if (chosen.Problem is not null) { <div class="validation-errors">@chosen.Problem</div> }
+                    <dl>
+                        <dt>Connection</dt><dd class="mono">@(chosen.Kind == NodeKind.Browser ? "client" : chosen.From) → @(chosen.Kind == NodeKind.Browser ? "web" : chosen.Address) (@chosen.Link)</dd>
+                        @foreach (var (name, value) in chosen.Facts) { <dt>@name</dt><dd class="mono">@value</dd> }
+                    </dl>
+                    @Links("Used by", chosen.Uses)
+                    @if (chosen.Manage is { } manage) { <div class="side-actions"><a class="btn btn-small" href="@manage.Href">@manage.Text</a></div> }
+                </ChildContent>
+            </SidePanel>
+        }
+        else if (!Compact && _chosen == HostKey)
+        {
+            <SidePanel Title="AgentFlowCode" OnClose="() => _chosen = null" @key="HostKey">
+                <dl>
+                    <dt>UI</dt><dd class="mono">@Navigation.BaseUri</dd>
+                    <dt>Version</dt><dd class="mono">@AppVersion.Value</dd>
+                    @foreach (var (_, repository) in LocalRepositories) { <dt>Repository @repository.Name</dt><dd class="mono">@repository.Location</dd> }
+                </dl>
+                @Links("Projects", [.. _setups.Select(s => (s.Project.Name, $"projects/{s.Project.Id}"))])
+            </SidePanel>
+        }
+}
+
+@code {
+    private const string HostKey = "host";
+    private const int NodeHeight = 58;
+    private const int HostTop = 34;
+    private const int ServiceHeight = 40;
+    private const int WebY = HostTop + 46 + ServiceHeight / 2;
+
+    private readonly Dictionary<string, int> _tops = [];
+    private IReadOnlyList<NetNode> _nodes = [];
+    private IReadOnlyList<AgentSignInDto> _agents = [];
+    private IReadOnlyList<ProjectSetup> _setups = [];
+    private List<(bool IsPrivate, int Top, int Height)> _zones = [];
+    private NetNode? _viewer;
+    private string? _chosen;
+    private int _bottom;
+    private bool _loaded;
+    private bool _failed;
+
+    /// <summary>As a part of the talk: the picture alone, and a click leads to the page.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    [Parameter] public bool List { get; set; }
+
+    /// <summary>What to show first, from a link.</summary>
+    [Parameter] public string? Show { get; set; }
+
+    [Parameter] public EventCallback<DateTime?> Checked { get; set; }
+
+    private IEnumerable<NetNode> All => _viewer is null ? _nodes : _nodes.Prepend(_viewer);
+
+    private IEnumerable<(ProjectDetailDto Project, ProjectRepositoryDto Repository)> LocalRepositories =>
+        _setups.SelectMany(s => s.Project.Repositories.Where(r => r.SourceType == "LocalGit" && r.Location.Length > 0).Select(r => (s.Project, r)));
+
+    private List<(string Name, NodeState State, string Text)> Services
+    {
+        get
+        {
+            var off = _agents.Count > 0 && _agents.All(a => a.Problem is not null);
+            List<(string, NodeState, string)> services =
+            [
+                ("web", NodeState.Good, "UI"), ("api", NodeState.Good, "runs, git, MCP"),
+                ("agents", _agents.Count == 0 ? NodeState.Unknown : off ? NodeState.Bad : NodeState.Good, off ? "not available" : "sandbox"),
+            ];
+            if (_nodes.Any(n => n.From == "stages")) { services.Add(("stages", NodeState.Unknown, "deploys")); }
+            return services;
+        }
+    }
+
+    private int Height => Math.Max(_bottom, HostTop + 46 + Services.Count * ServiceHeight + 12) + 4;
+
+    private int ServiceY(string name) => WebY + Math.Max(0, Services.FindIndex(s => s.Name == name)) * ServiceHeight;
+
+    private string Wire(NetNode node)
+    {
+        if (node.Kind == NodeKind.Browser)
+        {
+            return $"M170 {WebY}H290";
+        }
+
+        var (from, to) = (ServiceY(node.From), _tops[node.Key] + NodeHeight / 2);
+        return $"M530 {from}C585 {from} 575 {to} 630 {to}H670";
+    }
+
+    private string Look(NetNode node) => $"is-{node.State.ToString().ToLowerInvariant()}{(node.Key == _chosen ? " is-chosen" : "")}";
+
+    private RenderFragment Box(NetNode node, int left, int width, int top) =>
+        @<button type="button" class="net-node @Look(node)" style="left:@(left)%;width:@(width)%;top:@(top)px;height:@(NodeHeight)px" aria-pressed="@(node.Key == _chosen ? "true" : "false")" @key="node.Key" @onclick="() => Choose(node.Key)">
+            @Mark(node)
+            <span class="net-name">@node.Name</span>
+            @State(node)
+            <span class="net-address mono">@(node.Kind == NodeKind.Browser ? node.Address : $"{node.Link.Split(' ')[0]} {node.Address.Split("://")[^1]}")</span>
+        </button>;
+
+    private static RenderFragment State(NetNode node) => @<span class="net-state"><span class="led is-@(node.State.ToString().ToLowerInvariant())"></span>@node.StateText</span>;
+
+    private static RenderFragment Mark(NetNode node) => node.Kind == NodeKind.AgentProvider ? @<HarnessLogo Harness="@node.Key[6..]" /> : @<span class="net-mark is-@node.Kind.ToString().ToLowerInvariant()"><NetIcon Kind="node.Kind" /></span>;
+
+    private static RenderFragment Links(string title, IReadOnlyList<(string Text, string Href)> links) => __builder =>
+    {
+        if (links.Count > 0)
+        {
+            <h3>@title</h3>
+            <ul>@foreach (var (text, href) in links) { <li><a href="@href">@text</a></li> }</ul>
+        }
+    };
+
+    private void Choose(string key)
+    {
+        _chosen = key;
+        if (Compact) { Navigation.NavigateTo($"resources?show={Uri.EscapeDataString(key)}"); }
+    }
+
+    protected override Task OnInitializedAsync()
+    {
+        _chosen = Show;
+        return LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            _viewer = Surroundings.Viewer(await Js.InvokeAsync<string>("agentFlowBrowser"), Navigation.BaseUri);
+            StateHasChanged();
+        }
+        catch (JSException)
+        {
+            // Without the script the map shows everything but this client.
+        }
+    }
+
+    public async Task LoadAsync()
+    {
+        try
+        {
+            var systems = Api.ListInferenceSystemsAsync();
+            var agents = QuietAsync<IReadOnlyList<AgentSignInDto>>(async () => await Api.ListAgentsAsync());
+            var projects = await Task.WhenAll((await Api.ListProjectsAsync()).Select(async p =>
+                (Project: await Api.GetProjectAsync(p.Id), Stages: (await Api.GetStagesAsync(p.Id))?.Stages ?? [])));
+            _setups = [.. projects.Where(p => p.Project is not null).Select(p => new ProjectSetup(p.Project!, p.Stages))];
+            _agents = await agents ?? [];
+            // What is set up shows at once; whether it answers follows.
+            Draw(await systems, new Dictionary<Guid, string>(), new Dictionary<Guid, StageStateDto?>(), new Dictionary<Guid, InferenceStateDto?>());
+            _loaded = true;
+            StateHasChanged();
+
+            var models = Task.WhenAll((await systems).Select(async s => (s.Id, State: await QuietAsync(() => Api.GetInferenceStateAsync(s.Id)))));
+            var repositories = Task.WhenAll(_setups.SelectMany(p => p.Project.Repositories.Where(r => r.SourceType != "LocalGit").Select(async r =>
+                (r.Id, State: await QuietAsync(async () => (await Api.GetRepositoryStateAsync(p.Project.Id, r.Id))?.State)))));
+            var stages = Task.WhenAll(_setups.SelectMany(p => p.Stages.Select(async s => (s.Id, State: await QuietAsync(() => Api.GetStageStateAsync(p.Project.Id, s.Id))))));
+            Draw(await systems, (await repositories).Where(r => r.State is not null).ToDictionary(r => r.Id, r => r.State!),
+                (await stages).ToDictionary(s => s.Id, s => s.State), (await models).ToDictionary(s => s.Id, s => s.State));
+            _failed = false;
+        }
+        catch (HttpRequestException)
+        {
+            _failed = true;
+        }
+        finally
+        {
+            await Checked.InvokeAsync(_failed ? null : DateTime.Now);
+        }
+    }
+
+    private void Draw(IReadOnlyList<InferenceSystemDto> systems, IReadOnlyDictionary<Guid, string> repositories,
+        IReadOnlyDictionary<Guid, StageStateDto?> stages, IReadOnlyDictionary<Guid, InferenceStateDto?> models)
+    {
+        // Sorted by the service they hang on, so that the lines do not cross.
+        _nodes = [.. Surroundings.Of(systems, _agents, _setups, repositories, stages, models).OrderBy(n => !n.InNetwork).ThenBy(n => n.From switch { "api" => 0, "agents" => 1, _ => 2 })];
+        _tops.Clear();
+        _zones = [];
+        var y = 0;
+        foreach (var zone in _nodes.GroupBy(n => n.InNetwork))
+        {
+            var top = y;
+            y += 38;
+            foreach (var node in zone)
+            {
+                _tops[node.Key] = y;
+                y += NodeHeight + 10;
+            }
+
+            _zones.Add((zone.Key, top, y - top + 4));
+            y += 18;
+        }
+
+        _bottom = y;
+    }
+
+    /// <summary>One thing that does not answer does not hide the others.</summary>
+    private static async Task<T?> QuietAsync<T>(Func<Task<T?>> ask) where T : class
+    {
+        try
+        {
+            return await ask();
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
+    }
+}

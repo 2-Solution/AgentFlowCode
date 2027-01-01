@@ -88,11 +88,12 @@ public sealed class StartAndResourcesTests : IDisposable
 
         var cut = this.context.Render<Resources>();
 
-        cut.FindAll(".scene-room .device-name").Select(d => d.TextContent).ShouldBe(["Your phone", "Your server", "Models"]);
-        cut.FindAll(".scene-town .device-name").Select(d => d.TextContent).ShouldBe(["Claude Code"]); // Nobody signed in to Codex.
-        cut.Find(".scene-detail").TextContent.ShouldContain("shop (Shop)");
-        cut.Find(".scene-town .device").Click();
-        cut.Find(".scene-detail h2").TextContent.ShouldBe("Claude Code");
+        cut.FindAll(".net-name").Select(d => d.TextContent).ShouldBe(["You", "Models", "Claude Code"]); // Nobody set up Codex.
+        cut.FindAll(".side").ShouldBeEmpty(); // Details only when asked for.
+        cut.FindAll(".net-node").Last().Click();
+        cut.Find(".side h2").TextContent.ShouldBe("Claude Code");
+        cut.Find(".net-host-head").Click();
+        cut.Find(".side").TextContent.ShouldContain("/srv/shop");
     }
 
     [Theory]
@@ -116,10 +117,10 @@ public sealed class StartAndResourcesTests : IDisposable
         var project = new ProjectDetailDto(Guid.NewGuid(), "Shop", string.Empty, null, false, "Open", "Manual", DateTimeOffset.UtcNow, [], []);
 
         var devices = Surroundings.Of([], [], [new ProjectSetup(project, [a, b, c])], new Dictionary<Guid, string>(),
-            new Dictionary<Guid, StageStateDto?> { [a.Id] = new(true, null, ""), [b.Id] = new(false, null, ""), [c.Id] = new(true, null, "") });
+            new Dictionary<Guid, StageStateDto?> { [a.Id] = new(true, null, ""), [b.Id] = new(false, null, ""), [c.Id] = new(true, null, "") }, new Dictionary<Guid, InferenceStateDto?>());
 
-        devices.Where(d => d.Art == DeviceArt.Stage).Select(d => (d.Name, d.InNetwork, d.State, d.Uses.Count))
-            .ShouldBe([("box", true, DeviceState.Bad, 2), ("shop.example.com", false, DeviceState.Good, 1)]);
+        devices.Where(d => d.Kind == NodeKind.Stage).Select(d => (d.Name, d.InNetwork, d.State, d.Uses.Count))
+            .ShouldBe([("box", true, NodeState.Bad, 2), ("shop.example.com", false, NodeState.Good, 1)]);
     }
 
     private sealed class Backend : HttpMessageHandler

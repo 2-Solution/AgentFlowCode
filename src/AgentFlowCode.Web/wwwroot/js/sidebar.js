@@ -140,5 +140,27 @@
     apply();
 })();
 
+// Copy buttons. Over plain http browsers have no clipboard object, so there is a second way.
+document.addEventListener('click', async event => {
+    const button = event.target.closest?.('button[data-copy]');
+    if (!button) {
+        return;
+    }
+    let copied = true;
+    try {
+        await navigator.clipboard.writeText(button.dataset.copy);
+    } catch {
+        const field = document.createElement('textarea');
+        field.value = button.dataset.copy;
+        field.style.position = 'fixed';
+        document.body.append(field);
+        field.select();
+        copied = document.execCommand('copy');
+        field.remove();
+    }
+    button.classList.add(copied ? 'is-copied' : 'is-stuck');
+    setTimeout(() => button.classList.remove('is-copied', 'is-stuck'), 1500);
+});
+
 // Which device the page is open on, for the picture of the resources.
 window.agentFlowBrowser = () => navigator.userAgent;

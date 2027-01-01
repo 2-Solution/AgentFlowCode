@@ -6,7 +6,11 @@ using AgentFlowCode.Application.Execution;
 
 /// <summary>A model server with the interface of OpenAI, such as LocalAI.</summary>
 /// <param name="KeyVariable">NAME of the variable with its key.</param>
-internal sealed record OwnServer(string BaseUrl, string? KeyVariable);
+internal sealed record OwnServer(string BaseUrl, string? KeyVariable)
+{
+    /// <summary>The address without the version, which Claude Code adds itself.</summary>
+    public string Root => this.BaseUrl.EndsWith("/v1", StringComparison.Ordinal) ? this.BaseUrl[..^3] : this.BaseUrl;
+}
 
 /// <summary>
 /// OpenCode (ADR 0049). Everything comes in its environment: tools denied
@@ -39,9 +43,9 @@ internal static class OpenCodeCommand
     }
 
     public static string? WhyUnavailable(HarnessOptions options) =>
-        string.IsNullOrWhiteSpace(options.Model) ? "no model is chosen: set CodingAgents:Harnesses:opencode:Model (OPENCODE_MODEL in compose)."
+        string.IsNullOrWhiteSpace(options.Model) ? "no model is chosen: set one on the page AI."
         : string.IsNullOrWhiteSpace(options.BaseUrl) && !options.Model.Trim().Trim('/').Contains('/', StringComparison.Ordinal)
-            ? $"the model '{options.Model}' needs its provider in front, such as anthropic/{options.Model}, or an own server (OPENCODE_BASE_URL)."
+            ? $"the model '{options.Model}' needs its provider in front, such as anthropic/{options.Model}, or one of your endpoints."
         : null;
 
     /// <summary>

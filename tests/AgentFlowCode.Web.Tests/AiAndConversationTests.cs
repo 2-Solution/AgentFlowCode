@@ -30,7 +30,7 @@ public sealed class AiAndConversationTests : IDisposable
     public void Dispose() => this.context.Dispose();
 
     [Fact]
-    public void Ai_ShowsHandsAndHeads_WithStateAndUse()
+    public void Ai_ShowsWhoDoesWhichWork_AndHidesWhatNobodySetUp()
     {
         this.backend.Answers["GET api/agents"] = """[{"harness":"codex","problem":null,"signedInBy":null},{"harness":"claude","problem":null,"signedInBy":"subscription"}]""";
         this.backend.Answers["GET api/inference-systems"] = """[{"id":"00000000-0000-0000-0000-000000000002","name":"house","type":"openai-compatible","baseUrl":"http://10.0.0.5/v1","defaultModel":"qwen","models":[],"isDefault":true}]""";
@@ -40,14 +40,71 @@ public sealed class AiAndConversationTests : IDisposable
 
         var cut = this.context.Render<Ai>();
 
-        cut.FindAll(".crew-card h3").Select(h => h.TextContent).ShouldBe(["Claude Code", "Codex", "house"]);
-        var (claude, codex, house) = (cut.FindAll(".crew-card")[0], cut.FindAll(".crew-card")[1], cut.FindAll(".crew-card")[2]);
-        claude.TextContent.ShouldContain("Ready");
-        claude.TextContent.ShouldContain("Delivery: Implementer");
-        codex.TextContent.ShouldContain("agent-login codex");
-        codex.TextContent.ShouldContain("No workflow uses it yet");
-        house.TextContent.ShouldContain("Runs in your network");
-        house.TextContent.ShouldContain("Delivery: Architect");
+        cut.FindAll(".flow-exec strong").Select(h => h.TextContent).ShouldBe(["house", "Claude Code"]);
+        cut.FindAll(".flow-place strong").Select(h => h.TextContent).ShouldBe(["Your network", "api.anthropic.com"]);
+        cut.FindAll(".side").ShouldBeEmpty();
+        cut.FindAll(".flow-exec")[0].Click();
+        cut.Find(".side-uses").TextContent.ShouldContain("Architect");
+
+        cut.Find(".ops-actions .btn-primary").Click();
+        cut.FindAll(".side .pick strong").Select(h => h.TextContent).ShouldBe(["Codex", "Model endpoint"]);
+    }
+
+    [Fact]
+    public void Agent_GetsAnEndpointInsteadOfAnAccount()
+    {
+        const string House = "00000000-0000-0000-0000-000000000002";
+        this.backend.Answers["GET api/agents"] = """[{"harness":"claude","problem":null,"signedInBy":null},{"harness":"gemini","problem":null,"signedInBy":null}]""";
+        this.backend.Answers["GET api/inference-systems"] = $$"""[{"id":"{{House}}","name":"house","type":"openai-compatible","baseUrl":"http://10.0.0.5/v1","defaultModel":"qwen","models":[],"isDefault":true}]""";
+        this.backend.Answers[$"GET api/inference-systems/{House}/state"] = """{"isReachable":true,"milliseconds":3,"models":["qwen"],"problem":null,"interfaces":["chat","messages"]}""";
+        this.backend.Answers["GET api/workflows"] = "[]";
+        this.backend.Answers["PUT api/agents/claude/access"] = "{}";
+        var cut = this.context.Render<Ai>();
+
+        cut.Find(".ops-actions .btn-primary").Click();
+        cut.FindAll(".side .pick")[0].Click();
+        cut.FindAll(".way input")[0].Change(true);
+        cut.Markup.ShouldNotContain("does not offer");
+        cut.Find(".side form").Submit();
+        this.backend.Sent.ShouldContain(s => s.StartsWith("PUT api/agents/claude/access", StringComparison.Ordinal) && s.Contains(House, StringComparison.Ordinal));
+
+        cut.Find(".side-close").Click();
+        cut.Find(".ops-actions .btn-primary").Click();
+        cut.FindAll(".side .pick")[1].Click();
+        cut.FindAll(".way input")[0].Change(true);
+        cut.Find(".side form").TextContent.ShouldContain("does not offer");
+    }
+
+    [Fact]
+    public void Account_ShowsNoFormUntilAskedFor()
+    {
+        const string Me = """{"id":"00000000-0000-0000-0000-000000000001","userName":"mia","displayName":"Mia","source":"local","isAdmin":true,"isDisabled":false,"isLocked":false}""";
+        this.backend.Answers["GET api/auth/me"] = Me;
+        this.backend.Answers["GET api/users"] = $"[{Me}]";
+        var cut = this.context.Render<Account>();
+
+        cut.FindAll("input").ShouldBeEmpty();
+        cut.Find(".me .btn").Click();
+        cut.FindAll("input[type=password]").Count.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("ai", ".flow-exec")]
+    [InlineData("resources", ".net-node")]
+    public void Talk_ShowsTheLivePicture(string kind, string part)
+    {
+        this.context.JSInterop.Setup<string>("agentFlowBrowser").SetResult("Mozilla/5.0 (X11; Linux) Firefox/140");
+        this.backend.Answers["GET api/agents"] = "[]";
+        this.backend.Answers["GET api/workflows"] = "[]";
+        this.backend.Answers["GET api/projects"] = "[]";
+        this.backend.Answers["GET api/inference-systems"] = """[{"id":"00000000-0000-0000-0000-000000000002","name":"house","type":"openai-compatible","baseUrl":"http://10.0.0.5/v1","defaultModel":"qwen","models":[],"isDefault":true}]""";
+        this.Talk($$"""{"id":2,"fromPerson":false,"text":"Here.","at":"2027-01-01T10:00:00Z","shows":[{"kind":"{{kind}}","id":null}],"questions":[],"suggestions":[]}""");
+
+        var cut = this.context.Render<Conversation>();
+
+        cut.WaitForAssertion(() => cut.FindAll(part).ShouldNotBeEmpty());
+        cut.FindAll(part).Last().Click();
+        this.context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().Uri.ShouldContain($"{kind}?show=model");
     }
 
     [Fact]
@@ -57,11 +114,13 @@ public sealed class AiAndConversationTests : IDisposable
         this.backend.Answers["POST api/access-keys"] = """{"key":{"id":"00000000-0000-0000-0000-00000000000e","name":"Laptop","mayChange":false,"createdAt":"2027-01-01T10:00:00Z","expiresAt":"2027-04-01T10:00:00Z"},"token":"afc_123"}""";
         var cut = this.context.Render<AccessKeys>();
 
+        cut.FindAll(".key-form").ShouldBeEmpty();
+        cut.Find(".key-add").Click();
         cut.Find(".key-form input.af-input").Input("Laptop");
         cut.Find(".key-form").Submit();
 
-        cut.FindAll(".key-text")[1].TextContent.ShouldBe("claude mcp add --transport http agentflowcode http://localhost:5100/mcp --header \"Authorization: Bearer afc_123\"");
-        cut.Find(".talk-card button").Click();
+        cut.FindAll(".key-new pre")[1].TextContent.ShouldBe("claude mcp add --transport http agentflowcode http://localhost:5100/mcp --header \"Authorization: Bearer afc_123\"");
+        cut.Find(".key-new > .btn").Click();
         cut.Markup.ShouldNotContain("afc_123");
     }
 

@@ -5,7 +5,7 @@ issue; the decisions for what is built are in `docs/adr/`.
 
 ## Who it is for
 
-People who want software built, also those who know little about IT. The product is
+Software engineers and the teams around them. Technical terms are fine; clutter is not. The product is
 for **coding**: resources, stages and models matter as far as a project needs them.
 
 ## Principles
@@ -28,8 +28,10 @@ for **coding**: resources, stages and models matter as far as a project needs th
 7. **One mould, different pictures.** Type, colours and buttons are shared, the main
    picture of a page is its own. The line drawing of the run page fits work that cannot
    be seen; it is not the style of every page (ADR 0051).
-8. **Pictures before property lists,** technical detail folded away, whole sentences
-   instead of field names.
+8. **Pictures before property lists,** detail on request, in the exact
+   terms engineers use.
+9. **Calm pages.** A page shows the state; what is not set up is offered under "Add", details
+   and forms open at the side when asked for (ADR 0053).
 
 ## How work is done
 

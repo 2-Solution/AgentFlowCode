@@ -22,14 +22,14 @@ public sealed class RemoteAgentProcesses : IAgentProcesses, IDisposable
         this.http = UnixSocketClient.Create(socket);
     }
 
-    public string? WhyUnavailable(string? harness)
+    public string? WhyUnavailable(string? harness, AgentConnection? connection = null)
     {
         lock (this.gate)
         {
-            var key = harness ?? string.Empty;
+            var key = $"{harness} {connection}";
             if (!this.status.TryGetValue(key, out var known) || DateTime.UtcNow - known.At > StatusAge)
             {
-                known = (DateTime.UtcNow, Task.Run(() => this.AskAsync(key)).GetAwaiter().GetResult());
+                known = (DateTime.UtcNow, Task.Run(() => this.AskAsync("/status", new AgentQuestion(harness, connection))).GetAwaiter().GetResult());
                 this.status[key] = known;
             }
 
@@ -37,17 +37,19 @@ public sealed class RemoteAgentProcesses : IAgentProcesses, IDisposable
         }
     }
 
-    public async Task<Dictionary<string, string>> SignInsAsync(CancellationToken cancellationToken)
+    public async Task<Dictionary<string, List<string>>> SignInsAsync(CancellationToken cancellationToken)
     {
         try
         {
-            return await this.http.GetFromJsonAsync<Dictionary<string, string>>("/sign-ins", cancellationToken) ?? [];
+            return await this.http.GetFromJsonAsync<Dictionary<string, List<string>>>("/sign-ins", cancellationToken) ?? [];
         }
         catch (HttpRequestException)
         {
             return []; // WhyUnavailable says that the container does not answer.
         }
     }
+
+    public Task<string?> ProbeAsync(AgentConnection connection, CancellationToken cancellationToken) => this.AskAsync("/probe", new AgentQuestion(null, connection));
 
     public async Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken)
     {
@@ -66,12 +68,13 @@ public sealed class RemoteAgentProcesses : IAgentProcesses, IDisposable
 
     public void Dispose() => this.http.Dispose();
 
-    private async Task<string?> AskAsync(string harness)
+    private async Task<string?> AskAsync(string path, AgentQuestion question)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
         try
         {
-            var reason = await this.http.GetStringAsync($"/status?harness={Uri.EscapeDataString(harness)}", timeout.Token);
+            using var answer = await this.http.PostAsJsonAsync(path, question, timeout.Token);
+            var reason = await answer.EnsureSuccessStatusCode().Content.ReadAsStringAsync(timeout.Token);
             return reason.Length == 0 ? null : reason;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException)

@@ -1,0 +1,6 @@
+@* Text to take along; the button is served by sidebar.js. *@
+<div class="copy"><pre>@Text</pre><button type="button" class="btn btn-small" data-copy="@Text">Copy</button></div>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = string.Empty;
+}

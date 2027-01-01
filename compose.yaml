@@ -114,7 +114,8 @@ services:
 
   # The coding agents, and the commands of check steps. The container
   # is their sandbox: no way to API or database, internet through the proxy.
-  # Sign in: docker compose exec agents agent-login claude|codex|copilot|gemini|opencode
+  # An agent needs no account: choose one of your model endpoints for it on the page AI.
+  # Sign in with one: docker compose exec agents agent-login claude|codex|copilot|gemini|opencode
   agents:
     build:
       context: .

@@ -3,6 +3,7 @@ namespace AgentFlowCode.UnitTests.Execution;
 using System.Diagnostics;
 using System.Text.Json;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Domain;
 using AgentFlowCode.Infrastructure.Agents;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -209,6 +210,44 @@ public sealed class CodingAgentsTests : IDisposable
         string.Join(' ', command.Arguments).ShouldBe("run --format json --pure --agent build --model maker/m");
     }
 
+    [Theory]
+    [InlineData("claude", "ANTHROPIC_BASE_URL", "http://engine:8080", "ANTHROPIC_AUTH_TOKEN")]
+    [InlineData("copilot", "COPILOT_PROVIDER_BASE_URL", "http://engine:8080/v1", "COPILOT_PROVIDER_API_KEY")]
+    [InlineData("gemini", "GOOGLE_GEMINI_BASE_URL", "http://engine:8080", "GEMINI_API_KEY")]
+    public void Agent_OnAnEndpoint_NeedsNoAccount(string harness, string variable, string address, string key)
+    {
+        var command = HarnessCommand.For(Step(harness, false, false), "coder", contained: true, server: new OwnServer("http://engine:8080/v1", "SOME_KEY"));
+        command.Environment[variable].ShouldBe(address);
+        command.Secrets[key].ShouldBe("SOME_KEY"); // The name; the value is put in where the program starts.
+
+        // Without a key it is still set: otherwise the program would send its own sign-in there.
+        HarnessCommand.For(Step(harness, false, false), "coder", contained: true, server: new OwnServer("http://engine:8080/v1", null)).Secrets.ShouldContainKey(key);
+        HarnessCommand.For(Step(harness, false, false), "coder", contained: true).Environment.ShouldNotContainKey(variable);
+    }
+
+    [Fact]
+    public void Codex_OnAnEndpoint_ReadsTheKeyByItsName()
+    {
+        var arguments = string.Join(' ', HarnessCommand.For(Step("codex", false, false), "coder", server: new OwnServer("http://engine:8080/v1", "SOME_KEY")).Arguments);
+        arguments.ShouldContain("""model_providers.own.base_url="http://engine:8080/v1" """.Trim());
+        arguments.ShouldContain("""model_providers.own.env_key="SOME_KEY" """.Trim());
+    }
+
+    [Fact]
+    public void KeysOfAProvider_NeverGoToAnEndpoint()
+    {
+        var entry = new HarnessOptions { Command = "/bin/true", Model = "old", PassEnvironment = ["MAKER_KEY", "OTHER"], KeyVariables = ["MAKER_KEY"], Arguments = ["--provider", "maker"] };
+
+        var endpoint = LocalAgentProcesses.With(entry, new AgentConnection(AccessBy.Endpoint, "m", "http://engine/v1/", "SOME_KEY"));
+        endpoint.PassEnvironment.ShouldBeEmpty();
+        endpoint.Arguments.ShouldBeEmpty();
+        (endpoint.BaseUrl, endpoint.BaseUrlKeyVariable, endpoint.Model).ShouldBe(("http://engine/v1", "SOME_KEY", "m"));
+
+        LocalAgentProcesses.With(entry, new AgentConnection(AccessBy.Subscription, null, null, null)).PassEnvironment.ShouldBe(["OTHER"]);
+        LocalAgentProcesses.With(entry, new AgentConnection(AccessBy.ApiKey, null, null, null)).PassEnvironment.ShouldBe(["MAKER_KEY", "OTHER"]);
+        LocalAgentProcesses.With(entry, null).ShouldBeSameAs(entry);
+    }
+
     [Fact]
     public void OpenCode_OnItsOwnServer_GetsTheNameOfTheKey_NotTheKey()
     {
@@ -300,7 +339,7 @@ public sealed class CodingAgentsTests : IDisposable
     public async Task OwnServer_CountsAsSignedIn()
     {
         var options = new CodingAgentOptions { LoginProgram = "/none", Harnesses = { ["opencode"] = new HarnessOptions { BaseUrl = "http://engine/v1" } } };
-        (await new LocalAgentProcesses(options).SignInsAsync(this.token))["opencode"].ShouldBe("own server");
+        (await new LocalAgentProcesses(options).SignInsAsync(this.token))["opencode"].ShouldBe(["own server"]);
     }
 
     private static CodingStep Step(string harness, bool mayWrite, bool mayUseShell) =>
@@ -433,7 +472,7 @@ public sealed class CodingAgentsTests : IDisposable
         var all = await agents.SignInsAsync(this.token);
 
         all.Single(a => a.Harness == "claude").By.ShouldBe("subscription");
-        all.Single(a => a.Harness == "codex").ShouldBe(new AgentSignIn("codex", null, null));
+        all.Single(a => a.Harness == "codex").ShouldSatisfyAllConditions(a => a.Problem.ShouldBeNull(), a => a.By.ShouldBeNull());
         all.Single(a => a.Harness == "copilot").Problem.ShouldNotBeNull();
 
         // Regression: the key of another provider is not a sign-in.
@@ -441,7 +480,7 @@ public sealed class CodingAgentsTests : IDisposable
         var options = new CodingAgentOptions { LoginProgram = login, Harnesses = { ["codex"] = new HarnessOptions { PassEnvironment = ["AFC_TEST_KEY"] } } };
         (await new LocalAgentProcesses(options).SignInsAsync(this.token)).ShouldNotContainKey("codex");
         options.Harnesses["codex"].KeyVariables = ["AFC_TEST_KEY"];
-        (await new LocalAgentProcesses(options).SignInsAsync(this.token))["codex"].ShouldBe("API key");
+        (await new LocalAgentProcesses(options).SignInsAsync(this.token))["codex"].ShouldBe(["API key"]);
     }
 
     [Theory]

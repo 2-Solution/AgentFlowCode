@@ -290,6 +290,15 @@ public sealed class ApiClient
     public async Task<IReadOnlyList<AgentSignInDto>> ListAgentsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<AgentSignInDto>>("api/agents", cancellationToken) ?? [];
 
+    public Task SaveAgentAccessAsync(string harness, SaveAgentAccessRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PutAsJsonAsync($"api/agents/{harness}/access", request, cancellationToken));
+
+    public Task RemoveAgentAccessAsync(string harness, CancellationToken cancellationToken = default) =>
+        SendAsync(http.DeleteAsync($"api/agents/{harness}/access", cancellationToken));
+
+    public Task<InferenceStateDto?> GetInferenceStateAsync(Guid id, CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<InferenceStateDto>($"api/inference-systems/{id}/state", cancellationToken);
+
     public async Task<IReadOnlyList<string>> ListNotificationChannelsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<string>>("api/notification-channels", cancellationToken) ?? [];
 

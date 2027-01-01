@@ -57,6 +57,7 @@ gets one; cross-reference them instead of repeating.
 | [0050](0050-run-isolation.md) | An agent sees only the worktree of its task (issue #29) |
 | [0051](0051-page-pictures.md) | One picture per page: the start as a talk, the resources as things |
 | [0052](0052-conversation-and-mcp.md) | Talk to the AI on every page, and the same tools over MCP |
+| [0053](0053-model-access-and-live-pictures.md) | An agent and its model are two choices, shown as live pictures |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

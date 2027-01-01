@@ -1,0 +1,121 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* One model endpoint: whether it answers, what it speaks, who uses it; the form on request. *@
+<SidePanel Title="@(_form ? Model is null ? "New endpoint" : $"Edit {Model.Name}" : Model!.Name)" OnClose="OnClose">
+    <Mark><HarnessLogo Harness="inference" /></Mark>
+    <ChildContent>
+        @if (_form)
+        {
+            <form @onsubmit="SaveAsync">
+                <label for="is-baseurl">Base URL</label>
+                <input id="is-baseurl" class="af-input mono" @bind="_baseUrl" placeholder="http://host:8080/v1" />
+                <label for="is-model">Default model</label>
+                <input id="is-model" class="af-input mono" @bind="_model" placeholder="qwen3:32b" list="is-served" />
+                <datalist id="is-served">@foreach (var model in Live?.Models ?? []) { <option value="@model"></option> }</datalist>
+                <label for="is-name">Name in workflows</label>
+                <input id="is-name" class="af-input" @bind="_name" placeholder="local" />
+                <label for="is-envvar">Variable with the API key <span class="hint">(its name, not the key)</span></label>
+                <input id="is-envvar" class="af-input mono" @bind="_keyVariable" placeholder="none" />
+                <label class="side-check"><input type="checkbox" @bind="_isDefault" /> Default, also for the conversation</label>
+                @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
+                <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_busy">@(_busy ? "Saving ..." : "Save")</button><button type="button" class="btn" @onclick="CancelAsync">Cancel</button></div>
+            </form>
+        }
+        else
+        {
+            <p class="net-state"><span class="led is-@(Live is null ? "unknown" : Live.Problem is null ? "good" : "bad")"></span>@(Live is null ? "Checking ..." : Live.Problem ?? $"Answers in {Live.Milliseconds} ms")</p>
+            <h3>Interfaces</h3>
+            <ul class="wire-list">
+                @foreach (var wire in WireFormats.All)
+                {
+                    var offers = Live?.Interfaces?.Contains(wire.Key);
+                    <li class="@(offers == true ? "is-offered" : offers == false ? "is-missing" : null)" @key="wire.Key">
+                        <span class="mono">@wire.Path</span>
+                        <span class="wire-who">@foreach (var agent in wire.Agents) { <HarnessLogo Harness="@agent" Title="@Surroundings.AgentName(agent)" /> }</span>
+                        <span class="wire-state">@(offers == true ? "offered" : offers == false ? "not offered" : "unknown")</span>
+                    </li>
+                }
+            </ul>
+            <p class="hint">An agent works with this endpoint when its interface is offered.</p>
+            <dl>
+                <dt>Base URL</dt><dd class="mono">@Model!.BaseUrl</dd>
+                <dt>Default model</dt><dd class="mono">@Model.DefaultModel @(Live is not null && AiRouting.IsMissing(Model, Live) ? "(not served)" : "")</dd>
+                @if (Model.ApiKeyEnvVar is not null) { <dt>Key from</dt><dd class="mono">@Model.ApiKeyEnvVar</dd> }
+            </dl>
+            @if (Live is { Models.Count: > 1 }) { <details><summary>@Live.Models.Count models served</summary><p class="side-chips">@foreach (var model in Live.Models) { <span class="mono">@model</span> }</p></details> }
+            @ChildContent
+            <div class="side-actions"><button type="button" class="btn btn-small" @onclick="Edit">Edit</button><button type="button" class="btn btn-small" @onclick="DeleteAsync">@(_deleting ? "Really delete?" : "Delete")</button></div>
+            @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
+        }
+    </ChildContent>
+</SidePanel>
+
+@code {
+    private string _name = "", _baseUrl = "", _model = "", _keyVariable = "";
+    private bool _isDefault, _form, _busy, _deleting;
+    private string? _error;
+
+    /// <summary>Null makes a new one.</summary>
+    [Parameter] public InferenceSystemDto? Model { get; set; }
+
+    [Parameter] public InferenceStateDto? Live { get; set; }
+
+    [Parameter] public bool IsFirst { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Model is null) { (_form, _isDefault) = (true, IsFirst); }
+    }
+
+    private void Edit() => (_name, _baseUrl, _model, _keyVariable, _isDefault, _form) =
+        (Model!.Name, Model.BaseUrl, Model.DefaultModel, Model.ApiKeyEnvVar ?? "", Model.IsDefault, true);
+
+    private Task CancelAsync()
+    {
+        (_form, _error) = (false, null);
+        return Model is null ? OnClose.InvokeAsync() : Task.CompletedTask;
+    }
+
+    private Task SaveAsync() => TryAsync(() => Api.SaveInferenceSystemAsync(new SaveInferenceSystemRequest(
+        _name, "openai-compatible", _baseUrl, _model, Model?.Models, string.IsNullOrWhiteSpace(_keyVariable) ? null : _keyVariable.Trim(), Model?.Notes, _isDefault), Model?.Id));
+
+    private Task DeleteAsync()
+    {
+        if (!_deleting)
+        {
+            _deleting = true;
+            return Task.CompletedTask;
+        }
+
+        return TryAsync(() => Api.DeleteInferenceSystemAsync(Model!.Id));
+    }
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        (_error, _busy) = (null, true);
+        try
+        {
+            await action();
+            await OnChanged.InvokeAsync();
+        }
+        catch (WorkflowValidationException e)
+        {
+            _error = string.Join(" ", e.Errors);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "The server does not answer.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

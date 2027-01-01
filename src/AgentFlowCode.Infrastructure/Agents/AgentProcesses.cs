@@ -2,23 +2,35 @@ namespace AgentFlowCode.Infrastructure.Agents;
 
 using System.Runtime.InteropServices;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Domain;
 
 /// <summary>A program to run in a worktree: a coding agent, or a command of a check step.</summary>
 /// <param name="Worktree">Directory of the run.</param>
 /// <param name="GitDirectory">Git directory of the repository, readable for the program.</param>
 /// <param name="Harness">The coding agent; null for a command.</param>
 /// <param name="Text">The briefing of the agent, or the command line for the shell.</param>
-public sealed record AgentRequest(string Worktree, string GitDirectory, string? Harness, string Text, bool MayWrite, bool MayUseShell);
+public sealed record AgentRequest(string Worktree, string GitDirectory, string? Harness, string Text, bool MayWrite, bool MayUseShell, AgentConnection? Connection = null);
+
+/// <summary>The access a person chose (ADR 0053); null leaves it to the settings of the server.</summary>
+/// <param name="BaseUrl">Address of the endpoint, for <see cref="AccessBy.Endpoint"/>.</param>
+/// <param name="KeyVariable">NAME of the variable with its key.</param>
+public sealed record AgentConnection(AccessBy By, string? Model, string? BaseUrl, string? KeyVariable);
+
+public sealed record AgentQuestion(string? Harness, AgentConnection? Connection);
 
 public sealed record ProcessResult(int ExitCode, string Output, string Error);
 
 /// <summary>Where the programs run: on this machine, or in the container of the agents (ADR 0038).</summary>
 public interface IAgentProcesses
 {
-    string? WhyUnavailable(string? harness);
+    string? WhyUnavailable(string? harness, AgentConnection? connection = null);
 
     /// <summary>How each agent is signed in; one that is not is missing.</summary>
-    Task<Dictionary<string, string>> SignInsAsync(CancellationToken cancellationToken);
+    /// <summary>Null when the agents reach the endpoint, which the API may do where they may not.</summary>
+    Task<string?> ProbeAsync(AgentConnection connection, CancellationToken cancellationToken);
+
+    /// <summary>Every access that is there, per agent.</summary>
+    Task<Dictionary<string, List<string>>> SignInsAsync(CancellationToken cancellationToken);
 
     Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken);
 }
@@ -38,7 +50,7 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "PLAYWRIGHT_BROWSERS_PATH", "http_proxy", "https_proxy", "no_proxy", "NODE_USE_ENV_PROXY",
     ];
 
-    public string? WhyUnavailable(string? harness) =>
+    public string? WhyUnavailable(string? harness, AgentConnection? connection = null) =>
         !Path.IsPathFullyQualified(options.HomeRoot) ? "CodingAgents:HomeRoot must be a full path."
         : options.UseBubblewrap && !File.Exists(Bubblewrap.Program) ? "the sandbox program bubblewrap is not installed."
         : !options.UseBubblewrap && options.CheckUserId is null ? "without bubblewrap CodingAgents:CheckUserId must name a system user."
@@ -46,30 +58,79 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         : !options.Harnesses.TryGetValue(harness, out var entry) || entry.Command.Length == 0 ? $"CodingAgents:Harnesses:{harness}:Command is not set."
         : !File.Exists(entry.Command) ? $"the program '{entry.Command}' does not exist."
         : !options.UseBubblewrap && entry.UserId is null ? $"CodingAgents:Harnesses:{harness}:UserId is not set."
+        : WhyNoEndpoint(harness, connection) is { } missing ? missing
         : harness.Equals(CodingHarness.Gemini, StringComparison.OrdinalIgnoreCase) ? GeminiCommand.WhyUnavailable(contained: !options.UseBubblewrap)
-        : harness.Equals(CodingHarness.OpenCode, StringComparison.OrdinalIgnoreCase) ? OpenCodeCommand.WhyUnavailable(entry)
+        : harness.Equals(CodingHarness.OpenCode, StringComparison.OrdinalIgnoreCase) ? OpenCodeCommand.WhyUnavailable(With(entry, connection))
         : null;
 
-    public async Task<Dictionary<string, string>> SignInsAsync(CancellationToken cancellationToken)
+    private static string? WhyNoEndpoint(string harness, AgentConnection? connection) =>
+        connection is not { By: AccessBy.Endpoint } ? null
+        : string.IsNullOrWhiteSpace(connection.BaseUrl) ? "its endpoint was removed: choose another one on the page AI."
+        : string.IsNullOrWhiteSpace(connection.Model) ? "no model is chosen for its endpoint."
+        : !string.IsNullOrWhiteSpace(connection.KeyVariable) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable(connection.KeyVariable))
+            ? $"the variable {connection.KeyVariable} with the key of the endpoint is not set where the agents run."
+        : null;
+
+    /// <summary>What was chosen on the page goes before the settings of the server.</summary>
+    internal static HarnessOptions With(HarnessOptions entry, AgentConnection? connection) => connection is null ? entry : new()
     {
-        var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Command = entry.Command,
+        UserId = entry.UserId,
+        KeyVariables = entry.KeyVariables,
+        Model = string.IsNullOrWhiteSpace(connection.Model) ? entry.Model : connection.Model,
+        BaseUrl = connection.By == AccessBy.Endpoint ? connection.BaseUrl?.Trim().TrimEnd('/') : null,
+        BaseUrlKeyVariable = connection.By == AccessBy.Endpoint ? connection.KeyVariable : null,
+        Arguments = connection.By == AccessBy.Endpoint ? [] : entry.Arguments,
+        // The key of a provider never goes to an endpoint of somebody else.
+        PassEnvironment = connection.By switch
+        {
+            AccessBy.Endpoint => [],
+            AccessBy.Subscription => [.. entry.PassEnvironment.Except(entry.KeyVariables)],
+            _ => entry.PassEnvironment,
+        },
+    };
+
+    public async Task<string?> ProbeAsync(AgentConnection connection, CancellationToken cancellationToken)
+    {
+        // Through the same proxy as the agents.
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+        try
+        {
+            using var answer = await http.GetAsync($"{connection.BaseUrl!.Trim().TrimEnd('/')}/models", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            return answer.Headers.Contains("X-Squid-Error") ? $"the proxy of the agents does not let them reach {new Uri(connection.BaseUrl).Authority}." : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return $"the agents do not reach {new Uri(connection.BaseUrl!).Authority}.";
+        }
+    }
+
+    public async Task<Dictionary<string, List<string>>> SignInsAsync(CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        void Add(string name, string way)
+        {
+            found.TryAdd(name, []);
+            found[name].Add(way);
+        }
+
         if (File.Exists(options.LoginProgram))
         {
             var (_, output, _) = await ProcessRunner.RunAsync(options.LoginProgram, ["status"], "/", null, BasicEnvironment, cancellationToken);
             foreach (var line in output.Split('\n').Where(l => l.EndsWith(": signed in", StringComparison.Ordinal)))
             {
-                found[line[..line.IndexOf(':')]] = "subscription";
+                Add(line[..line.IndexOf(':')], "subscription");
             }
         }
 
         foreach (var (name, harness) in options.Harnesses.Where(h => h.Value.KeyVariables.Any(v => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(v)))))
         {
-            found[name] = "API key"; // The programs prefer it, too.
+            Add(name, "API key");
         }
 
         foreach (var (name, _) in options.Harnesses.Where(h => !string.IsNullOrWhiteSpace(h.Value.BaseUrl)))
         {
-            found[name] = "own server";
+            Add(name, "own server");
         }
 
         return found;
@@ -77,12 +138,12 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
 
     public async Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken)
     {
-        if (this.WhyUnavailable(request.Harness) is { } reason)
+        if (this.WhyUnavailable(request.Harness, request.Connection) is { } reason)
         {
             throw new InvalidOperationException($"'{request.Harness ?? "checks"}' cannot run: {reason}");
         }
 
-        var harness = request.Harness is null ? null : options.Harnesses[request.Harness];
+        var harness = request.Harness is null ? null : With(options.Harnesses[request.Harness], request.Connection);
         var command = harness is null
             ? new HarnessCommand(["-c", request.Text], null, output => output)
             : HarnessCommand.For(
@@ -92,13 +153,16 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         var program = harness?.Command ?? "/bin/sh";
         string[] environment = [.. BasicEnvironment, .. harness?.PassEnvironment ?? [],
             .. string.IsNullOrWhiteSpace(harness?.BaseUrl) || string.IsNullOrWhiteSpace(harness.BaseUrlKeyVariable) ? Array.Empty<string>() : [harness.BaseUrlKeyVariable]];
+        var secrets = command.Secrets.ToDictionary(
+            s => s.Key, s => s.Value is { Length: > 0 } source && Environment.GetEnvironmentVariable(source) is { Length: > 0 } value ? value : "none");
+        var settings = new Dictionary<string, string>(command.Environment.Concat(secrets));
         var home = Path.Combine(options.HomeRoot, request.Harness?.ToLowerInvariant() ?? "checks");
 
         if (!options.UseBubblewrap)
         {
             var prefix = Identity(request, harness?.UserId ?? options.CheckUserId!.Value, options.WriteGroupId);
             string[] confine = File.Exists(options.ConfineProgram) ? [options.ConfineProgram] : [];
-            var variables = new Dictionary<string, string>(command.Environment) { ["HOME"] = home, ["GIT_OPTIONAL_LOCKS"] = "0" };
+            var variables = new Dictionary<string, string>(settings) { ["HOME"] = home, ["GIT_OPTIONAL_LOCKS"] = "0" };
             var temporary = RunGate.Temporary(request.Worktree);
             if (Directory.Exists(temporary))
             {
@@ -131,7 +195,7 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         var wrapped = Bubblewrap.Wrap(
             program, command.Arguments, request.Worktree, request.MayWrite, request.GitDirectory, harness is null ? null : home,
             [.. options.ReadOnlyPaths, .. ProgramDirectory(program)]);
-        return await ProcessRunner.RunAsync(Bubblewrap.Program, wrapped, request.Worktree, command.StandardInput, environment, cancellationToken, command.Environment);
+        return await ProcessRunner.RunAsync(Bubblewrap.Program, wrapped, request.Worktree, command.StandardInput, environment, cancellationToken, settings);
     }
 
     /// <summary>

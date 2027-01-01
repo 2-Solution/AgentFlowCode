@@ -1,188 +1,37 @@
 @page "/resources"
 @rendermode InteractiveServer
-@using AgentFlowCode.Api.Contracts
-@using AgentFlowCode.Web.Services
-@inject ApiClient Api
-@inject IJSRuntime Js
 
 <PageTitle>Resources</PageTitle>
-<div class="scene-page">
+<div class="ops">
     <header class="page-head">
         <div>
-            <h1>Your resources</h1>
-            <p>Everything your projects run on and talk to.</p>
+            <h1>Resources</h1>
+            <p>What this instance connects to, and whether it answers.@(_checkedAt is { } at ? $" Checked at {at:HH:mm:ss}." : "")</p>
         </div>
-        <button type="button" class="btn" disabled="@_busy" @onclick="LoadAsync">@(_busy ? "Looking ..." : "Look again")</button>
-    </header>
-
-    @if (_failed)
-    {
-        <div class="validation-errors" role="alert">The server does not answer. Try it again in a moment.</div>
-    }
-    else if (_devices.Count > 0)
-    {
-        var chosen = _devices.FirstOrDefault(d => d.Key == _chosen) ?? _devices[0];
-        <div class="scene-layout">
-            <div class="scene">
-                @Place("In your network", "scene-room", _devices.Where(d => d.InNetwork))
-                @if (_devices.Any(d => !d.InNetwork))
-                {
-                    @Place("On the internet", "scene-town", _devices.Where(d => !d.InNetwork))
-                }
+        <div class="ops-actions">
+            <div class="ops-switch" role="group" aria-label="View">
+                <button type="button" aria-pressed="@(_list ? "false" : "true")" @onclick="() => _list = false">Topology</button>
+                <button type="button" aria-pressed="@(_list ? "true" : "false")" @onclick="() => _list = true">List</button>
             </div>
-
-            <aside class="scene-detail" aria-label="@chosen.Name" aria-live="polite">
-                <DevicePicture Art="chosen.Art" State="chosen.State" Name="@chosen.Name" />
-                <h2>@chosen.Name</h2>
-                <div class="device-state is-@chosen.State.ToString().ToLowerInvariant()">@chosen.StateText</div>
-                <p>@chosen.About</p>
-                @if (chosen.Key == Surroundings.ServerKey && _agents.Count > 0)
-                {
-                    <h3>Who can work here</h3>
-                    <ul>
-                        @foreach (var agent in _agents)
-                        {
-                            <li><a href="ai">@Surroundings.AgentName(agent.Harness)</a> <span class="hint">@(agent.Problem is not null ? "not available" : agent.SignedInBy is null ? "not signed in" : "ready")</span></li>
-                        }
-                    </ul>
-                }
-                @if (chosen.Uses.Count > 0)
-                {
-                    <h3>@(chosen.Art == DeviceArt.Stage ? "What runs here" : chosen.Art == DeviceArt.Model ? "What it is for" : "Code it holds")</h3>
-                    <ul>
-                        @foreach (var (text, href) in chosen.Uses)
-                        {
-                            <li><a href="@href">@text</a></li>
-                        }
-                    </ul>
-                }
-                @if (chosen.Facts.Count > 0)
-                {
-                    <details @key="chosen.Key">
-                        <summary>Technical details</summary>
-                        <dl>
-                            @foreach (var (name, value) in chosen.Facts)
-                            {
-                                <dt>@name</dt><dd class="mono">@value</dd>
-                            }
-                        </dl>
-                    </details>
-                }
-                @if (chosen.Manage is { } manage)
-                {
-                    <a class="btn" href="@manage.Href">@manage.Text</a>
-                }
-            </aside>
+            <button type="button" class="btn" disabled="@_busy" @onclick="CheckAsync">@(_busy ? "Checking ..." : "Check all")</button>
         </div>
-        @if (!_devices.Any(d => d.Art == DeviceArt.Stage))
-        {
-            <p class="scene-next">Your projects have no place to run yet. Add a stage to a <a href="projects">project</a>, and its server appears here.</p>
-        }
-    }
-    else
-    {
-        <p class="hint" role="status">Looking around ...</p>
-    }
+    </header>
+    <ResourceMap @ref="_map" List="_list" Show="@Show" Checked="Done" />
 </div>
 
 @code {
-    private IReadOnlyList<Device> _devices = [];
-    private IReadOnlyList<AgentSignInDto> _agents = [];
-    private Device? _viewer;
-    private string _chosen = Surroundings.ServerKey;
-    private bool _busy;
-    private bool _failed;
+    private ResourceMap? _map;
+    private DateTime? _checkedAt;
+    private bool _list;
+    private bool _busy = true;
 
-    private RenderFragment Place(string title, string look, IEnumerable<Device> devices) => __builder =>
-    {
-        <section class="scene-place @look" aria-label="@title">
-            <h2>@title</h2>
-            <div class="scene-row">
-                @foreach (var device in devices)
-                {
-                    <button type="button" class="device is-@device.State.ToString().ToLowerInvariant()" aria-pressed="@((device.Key == _chosen).ToString().ToLowerInvariant())" @key="device.Key" @onclick="() => _chosen = device.Key">
-                        <DevicePicture Art="device.Art" State="device.State" Name="@device.Name" />
-                        <span class="device-name">@device.Name</span>
-                        <span class="device-state is-@device.State.ToString().ToLowerInvariant()">@device.StateText</span>
-                    </button>
-                }
-            </div>
-        </section>
-    };
+    [SupplyParameterFromQuery] public string? Show { get; set; }
 
-    protected override Task OnInitializedAsync() => LoadAsync();
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender)
-        {
-            return;
-        }
-
-        try
-        {
-            _viewer = Surroundings.Viewer(await Js.InvokeAsync<string>("agentFlowBrowser"));
-            _devices = [_viewer, .. _devices];
-            StateHasChanged();
-        }
-        catch (JSException)
-        {
-            // Without the script the page shows everything but the device in front of the person.
-        }
-    }
-
-    private async Task LoadAsync()
+    private async Task CheckAsync()
     {
         _busy = true;
-        try
-        {
-            var systems = Api.ListInferenceSystemsAsync();
-            var agents = this.AgentsAsync();
-            var projects = await Task.WhenAll((await Api.ListProjectsAsync()).Select(async p =>
-                (Project: await Api.GetProjectAsync(p.Id), Stages: (await Api.GetStagesAsync(p.Id))?.Stages ?? [])));
-            var setups = projects.Where(p => p.Project is not null).Select(p => new ProjectSetup(p.Project!, p.Stages)).ToList();
-            _agents = await agents;
-            // What is set up shows at once; whether it answers follows.
-            Show(await systems, setups, new Dictionary<Guid, string>(), new Dictionary<Guid, StageStateDto?>());
-            StateHasChanged();
-
-            var repositories = setups.SelectMany(p => p.Project.Repositories.Where(r => r.SourceType != "LocalGit").Select(async r =>
-                (r.Id, State: await QuietAsync(async () => (await Api.GetRepositoryStateAsync(p.Project.Id, r.Id))?.State))));
-            var stages = setups.SelectMany(p => p.Stages.Select(async s => (s.Id, State: await QuietAsync(() => Api.GetStageStateAsync(p.Project.Id, s.Id)))));
-            var repositoryStates = await Task.WhenAll(repositories);
-            var stageStates = await Task.WhenAll(stages);
-            Show(await systems, setups, repositoryStates.Where(r => r.State is not null).ToDictionary(r => r.Id, r => r.State!), stageStates.ToDictionary(s => s.Id, s => s.State));
-            _failed = false;
-        }
-        catch (HttpRequestException)
-        {
-            _failed = true;
-        }
-        finally
-        {
-            _busy = false;
-        }
+        await _map!.LoadAsync();
     }
 
-    private void Show(IReadOnlyList<InferenceSystemDto> systems, IReadOnlyList<ProjectSetup> projects,
-        IReadOnlyDictionary<Guid, string> repositoryStates, IReadOnlyDictionary<Guid, StageStateDto?> stageStates)
-    {
-        var found = Surroundings.Of(systems, _agents, projects, repositoryStates, stageStates);
-        _devices = _viewer is null ? found : [_viewer, .. found];
-    }
-
-    private async Task<IReadOnlyList<AgentSignInDto>> AgentsAsync() => await QuietAsync<IReadOnlyList<AgentSignInDto>>(async () => await Api.ListAgentsAsync()) ?? [];
-
-    /// <summary>One thing that does not answer does not hide the others.</summary>
-    private static async Task<T?> QuietAsync<T>(Func<Task<T?>> ask) where T : class
-    {
-        try
-        {
-            return await ask();
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
-        {
-            return null;
-        }
-    }
+    private void Done(DateTime? at) => (_checkedAt, _busy) = (at, false);
 }

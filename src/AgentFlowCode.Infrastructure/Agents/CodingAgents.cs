@@ -3,6 +3,8 @@ namespace AgentFlowCode.Infrastructure.Agents;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Domain;
+using AgentFlowCode.Application.Stores;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -11,7 +13,7 @@ using Microsoft.Extensions.Options;
 /// done here; the programs run where <see cref="IAgentProcesses"/> puts them
 /// (ADR 0038). Prompts and answers are never logged.
 /// </summary>
-public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger) : ICodingAgents
+public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger, IAgentAccessStore? access = null) : ICodingAgents
 {
     private readonly CodingAgentOptions options = options.Value;
     private readonly IAgentProcesses processes = options.Value.Socket.Length > 0
@@ -27,7 +29,15 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
     public string? WhyUnavailable(string? harness) =>
         !this.options.Enabled ? "coding agents are switched off (CodingAgents:Enabled)."
         : !Path.IsPathFullyQualified(this.options.WorktreeRoot) ? "CodingAgents:WorktreeRoot must be a full path."
-        : this.processes.WhyUnavailable(harness);
+        : this.processes.WhyUnavailable(harness, harness is null ? null : Task.Run(() => this.ConnectionAsync(harness, CancellationToken.None)).GetAwaiter().GetResult());
+
+    private async Task<AgentConnection?> ConnectionAsync(string harness, CancellationToken cancellationToken) =>
+        access is null ? null
+        : (await access.ListAsync(cancellationToken)).FirstOrDefault(a => a.Access.Harness.Equals(harness, StringComparison.OrdinalIgnoreCase)) is { Access: not null } found
+            ? Connect(found.Access, found.Endpoint) : null;
+
+    private static AgentConnection Connect(AgentAccess access, InferenceSystem? endpoint) =>
+        new(access.By, access.Model ?? endpoint?.DefaultModel, endpoint?.BaseUrl, endpoint?.ApiKeyEnvVar);
 
     public async Task<RunWorktree> OpenWorktreeAsync(RunRepository repository, CancellationToken cancellationToken)
     {
@@ -226,7 +236,8 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         try
         {
             result = await this.processes.RunAsync(
-                new AgentRequest(step.Worktree.Path, await CommonDirectoryAsync(step.Worktree, cancellationToken), step.Harness, step.Prompt, step.MayWrite, step.MayUseShell),
+                new AgentRequest(step.Worktree.Path, await CommonDirectoryAsync(step.Worktree, cancellationToken), step.Harness, step.Prompt, step.MayWrite, step.MayUseShell,
+                    await this.ConnectionAsync(step.Harness, cancellationToken)),
                 timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -378,8 +389,28 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
 
     public async Task<IReadOnlyList<AgentSignIn>> SignInsAsync(CancellationToken cancellationToken)
     {
-        var signedIn = this.WhyUnavailable(null) is null ? await this.processes.SignInsAsync(cancellationToken) : new Dictionary<string, string>();
-        return [.. CodingHarness.All.Select(h => this.WhyUnavailable(h) is { } problem ? new AgentSignIn(h, problem, null) : new AgentSignIn(h, null, signedIn.GetValueOrDefault(h)))];
+        var ways = this.WhyUnavailable(null) is null ? await this.processes.SignInsAsync(cancellationToken) : [];
+        var chosen = access is null ? [] : await access.ListAsync(cancellationToken);
+        return await Task.WhenAll(CodingHarness.All.Select(async h =>
+        {
+            var (own, endpoint) = chosen.FirstOrDefault(a => a.Access.Harness == h);
+            var there = ways.GetValueOrDefault(h) ?? [];
+            var problem = this.WhyUnavailable(h);
+            if (problem is null && own is { By: AccessBy.Endpoint })
+            {
+                problem = await this.processes.ProbeAsync(Connect(own, endpoint), cancellationToken);
+            }
+
+            // Without a choice the programs take a key before a subscription.
+            var by = own?.By switch
+            {
+                null => there.LastOrDefault(),
+                AccessBy.Endpoint => "own server",
+                AccessBy.ApiKey => there.Find(w => w == "API key"),
+                _ => there.Find(w => w == "subscription"),
+            };
+            return new AgentSignIn(h, problem, problem is null ? by : null) { Ways = there, Access = own, Endpoint = endpoint };
+        }));
     }
 
     public async Task<IReadOnlyList<ChangedFile>> ChangedFilesAsync(RunWorktree worktree, CancellationToken cancellationToken) =>

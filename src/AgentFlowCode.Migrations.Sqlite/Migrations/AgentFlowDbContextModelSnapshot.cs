@@ -58,6 +58,31 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.ToTable("access_keys", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.AgentAccess", b =>
+                {
+                    b.Property<string>("Harness")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("InferenceSystemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Harness");
+
+                    b.HasIndex("InferenceSystemId");
+
+                    b.ToTable("agent_access", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.AgentQuestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1095,6 +1120,14 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.AgentAccess", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.InferenceSystem", null)
+                        .WithMany()
+                        .HasForeignKey("InferenceSystemId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.AgentQuestion", b =>

@@ -15,7 +15,7 @@ internal static class GeminiCommand
 
     private const string KeyVariable = "GEMINI_API_KEY";
 
-    public static HarnessCommand For(CodingStep step, string[] model, IReadOnlyList<string>? extra) => new(
+    public static HarnessCommand For(CodingStep step, string[] model, IReadOnlyList<string>? extra, OwnServer? server = null) => new(
         [
             "--output-format", "json", "--skip-trust", "--extensions", "none", "--allowed-mcp-server-names", "agentflowcode-none",
             "--admin-policy", $"{Directory}/base.toml",
@@ -26,11 +26,11 @@ internal static class GeminiCommand
         step.Prompt,
         ReadAnswer)
     {
-        Environment = new Dictionary<string, string>
+        Environment = new Dictionary<string, string>(server is null ? [] : [new("GOOGLE_GEMINI_BASE_URL", server.Root)])
         {
             ["GEMINI_CLI_SYSTEM_SETTINGS_PATH"] = $"{Directory}/settings.json",
             // Read by settings.json: a key goes before a subscription.
-            ["AGENTFLOW_GEMINI_AUTH"] = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(KeyVariable)) ? "oauth-personal" : "gemini-api-key",
+            ["AGENTFLOW_GEMINI_AUTH"] = server is null && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(KeyVariable)) ? "oauth-personal" : "gemini-api-key",
         },
     };
 

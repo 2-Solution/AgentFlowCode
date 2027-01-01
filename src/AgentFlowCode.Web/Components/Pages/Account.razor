@@ -2,102 +2,127 @@
 @rendermode InteractiveServer
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
-@using Microsoft.AspNetCore.Components.Authorization
 @inject ApiClient Api
-@* The own account, and for administrators the users (ADR 0040). *@
+@* The own account, and for administrators the users (ADR 0040). Forms open on request. *@
 
 <PageTitle>Account</PageTitle>
-<h1>Account</h1>
+<div class="ops account">
+    @if (_me is not null)
+    {
+        <header class="page-head me">
+            @Face(_me.DisplayName)
+            <div><h1>@_me.DisplayName</h1><p>@_me.UserName · @SourceName(_me.Source) · @(_me.IsAdmin ? "Administrator" : "Member")</p></div>
+            @if (_me.Source == "local") { <button class="btn" type="button" @onclick="@(() => Open("password"))">Change password</button> }
+        </header>
+    }
+    @if (_error is not null && _open is null) { <p class="error-text" role="alert">@_error</p> }
+    @if (_done is not null) { <p class="hint" role="status">@_done</p> }
 
-@if (_error is not null)
-{
-    <p class="error-text" role="alert">@_error</p>
-}
-@if (_done is not null)
-{
-    <p role="status">@_done</p>
-}
+    @if (_users is not null)
+    {
+        <header class="page-head people-head"><h2>Users</h2><button class="btn" type="button" @onclick="@(() => Open("new"))">Add user</button></header>
+        <div class="people">
+            @foreach (var user in _users)
+            {
+                <button type="button" class="person @(user.IsDisabled ? "is-off" : null)" @key="user.Id" disabled="@(user.Id == _me?.Id)" @onclick="() => Open(user.Id.ToString())">
+                    @Face(user.DisplayName)
+                    <strong>@user.DisplayName</strong>
+                    <span class="hint">@(user.Id == _me?.Id ? "You" : user.IsDisabled ? "Disabled" : user.IsLocked ? "Locked for a while" : user.IsAdmin ? "Administrator" : "Member")</span>
+                </button>
+            }
+        </div>
+    }
+</div>
 
-@if (_me is not null)
+@if (_open == "password")
 {
-    <section class="card">
-        <h2>@_me.DisplayName</h2>
-        <p class="hint">@_me.UserName · @SourceName(_me.Source) · @(_me.IsAdmin ? "Administrator" : "Member")</p>
-        @if (_me.Source == "local")
-        {
-            <form class="account-form" @onsubmit="ChangePasswordAsync">
-                <label for="current">Current password</label>
-                <input id="current" class="af-input" type="password" autocomplete="current-password" @bind="_current" />
-                <label for="next">New password (at least 12 characters)</label>
-                <input id="next" class="af-input" type="password" autocomplete="new-password" @bind="_next" />
-                <button class="btn" type="submit">Change password</button>
-            </form>
-        }
-    </section>
+    <SidePanel Title="Change password" OnClose="Close" @key="_open">
+        <form @onsubmit="ChangePasswordAsync">
+            <label for="current">Current password</label>
+            <input id="current" class="af-input" type="password" autocomplete="current-password" @bind="_current" />
+            <label for="next">New password <span class="hint">(at least 12 characters)</span></label>
+            <input id="next" class="af-input" type="password" autocomplete="new-password" @bind="_next" />
+            @Problem
+            <div class="side-actions"><button class="btn btn-primary" type="submit">Change password</button></div>
+        </form>
+    </SidePanel>
 }
-
-@if (_users is not null)
+else if (_open == "new")
 {
-    <section class="card">
-        <h2>Users</h2>
-        <table class="af-table">
-            <thead><tr><th>Name</th><th>User name</th><th>From</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead>
-            <tbody>
-                @foreach (var user in _users)
-                {
-                    <tr @key="user.Id">
-                        <td>@user.DisplayName @(user.IsDisabled ? "(disabled)" : user.IsLocked ? "(locked for a while)" : "")</td>
-                        <td class="mono">@user.UserName</td>
-                        <td>@SourceName(user.Source)</td>
-                        <td>@(user.IsAdmin ? "Administrator" : "Member")</td>
-                        <td>@(user.LastSignInAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</td>
-                        <td>
-                            @if (user.Id != _me?.Id)
-                            {
-                                <button class="btn btn-small" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsDisabled: !user.IsDisabled))">@(user.IsDisabled ? "Enable" : "Disable")</button>
-                                @if (user.Source == "local")
-                                {
-                                    <button class="btn btn-small" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsAdmin: !user.IsAdmin))">@(user.IsAdmin ? "Make member" : "Make administrator")</button>
-                                    <button class="btn btn-small" @onclick="() => _reset = user">Set password</button>
-                                }
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        @if (_reset is not null)
-        {
-            <form class="account-form" @onsubmit="ResetAsync">
-                <label for="reset">New password for @_reset.DisplayName</label>
-                <input id="reset" class="af-input" type="password" autocomplete="new-password" @bind="_resetPassword" />
-                <button class="btn btn-primary" type="submit">Set password</button>
-                <button class="btn" type="button" @onclick="() => _reset = null">Cancel</button>
-            </form>
-        }
-        <h3>New user</h3>
-        <form class="account-form" @onsubmit="CreateAsync">
+    <SidePanel Title="New user" OnClose="Close" @key="_open">
+        <form @onsubmit="CreateAsync">
             <label for="new-display">Name</label>
             <input id="new-display" class="af-input" @bind="_newDisplay" />
             <label for="new-user">User name</label>
             <input id="new-user" class="af-input" autocomplete="off" @bind="_newUser" />
-            <label for="new-password">First password (at least 12 characters)</label>
+            <label for="new-password">First password <span class="hint">(at least 12 characters)</span></label>
             <input id="new-password" class="af-input" type="password" autocomplete="new-password" @bind="_newPassword" />
-            <label><input type="checkbox" @bind="_newAdmin" /> Administrator</label>
-            <button class="btn btn-primary" type="submit">Create user</button>
+            <label class="side-check"><input type="checkbox" @bind="_newAdmin" /> Administrator</label>
+            @Problem
+            <div class="side-actions"><button class="btn btn-primary" type="submit">Create user</button></div>
         </form>
-    </section>
+    </SidePanel>
+}
+else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
+{
+    <SidePanel Title="@user.DisplayName" OnClose="Close" @key="_open">
+        <Mark>@Face(user.DisplayName)</Mark>
+        <ChildContent>
+            <dl>
+                <dt>User name</dt><dd class="mono">@user.UserName</dd>
+                <dt>From</dt><dd>@SourceName(user.Source)</dd>
+                <dt>Role</dt><dd>@(user.IsAdmin ? "Administrator" : "Member")</dd>
+                <dt>Last sign-in</dt><dd>@(user.LastSignInAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</dd>
+            </dl>
+            @if (_resetting)
+            {
+                <form @onsubmit="() => ResetAsync(user)">
+                    <label for="reset">New password <span class="hint">(at least 12 characters)</span></label>
+                    <input id="reset" class="af-input" type="password" autocomplete="new-password" @bind="_resetPassword" />
+                    <div class="side-actions"><button class="btn btn-primary" type="submit">Set password</button><button class="btn" type="button" @onclick="() => _resetting = false">Cancel</button></div>
+                </form>
+            }
+            else
+            {
+                <div class="side-actions">
+                    @if (user.Source == "local")
+                    {
+                        <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsAdmin: !user.IsAdmin))">@(user.IsAdmin ? "Make member" : "Make administrator")</button>
+                        <button class="btn btn-small" type="button" @onclick="() => _resetting = true">Set password</button>
+                    }
+                    <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsDisabled: !user.IsDisabled))">@(user.IsDisabled ? "Enable" : "Disable")</button>
+                </div>
+            }
+            @Problem
+        </ChildContent>
+    </SidePanel>
 }
 
 @code {
     private UserDto? _me;
     private IReadOnlyList<UserDto>? _users;
-    private UserDto? _reset;
-    private string? _error, _done;
+    private string? _open, _error, _done;
     private string _current = "", _next = "", _resetPassword = "", _newDisplay = "", _newUser = "", _newPassword = "";
-    private bool _newAdmin;
+    private bool _newAdmin, _resetting;
+
+    private RenderFragment Problem => @<text>@if (_error is not null) { <p class="error-text" role="alert">@_error</p> }</text>;
+
+    private static RenderFragment Face(string name) => @<span class="face" aria-hidden="true">@(name.Trim() is { Length: > 0 } n ? char.ToUpperInvariant(n[0]) : '?')</span>;
 
     protected override Task OnInitializedAsync() => TryAsync(LoadAsync, null);
+
+    /// <summary>What was typed into another form, such as a password, does not stay.</summary>
+    private void Open(string what)
+    {
+        Close();
+        (_open, _done) = (what, null);
+    }
+
+    private void Close()
+    {
+        (_open, _error, _resetting, _newAdmin) = (null, null, false, false);
+        _current = _next = _resetPassword = _newDisplay = _newUser = _newPassword = "";
+    }
 
     private async Task LoadAsync()
     {
@@ -108,7 +133,7 @@
     private Task ChangePasswordAsync() => TryAsync(async () =>
     {
         await Api.ChangePasswordAsync(new ChangePasswordRequest(_current, _next));
-        _current = _next = "";
+        Close();
     }, "The password is changed. Other browsers are signed out.");
 
     private Task UpdateAsync(UserDto user, UpdateUserRequest request) => TryAsync(async () =>
@@ -117,17 +142,17 @@
         await LoadAsync();
     }, null);
 
-    private Task ResetAsync() => TryAsync(async () =>
+    private Task ResetAsync(UserDto user) => TryAsync(async () =>
     {
-        await Api.UpdateUserAsync(_reset!.Id, new UpdateUserRequest(NewPassword: _resetPassword));
-        (_reset, _resetPassword) = (null, "");
+        await Api.UpdateUserAsync(user.Id, new UpdateUserRequest(NewPassword: _resetPassword));
+        Close();
         await LoadAsync();
     }, "The password is set; the user is signed out everywhere.");
 
     private Task CreateAsync() => TryAsync(async () =>
     {
         await Api.CreateUserAsync(new CreateUserRequest(_newUser, _newDisplay, _newPassword, _newAdmin));
-        (_newUser, _newDisplay, _newPassword, _newAdmin) = ("", "", "", false);
+        Close();
         await LoadAsync();
     }, "The user is created.");
 

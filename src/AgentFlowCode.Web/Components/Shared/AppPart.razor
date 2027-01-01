@@ -31,11 +31,11 @@ else if (_workflow is not null)
 }
 else if (Kind == "ai")
 {
-    <a class="talk-card talk-run" href="ai"><strong>Who works for you</strong><span class="hint">The coding agents and models, and whether they are ready</span></a>
+    <div class="talk-card part-live"><AiFlow Compact="true" /></div>
 }
 else if (Kind == "resources")
 {
-    <a class="talk-card talk-run" href="resources"><strong>Your resources</strong><span class="hint">The machines and services around your projects</span></a>
+    <div class="talk-card part-live"><ResourceMap Compact="true" /></div>
 }
 
 @code {
