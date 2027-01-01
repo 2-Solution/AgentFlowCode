@@ -3,6 +3,7 @@ namespace AgentFlowCode.Web.Tests;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Web.Components.Shared;
 using Bunit;
+using Microsoft.AspNetCore.Components.Web;
 using Shouldly;
 using Xunit;
 
@@ -159,6 +160,159 @@ public sealed class WorkflowCanvasComponentTests
                 ],
             },
             new WorkflowNodeSpec("consolidate", "Consolidate", "consolidate", "consolidator", "stub", null, null),
+        ]);
+
+    private static WorkflowSpec Spec() => new(
+        "demo",
+        "Demo",
+        string.Empty,
+        "OnTaskCreated",
+        null,
+        [
+            new WorkflowNodeSpec("architect", "Architect", "architect", "architect", "stub", null, null),
+            new WorkflowNodeSpec("implementer", "Implementer", "implementer", "implementer", "stub", null, null),
+        ]);
+}
+
+/// <summary>
+/// Regression tests for issue #13 on the editor canvas: node cards drag
+/// individually (offset per node, Reset layout restores the shared layout),
+/// wheel zoom follows the scroll delta anchored at the cursor, and the
+/// Fit button works without a viewport measurement.
+/// </summary>
+public sealed class WorkflowCanvasInteractionTests
+{
+    [Fact]
+    public void NodeDrag_MovesThatNodeOnly_AndDoesNotPan()
+    {
+        using var context = new BunitContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, Spec())
+            .Add(p => p.SpecChanged, () => { })
+            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+
+        var nodes = cut.FindAll(".canvas-node");
+        var firstBefore = nodes[0].GetAttribute("style");
+        var secondBefore = nodes[1].GetAttribute("style");
+        var contentBefore = cut.Find(".canvas-content").GetAttribute("style");
+
+        var first = cut.Find(".canvas-node");
+        first.MouseDown(new MouseEventArgs { Button = 0, ClientX = 100, ClientY = 100 });
+        first.MouseMove(new MouseEventArgs { ClientX = 140, ClientY = 130 });
+        first.MouseUp(new MouseEventArgs());
+
+        var firstAfter = cut.Find(".canvas-node").GetAttribute("style");
+        var secondAfter = cut.FindAll(".canvas-node")[1].GetAttribute("style");
+        var contentAfter = cut.Find(".canvas-content").GetAttribute("style");
+
+        firstAfter.ShouldContain("left:60px");
+        firstAfter.ShouldContain("top:50px");
+        secondAfter.ShouldBe(secondBefore);
+        contentAfter.ShouldBe(contentBefore);
+    }
+
+    [Fact]
+    public void NodeDrag_DoesNotTriggerNodeSelection()
+    {
+        // Moving a node must not also select it (the click after a drag is
+        // suppressed) — the spec and the selection stay untouched.
+        using var context = new BunitContext();
+        var selected = new List<string>();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, Spec())
+            .Add(p => p.SpecChanged, () => { })
+            .Add(p => p.SelectedNodeIdChanged, id => selected.Add(id)));
+
+        var node = cut.FindAll(".canvas-node")[1];
+        node.MouseDown(new MouseEventArgs { Button = 0, ClientX = 100, ClientY = 100 });
+        node.MouseMove(new MouseEventArgs { ClientX = 160, ClientY = 140 });
+        node.MouseUp(new MouseEventArgs());
+
+        // Re-find after the re-renders: the click after the drag must be
+        // suppressed (the handler id changes across renders).
+        cut.FindAll(".canvas-node")[1].Click();
+
+        selected.ShouldBeEmpty();
+        cut.FindAll(".canvas-node.is-selected").Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void ResetLayoutButton_ReturnsNodesToTheSharedLayout()
+    {
+        using var context = new BunitContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, Spec())
+            .Add(p => p.SpecChanged, () => { })
+            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+
+        var node = cut.Find(".canvas-node");
+        node.MouseDown(new MouseEventArgs { Button = 0, ClientX = 100, ClientY = 100 });
+        node.MouseMove(new MouseEventArgs { ClientX = 160, ClientY = 140 });
+        node.MouseUp(new MouseEventArgs());
+
+        cut.FindAll("button").Single(b => b.TextContent == "Reset layout").Click();
+
+        cut.Find(".canvas-node").GetAttribute("style").ShouldBe("left:20px; top:20px;");
+        cut.FindAll("button").ShouldNotContain(b => b.TextContent == "Reset layout");
+    }
+
+    [Fact]
+    public void FitButton_WithoutViewportMeasurement_FitsTheGraph()
+    {
+        using var context = new BunitContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, WideSpec())
+            .Add(p => p.SpecChanged, () => { })
+            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+
+        cut.Find(".canvas-content").GetAttribute("style").ShouldBe("transform: translate(0px, 0px) scale(1);");
+
+        cut.FindAll("button").Single(b => b.TextContent == "Fit").Click();
+
+        var style = cut.Find(".canvas-content").GetAttribute("style") ?? string.Empty;
+        style.ShouldNotBe("transform: translate(0px, 0px) scale(1);");
+        style.ShouldContain("scale(0.");
+    }
+
+    [Fact]
+    public void WheelZoom_ScrollDeltaDrivesTheStep()
+    {
+        using var context = new BunitContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, Spec())
+            .Add(p => p.SpecChanged, () => { })
+            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+
+        var surface = cut.Find(".canvas-surface");
+        var before = ReadScale(cut);
+        surface.Wheel(new WheelEventArgs { DeltaY = 100 });
+        var oneNotch = ReadScale(cut);
+        surface.Wheel(new WheelEventArgs { DeltaY = 200 });
+        var threeNotches = ReadScale(cut);
+
+        oneNotch.ShouldBeLessThan(before);
+        threeNotches.ShouldBeLessThan(oneNotch);
+    }
+
+    private static double ReadScale(Bunit.IRenderedComponent<WorkflowCanvas> cut)
+    {
+        var style = cut.Find(".canvas-content").GetAttribute("style") ?? string.Empty;
+        var match = System.Text.RegularExpressions.Regex.Match(style, @"scale\((-?[\d.]+)\)");
+        return double.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static WorkflowSpec WideSpec() => new(
+        "demo",
+        "Demo",
+        string.Empty,
+        "OnTaskCreated",
+        null,
+        [
+            new WorkflowNodeSpec("n1", "One", "role", "agent", "stub", null, null),
+            new WorkflowNodeSpec("n2", "Two", "role", "agent", "stub", null, null),
+            new WorkflowNodeSpec("n3", "Three", "role", "agent", "stub", null, null),
+            new WorkflowNodeSpec("n4", "Four", "role", "agent", "stub", null, null),
+            new WorkflowNodeSpec("n5", "Five", "role", "agent", "stub", null, null),
         ]);
 
     private static WorkflowSpec Spec() => new(

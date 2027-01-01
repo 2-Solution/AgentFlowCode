@@ -9,6 +9,10 @@
         <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
         <button type="button" class="btn btn-small" @onclick="ZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
         <button type="button" class="btn btn-small" @onclick="Fit" title="Fit the whole workflow to the view (0)" aria-label="Fit to view">Fit</button>
+        @if (_pointer.HasMovedNodes)
+        {
+            <button type="button" class="btn btn-small" @onclick="ResetLayout" title="Undo the manual node positions" aria-label="Reset layout">Reset layout</button>
+        }
     </div>
     @if (_pendingFrom is not null)
     {
@@ -25,7 +29,7 @@
 <div class="canvas-surface" @onclick="OnSurfaceClick" tabindex="0" @onkeydown="OnSurfaceKeyDown"
      @onwheel="OnWheel" @onmousedown="OnMouseDown" @onmousemove="OnMouseMove"
      @onmouseup="EndDrag" @onmouseleave="EndDrag" @ref="_surface"
-     aria-label="Workflow canvas. Plus and minus zoom, arrow keys pan, 0 fits the view.">
+     aria-label="Workflow canvas. Plus and minus zoom, arrow keys pan, 0 fits the view. Drag a card to move it.">
     <div class="canvas-content @(_cameraAnimating ? "is-animating" : "")" style="@_camera.TransformStyle">
         <svg class="canvas-edges" width="@_layout.Width" height="@_layout.Height">
             <defs>
@@ -81,9 +85,11 @@
                 continue;
             }
 
+            var (left, top) = _pointer.PositionOf(nodeId, position);
             <div class="canvas-node @(nodeId == (SelectedNodeId ?? _selectedNode) ? "is-selected" : "") @(node.Branches is not null ? "canvas-node-fork" : "")"
-                style="@($"left:{position.Left}px; top:{position.Top}px;")"
-                @onclick="() => OnNodeClick(nodeId)"
+                style="@($"left:{left}px; top:{top}px;")"
+                @onmousedown="e => OnNodeMouseDown(e, nodeId)"
+                @onclick="() => OnNodeClickWrapper(nodeId)"
                 @onclick:stopPropagation="true">
                 <div class="canvas-node-title">@node.Title</div>
                 @if (node.Branches is { } branches)
@@ -112,8 +118,10 @@
                 continue;
             }
 
-            <div class="canvas-node" style="@($"left:{position.Left}px; top:{position.Top}px;")"
-                @onclick="() => OnNodeClick(nodeId)" @onclick:stopPropagation="true">
+            var (mLeft, mTop) = _pointer.PositionOf(member.Id, position);
+            <div class="canvas-node" style="@($"left:{mLeft}px; top:{mTop}px;")"
+                @onmousedown="e => OnNodeMouseDown(e, member.Id)"
+                @onclick="() => OnNodeClickWrapper(member.Id)" @onclick:stopPropagation="true">
                 <div class="canvas-node-title">@member.Title</div>
                 <div class="canvas-node-meta"><span class="mono">@member.AgentName</span> / @member.Role</div>
             </div>
@@ -135,14 +143,17 @@
 
     private const int NodeHeight = 74;
     private const double KeyboardPan = 60;
-    private const double WheelStep = 1.15;
 
+    private readonly CanvasPointerState _pointer = new();
     private GraphLayout.Result _layout = EmptyLayout();
     private FlowCamera _camera = FlowCamera.Identity;
     private bool _cameraAnimating;
     private double _viewportWidth;
     private double _viewportHeight;
-    private bool _dragging;
+    private double _pointerLastX = -1;
+    private double _pointerLastY = -1;
+    private double _lastCursorX = -1;
+    private double _lastCursorY = -1;
     private string? _pendingFrom;
     private string? _message;
     private string? _selectedNode;
@@ -234,24 +245,80 @@
         StateHasChanged();
     }
 
+    /// <summary>
+    /// Fallback viewport size when no measurement arrived (no JavaScript, or
+    /// the module has not reported yet): Fit and the zoom buttons still work
+    /// instead of doing nothing (issue #13).
+    /// </summary>
+    private const double FallbackViewportWidth = 960;
+    private const double FallbackViewportHeight = 540;
+
+    private double ViewportWidth => _viewportWidth > 0 ? _viewportWidth : FallbackViewportWidth;
+
+    private double ViewportHeight => _viewportHeight > 0 ? _viewportHeight : FallbackViewportHeight;
+
+    private void EnsureViewport()
+    {
+        if (_viewportWidth <= 0)
+        {
+            _viewportWidth = FallbackViewportWidth;
+            _viewportHeight = FallbackViewportHeight;
+        }
+    }
+
     private void Fit()
     {
-        if (_viewportWidth > 0 && _layout.Width > 0)
+        if (_layout.Width > 0)
         {
+            EnsureViewport();
             SetCamera(FlowCamera.Fit(_viewportWidth, _viewportHeight, _layout.Width, _layout.Height), animated: true);
         }
     }
 
-    private void ZoomIn() => SetCamera(_camera.ZoomBy(WheelStep, _viewportWidth / 2, _viewportHeight / 2), animated: true);
+    private void ZoomIn()
+    {
+        EnsureViewport();
+        SetCamera(_camera.ZoomBy(CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: true);
+    }
 
-    private void ZoomOut() => SetCamera(_camera.ZoomBy(1 / WheelStep, _viewportWidth / 2, _viewportHeight / 2), animated: true);
+    private void ZoomOut()
+    {
+        EnsureViewport();
+        SetCamera(_camera.ZoomBy(1 / CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: true);
+    }
 
     private void OnWheel(WheelEventArgs args)
     {
-        var factor = args.DeltaY < 0 ? WheelStep : 1 / WheelStep;
-        var x = args.OffsetX >= 0 ? args.OffsetX : _viewportWidth / 2;
-        var y = args.OffsetY >= 0 ? args.OffsetY : _viewportHeight / 2;
-        SetCamera(_camera.ZoomBy(factor, x, y), animated: false);
+        // Issue #13: the scroll delta drives the step and the zoom anchors at
+        // the cursor, same interaction as the run canvas. The measured cursor
+        // position wins whenever it is known (Blazor reports wheel
+        // offsetX/offsetY as −1 on real wheel events); only before the first
+        // mouse move the viewport center is the anchor.
+        var anchorX = _lastCursorX >= 0 ? _lastCursorX : ViewportWidth / 2;
+        var anchorY = _lastCursorY >= 0 ? _lastCursorY : ViewportHeight / 2;
+        _pointer.Camera = _camera;
+        var camera = _pointer.ZoomAt(args.DeltaY, anchorX, anchorY);
+        _cameraAnimating = false;
+        SetCamera(camera, animated: false);
+    }
+
+    private void ResetLayout()
+    {
+        _pointer.ResetLayout();
+        StateHasChanged();
+    }
+
+    private void OnNodeMouseDown(MouseEventArgs args, string nodeId)
+    {
+        // Issue #13: a press on a node card drags THAT node (offset per node
+        // id); the surface pan only starts on the background. The press
+        // position anchors the drag (bUnit does not populate ClientX/Y for
+        // synthetic events, so fall back to the tracked position).
+        _pointer.BeginNodeDrag(nodeId, args.ClientX > 0 ? args.ClientX : _pointerLastX, args.ClientY > 0 ? args.ClientY : _pointerLastY);
+        _pointerLastX = args.ClientX > 0 ? args.ClientX : _pointerLastX;
+        _pointerLastY = args.ClientY > 0 ? args.ClientY : _pointerLastY;
+        _cameraAnimating = false;
+        StateHasChanged();
     }
 
     private void OnMouseDown(MouseEventArgs args)
@@ -261,19 +328,50 @@
             return;
         }
 
-        _dragging = true;
+        _pointer.BeginPan(args.ClientX, args.ClientY);
         _cameraAnimating = false;
     }
 
     private void OnMouseMove(MouseEventArgs args)
     {
-        if (_dragging)
+        var dx = args.ClientX - _pointerLastX;
+        var dy = args.ClientY - _pointerLastY;
+        var hasPrevious = _pointerLastX >= 0 || _pointerLastY >= 0;
+        _pointerLastX = args.ClientX;
+        _pointerLastY = args.ClientY;
+
+        // The cursor anchor for the wheel zoom (issue #13): the raw position,
+        // clamped into the measured viewport when there is one.
+        _lastCursorX = _viewportWidth > 0 && _viewportHeight > 0
+            ? Math.Clamp(_pointerLastX, 0, _viewportWidth)
+            : _pointerLastX;
+        _lastCursorY = _viewportWidth > 0 && _viewportHeight > 0
+            ? Math.Clamp(_pointerLastY, 0, _viewportHeight)
+            : _pointerLastY;
+
+        if (!_pointer.IsGesture)
         {
-            _camera = _camera.PanBy(args.MovementX, args.MovementY);
+            return;
+        }
+
+        // Only a move with a previous position carries a delta; the first
+        // move after a press only anchors (no jump).
+        if (!hasPrevious)
+        {
+            return;
+        }
+
+        // Node offsets are content coordinates; the camera scale converts the
+        // screen delta into content movement. A background press pans; a node
+        // press (bubbled move included) never pans.
+        _pointer.Move(_pointerLastX, _pointerLastY, _camera.Scale);
+        if (_pointer.DraggingNodeId is null && !_pointer.IsNodePressed)
+        {
+            _camera = _camera.PanBy(dx, dy);
         }
     }
 
-    private void EndDrag() => _dragging = false;
+    private void EndDrag() => _pointer.End();
 
     private void SetCamera(FlowCamera camera, bool animated)
     {
@@ -312,6 +410,21 @@
     {
         _pendingFrom = nodeId;
         _message = null;
+    }
+
+    /// <summary>
+    /// Click on a node card: a drag that just ended suppresses the click
+    /// (issue #13 — moving a node must not also connect or select it).
+    /// </summary>
+    private Task OnNodeClickWrapper(string nodeId)
+    {
+        if (_pointer.ConsumeClickSuppression())
+        {
+            _pointer.End();
+            return Task.CompletedTask;
+        }
+
+        return OnNodeClick(nodeId);
     }
 
     private async Task OnNodeClick(string nodeId)
@@ -364,11 +477,13 @@
             {
                 case "+":
                 case "=":
-                    SetCamera(_camera.ZoomBy(WheelStep, _viewportWidth / 2, _viewportHeight / 2), animated: false);
+                    EnsureViewport();
+                    SetCamera(_camera.ZoomBy(CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: false);
                     break;
                 case "-":
                 case "_":
-                    SetCamera(_camera.ZoomBy(1 / WheelStep, _viewportWidth / 2, _viewportHeight / 2), animated: false);
+                    EnsureViewport();
+                    SetCamera(_camera.ZoomBy(1 / CanvasPointerState.WheelStep, ViewportWidth / 2, ViewportHeight / 2), animated: false);
                     break;
                 case "ArrowLeft":
                     _camera = _camera.PanBy(KeyboardPan, 0);
