@@ -76,6 +76,24 @@ as well.
 - `.question-modal` — surface panel with amber (`--status-waiting`) border;
   the first choice button is the primary one.
 - `.event-log` — monospace, muted timestamps, one line per run event.
+- **Sidebar navigation** (ADR 0017, styled in `MainLayout.razor.css`) — a
+  left `af-sidebar` (surface background, border, 240 px) with the logo +
+  "AgentFlowCode" wordmark, one inline-SVG icon per `NavLink`
+  (`--text-muted`, `--accent-soft` + `--accent-text` when active) and a
+  footer with the version and a collapse toggle. From 768 px the toggle
+  collapses the sidebar to a 72 px icon rail (labels hidden, `title`
+  tooltips); below 768 px the sidebar is an off-canvas drawer behind a
+  hamburger button, with a `--overlay` backdrop. The logo is the same
+  three-node flow motif everywhere: muted source/branch nodes, one
+  `--accent` target with glow.
+
+## Version display
+
+The application version shown in the sidebar footer (and the mobile drawer)
+comes from the `InformationalVersion` of the Web assembly — `<Version>` in
+`src/AgentFlowCode.Web/AgentFlowCode.Web.csproj` is the single place to
+bump it; `AgentFlowCode.AppVersion` reads it (build metadata after `+` is
+stripped) and the footer renders `v<AppVersion.Value>`.
 
 ## Graph view
 
@@ -97,6 +115,6 @@ these names must be consumed by components instead of raw values:
 `--bg`, `--surface`, `--surface-raised`, `--border`, `--text`, `--text-muted`,
 `--accent`, `--accent-hover`, `--accent-soft`, `--accent-glow`,
 `--accent-text`, `--status-completed`, `--status-waiting`,
-`--status-running`, `--status-failed`, `--status-pending`,
+`--status-running`, `--status-failed`, `--status-pending`, `--overlay`,
 `--radius-card`, `--radius-control`, `--radius-pill`, `--space-1`,
 `--space-2`, `--space-3`, `--space-4`, `--space-6`.

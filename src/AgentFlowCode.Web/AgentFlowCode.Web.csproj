@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Single source of the displayed application version (AppVersion). -->
+    <Version>1.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

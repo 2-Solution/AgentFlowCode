@@ -1,1 +1,257 @@
-/* Layout is styled through tokens in wwwroot/app.css. */
+/* Sidebar navigation layout (issue #4). Consumes the design tokens from
+   wwwroot/app.css only; breakpoint is 768px (below: mobile drawer). */
+
+.af-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+.af-mobilebar {
+    display: none;
+}
+
+.af-backdrop {
+    display: none;
+}
+
+/* ------------------------------------------------------------- sidebar */
+
+.af-sidebar {
+    width: 240px;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-3);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    transition: width 0.15s ease;
+}
+
+.af-sidebar-header {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+}
+
+.af-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--text);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.af-brand:hover,
+.af-brand:focus-visible {
+    color: var(--text);
+}
+
+.af-logo {
+    flex-shrink: 0;
+}
+
+.af-logo .logo-flow {
+    stroke: var(--text-muted);
+}
+
+.af-logo .logo-node {
+    fill: var(--text-muted);
+}
+
+.af-logo .logo-node-accent {
+    fill: var(--accent);
+    filter: drop-shadow(0 0 4px var(--accent));
+}
+
+.af-nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    flex-grow: 1;
+}
+
+.af-nav ::deep a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    color: var(--text-muted);
+    font-size: 13px;
+    text-decoration: none;
+}
+
+.af-nav ::deep a:hover {
+    background: var(--surface-raised);
+    color: var(--text);
+}
+
+.af-nav ::deep a.active {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
+.af-nav-icon {
+    flex-shrink: 0;
+    stroke: currentColor;
+}
+
+.af-nav-icon rect,
+.af-nav-icon circle,
+.af-nav-icon path {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.af-nav-label {
+    white-space: nowrap;
+}
+
+.af-sidebar-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-3);
+}
+
+.af-version {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.af-collapse-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: none;
+    color: var(--text-muted);
+    border-radius: var(--radius-control);
+    padding: var(--space-1);
+    cursor: pointer;
+}
+
+.af-collapse-toggle:hover {
+    color: var(--text);
+    background: var(--surface-raised);
+}
+
+.af-collapse-toggle .chevron {
+    transition: transform 0.15s ease;
+}
+
+/* ------------------------------------------------- collapsed (desktop) */
+
+@media (min-width: 768px) {
+    .af-sidebar.is-collapsed {
+        width: 72px;
+        padding-inline: var(--space-2);
+    }
+
+    .af-sidebar.is-collapsed .af-sidebar-header,
+    .af-sidebar.is-collapsed .af-sidebar-footer {
+        justify-content: center;
+        flex-direction: column;
+        gap: var(--space-2);
+    }
+
+    .af-sidebar.is-collapsed ::deep a {
+        justify-content: center;
+        padding-inline: 0;
+    }
+
+    .af-sidebar.is-collapsed .af-collapse-toggle .chevron {
+        transform: rotate(180deg);
+    }
+}
+
+/* --------------------------------------------------- mobile drawer */
+
+@media (max-width: 767.98px) {
+    .af-shell {
+        display: block;
+    }
+
+    .af-mobilebar {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        position: sticky;
+        top: 0;
+        z-index: 30;
+    }
+
+    .af-hamburger {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--border);
+        background: var(--surface-raised);
+        color: var(--text);
+        border-radius: var(--radius-control);
+        padding: var(--space-2);
+        cursor: pointer;
+    }
+
+    .af-hamburger:hover {
+        border-color: var(--text-muted);
+    }
+
+    .af-sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 40;
+        width: 260px;
+        transform: translateX(-100%);
+        transition: transform 0.15s ease;
+        box-shadow: none;
+    }
+
+    .af-shell.af-nav-open .af-sidebar {
+        transform: translateX(0);
+        box-shadow: 0 0 24px var(--overlay);
+    }
+
+    .af-shell.af-nav-open .af-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 35;
+        background: var(--overlay);
+    }
+
+    .af-main {
+        padding: var(--space-4);
+    }
+}
+
+/* -------------------------------------------------------- main content */
+
+.af-main {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.af-shell button:focus-visible,
+.af-shell a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}

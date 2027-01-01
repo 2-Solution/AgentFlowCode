@@ -95,3 +95,6 @@ The same rules as aipc ADR 0082 apply to this repository:
 - One home per rule: build and merge rules in `CLAUDE.md`, visual language
   in `docs/styleguide.md`, decisions in `docs/adr/`. This document links,
   it does not duplicate.
+- The displayed application version (sidebar footer) is read once from the
+  Web assembly's `InformationalVersion`; bump `<Version>` in
+  `src/AgentFlowCode.Web/AgentFlowCode.Web.csproj` and nothing else.
