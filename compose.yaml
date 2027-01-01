@@ -47,7 +47,11 @@ services:
     environment:
       # The UI reaches the API through the compose service name.
       Api__BaseUrl: "http://api:8080"
+      # Data Protection keys survive container restarts (antiforgery).
+      DataProtection__Path: /var/lib/agentflow/keys
       ASPNETCORE_ENVIRONMENT: Production
+    volumes:
+      - web-keys:/var/lib/agentflow/keys
     ports:
       - "5152:8080"
     depends_on:
@@ -62,3 +66,4 @@ services:
 
 volumes:
   postgres-data:
+  web-keys:

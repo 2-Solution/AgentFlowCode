@@ -8,6 +8,7 @@ using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.Orchestration;
 using AgentFlowCode.Application.Stores;
+using AgentFlowCode.Domain;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Infrastructure;
 using AgentFlowCode.Infrastructure.Persistence;
@@ -79,9 +80,13 @@ public sealed class Startup(IConfiguration configuration)
         app.UseSerilogRequestLogging();
 
         // Apply the EF migrations at startup (ADR 0005): the schema lives in
-        // the migrations under AgentFlowCode.Infrastructure, so SQLite and
-        // PostgreSQL stay on one definition.
+        // the migrations under the per-provider migrations assemblies, so
+        // SQLite and PostgreSQL stay on one definition.
         this.MigrateDatabase(app);
+
+        // Seed the workflow catalog with the built-in samples when empty
+        // (the AgentFlow default workflow among them).
+        this.SeedSampleWorkflows(app);
 
         if (environment.IsDevelopment())
         {
@@ -106,5 +111,31 @@ public sealed class Startup(IConfiguration configuration)
         using var scope = app.ApplicationServices.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AgentFlowDbContext>();
         db.Database.Migrate();
+    }
+
+    /// <summary>
+    /// Adds the built-in sample workflows (SampleWorkflows.All, including
+    /// the AgentFlow default workflow) to the catalog once, when it is
+    /// still empty. Idempotent: a non-empty catalog is left untouched so
+    /// operator deletions stick.
+    /// </summary>
+    private void SeedSampleWorkflows(IApplicationBuilder app)
+    {
+        using var scope = app.ApplicationServices.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IWorkflowStore>();
+        if (store.ListAsync().GetAwaiter().GetResult().Count > 0)
+        {
+            return;
+        }
+
+        foreach (var (name, yaml) in SampleWorkflows.All)
+        {
+            store.AddAsync(new WorkflowDefinition
+            {
+                Name = name,
+                Description = $"Built-in sample: {name}",
+                Yaml = yaml,
+            }).GetAwaiter().GetResult();
+        }
     }
 }

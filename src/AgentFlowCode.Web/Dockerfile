@@ -27,6 +27,9 @@ RUN apt-get update \
 # No user step: the aspnet image already ships a non-root 'app' user (uid 1654).
 WORKDIR /app
 COPY --from=build --chown=app:app /app/publish .
+# Data Protection key directory (mounted as a named volume in compose);
+# pre-created with the app user's ownership so the volume inherits it.
+RUN mkdir -p /var/lib/agentflow/keys && chown app:app /var/lib/agentflow/keys
 USER app
 ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_EnableDiagnostics=0
