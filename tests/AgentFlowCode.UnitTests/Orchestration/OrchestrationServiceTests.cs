@@ -153,9 +153,9 @@ public sealed class OrchestrationServiceTests
     {
         var task = new TaskItem
         {
-            Name = "Test task",
+            Title = "Test task",
             Description = "Unit test task",
-            Definition = new WorkflowDefinition { Yaml = yaml },
+            Workflow = new WorkflowDefinition { Yaml = yaml },
         };
         await this.persistence.AddTaskAsync(task);
 

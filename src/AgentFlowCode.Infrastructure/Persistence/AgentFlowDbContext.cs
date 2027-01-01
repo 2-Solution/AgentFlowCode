@@ -4,14 +4,22 @@ using AgentFlowCode.Domain;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>
-/// EF Core database context for the workflow store.
+/// EF Core database context for the workflow store: the workflow catalog,
+/// inference systems, projects (repositories, backlogs, backlog items) and
+/// the run aggregates (tasks, runs, node runs, questions, events).
 /// </summary>
 public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> options)
     : DbContext(options)
 {
+    public DbSet<WorkflowDefinition> Workflows => this.Set<WorkflowDefinition>();
+
+    public DbSet<InferenceSystem> InferenceSystems => this.Set<InferenceSystem>();
+
+    public DbSet<Project> Projects => this.Set<Project>();
+
     public DbSet<TaskItem> Tasks => this.Set<TaskItem>();
 
-    public DbSet<WorkflowDefinition> WorkflowDefinitions => this.Set<WorkflowDefinition>();
+    public DbSet<BacklogItem> BacklogItems => this.Set<BacklogItem>();
 
     public DbSet<WorkflowRun> WorkflowRuns => this.Set<WorkflowRun>();
 
@@ -23,29 +31,111 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<WorkflowDefinition>(entity =>
+        {
+            entity.ToTable("workflows");
+            entity.HasKey(d => d.Id);
+            entity.Property(d => d.Name).HasMaxLength(200).IsRequired();
+            entity.Property(d => d.Description).HasMaxLength(2000);
+            entity.Property(d => d.Version).HasMaxLength(40);
+            entity.Property(d => d.Yaml).IsRequired();
+            entity.Property(d => d.WorkflowId).HasMaxLength(200);
+            entity.Property(d => d.Title).HasMaxLength(200);
+            entity.HasIndex(d => d.Name);
+        });
+
+        modelBuilder.Entity<InferenceSystem>(entity =>
+        {
+            entity.ToTable("inference_systems");
+            entity.HasKey(i => i.Id);
+            entity.Property(i => i.Name).HasMaxLength(200).IsRequired();
+            entity.Property(i => i.Type).HasMaxLength(64).IsRequired();
+            entity.Property(i => i.BaseUrl).HasMaxLength(500).IsRequired();
+            entity.Property(i => i.DefaultModel).HasMaxLength(200).IsRequired();
+            entity.Property(i => i.Models).HasConversion(
+                v => string.Join('\n', v),
+                v => v.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList());
+            entity.Property(i => i.ApiKeyEnvVar).HasMaxLength(200);
+            entity.Property(i => i.Notes).HasMaxLength(2000);
+            entity.HasIndex(i => i.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<Project>(entity =>
+        {
+            entity.ToTable("projects");
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Name).HasMaxLength(200).IsRequired();
+            entity.Property(p => p.Description).HasMaxLength(2000);
+            entity.HasMany(p => p.Repositories)
+                .WithOne()
+                .HasForeignKey(r => r.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(p => p.Backlogs)
+                .WithOne()
+                .HasForeignKey(b => b.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProjectRepository>(entity =>
+        {
+            entity.ToTable("project_repositories");
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Name).HasMaxLength(200).IsRequired();
+            entity.Property(r => r.SourceType).HasConversion<string>().HasMaxLength(16);
+            entity.Property(r => r.Location).HasMaxLength(500).IsRequired();
+            entity.Property(r => r.DefaultBranch).HasMaxLength(200);
+            entity.Property(r => r.TokenEnvVar).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<ProjectBacklog>(entity =>
+        {
+            entity.ToTable("project_backlogs");
+            entity.HasKey(b => b.Id);
+            entity.Property(b => b.Name).HasMaxLength(200).IsRequired();
+            entity.Property(b => b.SourceType).HasConversion<string>().HasMaxLength(16);
+            entity.Property(b => b.BaseUrl).HasMaxLength(500);
+            entity.Property(b => b.ProjectKey).HasMaxLength(100);
+            entity.Property(b => b.TokenEnvVar).HasMaxLength(200);
+            entity.HasMany(b => b.Repositories)
+                .WithMany()
+                .UsingEntity("backlog_repository_links");
+            entity.HasMany(b => b.Items)
+                .WithOne()
+                .HasForeignKey(i => i.BacklogId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BacklogItem>(entity =>
+        {
+            entity.ToTable("backlog_items");
+            entity.HasKey(i => i.Id);
+            entity.Property(i => i.ExternalId).HasMaxLength(200);
+            entity.Property(i => i.Title).HasMaxLength(300).IsRequired();
+            entity.Property(i => i.Description).HasMaxLength(4000);
+        });
+
         modelBuilder.Entity<TaskItem>(task =>
         {
             task.ToTable("tasks");
             task.HasKey(t => t.Id);
-            task.Property(t => t.Name).HasMaxLength(200).IsRequired();
+            task.Property(t => t.Title).HasMaxLength(300).IsRequired();
             task.Property(t => t.Description).HasMaxLength(2000);
-            task.HasOne(t => t.Definition)
-                .WithOne()
-                .HasForeignKey<WorkflowDefinition>(d => d.TaskId)
-                .OnDelete(DeleteBehavior.Cascade);
+            task.HasOne(t => t.Workflow)
+                .WithMany()
+                .HasForeignKey(t => t.WorkflowId)
+                .OnDelete(DeleteBehavior.Restrict);
+            task.HasOne(t => t.Project)
+                .WithMany()
+                .HasForeignKey(t => t.ProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+            task.HasOne(t => t.BacklogItem)
+                .WithMany()
+                .HasForeignKey(t => t.BacklogItemId)
+                .OnDelete(DeleteBehavior.SetNull);
             task.HasMany(t => t.Runs)
                 .WithOne()
                 .HasForeignKey(r => r.TaskId)
                 .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<WorkflowDefinition>(entity =>
-        {
-            entity.ToTable("workflow_definitions");
-            entity.HasKey(d => d.Id);
-            entity.Property(d => d.Yaml).IsRequired();
-            entity.Property(d => d.WorkflowId).HasMaxLength(200);
-            entity.Property(d => d.Title).HasMaxLength(200);
         });
 
         modelBuilder.Entity<WorkflowRun>(entity =>

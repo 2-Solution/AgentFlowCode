@@ -22,11 +22,16 @@ public sealed record StartRunRequest(string? Description);
 
 public sealed record TaskDto(
     Guid Id,
-    string Name,
+    string Title,
     string Description,
     DateTimeOffset CreatedAt,
+    Guid? ProjectId,
+    Guid? WorkflowCatalogId,
+    Guid? BacklogItemId,
+    string? ProjectName,
+    string? WorkflowName,
     string? WorkflowId,
-    string? Title);
+    string? WorkflowTitle);
 
 public sealed record GraphNodeDto(
     string Id,
@@ -109,11 +114,16 @@ public static class RunMapper
 {
     public static TaskDto ToTaskDto(TaskItem task) => new(
         task.Id,
-        task.Name,
+        task.Title,
         task.Description,
         task.CreatedAt,
-        task.Definition.WorkflowId,
-        task.Definition.Title);
+        task.ProjectId,
+        task.WorkflowId,
+        task.BacklogItemId,
+        task.Project?.Name,
+        task.Workflow?.Name,
+        task.Workflow?.WorkflowId,
+        task.Workflow?.Title);
 
     public static RunDto ToRunDto(WorkflowRun run, WorkflowGraph graph)
     {

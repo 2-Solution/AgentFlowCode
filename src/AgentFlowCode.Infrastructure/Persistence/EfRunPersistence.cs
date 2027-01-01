@@ -16,7 +16,9 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         return await db.Tasks
-            .Include(t => t.Definition)
+            .Include(t => t.Workflow)
+            .Include(t => t.Project)
+            .Include(t => t.BacklogItem)
             .FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
     }
 
@@ -24,7 +26,9 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var tasks = await db.Tasks
-            .Include(t => t.Definition)
+            .Include(t => t.Workflow)
+            .Include(t => t.Project)
+            .Include(t => t.BacklogItem)
             .ToListAsync(cancellationToken);
 
         // SQLite cannot translate ORDER BY on DateTimeOffset, so sort client-side

@@ -138,8 +138,9 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
 
     private sealed record CreatedTask(TaskDto Task, Guid RunId, string RunState);
 
-    private sealed record TaskDto(Guid Id, string Name, string Description, DateTimeOffset CreatedAt,
-        string? WorkflowId, string? Title);
+    private sealed record TaskDto(Guid Id, string Title, string Description, DateTimeOffset CreatedAt,
+        Guid? ProjectId, Guid? WorkflowCatalogId, Guid? BacklogItemId,
+        string? ProjectName, string? WorkflowName, string? WorkflowId, string? WorkflowTitle);
 
     private sealed record RunDto(Guid Id, Guid TaskId, string State, string? CurrentNodeId,
         DateTimeOffset StartedAt, DateTimeOffset? CompletedAt, string? FinalOutput, string? ErrorMessage,

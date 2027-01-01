@@ -29,7 +29,12 @@ public sealed class OrchestrationService(
         var task = await persistence.GetTaskAsync(taskId, cancellationToken)
             ?? throw new InvalidOperationException($"Task '{taskId}' does not exist.");
 
-        var load = new WorkflowLoader(workflowFactory).Load(task.Definition.Yaml);
+        if (task.Workflow is null)
+        {
+            throw new InvalidOperationException($"Task '{taskId}' has no workflow assigned.");
+        }
+
+        var load = new WorkflowLoader(workflowFactory).Load(task.Workflow.Yaml);
 
         var run = new WorkflowRun
         {
@@ -62,7 +67,7 @@ public sealed class OrchestrationService(
         // request token. The consume loop below subscribes the run's own
         // cancellation source via WatchStreamAsync instead.
         var handle = await InProcessExecution.RunStreamingAsync(
-            load.Workflow, new FlowMessage("task", task.Name));
+            load.Workflow, new FlowMessage("task", task.Title));
         context.Handle = handle;
 
         context.Consuming = true;

@@ -61,8 +61,8 @@
             @foreach (var task in _tasks)
             {
                 <tr>
-                    <td>@task.Name</td>
-                    <td><span class="mono">@task.WorkflowId</span></td>
+                    <td>@task.Title</td>
+                    <td><span class="mono">@task.WorkflowName</span></td>
                     <td>@task.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
                     <td><a href="tasks/@task.Id">Open run</a></td>
                 </tr>

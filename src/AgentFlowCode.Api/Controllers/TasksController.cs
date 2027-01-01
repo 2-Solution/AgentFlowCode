@@ -43,10 +43,11 @@ public sealed class TasksController(
 
         var task = new TaskItem
         {
-            Name = request.Name.Trim(),
+            Title = request.Name.Trim(),
             Description = request.Description,
-            Definition = new WorkflowDefinition
+            Workflow = new WorkflowDefinition
             {
+                Name = load.Model.Title,
                 Yaml = request.Yaml,
                 WorkflowId = load.Model.Id,
                 Title = load.Model.Title,
@@ -118,7 +119,7 @@ public sealed class TasksController(
             return this.NotFound();
         }
 
-        var graph = new WorkflowLoader(loader.WorkflowFactory).Load(task.Definition.Yaml).Graph;
+        var graph = new WorkflowLoader(loader.WorkflowFactory).Load(task.Workflow!.Yaml).Graph;
 
         return this.Ok(RunMapper.ToRunDto(run, graph));
     }
