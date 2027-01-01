@@ -198,6 +198,12 @@ public sealed record QuestionNodeSpec
     /// </summary>
     public bool AgentChoices { get; set; }
 
+    /// <summary>True when the step decides by the findings of the reviews before it (ADR 0031).</summary>
+    public bool ByFindings { get; set; }
+
+    /// <summary>True when the loop needs the user's typed feedback (ADR 0031).</summary>
+    public bool LoopFeedback { get; set; }
+
     /// <summary>True for a free-text question (no choices, ADR 0024).</summary>
     public bool IsFreeText => this.Choices.Count == 0;
 }

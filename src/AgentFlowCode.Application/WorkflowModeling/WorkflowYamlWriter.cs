@@ -72,6 +72,8 @@ public static class WorkflowYamlWriter
                     Recommended = action.Question.Recommended,
                     AllowFreeText = action.Question.AllowFreeText,
                     AgentChoices = action.Question.AgentChoices,
+                    ByFindings = action.Question.ByFindings,
+                    LoopFeedback = action.Question.LoopFeedback,
                 });
     }
 
@@ -130,6 +132,8 @@ public static class WorkflowYamlWriter
         public bool? FreeText { get; set; }
 
         public bool? AgentChoices { get; set; }
+
+        public bool? ByFindings { get; set; }
     }
 
     public sealed class LoopDto
@@ -137,6 +141,7 @@ public static class WorkflowYamlWriter
         public string? Choice { get; set; }
         public string? Target { get; set; }
         public int MaxLoops { get; set; } = 1;
+        public bool? Feedback { get; set; }
     }
 
     private static ActionDto ToAction(WorkflowNodeSpec node)
@@ -180,6 +185,7 @@ public static class WorkflowYamlWriter
                     Recommended = node.Question.Choices.Count == 0 || string.IsNullOrWhiteSpace(node.Question.Recommended) ? null : node.Question.Recommended,
                     FreeText = node.Question.AllowFreeText && (node.Question.Choices.Count > 0 || node.Question.AgentChoices) ? true : null,
                     AgentChoices = node.Question.AgentChoices ? true : null,
+                    ByFindings = node.Question.ByFindings ? true : null,
                     Mode = node.Question.Mode,
                     Loop = string.IsNullOrWhiteSpace(node.Question.LoopChoice) || string.IsNullOrWhiteSpace(node.Question.LoopTarget)
                         ? null
@@ -188,6 +194,7 @@ public static class WorkflowYamlWriter
                             Choice = node.Question.LoopChoice,
                             Target = node.Question.LoopTarget,
                             MaxLoops = node.Question.MaxLoops,
+                            Feedback = node.Question.LoopFeedback ? true : null,
                         },
                 },
         };

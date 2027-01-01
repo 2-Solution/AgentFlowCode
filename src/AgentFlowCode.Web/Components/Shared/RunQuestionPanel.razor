@@ -7,7 +7,7 @@
     <article class="question-dialog" role="dialog" aria-labelledby="question-dialog-title" tabindex="-1"
              @ref="_dialog" @onkeydown="OnKeyAsync">
         <header class="question-dialog__head">
-            <h3 id="question-dialog-title">@NodeTitle needs a decision</h3>
+            <h3 id="question-dialog-title">@(IsFeedback ? $"Request changes: {NodeTitle}" : $"{NodeTitle} needs a decision")</h3>
             <span class="badge WAITING_FOR_USER">Input required</span>
         </header>
 
@@ -35,10 +35,10 @@
                 }
             </svg>
 
-            @for (var i = 0; i < Question.Choices.Count; i++)
+            @for (var i = 0; i < Choices.Count; i++)
             {
                 var index = i;
-                var choice = Question.Choices[i];
+                var choice = Choices[i];
                 var detail = Question.ChoiceDetails?.GetValueOrDefault(choice);
                 <button type="button" class="dc-branch @State(index, choice)" style="--row:@(index + 1)" disabled="@(_sending is not null)"
                         @onclick="() => AnswerAsync(choice)"
@@ -66,7 +66,7 @@
                     {
                         <div class="dc-other-input">
                             <textarea class="af-input" maxlength="4000" aria-label="Your answer" disabled="@(_sending is not null)"
-                                      placeholder="@(IsFreeTextOnly ? "Type your reply…" : "Tell the agent what to do instead…")"
+                                      placeholder="@(IsFeedback ? "What should change?" : IsFreeTextOnly ? "Type your reply…" : "Tell the agent what to do instead…")"
                                       @ref="_input" @bind="_answer" @bind:event="oninput" @onkeydown="OnInputKeyAsync" @onkeydown:stopPropagation="true"></textarea>
                             <button type="button" class="sm primary" disabled="@(string.IsNullOrWhiteSpace(_answer) || _sending is not null)"
                                     @onclick="SubmitAsync">Send</button>
@@ -95,6 +95,10 @@
             else if (_otherOpen || IsFreeTextOnly)
             {
                 <span class="dc-hints"><span class="dc-kbd">Enter</span>send · <span class="dc-kbd">Shift+Enter</span>new line</span>
+                @if (IsFeedback)
+                {
+                    <button type="button" class="sm" @onclick="OnClose">Cancel</button>
+                }
             }
             else
             {
@@ -118,6 +122,12 @@
     /// <summary>Receives the answer (the picked choice or the typed text).</summary>
     [Parameter] public EventCallback<string> OnAnswer { get; set; }
 
+    /// <summary>True when the user asked to send an approval back: only the text field shows, and it can be closed.</summary>
+    [Parameter] public bool IsFeedback { get; set; }
+
+    /// <summary>Raised when the user closes the text field of an approval.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
     /// <summary>Error text from the parent's answering attempt, if any.</summary>
     [Parameter] public string? Error { get; set; }
 
@@ -131,9 +141,11 @@
 
     private string NodeTitle => string.IsNullOrWhiteSpace(Title) ? Question.NodeId : Title;
 
-    private bool IsFreeTextOnly => Question.Choices.Count == 0;
+    private IReadOnlyList<string> Choices => IsFeedback ? [] : Question.Choices;
 
-    private int Rows => Math.Max(1, Question.Choices.Count + (Question.AcceptsFreeText ? 1 : 0));
+    private bool IsFreeTextOnly => Choices.Count == 0;
+
+    private int Rows => Math.Max(1, Choices.Count + (Question.AcceptsFreeText ? 1 : 0));
 
     /// <summary>
     /// The recommended choice, shown only when it is one of the question's
@@ -191,6 +203,10 @@
         if (e is { Key: "Enter", ShiftKey: false })
         {
             await SubmitAsync();
+        }
+        else if (e.Key == "Escape" && IsFeedback)
+        {
+            await OnClose.InvokeAsync();
         }
         else if (e.Key == "Escape" && !IsFreeTextOnly)
         {

@@ -209,7 +209,7 @@ else
                                 <label class="af-label" for="q-recommended">Recommended choice</label>
                                 <input id="q-recommended" class="af-input" @bind="question.Recommended" placeholder="(none)" />
                                 <label class="af-check">
-                                    <input type="checkbox" @bind="question.AgentChoices" /> The agent proposes the choices
+                                    <input type="checkbox" @bind="question.AgentChoices" /> The agent asks its own questions, only if something is unclear
                                 </label>
                                 <label class="af-check">
                                     <input type="checkbox" @bind="question.AllowFreeText" /> Also accept a typed answer
@@ -228,6 +228,12 @@ else
                                 <input id="q-loop-target" class="af-input" @bind="question.LoopTarget" placeholder="(no loop)" />
                                 <label class="af-label" for="q-loop-max">Max loops</label>
                                 <input id="q-loop-max" class="af-input" @bind="question.MaxLoops" />
+                                <label class="af-check">
+                                    <input type="checkbox" @bind="question.LoopFeedback" /> The loop needs typed feedback
+                                </label>
+                                <label class="af-check">
+                                    <input type="checkbox" @bind="question.ByFindings" /> Decide by the review findings; ask only when the loops are used up
+                                </label>
                             </div>
                         </div>
                     }

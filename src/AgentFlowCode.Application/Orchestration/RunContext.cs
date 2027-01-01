@@ -21,6 +21,15 @@ internal sealed class RunContext
 
     public Guid? PendingQuestionId { get; set; }
 
+    /// <summary>The message of the step that asks.</summary>
+    public Execution.FlowMessage? AskingMessage { get; set; }
+
+    /// <summary>The agent's questions still to ask, one after the other (ADR 0031).</summary>
+    public Queue<Execution.AgentQuestionProposal> OpenProposals { get; } = new();
+
+    /// <summary>The questions of the current request that have their answer.</summary>
+    public List<Domain.AgentQuestion> Answered { get; } = [];
+
     /// <summary>Serializes state mutations of the run aggregate.</summary>
     public SemaphoreSlim Lock { get; } = new(1, 1);
 

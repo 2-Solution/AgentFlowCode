@@ -49,6 +49,9 @@ public sealed class RunCardActions
     public Func<string, Task> ShowDetails { get; set; } = _ => Task.CompletedTask;
 
     public Func<string, string, Task> Answer { get; set; } = (_, _) => Task.CompletedTask;
+
+    /// <summary>Opens the text field for an answer in words.</summary>
+    public Func<string, Task> Write { get; set; } = _ => Task.CompletedTask;
 }
 
 /// <summary>Creates the run canvas diagram (Z.Blazor.Diagrams, ADR 0027).</summary>

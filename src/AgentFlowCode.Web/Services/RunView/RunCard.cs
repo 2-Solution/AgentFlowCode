@@ -48,7 +48,8 @@ public sealed record RunCard(
     DateTimeOffset? EndedAt,
     IReadOnlyList<string> Choices,
     string? Asks = null,
-    bool Selected = false)
+    bool Selected = false,
+    bool AcceptsFeedback = false)
 {
     /// <summary>The state as the badge writes it ("WAITING FOR USER").</summary>
     public string Badge => this.State.Replace('_', ' ');
@@ -86,9 +87,13 @@ public static class RunCardMapper
             run?.StartedAt,
             run?.CompletedAt,
             byCard ? open!.Choices : [],
-            node.HasQuestion && kind != RunCardKind.Approval ? (node.IsFreeTextQuestion ? "asks free text" : "asks you") : null,
-            node.Id == selectedNodeId);
+            node.HasQuestion && kind == RunCardKind.Agent ? Asks(node) : null,
+            node.Id == selectedNodeId,
+            byCard && open!.AllowsFreeText);
     }
+
+    private static string Asks(GraphNodeDto node) =>
+        node.AsksOnlyIfNeeded ? "asks if unclear" : node.IsFreeTextQuestion ? "asks free text" : "asks you";
 
     /// <summary>The unanswered question of a node, if any.</summary>
     public static QuestionDto? OpenQuestion(string nodeId, IReadOnlyList<QuestionDto>? questions) =>
@@ -104,7 +109,8 @@ public static class RunCardMapper
 
     public static RunCardKind KindOf(GraphNodeDto node)
     {
-        if (Is(node.AgentName, "approval") || Is(node.Role, "approval"))
+        // The last step is a person's once it asks for a confirmation (ADR 0031).
+        if (Is(node.AgentName, "approval") || Is(node.Role, "approval") || (Is(node.Role, "terminal") && node.HasQuestion))
         {
             return RunCardKind.Approval;
         }
@@ -137,7 +143,7 @@ public static class RunCardMapper
 
     private static string NormalizedState(string? raw) => raw?.Trim().ToLowerInvariant() ?? string.Empty;
 
-    private static bool IsCardDecision(QuestionDto question) => question.Choices.Count > 0 && !question.AllowsFreeText;
+    private static bool IsCardDecision(QuestionDto question) => question.Choices.Count > 0;
 
     private static bool Is(string value, string expected) => string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);
 }

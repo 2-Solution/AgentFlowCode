@@ -56,6 +56,10 @@
                     <button type="button" class="sm @(choice == card.Choices[0] ? "success" : "")" disabled="@_busy"
                             @onclick="() => AnswerAsync(choice)">@Capitalized(choice)</button>
                 }
+                @if (card.AcceptsFeedback)
+                {
+                    <button type="button" class="sm" disabled="@_busy" @onclick="() => Actions.Write(card.Id)">Request changes…</button>
+                }
                 <button type="button" class="sm" @onclick="() => Actions.ShowDetails(card.Id)">@(card.Choices.Count > 0 ? "Review" : "Details")</button>
             </div>
         }

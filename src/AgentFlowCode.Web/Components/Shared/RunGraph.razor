@@ -64,6 +64,9 @@
     /// <summary>Raised when an approval is decided on its card.</summary>
     [Parameter] public EventCallback<(string NodeId, string Choice)> OnAnswer { get; set; }
 
+    /// <summary>Raised when an approval card asks for a typed answer.</summary>
+    [Parameter] public EventCallback<string> OnWrite { get; set; }
+
     /// <summary>What lies over the canvas (the question dialog).</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
@@ -87,6 +90,7 @@
     {
         _actions.ShowDetails = id => InvokeAsync(() => OnDetails.InvokeAsync(id));
         _actions.Answer = (id, choice) => InvokeAsync(() => OnAnswer.InvokeAsync((id, choice)));
+        _actions.Write = id => InvokeAsync(() => OnWrite.InvokeAsync(id));
     }
 
     protected override void OnParametersSet()

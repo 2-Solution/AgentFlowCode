@@ -145,6 +145,24 @@ public sealed class RunGraphComponentTests : IDisposable
     }
 
     [Fact]
+    public void Approval_IsSentBackInWords()
+    {
+        // ADR 0031: a plan goes back with feedback, typed in the dialog.
+        string? writes = null;
+        var graph = Graph("Completed", "WaitingForUser");
+        graph = graph with { Nodes = [graph.Nodes[0], Node("requirements-approval", "WaitingForUser") with { Role = "approval" }], Edges = [new("architect", "requirements-approval", null, false)] };
+        var question = new QuestionDto(Guid.NewGuid(), "requirements-approval", "Approve?", ["approve"], "Ask", null, DateTimeOffset.UtcNow, null, false, null, true);
+
+        var cut = this.context.Render<RunGraph>(p => p
+            .Add(x => x.Graph, graph).Add(x => x.RunState, "WaitingForUser")
+            .Add(x => x.Questions, [question]).Add(x => x.OnWrite, id => writes = id));
+        cut.Find(".wf-node.WAITING_FOR_APPROVAL").QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Request changes…").Click();
+
+        cut.WaitForAssertion(() => writes.ShouldBe("requirements-approval"));
+        RunCardMapper.DialogQuestion(graph, [question]).ShouldBeNull();
+    }
+
+    [Fact]
     public void Approval_IsDecidedOnItsCard()
     {
         (string, string)? decided = null;

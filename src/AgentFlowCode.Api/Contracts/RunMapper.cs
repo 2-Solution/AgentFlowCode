@@ -59,7 +59,9 @@ public sealed record GraphNodeDto(
     /// <summary>True when the node's question expects a typed answer (ADR 0024).</summary>
     bool IsFreeTextQuestion = false,
     /// <summary>True when the node's choice question also accepts typed free text (ADR 0029).</summary>
-    bool AllowsFreeText = false);
+    bool AllowsFreeText = false,
+    /// <summary>True when the step asks only if it has to (ADR 0031).</summary>
+    bool AsksOnlyIfNeeded = false);
 
 public sealed record GraphEdgeDto(string From, string To, string? Label, bool IsLoop);
 
@@ -215,7 +217,7 @@ public static class RunMapper
                 .Select(n => new GraphNodeDto(
                     n.Id, n.Title, n.Role, n.AgentName, n.Harness, n.HasQuestion,
                     states?.GetValueOrDefault(n.Id).ToString() ?? NodeRunState.Pending.ToString(),
-                    n.IsParallel, n.IsFreeTextQuestion, n.AllowsFreeText))
+                    n.IsParallel, n.IsFreeTextQuestion, n.AllowsFreeText, n.AsksOnlyIfNeeded))
                 .ToList(),
             graph.Edges
                 .Select(e => new GraphEdgeDto(e.From, e.To, e.Label, e.IsLoop))

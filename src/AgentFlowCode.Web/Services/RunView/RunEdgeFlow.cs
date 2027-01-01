@@ -55,6 +55,7 @@ public static class RunEdgeFlow
             "architect" => "requirements",
             "orchestrator" => "plan",
             "implementer" => "changes",
+            "consolidate" => "findings",
             var r when r.Contains("review", StringComparison.Ordinal) => "review",
             _ => "handoff",
         };

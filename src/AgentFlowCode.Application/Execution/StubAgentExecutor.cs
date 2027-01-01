@@ -13,42 +13,61 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
     private readonly string role;
     private readonly string harness;
     private readonly bool proposesChoices;
-    private readonly TimeSpan delay;
+    private readonly bool reviews;
+    private readonly StubAgentOptions options;
+    private int round;
 
     /// <param name="id">Executor id, equal to the workflow node id.</param>
     /// <param name="role">Agent role (architect, implementer, ...).</param>
     /// <param name="harness">Agent harness identifier (currently: stub).</param>
     /// <param name="proposesChoices">True when the node's question takes the agent's own options (ADR 0029).</param>
-    /// <param name="delay">How long the stub pretends to work; zero by default.</param>
-    public StubAgentExecutor(string id, string role, string harness, bool proposesChoices = false, TimeSpan delay = default)
+    /// <param name="reviews">True when the next step consolidates the agent's findings (ADR 0031).</param>
+    /// <param name="options">Delay and review behaviour; none by default.</param>
+    public StubAgentExecutor(
+        string id, string role, string harness, bool proposesChoices = false, bool reviews = false, StubAgentOptions? options = null)
         : base(id)
     {
         this.role = role;
         this.harness = harness;
         this.proposesChoices = proposesChoices;
-        this.delay = delay;
+        this.reviews = reviews;
+        this.options = options ?? new StubAgentOptions(TimeSpan.Zero);
     }
 
     public override async ValueTask<FlowMessage> HandleAsync(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
-        if (this.delay > TimeSpan.Zero)
+        if (this.options.Delay > TimeSpan.Zero)
         {
-            await Task.Delay(this.delay, cancellationToken);
+            await Task.Delay(this.options.Delay, cancellationToken);
         }
 
-        var content = $"[{this.role}/{this.harness}] {this.role} handled '{message.Content}'.";
+        // The end of the input holds the latest answer; a stub quotes what it
+        // got, so an uncapped quote would grow with every step of the run.
+        var quoted = message.Content.Length <= MaxQuote ? message.Content : "…" + message.Content[^MaxQuote..];
+        var content = $"[{this.role}/{this.harness}] {this.role} handled '{quoted}'.";
 
-        if (!this.proposesChoices)
+        // Same hand-over as a real agent: questions and findings travel as
+        // blocks in the answer and are taken out again. The stub has one open
+        // point about a new requirement and none once it got an answer.
+        if (this.proposesChoices && !message.IsFollowUp)
         {
-            return new FlowMessage(NodeId, content);
+            content += $"\n\n{StubProposal.ToBlock()}";
         }
 
-        // Same hand-over as a real agent: the options travel as a block in
-        // the answer and are taken out again.
-        var (text, proposal) = AgentQuestionProposal.Extract($"{content}\n\n{StubProposal.ToBlock()}");
-        return new FlowMessage(NodeId, text) { Proposal = proposal };
+        if (this.reviews)
+        {
+            this.round++;
+            content += $"\n\n{new ReviewVerdict(this.round <= this.options.BlockingReviewRounds ? [StubFinding] : []).ToBlock()}";
+        }
+
+        return AgentAnswer.Read(NodeId, content, message, this.proposesChoices, this.reviews);
     }
+
+    private const int MaxQuote = 1000;
+
+    private static readonly ReviewFinding StubFinding = new(
+        "Error path is not covered", "A failing call leaves the record half written; handle it and add a test.", Blocking: true);
 
     private static readonly AgentQuestionProposal StubProposal = new(
         "How far should this requirement go?",

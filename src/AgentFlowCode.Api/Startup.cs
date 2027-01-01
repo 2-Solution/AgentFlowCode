@@ -42,7 +42,9 @@ public sealed class Startup(IConfiguration configuration)
             .AllowCredentials()));
 
         // Application services.
-        services.AddSingleton(new StubAgentOptions(TimeSpan.FromSeconds(this.Configuration.GetValue("StubAgents:DelaySeconds", 0.0))));
+        services.AddSingleton(new StubAgentOptions(
+            TimeSpan.FromSeconds(this.Configuration.GetValue("StubAgents:DelaySeconds", 0.0)),
+            this.Configuration.GetValue("StubAgents:BlockingReviewRounds", 0)));
         services.AddSingleton<IMafWorkflowFactory, MafWorkflowFactory>();
         services.AddSingleton<WorkflowLoader>();
         services.AddSingleton<IOrchestrationService, OrchestrationService>();

@@ -38,6 +38,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
     public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference)
     {
         var executors = new Dictionary<string, Executor>(StringComparer.OrdinalIgnoreCase);
+        var reviewers = ReviewersOf(model);
         foreach (var action in model.Actions.Where(a => a.IsParallel))
         {
             executors[action.Id] = new FanOutExecutor(action.Id);
@@ -45,7 +46,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
 
         foreach (var action in EnumerateActions(model))
         {
-            executors[action.Id] = this.CreateExecutor(action, model, inference);
+            executors[action.Id] = this.CreateExecutor(action, model, inference, reviewers.Contains(action.Id));
         }
 
         var builder = new WorkflowBuilder(executors[model.Actions[0].Id]);
@@ -80,7 +81,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
                 foreach (var branch in branches)
                 {
                     var scope = branch.ToDictionary(member => member.Id, member => executors[member.Id], StringComparer.OrdinalIgnoreCase);
-                    this.WireChain(builder, branch, scope, join, barrierSources);
+                    WireChain(builder, branch, scope, barrierSources);
                 }
 
                 builder.AddFanInBarrierEdge(barrierSources, (ExecutorBinding)join);
@@ -100,7 +101,16 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
             }
 
             outgoing = [action.Id];
-            this.WireQuestion(builder, action, exec, executors, model.Actions, i, end, ref outgoing);
+            if (action.Question is not null)
+            {
+                var done = WireQuestion(builder, action, exec, executors);
+                executors[done.Id] = done;
+                outgoing = [done.Id];
+                if (ReferenceEquals(action, lastAction))
+                {
+                    builder.AddEdge(done, end);
+                }
+            }
         }
 
         // Output: a final question flows through the end executor; otherwise
@@ -126,140 +136,112 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
     }
 
     /// <summary>
-    /// Wires one top-level agent action and its question, if any: the port
-    /// and router route the loop choice back to its target and every other
-    /// choice to the next element of the flow (the end executor only after
-    /// the last action).
+    /// Wires the question of an action and returns the executor behind which
+    /// the flow goes on. Three shapes (ADR 0031): a declared question always
+    /// asks; the agent's own questions are asked when there are any and the
+    /// answers go back to the same agent; a decision by findings loops or
+    /// goes on by itself and asks only when a person has to decide.
     /// </summary>
-    private void WireQuestion(
-        WorkflowBuilder builder,
-        WorkflowAction action,
-        Executor exec,
-        Dictionary<string, Executor> executors,
-        IReadOnlyList<WorkflowAction> chain,
-        int index,
-        EndExecutor end,
-        ref List<string> outgoing)
+    private static PassExecutor WireQuestion(
+        WorkflowBuilder builder, WorkflowAction action, Executor exec, IReadOnlyDictionary<string, Executor> scope)
     {
-        if (action.Question is null)
-        {
-            return;
-        }
-
-        var port = RequestPort.Create<FlowMessage, string>(action.Id + "#q");
+        var question = action.Question!;
+        var port = RequestPort.Create<FlowMessage, QuestionReply>(action.Id + "#q");
         var router = new RouterExecutor(action.Id + "#router");
-        builder.AddEdge(exec, port);
+        var done = new PassExecutor(action.Id + "#done");
         builder.AddEdge(port, router);
 
-        // A question node does not hand over directly: the next element is
-        // reached through the router's default (the answered choice), so the
-        // flow waits for the answer.
-        outgoing = [];
-
-        Executor defaultTarget;
-        if (index + 1 < chain.Count)
+        if (question.AgentChoices)
         {
-            var next = new ContinueExecutor(action.Id + "#next", action.Id);
-            builder.AddEdge(next, executors[chain[index + 1].Id]);
-            defaultTarget = next;
+            var resume = new ResumeExecutor(action.Id + "#resume", action.Id);
+            builder.AddSwitch(exec, sb => sb
+                .AddCase((FlowMessage? m) => m is { AsksUser: true }, port)
+                .WithDefault(done));
+            builder.AddEdge(router, resume);
+            builder.AddEdge(resume, exec);
+            return done;
+        }
+
+        var next = new ContinueExecutor(action.Id + "#next", action.Id);
+        builder.AddEdge(next, done);
+
+        Executor? target = null;
+        if (question is { LoopChoice: not null, LoopTarget: not null })
+        {
+            scope.TryGetValue(question.LoopTarget, out target);
+        }
+
+        if (question.ByFindings && target is not null)
+        {
+            builder.AddSwitch(exec, sb => sb
+                .AddCase((FlowMessage? m) => m is { Decision: FindingsDecision.Loop }, target)
+                .AddCase((FlowMessage? m) => m is { Decision: FindingsDecision.Ask }, port)
+                .WithDefault(done));
         }
         else
         {
-            defaultTarget = end;
+            builder.AddEdge(exec, port);
         }
 
-        var question = action.Question;
-        if (question.LoopChoice is not null
-            && question.LoopTarget is not null
-            && executors.TryGetValue(question.LoopTarget, out var target))
+        if (target is null)
         {
-            var loopIn = new LoopInExecutor(action.Id + "#loopin", action.Id, question.LoopTarget, question.LoopChoice);
-            builder.AddEdge(loopIn, target);
-            builder.AddSwitch(router, sb => sb
-                .AddCase((string? s) => string.Equals(s, question.LoopChoice, StringComparison.OrdinalIgnoreCase), loopIn)
-                .WithDefault(defaultTarget));
+            builder.AddEdge(router, next);
+            return done;
         }
-        else
+
+        var loopIn = new LoopInExecutor(action.Id + "#loopin", action.Id, question.LoopTarget!, question.LoopChoice!);
+        builder.AddEdge(loopIn, target);
+        builder.AddSwitch(router, sb => sb
+            .AddCase((QuestionReply? r) => r is { Loops: true }, loopIn)
+            .WithDefault(next));
+        return done;
+    }
+
+    /// <summary>The steps whose findings the next step decides by: the one before it, or every branch end.</summary>
+    private static HashSet<string> ReviewersOf(WorkflowDefinitionModel model)
+    {
+        var reviewers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var chains = model.Actions.Where(a => a.IsParallel).SelectMany(a => a.Branches!).Append(model.Actions);
+        foreach (var chain in chains)
         {
-            builder.AddSwitch(router, sb => sb.WithDefault(defaultTarget));
+            for (var i = 1; i < chain.Count; i++)
+            {
+                if (chain[i].Question is { ByFindings: true })
+                {
+                    reviewers.UnionWith(chain[i - 1].IsParallel
+                        ? chain[i - 1].Branches!.Select(branch => branch[^1].Id)
+                        : [chain[i - 1].Id]);
+                }
+            }
         }
+
+        return reviewers;
     }
 
     /// <summary>
     /// Wires one branch of a parallel block as a chain of agent executors
-    /// ending in the branch's join report: a question-less tail reports
-    /// through the fan-in barrier directly, a tail with a question reports
-    /// through its continue executor after the question was answered.
-    /// Branch-internal loops resolve their target inside the branch scope.
+    /// ending in the branch's join report. Branch-internal loops resolve
+    /// their target inside the branch scope.
     /// </summary>
-    /// <returns>True when any action of the branch declares a question.</returns>
-    private bool WireChain(
+    private static void WireChain(
         WorkflowBuilder builder,
         IReadOnlyList<WorkflowAction> chain,
-        Dictionary<string, Executor> scope,
-        FanInExecutor join,
+        IReadOnlyDictionary<string, Executor> scope,
         List<ExecutorBinding> barrierSources)
     {
-        var hasQuestion = false;
         Executor? previous = null;
-
-        for (var i = 0; i < chain.Count; i++)
+        foreach (var action in chain)
         {
-            var action = chain[i];
             var exec = scope[action.Id];
             if (previous is not null)
             {
                 builder.AddEdge(previous, exec);
             }
 
-            previous = exec;
-
-            if (action.Question is null)
-            {
-                if (i == chain.Count - 1)
-                {
-                    barrierSources.Add(exec);
-                }
-
-                continue;
-            }
-
-            hasQuestion = true;
-            var port = RequestPort.Create<FlowMessage, string>(action.Id + "#q");
-            var router = new RouterExecutor(action.Id + "#router");
-            builder.AddEdge(exec, port);
-            builder.AddEdge(port, router);
-
-            var next = new ContinueExecutor(action.Id + "#next", action.Id);
-            Executor defaultTarget = next;
-            if (i + 1 < chain.Count)
-            {
-                builder.AddEdge(next, scope[chain[i + 1].Id]);
-            }
-            else
-            {
-                // The answered tail reports the branch result to the join.
-                barrierSources.Add(next);
-            }
-
-            var question = action.Question;
-            if (question.LoopChoice is not null
-                && question.LoopTarget is not null
-                && scope.TryGetValue(question.LoopTarget, out var target))
-            {
-                var loopIn = new LoopInExecutor(action.Id + "#loopin", action.Id, question.LoopTarget, question.LoopChoice);
-                builder.AddEdge(loopIn, target);
-                builder.AddSwitch(router, sb => sb
-                    .AddCase((string? s) => string.Equals(s, question.LoopChoice, StringComparison.OrdinalIgnoreCase), loopIn)
-                    .WithDefault(defaultTarget));
-            }
-            else
-            {
-                builder.AddSwitch(router, sb => sb.WithDefault(defaultTarget));
-            }
+            previous = action.Question is null ? exec : WireQuestion(builder, action, exec, scope);
         }
 
-        return hasQuestion;
+        barrierSources.Add(previous!);
     }
 
     /// <summary>All actions of the model: the top-level ones plus every parallel branch member.</summary>
@@ -287,18 +269,30 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
     private Executor CreateExecutor(
         WorkflowAction action,
         WorkflowDefinitionModel model,
-        InferenceResolution? inference)
+        InferenceResolution? inference,
+        bool reviews)
     {
         var agent = action.Agent!;
+        if (action.Question is { ByFindings: true } question)
+        {
+            return new ConsolidateExecutor(action.Id, question.MaxLoops);
+        }
+
+        // Steps of a person or of the workflow itself; no agent works on them.
+        if (agent.Role.ToLowerInvariant() is "approval" or "terminal")
+        {
+            return new PassExecutor(action.Id);
+        }
+
         var proposesChoices = action.Question?.AgentChoices ?? false;
         if (IsStub(agent.Harness))
         {
-            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices, stubAgents?.Delay ?? TimeSpan.Zero);
+            return new StubAgentExecutor(action.Id, agent.Role, agent.Harness, proposesChoices, reviews, stubAgents);
         }
 
         var system = ResolveSystem(action, model, inference);
         return new InferenceAgentExecutor(
-            action.Id, agent.Role, agent.Harness, system, inferenceClients.Create(system), proposesChoices);
+            action.Id, agent.Role, agent.Harness, system, inferenceClients.Create(system), proposesChoices, reviews);
     }
 
     private static bool IsStub(string harness) =>
