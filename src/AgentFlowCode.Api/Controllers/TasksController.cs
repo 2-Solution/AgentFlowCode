@@ -57,6 +57,13 @@ public sealed class TasksController(
                 errors.Add($"Backlog item '{request.BacklogItemId}' does not exist in this project.");
                 item = null;
             }
+            else if (await persistence.GetTaskForBacklogItemAsync(item.Id, cancellationToken) is { } attached)
+            {
+                // ADR 0023: one task per backlog item — the automation may
+                // already have attached one.
+                return this.Conflict(new ValidationProblemDto(
+                    [$"Backlog item '{item.Id}' already has task '{attached.Id}' attached."]));
+            }
         }
 
         // ADR 0013: the workflow comes from the backlog wiring, never from the request.
@@ -105,6 +112,9 @@ public sealed class TasksController(
             // The task stays; the run did not start until the inference binding is fixed.
             return this.BadRequest(new ValidationProblemDto([ex.Message]));
         }
+
+        // ADR 0023: a started run moves the task out of the created state.
+        await persistence.UpdateTaskStateAsync(task.Id, TaskItemState.Started, cancellationToken);
 
         logger.LogInformation("Created task {TaskId} (workflow {WorkflowCatalogId}) and started run {RunId}",
             task.Id, task.WorkflowId, run.Id);
@@ -156,6 +166,9 @@ public sealed class TasksController(
         {
             return this.BadRequest(new ValidationProblemDto([ex.Message]));
         }
+
+        // ADR 0023: a started run moves the task out of the created state.
+        await persistence.UpdateTaskStateAsync(taskId, TaskItemState.Started, cancellationToken);
 
         return this.Accepted(new RunStartedResponse(run.Id, run.State.ToString()));
     }

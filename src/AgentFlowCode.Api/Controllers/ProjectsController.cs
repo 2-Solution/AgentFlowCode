@@ -24,6 +24,7 @@ public sealed partial class ProjectsController(
     IProjectStore store,
     IWorkflowStore workflowStore,
     IBacklogSourceFactory backlogSources,
+    BacklogTaskAutomation taskAutomation,
     IRepoFileAccess repoFiles,
     RepoWorkflowScanner workflowScanner,
     IWorkflowRefiner workflowRefiner,
@@ -134,6 +135,45 @@ public sealed partial class ProjectsController(
         project.Description = request.Description;
         await store.UpdateBasicsAsync(project, cancellationToken);
         return this.Ok(CatalogMapper.ToDto(project));
+    }
+
+    /// <summary>
+    /// Sets the project's task automation rules (ADR 0023): whether new
+    /// backlog items get a task attached by default, the internal item
+    /// state that qualifies, and whether the attached task starts
+    /// processing automatically or waits in the created state.
+    /// </summary>
+    [HttpPut("{id:guid}/automation-settings")]
+    [ProducesResponseType(typeof(ProjectDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetAutomationSettings(
+        Guid id, [FromBody] SaveAutomationSettingsRequest request, CancellationToken cancellationToken)
+    {
+        var errors = new List<string>();
+        if (!Enum.TryParse<BacklogItemState>(request.RequiredItemState, ignoreCase: true, out var requiredState))
+        {
+            errors.Add($"RequiredItemState '{request.RequiredItemState}' is not one of: open, inProgress, done, closed.");
+        }
+
+        if (!Enum.TryParse<TaskStartMode>(request.StartMode, ignoreCase: true, out var startMode))
+        {
+            errors.Add($"StartMode '{request.StartMode}' is not one of: manual, automatic.");
+        }
+
+        if (errors.Count > 0)
+        {
+            return this.BadRequest(new ValidationProblemDto(errors));
+        }
+
+        if (!await store.UpdateAutomationSettingsAsync(
+                id, new ProjectAutomationSettings(request.AutoCreateTasks, requiredState, startMode), cancellationToken))
+        {
+            return this.NotFound();
+        }
+
+        var updated = await store.GetAsync(id, cancellationToken);
+        return this.Ok(CatalogMapper.ToDto(updated!));
     }
 
     /// <summary>Delete a project (fails while tasks still reference it).</summary>
@@ -351,7 +391,13 @@ public sealed partial class ProjectsController(
 
     // ------------------------------------------------------------ backlog items
 
-    /// <summary>List the items of a backlog. Remote sources report "not connected yet" (stub connectors).</summary>
+    /// <summary>
+    /// List the items of a backlog. Connected sources go through the task
+    /// automation first (ADR 0023): items are mirrored into the local store
+    /// keyed on (backlog, external id) and every qualifying item gets a task
+    /// attached per the project's rules — the response reports the attached
+    /// task per item.
+    /// </summary>
     [HttpGet("{id:guid}/backlogs/{backlogId:guid}/items")]
     [ProducesResponseType(typeof(BacklogItemsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -364,16 +410,35 @@ public sealed partial class ProjectsController(
             return this.NotFound();
         }
 
+        BacklogItemsResult result;
         try
         {
-            var result = await backlogSources.Create(backlog.SourceType).GetItemsAsync(backlog, cancellationToken);
-            return this.Ok(new BacklogItemsResponse(
-                result.Connected, result.State, result.Items.Select(CatalogMapper.ToDto).ToList()));
+            result = await backlogSources.Create(backlog.SourceType).GetItemsAsync(backlog, cancellationToken);
         }
         catch (ConnectorNotConnectedException)
         {
             return this.Ok(new BacklogItemsResponse(false, "not_connected_yet", []));
         }
+
+        if (!result.Connected)
+        {
+            return this.Ok(new BacklogItemsResponse(
+                false, result.State, result.Items.Select(CatalogMapper.ToDto).ToList()));
+        }
+
+        var project = await store.GetAsync(id, cancellationToken);
+        if (project is null)
+        {
+            return this.NotFound();
+        }
+
+        var outcomes = await taskAutomation.SyncAsync(project, backlog, result.Items, cancellationToken);
+        var items = outcomes.Select(outcome => CatalogMapper.ToDto(outcome.Item) with
+        {
+            TaskId = outcome.TaskId,
+            TaskState = outcome.TaskState?.ToString(),
+        }).ToList();
+        return this.Ok(new BacklogItemsResponse(result.Connected, result.State, items));
     }
 
     /// <summary>Add an item to a backlog (local backlogs only this slice).</summary>

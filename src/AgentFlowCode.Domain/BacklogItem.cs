@@ -25,5 +25,9 @@ public sealed class BacklogItem
 
     public string? Description { get; set; }
 
+    /// <summary>Internal state of the item (ADR 0023); mapped from the
+    /// source-specific state by <see cref="BacklogItemStateMapping"/>.</summary>
+    public BacklogItemState State { get; set; } = BacklogItemState.Open;
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

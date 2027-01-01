@@ -212,6 +212,37 @@ else
     </div>
 
     <div class="card">
+        <div class="section-label">Task automation</div>
+        <div class="hint">New backlog items get a task attached by default (ADR 0023). An item qualifies when its internal state matches the required state; StartMode decides whether the attached task starts processing right away or waits in the created state.</div>
+        <div style="display:flex; gap: var(--space-6); align-items:flex-end; flex-wrap: wrap;">
+            <div>
+                <label class="af-check">
+                    <input type="checkbox" id="automation-auto-create" @bind="_autoCreateTasks" /> Attach tasks automatically
+                </label>
+            </div>
+            <div>
+                <label class="af-label" for="automation-required-state">Required item state</label>
+                <select id="automation-required-state" class="af-input" @bind="_requiredItemState">
+                    <option value="Open">Open</option>
+                    <option value="InProgress">InProgress</option>
+                    <option value="Done">Done</option>
+                    <option value="Closed">Closed</option>
+                </select>
+            </div>
+            <div>
+                <label class="af-label" for="automation-start-mode">Start mode</label>
+                <select id="automation-start-mode" class="af-input" @bind="_startMode">
+                    <option value="Manual">Manual</option>
+                    <option value="Automatic">Automatic</option>
+                </select>
+            </div>
+            <button class="btn btn-primary" @onclick="SaveAutomationSettingsAsync" disabled="_savingAutomation">
+                @(_savingAutomation ? "Saving..." : "Save automation")
+            </button>
+        </div>
+    </div>
+
+    <div class="card">
         <div class="section-label">Product backlogs</div>
         <table class="af-table">
             <thead>
@@ -350,6 +381,8 @@ else
                                 <th>Type</th>
                                 <th>Title</th>
                                 <th>Description</th>
+                                <th>State</th>
+                                <th>Task</th>
                                 <th></th>
                             </tr>
                             </thead>
@@ -362,11 +395,28 @@ else
                                     <td>@item.ItemTypeName</td>
                                     <td>@item.Title</td>
                                     <td>@(item.Description ?? "-")</td>
+                                    <td>@item.State</td>
                                     <td>
-                                        <button class="btn btn-small" @onclick="() => CreateTaskFromItemAsync(backlog, currentItem)">Create task</button>
-                                        @if (backlog.SourceType == "Local")
+                                        @if (item.TaskId is { } taskId)
                                         {
-                                            <button class="btn btn-small" @onclick="() => DeleteItemAsync(backlog, currentItem)">Delete</button>
+                                            <span class="badge @(TaskBadgeClass(item.TaskState))">@TaskBadgeText(item.TaskState)</span>
+                                            @if (item.TaskState == "Created")
+                                            {
+                                                <button class="btn btn-small" @onclick="() => StartTaskAsync(taskId)">Start</button>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-small" @onclick="() => CreateTaskFromItemAsync(backlog, currentItem)">Create task</button>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (item.TaskId is null)
+                                        {
+                                            @if (backlog.SourceType == "Local")
+                                            {
+                                                <button class="btn btn-small" @onclick="() => DeleteItemAsync(backlog, currentItem)">Delete</button>
+                                            }
                                         }
                                     </td>
                                 </tr>
@@ -524,6 +574,12 @@ else
     private WorkflowPreviewResponseDto? _preview;
     private string _previewWorkflowName = string.Empty;
 
+    // Task automation rules (ADR 0023).
+    private bool _autoCreateTasks;
+    private string _requiredItemState = "Open";
+    private string _startMode = "Manual";
+    private bool _savingAutomation;
+
     private List<string> _errors = [];
     private string? _notice;
 
@@ -554,7 +610,78 @@ else
         {
             _assignedWorkflowId = _project.DefaultWorkflowId ?? default;
         }
+
+        if (_project is not null)
+        {
+            _autoCreateTasks = _project.AutoCreateTasks;
+            _requiredItemState = _project.RequiredItemState;
+            _startMode = _project.StartMode;
+        }
     }
+
+    /// <summary>Persists the automation rules (ADR 0023) and refreshes the
+    /// page so the item table reflects the new attachment behavior.</summary>
+    private async Task SaveAutomationSettingsAsync()
+    {
+        if (_project is null)
+        {
+            return;
+        }
+
+        _errors = [];
+        _savingAutomation = true;
+        try
+        {
+            var updated = await Api.SetAutomationSettingsAsync(Id, new SaveAutomationSettingsRequest(
+                _autoCreateTasks, _requiredItemState, _startMode));
+            if (updated is not null)
+            {
+                _project = updated;
+                _notice = "Task automation settings saved.";
+            }
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _savingAutomation = false;
+        }
+    }
+
+    /// <summary>Starts the task attached to a backlog item in the created
+    /// state (StartMode Manual, ADR 0023) through the existing run-start
+    /// endpoint.</summary>
+    private async Task StartTaskAsync(Guid taskId)
+    {
+        _errors = [];
+        _notice = null;
+        try
+        {
+            var started = await Api.StartRunAsync(taskId);
+            _notice = $"Run {started.RunId} started ({started.RunState}).";
+            await ReloadConnectionsAsync();
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+    }
+
+    /// <summary>Status badge for the attached task's state (never color-only).</summary>
+    private static string TaskBadgeClass(string? taskState) => taskState switch
+    {
+        "Started" => "badge-running",
+        _ => "badge-pending",
+    };
+
+    private static string TaskBadgeText(string? taskState) => taskState switch
+    {
+        "Started" => "task started",
+        "Created" => "task created",
+        _ => "task attached",
+    };
 
     /// <summary>
     /// Refreshes the connection states: the items of every backlog (the GET

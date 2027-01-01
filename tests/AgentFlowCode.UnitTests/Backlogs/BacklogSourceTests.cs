@@ -89,8 +89,18 @@ public sealed class BacklogSourceTests
         public Task<BacklogItem?> GetAsync(Guid itemId, CancellationToken cancellationToken = default) =>
             Task.FromResult(this.Items.FirstOrDefault(i => i.Id == itemId));
 
+        public Task<BacklogItem?> FindAsync(Guid backlogId, string externalId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(this.Items.FirstOrDefault(i => i.BacklogId == backlogId && i.ExternalId == externalId));
+
         public Task AddAsync(BacklogItem item, CancellationToken cancellationToken = default)
         {
+            this.Items.Add(item);
+            return Task.CompletedTask;
+        }
+
+        public Task UpdateAsync(BacklogItem item, CancellationToken cancellationToken = default)
+        {
+            this.Items.RemoveAll(i => i.Id == item.Id);
             this.Items.Add(item);
             return Task.CompletedTask;
         }

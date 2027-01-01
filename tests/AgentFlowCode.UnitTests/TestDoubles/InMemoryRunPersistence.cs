@@ -19,6 +19,19 @@ public sealed class InMemoryRunPersistence : IRunPersistence
         return Task.CompletedTask;
     }
 
+    public Task<TaskItem?> GetTaskForBacklogItemAsync(Guid backlogItemId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.tasks.Values.FirstOrDefault(t => t.BacklogItemId == backlogItemId));
+
+    public Task UpdateTaskStateAsync(Guid taskId, TaskItemState state, CancellationToken cancellationToken = default)
+    {
+        if (this.tasks.TryGetValue(taskId, out var task))
+        {
+            task.State = state;
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task<TaskItem?> GetTaskAsync(Guid taskId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.tasks.GetValueOrDefault(taskId));
 

@@ -45,6 +45,29 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<TaskItem?> GetTaskForBacklogItemAsync(Guid backlogItemId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.Tasks
+            .Include(t => t.Workflow)
+            .Include(t => t.Project)
+            .Include(t => t.BacklogItem)
+            .FirstOrDefaultAsync(t => t.BacklogItemId == backlogItemId, cancellationToken);
+    }
+
+    public async Task UpdateTaskStateAsync(Guid taskId, TaskItemState state, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Tasks.FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
+        if (tracked is null)
+        {
+            throw new InvalidOperationException($"Task '{taskId}' does not exist.");
+        }
+
+        tracked.State = state;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<WorkflowRun?> GetRunAsync(Guid runId, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);

@@ -37,7 +37,8 @@ public sealed record TaskDto(
     string? ProjectName,
     string? WorkflowName,
     string? WorkflowId,
-    string? WorkflowTitle);
+    string? WorkflowTitle,
+    string State = "Created");
 
 public sealed record GraphNodeDto(
     string Id,
@@ -130,7 +131,8 @@ public static class RunMapper
         task.Project?.Name,
         task.Workflow?.Name,
         task.Workflow?.WorkflowId,
-        task.Workflow?.Title);
+        task.Workflow?.Title,
+        task.State.ToString());
 
     public static RunDto ToRunDto(WorkflowRun run, WorkflowGraph graph)
     {

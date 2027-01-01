@@ -41,6 +41,9 @@ public sealed class ProjectDetailComponentTests : IDisposable
                 "id": "{{ProjectId}}",
                 "name": "Demo project",
                 "description": "desc",
+                "autoCreateTasks": true,
+                "requiredItemState": "Open",
+                "startMode": "Manual",
                 "createdAt": "2027-01-01T10:00:00Z",
                 "repositories": [
                     {"id": "{{RepositoryId}}", "name": "Demo repository", "sourceType": "LocalGit", "location": "{{location}}", "defaultBranch": "main", "tokenEnvVar": null}
@@ -57,9 +60,17 @@ public sealed class ProjectDetailComponentTests : IDisposable
     private void SetupItems(bool connected, string state, params (string Id, string ExternalId, string Title)[] items)
     {
         var itemJson = string.Join(",", items.Select(item =>
-            $$"""{"id": "{{item.Id}}", "externalId": "{{item.ExternalId}}", "itemTypeName": "Issue", "title": "{{item.Title}}", "description": "d", "createdAt": "2027-01-01T10:00:00Z"}"""));
+            $$"""{"id": "{{item.Id}}", "externalId": "{{item.ExternalId}}", "itemTypeName": "Issue", "title": "{{item.Title}}", "description": "d", "createdAt": "2027-01-01T10:00:00Z", "state": "Open", "taskId": null, "taskState": null}"""));
         this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/items"] =
             $$"""{"connected": {{(connected ? "true" : "false").ToLowerInvariant()}}, "state": "{{state}}", "items": [{{itemJson}}]}""";
+    }
+
+    private void SetupItemsWithTasks(bool connected, params (string Id, string ExternalId, string Title, string TaskId, string TaskState)[] items)
+    {
+        var itemJson = string.Join(",", items.Select(item =>
+            $$"""{"id": "{{item.Id}}", "externalId": "{{item.ExternalId}}", "itemTypeName": "Issue", "title": "{{item.Title}}", "description": "d", "createdAt": "2027-01-01T10:00:00Z", "state": "Open", "taskId": {{(item.TaskId == "null" ? "null" : $"\"{item.TaskId}\"")}}, "taskState": {{(item.TaskState == "null" ? "null" : $"\"{item.TaskState}\"")}}}"""));
+        this.handler.Responses[$"api/projects/{ProjectId}/backlogs/{BacklogId}/items"] =
+            $$"""{"connected": {{(connected ? "true" : "false").ToLowerInvariant()}}, "state": "connected", "items": [{{itemJson}}]}""";
     }
 
     [Fact]
@@ -234,6 +245,88 @@ public sealed class ProjectDetailComponentTests : IDisposable
         // color-only).
         cut.FindAll(".conn-dot-connected").Count.ShouldBeGreaterThanOrEqualTo(2);
         cut.Markup.ShouldContain("connected");
+    }
+
+    [Fact]
+    public void AutomationSettings_RenderEditableAndSaveThroughTheApi()
+    {
+        this.SetupProject();
+        this.SetupItems(connected: true, state: "connected");
+
+        using var context = this.ContextWith(new BunitContext());
+        var cut = context.Render<ProjectDetail>(parameters => parameters
+            .Add(p => p.Id, Guid.Parse(ProjectId)));
+
+        // Always editable (issue #7 pattern): no disclosure click needed.
+        var checkbox = cut.Find("#automation-auto-create");
+        checkbox.HasAttribute("checked").ShouldBeTrue();
+
+        cut.Find("#automation-required-state").Change("InProgress");
+        cut.Find("#automation-start-mode").Change("Automatic");
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Save automation").Click();
+
+        var put = this.handler.Requests.Single(request => request.Method == "PUT"
+            && request.Path == $"api/projects/{ProjectId}/automation-settings");
+        put.Body.ShouldContain("\"autoCreateTasks\":true");
+        put.Body.ShouldContain("\"requiredItemState\":\"InProgress\"");
+        put.Body.ShouldContain("\"startMode\":\"Automatic\"");
+    }
+
+    [Fact]
+    public void AttachedTask_ShowsStateBadgeAndStartInsteadOfCreateButton()
+    {
+        this.SetupProject();
+        this.SetupItemsWithTasks(connected: true,
+            ("00000000-0000-0000-0000-000000000009", "#1", "Fix login", "00000000-0000-0000-0000-000000000010", "Created"));
+        this.handler.Responses["api/tasks"] = """
+            {"runId": "00000000-0000-0000-0000-000000000012", "runState": "Running"}
+            """;
+        this.handler.Responses["api/tasks/00000000-0000-0000-0000-000000000010/runs"] = """
+            {"runId": "00000000-0000-0000-0000-000000000012", "runState": "Running"}
+            """;
+
+        using var context = this.ContextWith(new BunitContext());
+        var cut = context.Render<ProjectDetail>(parameters => parameters
+            .Add(p => p.Id, Guid.Parse(ProjectId)));
+
+        cut.Markup.ShouldContain("task created");
+        cut.Markup.ShouldNotContain("Create task");
+
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Start").Click();
+
+        var post = this.handler.Requests.Single(request => request.Method == "POST"
+            && request.Path == "api/tasks/00000000-0000-0000-0000-000000000010/runs");
+        post.Path.ShouldBe("api/tasks/00000000-0000-0000-0000-000000000010/runs");
+    }
+
+    [Fact]
+    public void StartedTask_ShowsTheStartedBadgeWithoutStartButton()
+    {
+        this.SetupProject();
+        this.SetupItemsWithTasks(connected: true,
+            ("00000000-0000-0000-0000-000000000009", "#1", "Fix login", "00000000-0000-0000-0000-000000000010", "Started"));
+
+        using var context = this.ContextWith(new BunitContext());
+        var cut = context.Render<ProjectDetail>(parameters => parameters
+            .Add(p => p.Id, Guid.Parse(ProjectId)));
+
+        cut.Markup.ShouldContain("task started");
+        cut.Markup.ShouldNotContain("Create task");
+        cut.FindAll("button").ShouldNotContain(button => button.TextContent.Trim() == "Start");
+    }
+
+    [Fact]
+    public void UnattachedItem_KeepsTheCreateTaskButton()
+    {
+        this.SetupProject();
+        this.SetupItemsWithTasks(connected: true,
+            ("00000000-0000-0000-0000-000000000009", "#1", "Fix login", "null", "null"));
+
+        using var context = this.ContextWith(new BunitContext());
+        var cut = context.Render<ProjectDetail>(parameters => parameters
+            .Add(p => p.Id, Guid.Parse(ProjectId)));
+
+        cut.Markup.ShouldContain("Create task");
     }
 
     [Fact]

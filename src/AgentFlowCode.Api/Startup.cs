@@ -72,6 +72,9 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IInferenceSystemRegistry, InferenceSystemRegistry>();
         services.AddSingleton<IBacklogItemStore, EfBacklogItemStore>();
         services.AddSingleton<IBacklogSourceFactory, BacklogSourceFactory>();
+        // Project task automation (ADR 0023): mirrors fetched backlog items
+        // and attaches one task per qualifying item.
+        services.AddSingleton<BacklogTaskAutomation>();
 
         // Repo-derived workflow preview (ADR 0020): heuristic scanner, the
         // optional LLM refinement pass over the configured default inference

@@ -48,6 +48,23 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<bool> UpdateAutomationSettingsAsync(
+        Guid projectId, ProjectAutomationSettings settings, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId, cancellationToken);
+        if (tracked is null)
+        {
+            return false;
+        }
+
+        tracked.AutoCreateTasks = settings.AutoCreateTasks;
+        tracked.RequiredItemState = settings.RequiredItemState;
+        tracked.StartMode = settings.StartMode;
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<ProjectDeleteResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
