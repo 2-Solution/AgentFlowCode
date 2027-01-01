@@ -15,7 +15,7 @@ public sealed class ProjectRepository
     public RepositorySourceType SourceType { get; set; } = RepositorySourceType.LocalGit;
 
     /// <summary>
-    /// Path (localGit), URL (github/gitlab), or Azure DevOps location
+    /// Path on the server (localGit), URL (a code host or git server), or Azure DevOps location
     /// (ADR 0019: "org/project/repo" for the cloud, an absolute clone URL
     /// for Azure DevOps Server).
     /// </summary>

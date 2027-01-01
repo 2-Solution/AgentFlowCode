@@ -69,7 +69,8 @@ public abstract class PanelForm : ComponentBase
         "ssh" => "Server by SSH",
         "docker" => "Docker host",
         "kubernetes" => "Kubernetes",
-        "localgit" => "Directory on the server",
+        "git" => "Other Git repository",
+        "localgit" => "Git on this server",
         "local" => "Kept in AgentFlowCode",
         _ => kind,
     };

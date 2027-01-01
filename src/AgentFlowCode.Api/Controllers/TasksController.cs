@@ -42,6 +42,11 @@ public sealed class TasksController(
             errors.Add("Title is required.");
         }
 
+        if (!string.IsNullOrWhiteSpace(request.BaseBranch) && !GitAddress.IsBranch(request.BaseBranch.Trim()))
+        {
+            errors.Add(NoBranch);
+        }
+
         var project = request.ProjectId != default
             ? await projectStore.GetAsync(request.ProjectId, cancellationToken)
             : null;
@@ -101,6 +106,7 @@ public sealed class TasksController(
             ProjectId = request.ProjectId,
             WorkflowId = workflowCatalogId,
             BacklogItemId = item?.Id,
+            BaseBranch = string.IsNullOrWhiteSpace(request.BaseBranch) ? null : request.BaseBranch.Trim(),
         };
 
         await persistence.AddTaskAsync(task, cancellationToken);
@@ -148,16 +154,31 @@ public sealed class TasksController(
         return task is null ? this.NotFound() : this.Ok(RunMapper.ToTaskDto(task));
     }
 
+    private const string NoBranch = "This is no name of a branch.";
+
     /// <summary>Start a new run of the task's workflow definition.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <param name="baseBranch">Branch to start from and to go back to, kept with the task; left out, it stays as it is.</param>
+    /// <param name="cancellationToken">Ends the request.</param>
     [HttpPost("{taskId:guid}/runs")]
     [ProducesResponseType(typeof(RunStartedResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> StartRun(Guid taskId, CancellationToken cancellationToken)
+    public async Task<IActionResult> StartRun(Guid taskId, [FromQuery] string? baseBranch, CancellationToken cancellationToken)
     {
         var task = await persistence.GetTaskAsync(taskId, cancellationToken);
         if (task is null)
         {
             return this.NotFound();
+        }
+
+        if (baseBranch?.Trim() is { Length: > 0 } branch)
+        {
+            if (!GitAddress.IsBranch(branch))
+            {
+                return this.BadRequest(new ValidationProblemDto([NoBranch]));
+            }
+
+            await persistence.SetBaseBranchAsync(taskId, branch, cancellationToken);
         }
 
         WorkflowRun run;

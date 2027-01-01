@@ -33,7 +33,7 @@ else
                         }
                         @foreach (var item in LocalItems)
                         {
-                            <tr @key="item.Key"><td><button type="button" class="net-pick" @onclick="() => _form = item.Form"><span class="net-mark"><NetIcon /></span> @item.Name</button></td><td>@item.Project</td><td class="mono">@item.Place</td><td class="mono">api</td><td class="mono">local</td><td></td></tr>
+                            <tr @key="item.Key"><td><button type="button" class="net-pick" @onclick="() => _form = item.Form"><span class="net-mark is-@item.Icon.ToString().ToLowerInvariant()"><NetIcon Kind="item.Icon" /></span> @item.Name</button></td><td>@item.Project</td><td class="mono">@item.Place</td><td>AgentFlowCode</td><td>@item.What</td><td>@(item.Hint ?? "")</td></tr>
                         }
                     </tbody>
                 </table>
@@ -154,7 +154,7 @@ else
                     <dt>UI</dt><dd class="mono">@Navigation.BaseUri</dd>
                     <dt>Version</dt><dd class="mono">@AppVersion.Value</dd>
                 </dl>
-                @Items("Kept on this server", LocalItems)
+                @Items("Without a connection", LocalItems)
                 @Links("Projects", [.. _setups.Select(s => (s.Project.Name, $"projects/{s.Project.Id}"))])
             </SidePanel>
         }
@@ -169,7 +169,7 @@ else
 
     private readonly Dictionary<string, int> _tops = [];
     private const string AddKey = "add";
-    private static readonly string[] Kinds = ["GitHub", "GitLab", "AzureDevOps", "Bitbucket", "Gitea", "Jira", "Linear", "YouTrack", "OpenProject", "Redmine", "ServiceNow", "Webhook", "Ssh", "Docker", "Kubernetes"];
+    private static readonly string[] Kinds = ["GitHub", "GitLab", "AzureDevOps", "Bitbucket", "Gitea", "Git", "Jira", "Linear", "YouTrack", "OpenProject", "Redmine", "ServiceNow", "Webhook", "Ssh", "Docker", "Kubernetes"];
 
     /// <summary>A form at the side; a null part makes a new one.</summary>
     private sealed record RepositoryForm(ProjectDetailDto Project, ProjectRepositoryDto? Repository);
@@ -186,6 +186,11 @@ else
     private sealed record Item(Guid Id, string What, string Name, string Project, string Place, object Form)
     {
         public string Key => $"item:{Id}";
+
+        public NodeKind Icon => Form is BacklogForm ? NodeKind.Tracker : NodeKind.CodeHost;
+
+        /// <summary>What is missing, or how much is in it.</summary>
+        public string? Hint { get; init; }
     }
 
     private Task _read = Task.CompletedTask;
@@ -233,8 +238,8 @@ else
     /// <summary>Everything of the projects, each with its form.</summary>
     private IEnumerable<(Item Item, Guid? Connection, Guid Project)> AllItems => _setups.SelectMany(s => new IEnumerable<(Item, Guid?, Guid)>[]
     {
-        s.Project.Repositories.Select(r => (new Item(r.Id, "Repository", r.Name, s.Project.Name, r.Location, new RepositoryForm(s.Project, r)), r.ConnectionId, s.Project.Id)),
-        s.Project.Backlogs.Select(b => (new Item(b.Id, "Backlog", b.Name, s.Project.Name, b.ProjectKey ?? "database", new BacklogForm(s.Project, b)), b.ConnectionId, s.Project.Id)),
+        s.Project.Repositories.Select(r => (new Item(r.Id, "Code", r.Name, s.Project.Name, r.Location, new RepositoryForm(s.Project, r)) { Hint = r.Location.Length == 0 ? "no address yet" : null }, r.ConnectionId, s.Project.Id)),
+        s.Project.Backlogs.Select(b => (new Item(b.Id, "Tickets", b.Name, s.Project.Name, b.ProjectKey ?? "kept here", new BacklogForm(s.Project, b)), b.ConnectionId, s.Project.Id)),
         s.Stages.Select(x => (new Item(x.Id, "Stage", x.Name, s.Project.Name, x.Address ?? x.Target ?? string.Empty, new StageForm(s.Project, x)), x.ConnectionId, s.Project.Id)),
     }.SelectMany(x => x));
 

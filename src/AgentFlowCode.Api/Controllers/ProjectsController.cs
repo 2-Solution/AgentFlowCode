@@ -2,13 +2,16 @@ namespace AgentFlowCode.Api.Controllers;
 
 using System.Text.RegularExpressions;
 using AgentFlowCode.Api.Contracts;
+using AgentFlowCode.Api.Filesystem;
 using AgentFlowCode.Application;
 using AgentFlowCode.Application.Backlogs;
+using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.WorkflowDerivation;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Domain;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 /// <summary>
 /// Project endpoints: CRUD for projects with their repositories and backlogs
@@ -27,9 +30,8 @@ public sealed partial class ProjectsController(
     IBacklogSourceFactory backlogSources,
     BacklogTaskAutomation taskAutomation,
     IRunPersistence runs,
-    IRepoFileAccess repoFiles,
+    IRepositoryReader repositoryReader,
     Connections connections,
-    RepoWorkflowScanner workflowScanner,
     IWorkflowRefiner workflowRefiner,
     WorkflowLoader workflowLoader,
     ILogger<ProjectsController> logger) : ControllerBase
@@ -62,7 +64,8 @@ public sealed partial class ProjectsController(
 
         if (request.Repository is not null)
         {
-            ValidateRepositoryInput(request.Repository, errors);
+            request = request with { Repository = Sorted(request.Repository) };
+            this.ValidateRepositoryInput(request.Repository!, errors);
             request = request with { Repository = await this.ChooseAsync(null, request.Repository, errors, cancellationToken) };
         }
 
@@ -83,16 +86,17 @@ public sealed partial class ProjectsController(
             Description = request.Description,
         };
 
-        var repository = request.Repository is null
-            ? new ProjectRepository { Name = $"{project.Name} repository", SourceType = RepositorySourceType.LocalGit }
-            : ToDomain(request.Repository);
+        var repository = request.Repository is null ? null : ToDomain(request.Repository);
         var backlog = request.Backlog is null
             ? new ProjectBacklog { Name = $"{project.Name} backlog", SourceType = BacklogSourceType.Local }
             : ToDomain(request.Backlog);
 
-        project.Repositories.Add(repository);
         project.Backlogs.Add(backlog);
-        backlog.Repositories.Add(repository);
+        if (repository is not null)
+        {
+            project.Repositories.Add(repository);
+            backlog.Repositories.Add(repository);
+        }
 
         await store.AddAsync(project, cancellationToken);
         await connections.AdoptAsync(cancellationToken);
@@ -215,7 +219,8 @@ public sealed partial class ProjectsController(
         }
 
         var errors = new List<string>();
-        ValidateRepositoryInput(request, errors);
+        request = Sorted(request);
+        this.ValidateRepositoryInput(request, errors);
         request = await this.ChooseAsync(id, request, errors, cancellationToken);
         if (errors.Count > 0)
         {
@@ -244,7 +249,8 @@ public sealed partial class ProjectsController(
         }
 
         var errors = new List<string>();
-        ValidateRepositoryInput(request, errors);
+        request = Sorted(request);
+        this.ValidateRepositoryInput(request, errors);
         request = await this.ChooseAsync(id, request, errors, cancellationToken);
         if (errors.Count > 0)
         {
@@ -275,12 +281,8 @@ public sealed partial class ProjectsController(
     }
 
     /// <summary>
-    /// Lightweight connection-state probe for a repository row (issue #7):
-    /// localGit checks that the configured directory exists below the
-    /// allow-listed root (ADR 0015); github/gitlab/azureDevOps repositories
-    /// are pure references (ADR 0019) with no connector to probe yet and
-    /// report "not_checked". Never throws for a bad location — a missing
-    /// directory is the "unreachable" state, not an error.
+    /// Asks the repository itself, with the token of its connection: "connected",
+    /// "unreachable" or "no_branch" when its default branch is not there.
     /// </summary>
     [HttpGet("{id:guid}/repositories/{repositoryId:guid}/state")]
     [ProducesResponseType(typeof(ConnectionStateResponse), StatusCodes.Status200OK)]
@@ -294,9 +296,7 @@ public sealed partial class ProjectsController(
             return this.NotFound();
         }
 
-        var state = repository.SourceType == RepositorySourceType.LocalGit
-            ? (repoFiles.DirectoryExists(repository.Location.Trim()) ? "connected" : "unreachable")
-            : "not_checked";
+        var state = await repositoryReader.ProblemAsync(RunRepository.Of(Guid.Empty, repository), cancellationToken) ?? "connected";
         return this.Ok(new ConnectionStateResponse(state));
     }
 
@@ -751,13 +751,18 @@ public sealed partial class ProjectsController(
             return this.NotFound();
         }
 
-        if (repository.SourceType != RepositorySourceType.LocalGit)
+        WorkflowDerivationResult derivation;
+        try
         {
-            return this.BadRequest(new ValidationProblemDto(
-                ["The workflow preview can only be derived from localGit repositories."]));
+            using var files = await repositoryReader.FilesAsync(RunRepository.Of(Guid.Empty, repository), cancellationToken);
+            derivation = new RepoWorkflowScanner(new RepoFileAccess(Options.Create(new FilesystemOptions { Root = Path.GetDirectoryName(files.Directory)! })))
+                .Derive(Path.GetFileName(files.Directory));
+        }
+        catch (InvalidOperationException e)
+        {
+            return this.BadRequest(new ValidationProblemDto([e.Message]));
         }
 
-        var derivation = workflowScanner.Derive(repository.Location);
         var refinement = await workflowRefiner.RefineAsync(derivation.Draft, derivation.Report, cancellationToken);
         var spec = refinement?.Spec ?? derivation.Draft;
 
@@ -868,29 +873,56 @@ public sealed partial class ProjectsController(
         return connection is null ? request with { ConnectionId = null } : request with { BaseUrl = connection.Address, TokenEnvVar = connection.CredentialEnvVar };
     }
 
-    private static void ValidateRepositoryInput(SaveRepositoryRequest request, List<string> errors)
+    /// <summary>The form has one entry for every other repository; its address tells whether that is a path on this server.</summary>
+    private static SaveRepositoryRequest Sorted(SaveRepositoryRequest request) =>
+        TryParseRepositorySourceType(request.SourceType, out var type) && type is RepositorySourceType.Git or RepositorySourceType.LocalGit
+            ? request with { SourceType = (GitAddress.IsRemote(request.Location) ? RepositorySourceType.Git : RepositorySourceType.LocalGit).ToString() }
+            : request;
+
+    private void ValidateRepositoryInput(SaveRepositoryRequest request, List<string> errors)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {
             errors.Add("Repository name is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.Location))
+        if (!string.IsNullOrWhiteSpace(request.DefaultBranch) && !GitAddress.IsBranch(request.DefaultBranch.Trim()))
+        {
+            errors.Add("The default branch is no name of a branch.");
+        }
+
+        if (!TryParseRepositorySourceType(request.SourceType, out var type))
+        {
+            errors.Add($"Repository source type '{request.SourceType}' is not one of: {string.Join(", ", Enum.GetNames<RepositorySourceType>())}.");
+            return;
+        }
+
+        var location = request.Location?.Trim() ?? string.Empty;
+        if (location.Length == 0)
         {
             errors.Add("Repository location is required.");
         }
-
-        if (TryParseRepositorySourceType(request.SourceType, out _))
+        else if (Uri.TryCreate(location, UriKind.Absolute, out var uri) && uri.UserInfo.Contains(':'))
         {
-            if (request.SourceType.Equals("localGit", StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrWhiteSpace(request.TokenEnvVar))
+            errors.Add("The address must not contain a password; enter it at a connection.");
+        }
+        else if (type == RepositorySourceType.LocalGit)
+        {
+            if (!this.User.IsInRole(Security.SessionAuthenticationHandler.AdminRole))
             {
-                errors.Add("A token environment variable only applies to repositories at a code host.");
+                errors.Add("Only an administrator names a repository on the server itself. Enter an address with https or ssh.");
+            }
+
+            if (location.IndexOf(':') is not (-1 or 1) || // "C:\\" is a path.
+                 location.Split('/', '\\').Contains(".."))
+            {
+                errors.Add("Enter an address with https or ssh, or a path below the directory for repositories of the server.");
             }
         }
-        else
+
+        if (type is RepositorySourceType.LocalGit or RepositorySourceType.Git && !string.IsNullOrWhiteSpace(request.TokenEnvVar))
         {
-            errors.Add($"Repository source type '{request.SourceType}' is not one of: {string.Join(", ", Enum.GetNames<RepositorySourceType>())}.");
+            errors.Add("A token environment variable only applies to repositories at a code host; choose a connection.");
         }
     }
 

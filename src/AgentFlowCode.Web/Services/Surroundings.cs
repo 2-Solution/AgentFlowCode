@@ -167,7 +167,7 @@ public static class Surroundings
     }
 
     private static string LinkOf(string address) =>
-        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? $"{uri.Scheme} :{uri.Port}" : "https :443";
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? $"{uri.Scheme} :{(uri.Port > 0 ? uri.Port : 22)}" : "https :443";
 
     private static string StageLink(StageDto stage) => stage.ReachedBy == "Pipeline" ? "pipeline" : stage.Address is null ? "https" : LinkOf(stage.Address);
 

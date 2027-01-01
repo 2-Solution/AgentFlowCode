@@ -20,11 +20,10 @@ public sealed class PullRequestOptions
 
 /// <summary>
 /// Pull requests at GitHub, GitLab, Azure DevOps, Bitbucket and Gitea (ADR 0035, 0057). The host
-/// follows from the remote "origin" of the repository, the token from the
-/// environment variable its settings name. The token goes to that host only,
+/// follows from the address of the repository, the token from its connection. The token goes to that host only,
 /// and never onto a command line.
 /// </summary>
-public sealed partial class PullRequests(IHttpClientFactory httpClients, IOptions<PullRequestOptions> options, IConnectionStore connections) : IPullRequests, IPipelines
+public sealed partial class PullRequests(IHttpClientFactory httpClients, IOptions<PullRequestOptions> options, IConnectionStore connections, IOptions<CodingAgentOptions>? agents = null) : IPullRequests, IPipelines, IGitRemotes
 {
     public const string HttpClientName = "PullRequests";
 
@@ -32,9 +31,10 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
         RunRepository repository, RunWorktree worktree, string title, string body, CancellationToken cancellationToken)
     {
         var host = await this.HostAsync(repository, cancellationToken);
+        using var remote = host.Remote();
         await CodingAgents.GitAsync(
-            worktree, host.GitSecrets(), cancellationToken,
-            "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "push", "--no-verify", host.PushUrl, $"HEAD:refs/heads/{worktree.Branch}");
+            worktree, remote.Variables, cancellationToken,
+            "-c", "core.hooksPath=/dev/null", "push", "--no-verify", remote.Url, $"HEAD:refs/heads/{worktree.Branch}");
         return await host.OpenAsync(worktree.Branch, worktree.BaseBranch, title, body, cancellationToken);
     }
 
@@ -46,7 +46,7 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
         await (await this.HostAsync(repository, cancellationToken)).ReviewAsync(pullRequest, commit, cancellationToken);
 
     public async Task MergeAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
-        await (await this.HostAsync(repository, cancellationToken)).MergeAsync(pullRequest, commit, cancellationToken);
+        await (await this.HostAsync(repository, cancellationToken)).MergeAsync(pullRequest, repository.BaseBranch ?? throw new InvalidOperationException("The branch to merge into is unknown."), commit, cancellationToken);
 
     public async Task<PipelineRun> StartAsync(
         RunRepository repository, string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken) =>
@@ -55,17 +55,94 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
     public async Task<CheckState> StateAsync(RunRepository repository, PipelineRun run, CancellationToken cancellationToken) =>
         await (await this.HostAsync(repository, cancellationToken)).StateAsync(run, cancellationToken);
 
-    private async Task<CodeHost> HostAsync(RunRepository repository, CancellationToken cancellationToken)
+    public async Task<GitRemote> FindAsync(RunRepository repository, CancellationToken cancellationToken)
     {
-        // The configured address, not one rewritten by the user's git settings.
-        var remote = (await CodingAgents.GitAsync(repository.Repository, cancellationToken, "config", "--local", "--get", "remote.origin.url")).Trim();
+        if (repository.Source is not (RepositorySourceType.LocalGit or RepositorySourceType.Git) && string.IsNullOrWhiteSpace(repository.TokenEnvVar)
+            && await this.AddressAsync(repository, cancellationToken) is var (address, _) && address.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        {
+            return GitRemote.OverHttp(address, null); // Everybody may read it.
+        }
+
+        return (await this.HostAsync(repository, cancellationToken, toRead: true)).Remote();
+    }
+
+    private static readonly ConnectionKind[] CodeHosts =
+        [ConnectionKind.GitHub, ConnectionKind.GitLab, ConnectionKind.AzureDevOps, ConnectionKind.Bitbucket, ConnectionKind.Gitea, ConnectionKind.Git];
+
+    /// <summary>The address of a repository elsewhere, and the connection it belongs to.</summary>
+    private async Task<(string Address, Connection? Server)> AddressAsync(RunRepository repository, CancellationToken cancellationToken)
+    {
+        var location = repository.Repository.Trim();
+        var all = await connections.ListAsync(cancellationToken);
+        var server = repository.ConnectionId is { } id ? all.FirstOrDefault(c => c.Id == id) : null;
+        if (GitAddress.IsRemote(location))
+        {
+            // An own server is known from its connection, with its exact address.
+            return (location, server ?? all.FirstOrDefault(c => c.Address is not null && CodeHosts.Contains(c.Kind) && string.Equals(c.Host, Connection.HostOf(location), StringComparison.OrdinalIgnoreCase)));
+        }
+
+        // The short form: owner/repo, or organization/project/repo at Azure DevOps.
+        var parts = location.Trim('/').Split('/');
+        var start = server?.Address?.TrimEnd('/') ?? (Enum.TryParse<ConnectionKind>(repository.Source.ToString(), out var kind) && new Connection { Kind = kind }.Host is { } known ? $"https://{known}" : null);
+        if (start is null || parts.Length < 2 || parts.Any(p => p is "" or "." or ".."))
+        {
+            throw new InvalidOperationException($"'{location}' is not the address of a repository.");
+        }
+
+        return (repository.Source == RepositorySourceType.AzureDevOps && !parts.Contains("_git") ? $"{start}/{string.Join('/', parts[..^1])}/_git/{parts[^1]}" : $"{start}/{string.Join('/', parts)}", server);
+    }
+
+    /// <summary>A git server that is no code host, or a path on this one.</summary>
+    private PlainHost Plain(RunRepository repository, string? token)
+    {
+        var http = httpClients.CreateClient(HttpClientName);
+        var settings = agents?.Value ?? new CodingAgentOptions();
+        if (repository.Source == RepositorySourceType.LocalGit)
+        {
+            var path = LocalRepositories.PathOf(repository.Repository, settings.LocalRoot);
+            return new PlainHost(http, () => new GitRemote(path, new Dictionary<string, string>()));
+        }
+
+        var address = repository.Repository.Trim();
+        if (!GitAddress.IsRemote(address))
+        {
+            throw new InvalidOperationException($"'{address}' is not the address of a repository.");
+        }
+
+        if (!address.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        {
+            return new PlainHost(http, () => GitRemote.OverSsh(address, token, settings.CloneRoot.Length > 0 ? settings.CloneRoot : settings.WorktreeRoot.Length > 0 ? settings.WorktreeRoot : Path.GetTempPath()));
+        }
+
+        var uri = new Uri(address);
+        var user = Uri.UnescapeDataString(uri.UserInfo.Split(':')[0]);
+        var url = new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty }.Uri.AbsoluteUri;
+        return new PlainHost(http, () => GitRemote.OverHttp(url, token is null ? null
+            : user.Length == 0 && token.Split(':', 2) is [var name, var password] ? GitRemote.Basic(name, password) : GitRemote.Basic(user.Length > 0 ? user : "git", token)));
+    }
+
+    /// <param name="toRead">Code everybody may read needs no token.</param>
+    private async Task<CodeHost> HostAsync(RunRepository repository, CancellationToken cancellationToken, bool toRead = false)
+    {
+        var token = Application.Credentials.Read(repository.TokenEnvVar);
+        if (!string.IsNullOrWhiteSpace(repository.TokenEnvVar) && token is null && repository.Source != RepositorySourceType.LocalGit)
+        {
+            throw new InvalidOperationException("The token of the connection of this repository cannot be read; enter it again among the resources.");
+        }
+
+        if (repository.Source == RepositorySourceType.Git || (repository.Source == RepositorySourceType.LocalGit && string.IsNullOrWhiteSpace(repository.TokenEnvVar)))
+        {
+            return this.Plain(repository, token);
+        }
+
+        // Of a local repository the configured address, not one rewritten by the user's git settings.
+        var (remote, server) = repository.Source == RepositorySourceType.LocalGit
+            ? await this.AddressAsync(repository with { Repository = (await CodingAgents.GitAsync(LocalRepositories.PathOf(repository.Repository, agents?.Value.LocalRoot ?? string.Empty), cancellationToken, "config", "--local", "--get", "remote.origin.url")).Trim() is var origin && GitAddress.IsRemote(origin) ? origin : throw NoCodeHost() }, cancellationToken)
+            : await this.AddressAsync(repository, cancellationToken);
         var (name, path) = ParseRemote(remote)
             ?? throw NoCodeHost();
 
-        // An own server is known from its connection, with its exact address.
-        var server = (await connections.ListAsync(cancellationToken)).FirstOrDefault(c => c.Address is not null && string.Equals(c.Host, name.Split(':')[0], StringComparison.OrdinalIgnoreCase)
-            && c.Kind is ConnectionKind.GitHub or ConnectionKind.GitLab or ConnectionKind.AzureDevOps or ConnectionKind.Bitbucket or ConnectionKind.Gitea);
-        var address = server?.Address!.TrimEnd('/') ?? $"https://{name}";
+        var address = server?.Address?.TrimEnd('/') ?? $"https://{name}";
         if (remote.StartsWith("http:", StringComparison.OrdinalIgnoreCase) && !address.StartsWith("http:", StringComparison.OrdinalIgnoreCase))
         {
             throw NoCodeHost(); // Without encryption only where somebody set the server up like that.
@@ -80,19 +157,19 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
             "dev.azure.com" or "ssh.dev.azure.com" => "azuredevops",
             "bitbucket.org" => "bitbucket",
             "codeberg.org" or "gitea.com" => "gitea",
-            _ => this.options.Hosts.GetValueOrDefault(name)?.ToLowerInvariant() ?? server?.Kind.ToString().ToLowerInvariant(),
+            _ => this.options.Hosts.GetValueOrDefault(name)?.ToLowerInvariant() ?? (repository.Source == RepositorySourceType.LocalGit ? server?.Kind.ToString() : repository.Source.ToString())?.ToLowerInvariant(),
         };
-        var token = Application.Credentials.Read(repository.TokenEnvVar);
-        if (string.IsNullOrWhiteSpace(token))
+        if (token is null && !toRead)
         {
             throw new InvalidOperationException($"Pull requests at {name} need a token: choose a connection with one at the repository of the project.");
         }
 
+        token ??= string.Empty;
         var http = httpClients.CreateClient(HttpClientName);
         return kind switch
         {
             "github" => new GitHubHost(http, name, path, token),
-            "gitlab" => new GitLabHost(http, name, path, token),
+            "gitlab" => new GitLabHost(http, address, path, token),
             "azuredevops" => new AzureDevOpsHost(http, name, path, token),
             "gitea" or "forgejo" => new GiteaHost(http, address, path, token),
             "bitbucket" when name.Equals("bitbucket.org", StringComparison.OrdinalIgnoreCase) => new BitbucketHost(http, path, token),
@@ -103,7 +180,7 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
 
     private readonly PullRequestOptions options = options.Value;
 
-    private static InvalidOperationException NoCodeHost() => new("The remote 'origin' of the repository is not an https or ssh address of a code host.");
+    private static InvalidOperationException NoCodeHost() => new("The address of the repository is not an https or ssh address of a code host.");
 
     /// <summary>Host and path of an https or ssh address, without user, port and ".git".</summary>
     internal static (string Host, string Path)? ParseRemote(string remote)
@@ -135,13 +212,9 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
 
         protected string Token { get; } = token;
 
-        public IReadOnlyDictionary<string, string> GitSecrets() => new Dictionary<string, string>
-        {
-            ["GIT_TERMINAL_PROMPT"] = "0",
-            ["GIT_CONFIG_COUNT"] = "1",
-            ["GIT_CONFIG_KEY_0"] = $"http.{new Uri(this.PushUrl).GetLeftPart(UriPartial.Authority)}/.extraHeader",
-            ["GIT_CONFIG_VALUE_0"] = gitUser is null ? "Authorization: Bearer " + this.Token : "Authorization: Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{gitUser}:{this.Token}")),
-        };
+        /// <summary>What git needs to fetch and push here.</summary>
+        public virtual GitRemote Remote() => GitRemote.OverHttp(
+            this.PushUrl, this.Token.Length == 0 ? null : gitUser is null ? "Bearer " + this.Token : GitRemote.Basic(gitUser, this.Token));
 
         public abstract Task<PullRequest> OpenAsync(string branch, string baseBranch, string title, string body, CancellationToken cancellationToken);
 
@@ -149,7 +222,11 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
 
         public abstract Task<ReviewReport> ReviewAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken);
 
-        public abstract Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken);
+        protected virtual Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        /// <param name="baseBranch">The code hosts know it from the pull request.</param>
+        public virtual Task MergeAsync(PullRequest pullRequest, string baseBranch, string commit, CancellationToken cancellationToken) =>
+            this.MergeAsync(pullRequest, commit, cancellationToken);
 
         public abstract Task<PipelineRun> StartAsync(string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken);
 
@@ -312,7 +389,7 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
             return Review(against, comments, approved);
         }
 
-        public override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
+        protected override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
             this.SendAsync(HttpMethod.Put, $"{this.api}/pulls/{pullRequest.Id}/merge", new { sha = commit }, cancellationToken);
 
         public override async Task<PipelineRun> StartAsync(string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken)
@@ -345,10 +422,10 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
         }
     }
 
-    private sealed class GitLabHost(HttpClient http, string name, string path, string token)
-        : CodeHost(http, $"https://{name}/{path}.git", "oauth2", token)
+    private sealed class GitLabHost(HttpClient http, string address, string path, string token)
+        : CodeHost(http, $"{address}/{path}.git", "oauth2", token)
     {
-        private readonly string api = $"https://{name}/api/v4/projects/{Uri.EscapeDataString(path)}";
+        private readonly string api = $"{address}/api/v4/projects/{Uri.EscapeDataString(path)}";
 
         protected override void Authorize(HttpRequestHeaders headers) => headers.Add("PRIVATE-TOKEN", this.Token);
 
@@ -406,7 +483,7 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
                 .Where(a => since is not null && (Time(a!["approved_at"]) is { } at ? at >= since : versions.Count == 1)).Select(a => Text(a!["user"]?["username"]))]);
         }
 
-        public override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
+        protected override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
             this.SendAsync(HttpMethod.Put, $"{this.api}/merge_requests/{pullRequest.Id}/merge", new { sha = commit }, cancellationToken);
 
         public override async Task<PipelineRun> StartAsync(string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken)
@@ -519,7 +596,7 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
             return Review([], [], [.. people.Where(p => p.Vote > 0 && VotedSince(p.Id)).Select(p => p.Name)]);
         }
 
-        public override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        protected override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
         {
             await this.SendAsync(
                 HttpMethod.Patch, $"{this.repository}/pullrequests/{pullRequest.Id}?{Version}",

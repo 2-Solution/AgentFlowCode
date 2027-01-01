@@ -129,6 +129,8 @@
             <input id="task-title" class="af-input" @bind="_title" placeholder="Feature X implementation" />
             <label for="task-description">Description</label>
             <textarea id="task-description" class="af-input" rows="7" @bind="_description" placeholder="What should the flow accomplish?"></textarea>
+            <label for="task-branch">Start from branch</label>
+            <input id="task-branch" class="af-input mono" @bind="_branch" placeholder="the default branch" />
             @if (_errors.Count > 0)
             {
                 <div class="validation-errors">
@@ -189,6 +191,7 @@
     private Guid _selectedBacklogId;
     private Guid _selectedBacklogItemId;
     private string _title = string.Empty;
+    private string _branch = string.Empty;
     private string _description = string.Empty;
     private List<string> _errors = [];
     private bool _creating;
@@ -318,7 +321,8 @@
                 _selectedProjectId,
                 _selectedBacklogItemId,
                 _title,
-                _description));
+                _description,
+                string.IsNullOrWhiteSpace(_branch) ? null : _branch.Trim()));
             Navigation.NavigateTo($"tasks/{created.Task.Id}");
         }
         catch (WorkflowValidationException ex)

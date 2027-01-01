@@ -126,7 +126,9 @@ public abstract class BrowserTest(RunningApp app)
                   if (!r || r.width < 2 || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) continue;
                   for (const part of [.25, .75]) {
                     const top = document.elementFromPoint(r.left + Math.min(r.width / 2, 20), r.top + r.height * part);
-                    if (top && !top.contains(t) && !e.contains(top)) { found.push(`${t.data.trim()} is covered by ${top.tagName} ${top.className}`); break; }
+                    // The input stays in view while the rest scrolls beneath it.
+                      if (top?.closest('.talk-compose') && !e.closest('.talk-compose') && scrollY + innerHeight < document.documentElement.scrollHeight - 1) continue;
+                      if (top && !top.contains(t) && !e.contains(top)) { found.push(`${t.data.trim()} is covered by ${top.tagName} ${top.className}`); break; }
                   }
                 }
               }

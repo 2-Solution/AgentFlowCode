@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 /// done here; the programs run where <see cref="IAgentProcesses"/> puts them
 /// (ADR 0038). Prompts and answers are never logged.
 /// </summary>
-public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger, IAgentAccessStore? access = null) : ICodingAgents
+public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger, IAgentAccessStore? access = null, IGitRemotes? remotes = null) : ICodingAgents
 {
     private readonly CodingAgentOptions options = options.Value;
     private readonly IAgentProcesses processes = options.Value.Socket.Length > 0
@@ -21,6 +21,7 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         : new LocalAgentProcesses(options.Value);
     private readonly SemaphoreSlim gitLock = new(1, 1);
     private readonly ConcurrentDictionary<Guid, RunWorktree> worktrees = new();
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> sources = new();
     private bool closed;
 
     /// <summary>In the container of the agents, where no sandbox hides the other runs.</summary>
@@ -46,6 +47,11 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
             throw new InvalidOperationException($"Work in a repository is not possible: {reason}");
         }
 
+        var name = repository.RunId.ToString("N")[..12];
+        var path = Path.Combine(this.options.WorktreeRoot, name);
+        var fetched = repository.Source == RepositorySourceType.LocalGit || this.worktrees.ContainsKey(repository.RunId)
+            || await this.BaseOfAsync(Path.Combine(this.CopyRoot, $"{name}.git"), path, cancellationToken) is not null
+            ? null : await this.FetchAsync(repository, cancellationToken); // May take minutes, so no other run waits for it.
         await this.gitLock.WaitAsync(cancellationToken);
         try
         {
@@ -54,19 +60,32 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
                 return known;
             }
 
-            await RequireRepositoryAsync(repository.Repository, cancellationToken);
-            var baseBranch = string.IsNullOrWhiteSpace(repository.BaseBranch)
-                ? (await GitAsync(repository.Repository, cancellationToken, "rev-parse", "--abbrev-ref", "HEAD")).Trim()
-                : repository.BaseBranch;
-            var start = string.IsNullOrWhiteSpace(repository.BaseBranch) ? "HEAD" : repository.BaseBranch;
-            var commit = (await GitAsync(repository.Repository, cancellationToken, "rev-parse", "--verify", "--end-of-options", start + "^{commit}")).Trim();
-            var name = repository.RunId.ToString("N")[..12];
-            var path = Path.Combine(this.options.WorktreeRoot, name);
             Directory.CreateDirectory(this.options.WorktreeRoot);
             this.CloseRoots();
-            var source = this.options.CloneRoot.Length == 0
-                ? repository.Repository
-                : await this.CloneForRunAsync(repository.Repository, commit, name, path, cancellationToken);
+            string baseBranch, commit, source;
+            if (repository.Source == RepositorySourceType.LocalGit)
+            {
+                var local = LocalRepositories.PathOf(repository.Repository, this.options.LocalRoot);
+                await RequireRepositoryAsync(local, cancellationToken);
+                var start = string.IsNullOrWhiteSpace(repository.BaseBranch) ? "HEAD" : repository.BaseBranch;
+                baseBranch = start == "HEAD" ? (await GitAsync(local, cancellationToken, "rev-parse", "--abbrev-ref", "HEAD")).Trim() : start;
+                commit = (await GitAsync(local, cancellationToken, "rev-parse", "--verify", "--end-of-options", start + "^{commit}")).Trim();
+                source = this.options.CloneRoot.Length == 0 ? local : await this.CloneForRunAsync(this.SourceOf(local), local, commit, name, path, cancellationToken);
+            }
+            else
+            {
+                (baseBranch, commit) = fetched ?? (string.Empty, string.Empty);
+                source = await this.CloneForRunAsync(this.SourceOf(repository.Repository), null, commit, name, path, cancellationToken);
+                if (fetched is null)
+                {
+                    baseBranch = await this.BaseOfAsync(source, path, cancellationToken) ?? throw new InvalidOperationException($"The copy of the repository for run {name} is incomplete; start the task again.");
+                }
+                else
+                {
+                    await GitAsync(source, cancellationToken, "config", BaseSetting, baseBranch);
+                }
+            }
+
             await this.OpenCloneAsync(source, cancellationToken);
             if (Directory.Exists(path))
             {
@@ -93,6 +112,59 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         finally
         {
             this.gitLock.Release();
+        }
+    }
+
+    private const string BaseSetting = "agentflow.base";
+
+    /// <summary>Copies of repositories elsewhere need a place also where the local ones need none.</summary>
+    private string CopyRoot => this.options.CloneRoot.Length > 0 ? this.options.CloneRoot : Path.TrimEndingDirectorySeparator(this.options.WorktreeRoot) + "-repositories";
+
+    /// <summary>The copy all runs of a repository start from.</summary>
+    private string SourceOf(string repository) =>
+        Path.Combine(this.CopyRoot, $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(repository)))[..16]}-source.git");
+
+    /// <summary>The branch a run started from, when its copy and its worktree are there already.</summary>
+    private async Task<string?> BaseOfAsync(string clone, string path, CancellationToken cancellationToken) =>
+        Directory.Exists(path) && Directory.Exists(clone) && (await GitAsync(clone, cancellationToken, "for-each-ref", BaseRef(Path.GetFileName(path)))).Length > 0
+            ? (await GitAsync(clone, cancellationToken, "config", "--default", string.Empty, "--get", BaseSetting)).Trim() is { Length: > 0 } branch ? branch : null
+            : null;
+
+    /// <summary>Brings the copy of a repository elsewhere up to date; the token stays with git and out of the copy.</summary>
+    private async Task<(string Branch, string Commit)?> FetchAsync(RunRepository repository, CancellationToken cancellationToken)
+    {
+        var source = this.SourceOf(repository.Repository);
+        var turn = this.sources.GetOrAdd(source, _ => new SemaphoreSlim(1, 1));
+        await turn.WaitAsync(cancellationToken);
+        try
+        {
+            using var remote = await (remotes ?? throw new InvalidOperationException("Repositories elsewhere are not set up here.")).FindAsync(repository, cancellationToken);
+            await PrepareSourceAsync(source, cancellationToken);
+            var branch = repository.BaseBranch?.Trim();
+            if (string.IsNullOrEmpty(branch))
+            {
+                const string Mark = "ref: refs/heads/";
+                branch = (await GitAsync(source, remote.Variables, cancellationToken, "ls-remote", "--symref", "--", remote.Url, "HEAD")).Split('\n')
+                    .FirstOrDefault(l => l.StartsWith(Mark, StringComparison.Ordinal))?[Mark.Length..].Split('\t')[0]
+                    ?? throw new InvalidOperationException("The repository is empty or names no default branch; enter one at the repository of the project.");
+            }
+
+            await GitAsync(source, remote.Variables, cancellationToken, "fetch", "-q", "--no-tags", "--prune", "--", remote.Url, "+refs/heads/*:refs/source/heads/*");
+            var commit = (await GitAsync(source, cancellationToken, "for-each-ref", "--format=%(objectname)", $"refs/source/heads/{branch}")).Trim();
+            return commit.Length is 40 or 64 ? (branch, commit) : throw new InvalidOperationException($"The repository has no branch '{branch}'.");
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
+
+    private static async Task PrepareSourceAsync(string source, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(source))
+        {
+            Directory.CreateDirectory(source, RunGate.Owner); // Closed for good: it may hold more than a run should see.
+            await GitAsync(source, cancellationToken, "init", "-q", "--bare");
         }
     }
 
@@ -136,11 +208,12 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
     /// A copy of the repository for this run alone (ADR 0050): it shows no work
     /// of another run, and the repository of the user stays untouched.
     /// </summary>
-    private async Task<string> CloneForRunAsync(string repository, string commit, string name, string path, CancellationToken cancellationToken)
+    /// <param name="source">Runs never write into this copy. Theirs link to its files, so they cost next to nothing.</param>
+    /// <param name="local">Brought into it first; null when that is done.</param>
+    private async Task<string> CloneForRunAsync(string source, string? local, string commit, string name, string path, CancellationToken cancellationToken)
     {
-        var clone = Path.Combine(this.options.CloneRoot, $"{name}.git");
-        var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(repository)))[..16];
-        var shared = Path.Combine(this.options.CloneRoot, $"{key}.git"); // Of all runs, up to ADR 0050.
+        var clone = Path.Combine(this.CopyRoot, $"{name}.git");
+        var shared = source.Replace("-source.git", ".git", StringComparison.Ordinal); // Of all runs, up to ADR 0050.
         var adopt = Directory.Exists(Path.Combine(shared, "worktrees", name));
         if (!adopt && Directory.Exists(path) && Directory.Exists(clone)
             && (await GitAsync(clone, cancellationToken, "for-each-ref", BaseRef(name))).Length > 0)
@@ -153,15 +226,12 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
             throw new InvalidOperationException($"The worktree '{path}' has no copy of the repository any more; it stays as it is.");
         }
 
-        // Runs never write into this copy. Theirs link to its files, so they cost next to nothing.
-        var source = Path.Combine(this.options.CloneRoot, $"{key}-source.git");
-        if (!Directory.Exists(source))
+        if (local is not null)
         {
-            Directory.CreateDirectory(source, RunGate.Owner); // Closed for good: it may hold more than a run should see.
-            await GitAsync(source, cancellationToken, "init", "-q", "--bare");
+            await PrepareSourceAsync(source, cancellationToken);
+            await GitAsync(source, cancellationToken, "fetch", "-q", "--no-tags", local, "+HEAD:refs/source/HEAD", "+refs/heads/*:refs/source/heads/*", "+refs/remotes/*:refs/source/remotes/*");
         }
 
-        await GitAsync(source, cancellationToken, "fetch", "-q", "--no-tags", repository, "+HEAD:refs/source/HEAD", "+refs/heads/*:refs/source/heads/*", "+refs/remotes/*:refs/source/remotes/*");
         await GitAsync(source, cancellationToken, "rev-parse", "--verify", "--end-of-options", commit + "^{commit}");
 
         if (Directory.Exists(clone))
@@ -170,7 +240,7 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         }
 
         Directory.CreateDirectory(clone, RunGate.Owner);
-        await GitAsync(this.options.CloneRoot, cancellationToken, "clone", "-q", "--mirror", "--local", source, clone);
+        await GitAsync(this.CopyRoot, cancellationToken, "clone", "-q", "--mirror", "--local", source, clone);
         if (adopt)
         {
             await AdoptAsync(shared, clone, name, path, cancellationToken);

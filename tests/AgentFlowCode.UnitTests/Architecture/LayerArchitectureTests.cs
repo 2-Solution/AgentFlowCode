@@ -69,6 +69,18 @@ public sealed class LayerArchitectureTests
         }
     }
 
+    /// <summary>
+    /// Who does the work never sees a connection or a code host: it is given the code,
+    /// and will run on other machines (ADR 0058).
+    /// </summary>
+    [Fact]
+    public void Runner_KnowsNoConnectionsAndNoCodeHosts()
+    {
+        Check(Types().That().Are(typeof(Infrastructure.Agents.CodingAgents), typeof(Infrastructure.Agents.LocalAgentProcesses), typeof(Infrastructure.Agents.RemoteAgentProcesses))
+            .Should().NotDependOnAny(Types().That().Are(
+                typeof(Application.Stores.IConnectionStore), typeof(Connection), typeof(Application.Credentials), typeof(Infrastructure.Agents.PullRequests))));
+    }
+
     private const string NsDomain = @"AgentFlowCode\.Domain(\..*)?";
     private const string NsApplication = @"AgentFlowCode\.Application(\..*)?";
     private const string NsInfrastructure = @"AgentFlowCode\.Infrastructure(\..*)?";

@@ -28,7 +28,9 @@ How to set up, update, go back and look for faults. Settings are explained in
    `docker compose exec agents agent-login claude|codex|copilot|gemini|opencode`.
    The agents reach only what their proxy allows; for an endpoint on another host add it to
    `docker/agents/squid.conf`. The page tells when it is blocked (ADR 0053).
-5. Optional files next to `compose.yaml`, both ignored by git: `stages.env` (credentials of
+5. Connect the code host under "Resources" with a token that may write, and choose it at the
+   repository of the project. Runs fetch, push and merge with it (ADR 0058).
+6. Optional files next to `compose.yaml`, both ignored by git: `stages.env` (credentials of
    stages), `notifications.env` (channels of the step "Notify").
 
 ## Programs over MCP
@@ -77,6 +79,8 @@ started or moved since ADR 0050 are not found by an older version.
 | An agent cannot reach its model | host missing in `allowed-hosts.txt`; plain HTTP needs a line in `squid.conf` |
 | Codex fails with its sandbox | it runs inside a second sandbox; agents belong into the container `agents` |
 | OpenCode is refused in a reading step | the repository brings plugins in `.opencode`, which would run (ADR 0049) |
+| "nothing checked" when merging | the code host has no checks; add a step "checks" with the commands of the project |
+| "host key verification failed" by ssh | the server shows another key than before; if that is right, remove its line from `known_hosts` in the volume `agent-repos` |
 | Plan, no changes in the repository | the step runs on a model, which has no files; give it a coding agent |
 
 ## Connections and their tokens

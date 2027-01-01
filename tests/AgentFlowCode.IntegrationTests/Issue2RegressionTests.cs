@@ -7,8 +7,7 @@ using Shouldly;
 using Xunit;
 
 /// <summary>
-/// Regression tests for issue #2: project editing (PUT), the read-only
-/// directory listing for the repository picker (ADR 0015), the GitHub
+/// Regression tests for issue #2: project editing (PUT), the GitHub
 /// backlog source wiring (ADR 0016) and the seeded AgentFlow default
 /// workflow converting to the structured spec (root cause of the broken
 /// workflow detail page).
@@ -39,63 +38,6 @@ public sealed class Issue2RegressionTests : IClassFixture<AgentFlowWebApplicatio
         bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var missing = await client.PutAsJsonAsync($"/api/projects/{Guid.NewGuid()}", new { name = "x", description = "" });
         missing.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
-    public async Task FilesystemDirectories_ListsSubdirectoriesOfTheRoot()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"agentflow-fs-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(Path.Combine(root, "alpha"));
-        Directory.CreateDirectory(Path.Combine(root, "beta", "nested"));
-        try
-        {
-            using var factory = this.factory.WithWebHostBuilder(builder =>
-                builder.UseSetting("Filesystem:Root", root));
-            var client = factory.CreateClient();
-
-            var list = await client.GetAsync("/api/filesystem/directories");
-            list.StatusCode.ShouldBe(HttpStatusCode.OK);
-            var listing = await list.Content.ReadFromJsonAsync<JsonElement>();
-            listing.GetProperty("path").GetString().ShouldBe("");
-            var names = listing.GetProperty("directories").EnumerateArray()
-                .Select(d => d.GetProperty("name").GetString()).ToList();
-            names.ShouldBe(["alpha", "beta"]);
-
-            var descend = await client.GetAsync("/api/filesystem/directories?path=beta");
-            descend.StatusCode.ShouldBe(HttpStatusCode.OK);
-            var nested = await descend.Content.ReadFromJsonAsync<JsonElement>();
-            nested.GetProperty("path").GetString().ShouldBe("beta");
-            nested.GetProperty("directories").EnumerateArray().Single()
-                .GetProperty("relativePath").GetString().ShouldBe("beta/nested");
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Theory]
-    [InlineData("/etc")]
-    [InlineData("../")]
-    [InlineData("alpha/../../etc")]
-    [InlineData("alpha/../..")]
-    public async Task FilesystemDirectories_RejectsPathsOutsideTheRoot(string path)
-    {
-        var client = this.factory.CreateClient();
-
-        var response = await client.GetAsync($"/api/filesystem/directories?path={Uri.EscapeDataString(path)}");
-
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-    }
-
-    [Fact]
-    public async Task FilesystemDirectories_UnknownDirectoryIsNotFound()
-    {
-        var client = this.factory.CreateClient();
-
-        var response = await client.GetAsync("/api/filesystem/directories?path=does-not-exist");
-
-        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]

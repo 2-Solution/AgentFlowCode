@@ -15,7 +15,8 @@ public sealed record CreateTaskRequest(
     Guid ProjectId,
     Guid BacklogItemId,
     string Title,
-    string Description);
+    string Description,
+    string? BaseBranch = null);
 
 /// <summary>
 /// Answer-question request: a choice question is answered with
@@ -47,7 +48,8 @@ public sealed record TaskDto(
     string? WorkflowTitle,
     string State = "Created",
     Guid? BacklogId = null,
-    TaskRunDto? Run = null);
+    TaskRunDto? Run = null,
+    string? BaseBranch = null);
 
 /// <summary>Where the latest run of a task stands.</summary>
 public sealed record TaskRunDto(string State, string? Step, DateTimeOffset Since);
@@ -180,7 +182,8 @@ public static class RunMapper
         task.Workflow?.WorkflowId,
         task.Workflow?.Title,
         task.State.ToString(),
-        task.BacklogId);
+        task.BacklogId,
+        BaseBranch: task.BaseBranch);
 
     public static RunDto ToRunDto(WorkflowRun run, WorkflowGraph graph)
     {

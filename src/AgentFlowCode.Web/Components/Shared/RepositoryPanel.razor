@@ -1,41 +1,21 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 @inherits PanelForm
-@* A repository of a project, on its page and among the resources. *@
+@* A repository of a project, on its page and among the resources (ADR 0058). *@
 <SidePanel Title="@(Repository is null ? "New repository" : $"Edit {Repository.Name}")" OnClose="OnClose">
-    <label class="af-label" for="repo-name">Name</label>
-    <input id="repo-name" class="af-input" @bind="_name" />
     <label class="af-label" for="repo-type">Source</label>
-    <select id="repo-type" class="af-input" @bind="_source" @bind:after="ChangeSourceAsync">
-        @foreach (var source in new[] { "localGit", "github", "gitlab", "azureDevOps", "bitbucket", "gitea" }) { <option value="@source">@KindName(source)</option> }
+    <select id="repo-type" class="af-input" @bind="_source" @bind:after="() => _connection = Guid.Empty">
+        @foreach (var source in new[] { "github", "gitlab", "azureDevOps", "bitbucket", "gitea", "git" }) { <option value="@source">@KindName(source)</option> }
     </select>
-    @if (_source == "localGit")
-    {
-        <div class="af-label">Directory on the server</div>
-        <div class="directory-picker">
-            <div class="hint mono">/@_path</div>
-            @if (_pickerError is not null) { <div class="validation-errors">@_pickerError</div> }
-            @if (_loading)
-            {
-                <div class="hint">Loading directories...</div>
-            }
-            else
-            {
-                @if (_path.Length > 0) { <button type="button" class="btn btn-small" @onclick="() => OpenAsync(_path.Contains('/') ? _path[.._path.LastIndexOf('/')] : string.Empty)">&larr; ..</button> }
-                @foreach (var entry in _entries) { <button type="button" class="btn btn-small" @onclick="() => OpenAsync(entry.RelativePath)">@entry.Name</button> }
-                <div style="margin-top: var(--space-2);"><button type="button" class="btn" @onclick="() => _location = _path" disabled="@(_path.Length == 0)">Use this directory</button></div>
-            }
-        </div>
-        <div class="hint">Chosen: <span class="mono">@(_location.Length > 0 ? _location : "-")</span></div>
-    }
-    else
-    {
-        <label class="af-label" for="repo-location">URL</label>
-        <input id="repo-location" class="af-input mono" @bind="_location" placeholder="https://github.com/owner/repository" />
-        <ConnectionSelect Id="repo-connection" ProjectId="ProjectId" Kind="@_source" @bind-Value="_connection" @key="_source" />
-    }
+    <label class="af-label" for="repo-location">Address</label>
+    <input id="repo-location" class="af-input mono" @bind="_location" @bind:event="oninput" @bind:after="NameIt" placeholder="@AddressForm" />
+    @if (_source == "git") { <div class="hint">By https or ssh. An administrator may also name a repository on this server, by its path below the directory for repositories.</div> }
+    @if (!IsPath) { <ConnectionSelect Id="repo-connection" ProjectId="ProjectId" Kind="@_source" @bind-Value="_connection" @key="_source" /> }
+    <div class="hint">@(_source == "git" ? "There are no pull requests here: reviewers compare the branches, and the system merges them." : "Pull requests need a connection with a token that may write.")</div>
+    <label class="af-label" for="repo-name">Name</label>
+    <input id="repo-name" class="af-input" @bind="_name" @bind:after="() => _named = true" />
     <label class="af-label" for="repo-branch">Default branch</label>
-    <input id="repo-branch" class="af-input mono" @bind="_branch" placeholder="main" />
+    <input id="repo-branch" class="af-input mono" @bind="_branch" placeholder="the one of the repository" />
     <FormErrors Errors="Errors" />
     <div class="side-actions">
         <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? "Saving..." : Repository is null ? "Add repository" : "Save repository")</button>
@@ -44,58 +24,48 @@
 </SidePanel>
 
 @code {
-    private string _name = "", _source = "localGit", _location = "", _branch = "", _path = "";
+    private string _name = "", _source = "github", _location = "", _branch = "";
     private Guid _connection;
-    private IReadOnlyList<DirectoryEntryDto> _entries = [];
-    private string? _pickerError;
-    private bool _loading;
+    private bool _named;
 
     [Parameter, EditorRequired] public Guid ProjectId { get; set; }
 
     /// <summary>Null makes a new one.</summary>
     [Parameter] public ProjectRepositoryDto? Repository { get; set; }
 
-    protected override Task OnInitializedAsync()
+    private bool IsPath => _source == "git" && _location.Trim().Length > 0 && !_location.Contains(':');
+
+    private string AddressForm => _source switch
+    {
+        "gitlab" => "https://gitlab.com/group/project",
+        "azureDevOps" => "https://dev.azure.com/organization/project/_git/repository",
+        "bitbucket" => "https://bitbucket.org/team/repository",
+        "gitea" => "https://git.example.com/owner/repository",
+        "git" => "https://git.example.com/shop.git or git@server:shop.git",
+        _ => "https://github.com/owner/repository",
+    };
+
+    protected override void OnInitialized()
     {
         if (Repository is { } r)
         {
-            (_name, _source, _location, _branch, _connection) = (r.Name, Spelled(r.SourceType), r.Location, r.DefaultBranch ?? "", r.ConnectionId ?? Guid.Empty);
+            (_name, _source, _location, _branch, _connection, _named) = (r.Name, r.SourceType == "LocalGit" ? "git" : Spelled(r.SourceType), r.Location, r.DefaultBranch ?? "", r.ConnectionId ?? Guid.Empty, true);
         }
-
-        return _source == "localGit" ? OpenAsync(string.Empty) : Task.CompletedTask;
     }
 
-    private Task ChangeSourceAsync()
+    /// <summary>A name from the address, until somebody chose one.</summary>
+    private void NameIt()
     {
-        _connection = Guid.Empty;
-        return _source == "localGit" && _entries.Count == 0 ? OpenAsync(string.Empty) : Task.CompletedTask;
-    }
-
-    private async Task OpenAsync(string path)
-    {
-        (_loading, _pickerError) = (true, null);
-        try
+        if (!_named)
         {
-            var listing = await Api.ListDirectoriesAsync(path);
-            (_path, _entries) = (listing?.Path ?? string.Empty, listing?.Directories ?? []);
-        }
-        catch (WorkflowValidationException e)
-        {
-            _pickerError = string.Join(" ", e.Errors);
-        }
-        catch (HttpRequestException)
-        {
-            _pickerError = "The directory service is unreachable.";
-        }
-        finally
-        {
-            _loading = false;
+            var last = _location.Trim().TrimEnd('/').Split('/', ':')[^1];
+            _name = last.EndsWith(".git", StringComparison.Ordinal) ? last[..^4] : last;
         }
     }
 
     private Task SaveAsync() => TryAsync(async () =>
     {
-        var request = new SaveRepositoryRequest(_name, _source, _location, Text(_branch), null, _source == "localGit" || _connection == Guid.Empty ? null : _connection);
+        var request = new SaveRepositoryRequest(_name, _source, _location, Text(_branch), null, IsPath || _connection == Guid.Empty ? null : _connection);
         if (Repository is null)
         {
             await Api.AddRepositoryAsync(ProjectId, request);

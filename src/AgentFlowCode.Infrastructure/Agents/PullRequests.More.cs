@@ -92,7 +92,7 @@ public sealed partial class PullRequests
             return Review(against, comments, approved);
         }
 
-        public override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        protected override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
         {
             var style = Text((await this.SendAsync(HttpMethod.Get, this.api, null, cancellationToken))["default_merge_style"]);
             for (var attempt = 1; ; attempt++)
@@ -183,7 +183,7 @@ public sealed partial class PullRequests
                 && activity.Exists(a => Text(a["approval"]?["user"]?["uuid"]) == p.Id && Time(a["approval"]!["date"]) >= since)).Select(p => p.Name)]);
         }
 
-        public override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        protected override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
         {
             // Bitbucket takes no commit with the merge, so it is compared right before.
             var pull = $"{this.api}/pullrequests/{pullRequest.Id}";
@@ -299,7 +299,7 @@ public sealed partial class PullRequests
             return Review(against, comments, []);
         }
 
-        public override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
+        protected override async Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken)
         {
             var path = $"{this.repository}/pull-requests/{pullRequest.Id}";
             var pull = await this.SendAsync(HttpMethod.Get, path, null, cancellationToken);

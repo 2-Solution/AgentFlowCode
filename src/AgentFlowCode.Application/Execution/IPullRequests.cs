@@ -1,7 +1,11 @@
 namespace AgentFlowCode.Application.Execution;
 
 /// <summary>A pull request (merge request) at the code host.</summary>
-public sealed record PullRequest(string Id, string Url);
+public sealed record PullRequest(string Id, string Url)
+{
+    /// <summary>Its server has no pull requests: both values are the pushed branch (ADR 0058).</summary>
+    public bool IsBranch { get; init; }
+}
 
 /// <summary>What the checks of the code host say about one commit.</summary>
 public enum CheckState

@@ -190,6 +190,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             task.HasKey(t => t.Id);
             task.Property(t => t.Title).HasMaxLength(300).IsRequired();
             task.Property(t => t.Description).HasMaxLength(2000);
+            task.Property(t => t.BaseBranch).HasMaxLength(200);
             // Lifecycle of the attached task (ADR 0023) and the one-task-per-
             // backlog-item invariant: manual tasks have no item (NULL is
             // distinct in the unique index of both providers).

@@ -239,6 +239,39 @@ public sealed class SystemStepTests
         this.fake.MostAtOnce.ShouldBe(2);
     }
 
+    /// <summary>What nobody reviewed is not merged (ADR 0058).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Merge_IsRefused_WhenSomethingChangedAfterTheReview(bool changedAgain)
+    {
+        var flow = """
+            kind: Workflow
+            id: f
+            trigger: { kind: OnTaskCreated }
+            actions:
+              - { kind: InvokeAgent, id: work, agent: { name: implementer, role: implementer, harness: claude } }
+              - { kind: System, id: open, run: openPullRequest }
+              - { kind: InvokeAgent, id: look, agent: { name: code-reviewer, role: code-reviewer, harness: claude } }
+              - { kind: InvokeAgent, id: sum, agent: { name: consolidate, role: consolidate, harness: stub } }
+
+            """ + (changedAgain ? "  - { kind: InvokeAgent, id: again, agent: { name: implementer, role: implementer, harness: claude } }\n" : string.Empty)
+            + "  - { kind: System, id: merge, run: mergePullRequest }";
+        this.fake.Host = CheckState.Passed;
+
+        var error = await this.RunAsync(flow);
+
+        this.fake.Prompts.ShouldContain(p => p.Contains("It is offered as the pull request") && p.Contains("to be merged into main"));
+        if (changedAgain)
+        {
+            error.ShouldNotBeNull().ShouldContain("changed after the last review");
+        }
+        else
+        {
+            error.ShouldBeNull();
+        }
+    }
+
     [Fact]
     public void Editor_KeepsTheNewFields()
     {

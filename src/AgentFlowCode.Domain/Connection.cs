@@ -21,6 +21,9 @@ public enum ConnectionKind
 
     /// <summary>Any system that sends its tickets here (ADR 0057).</summary>
     Webhook,
+
+    /// <summary>A git server without pull requests, by https or ssh (ADR 0058).</summary>
+    Git,
 }
 
 /// <summary>
@@ -54,7 +57,7 @@ public sealed class Connection
 
     /// <summary>There is no public service of this kind, only servers of their own.</summary>
     public bool NeedsAddress => Kind is ConnectionKind.Jira or ConnectionKind.Gitea or ConnectionKind.YouTrack
-        or ConnectionKind.OpenProject or ConnectionKind.Redmine or ConnectionKind.ServiceNow;
+        or ConnectionKind.OpenProject or ConnectionKind.Redmine or ConnectionKind.ServiceNow or ConnectionKind.Git;
 
     public bool IsFor(Guid projectId) => this.ForAllProjects || this.ProjectIds.Contains(projectId);
 

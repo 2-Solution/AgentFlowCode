@@ -13,7 +13,7 @@
                 @if (MayAccess)
                 {
                     <label for="connection-address">@AddressLabel</label>
-                    <input id="connection-address" class="af-input mono" @bind="_address" placeholder="@AddressForm" />
+                    <input id="connection-address" class="af-input mono" @bind="_address" @bind:event="oninput" placeholder="@AddressForm" />
                     <label for="connection-credential">@(IsServer ? "Key" : "Token")</label>
                     <select id="connection-credential" class="af-input" @bind="_credential">
                         <option value="none">None</option>
@@ -23,7 +23,14 @@
                     @if (_credential == "token")
                     {
                         <label for="connection-token">@(Connection?.Credential == "token" ? "New token (empty keeps the stored one)" : "Token")</label>
-                        <input id="connection-token" class="af-input mono" type="password" autocomplete="off" @bind="_token" />
+                        @if (IsSshKey)
+                        {
+                            <textarea id="connection-token" class="af-input mono" rows="5" autocomplete="off" spellcheck="false" @bind="_token" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+                        }
+                        else
+                        {
+                            <input id="connection-token" class="af-input mono" type="password" autocomplete="off" @bind="_token" />
+                        }
                         <p class="hint">@TokenHint It is never shown again.</p>
                     }
                     else if (_credential == "variable")
@@ -92,6 +99,9 @@
 
     private bool IsServer => Surroundings.KindOf(Kind) == NodeKind.Stage;
 
+    /// <summary>A git server by ssh takes a private key where the others take a token.</summary>
+    private bool IsSshKey => Kind == "Git" && _address.TrimStart().StartsWith("ssh:", StringComparison.OrdinalIgnoreCase);
+
     private bool MayAccess => Connection?.MayChangeAccess ?? true;
 
     private bool MayUse => Connection?.MayChangeUse ?? true;
@@ -103,7 +113,7 @@
         "Ssh" => "Server",
         "Docker" => "Docker host",
         "Kubernetes" => "Context, or context/namespace",
-        "Jira" or "Gitea" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" => "URL",
+        "Jira" or "Gitea" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" or "Git" => "URL",
         "Webhook" => "URL to report changes to (empty: none)",
         _ => "URL (empty: the public service)",
     };
@@ -122,6 +132,7 @@
         "Redmine" => "https://redmine.example.com",
         "ServiceNow" => "https://example.service-now.com",
         "Webhook" => "https://tickets.example.com/hook",
+        "Git" => "https://git.example.com or ssh://git@server",
         "Ssh" => "deploy@server",
         "Docker" => "ssh://deploy@server",
         _ => "cluster/namespace",
@@ -138,6 +149,8 @@
         "YouTrack" => "A permanent token with the scope YouTrack.",
         "OpenProject" or "Redmine" => "The API key from the page My account.",
         "ServiceNow" => "An API key, or user:password of an account for this purpose.",
+        "Git" when IsSshKey => "A private key without a passphrase, for this purpose alone.",
+        "Git" => "A token, or user:password.",
         "Webhook" => "Think up a long one and enter it in both systems.",
         _ => "Cloud: mail:token. Own server: a personal access token.",
     };

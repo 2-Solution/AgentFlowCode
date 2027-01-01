@@ -76,7 +76,7 @@ else
             {
                 <tr>
                     <td>@repository.Name</td>
-                    <td>@repository.SourceType</td>
+                    <td>@PanelForm.KindName(repository.SourceType)</td>
                     <td class="mono">@repository.Location</td>
                     <td class="mono">@(repository.DefaultBranch ?? "-")</td>
                     <td>@ConnectionLink(repository.ConnectionId)</td>
@@ -112,19 +112,19 @@ else
         <div class="hint">Scans the repository for agent skills, guidelines and pipeline definitions and proposes a deterministic workflow draft (ADR 0020).</div>
         <div style="display:flex; gap: var(--space-3); align-items:center; flex-wrap: wrap;">
             <div>
-                <label class="af-label" for="derive-repository">Repository (localGit)</label>
+                <label class="af-label" for="derive-repository">Repository</label>
                 <select id="derive-repository" class="af-input" style="max-width: 28rem;" @bind="_deriveRepositoryId">
-                    @if (_localGitRepositories.Count == 0)
+                    @if (_scannable.Count == 0)
                     {
-                        <option value="@Guid.Empty">(no localGit repository)</option>
+                        <option value="@Guid.Empty">(no repository)</option>
                     }
-                    @foreach (var repository in _localGitRepositories)
+                    @foreach (var repository in _scannable)
                     {
                         <option value="@repository.Id">@repository.Name (@repository.Location)</option>
                     }
                 </select>
             </div>
-            <button class="btn" @onclick="PreviewWorkflowAsync" disabled="@(LocalGitRepositoryId == null)" style="margin-top: var(--space-4);">
+            <button class="btn" @onclick="PreviewWorkflowAsync" disabled="@(ChosenRepositoryId == null)" style="margin-top: var(--space-4);">
                 Preview workflow
             </button>
         </div>
@@ -302,6 +302,7 @@ else
                                             }
                                             @if (item.TaskState == "Created")
                                             {
+                                                <input class="af-input mono" style="max-width: 10rem;" aria-label="Start from branch" placeholder="default branch" @bind="_branches[taskId]" />
                                                 <button class="btn btn-small" @onclick="() => StartTaskAsync(taskId)">Start</button>
                                             }
                                         }
@@ -432,7 +433,7 @@ else
 
     // Workflow assignment and repo-derived preview (ADR 0020).
     private Guid _assignedWorkflowId;
-    private Guid? LocalGitRepositoryId => _deriveRepositoryId == default ? null : _deriveRepositoryId;
+    private Guid? ChosenRepositoryId => _deriveRepositoryId == default ? null : _deriveRepositoryId;
     private Guid _deriveRepositoryId;
     private bool _previewing;
     private bool _previewBusy;
@@ -521,13 +522,27 @@ else
     /// <summary>Starts the task attached to a backlog item in the created
     /// state (StartMode Manual, ADR 0023) through the existing run-start
     /// endpoint.</summary>
+    private readonly BranchChoices _branches = new();
+
+    /// <summary>The branch each waiting task starts from; empty is the default one.</summary>
+    private sealed class BranchChoices
+    {
+        private readonly Dictionary<Guid, string> chosen = [];
+
+        public string this[Guid taskId]
+        {
+            get => this.chosen.GetValueOrDefault(taskId, string.Empty);
+            set => this.chosen[taskId] = value;
+        }
+    }
+
     private async Task StartTaskAsync(Guid taskId)
     {
         _errors = [];
         _notice = null;
         try
         {
-            var started = await Api.StartRunAsync(taskId);
+            var started = await Api.StartRunAsync(taskId, _branches[taskId]);
             _notice = $"Run {started.RunId} started ({started.RunState}).";
             await ReloadConnectionsAsync();
         }
@@ -576,8 +591,8 @@ else
         }
     }
 
-    private IReadOnlyList<ProjectRepositoryDto> _localGitRepositories =>
-        _project?.Repositories.Where(r => r.SourceType == "LocalGit").ToList() ?? [];
+    private IReadOnlyList<ProjectRepositoryDto> _scannable =>
+        _project?.Repositories.Where(r => r.Location.Length > 0).ToList() ?? [];
 
     private async Task SaveAssignmentAsync()
     {
@@ -599,7 +614,7 @@ else
 
     private async Task PreviewWorkflowAsync()
     {
-        if (LocalGitRepositoryId is not { } repositoryId)
+        if (ChosenRepositoryId is not { } repositoryId)
         {
             return;
         }

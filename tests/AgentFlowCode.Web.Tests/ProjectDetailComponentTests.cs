@@ -184,8 +184,6 @@ public sealed class ProjectDetailComponentTests : IDisposable
     {
         this.SetupProject();
         this.SetupItems(connected: true, state: "connected");
-        this.handler.Responses["api/filesystem/directories"] =
-            """{"path": "", "directories": [{"name": "AgentFlowCode", "relativePath": "AgentFlowCode"}]}""";
         this.handler.Responses[$"api/projects/{ProjectId}/repositories/{RepositoryId}/state"] =
             """{"state": "connected"}""";
         this.handler.Responses[$"api/projects/{ProjectId}/repositories/{RepositoryId}"] =
@@ -196,7 +194,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         var repositoryRow = cut.FindAll("table.af-table tbody tr")
-            .Single(row => row.TextContent.Contains("Demo repository") && row.TextContent.Contains("LocalGit"));
+            .Single(row => row.TextContent.Contains("Demo repository") && row.TextContent.Contains("Git on this server"));
         repositoryRow.QuerySelectorAll("button").Single(button => button.TextContent.Trim() == "Edit").Click();
 
         var nameInput = cut.Find("#repo-name");
@@ -208,6 +206,7 @@ public sealed class ProjectDetailComponentTests : IDisposable
         var put = this.handler.Requests.Single(request => request.Method == "PUT"
             && request.Path == $"api/projects/{ProjectId}/repositories/{RepositoryId}");
         put.Body.ShouldContain("Renamed repository");
+        put.Body.ShouldContain("\"sourceType\":\"git\"");
         cut.Markup.ShouldNotContain("id=\"repo-name\"");
     }
 

@@ -60,9 +60,9 @@ services:
       - path: notifications.env
         required: false
     volumes:
-      # Host repositories, read-only: the directory picker (ADR 0015) lists
-      # LocalGit repository locations below this root.
-      - ${REPOS_ROOT:-/home/np/github}:/workspace/repos:ro
+      # Repositories on this server, which an administrator may name by their path
+      # below this root (ADR 0015, 0058). REPOS_ACCESS=rw lets the system merge there.
+      - ${REPOS_ROOT:-/home/np/github}:/workspace/repos:${REPOS_ACCESS:-ro}
       - agent-trees:/work/trees
       - agent-repos:/work/repos
       - agent-socket:/work/socket

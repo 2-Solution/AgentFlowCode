@@ -143,7 +143,99 @@ public static class SampleWorkflows
         ["Architect-Implementer-Reviewer (pause)"] = ArchitectImplementerReviewerPause,
         ["AgentFlow default workflow"] = AgentFlowDefault,
         ["Plan backlog"] = PlanBacklog,
+        ["Ticket to pull request"] = TicketToPullRequest,
     };
+
+    /// <summary>
+    /// The reviewers judge the pull request, and what is merged is what they saw (ADR 0058).
+    /// </summary>
+    public const string TicketToPullRequest = """
+        kind: Workflow
+        id: ticket-to-pull-request
+        title: Ticket to pull request
+        description: >
+          The Implementer works on a branch of its own. The system pushes it and
+          opens the pull request; the reviewers judge exactly that difference.
+          Blocking findings and failed checks go back to the Implementer. A
+          person approves, then the system merges. Without checks at the code
+          host, add a step "checks" with the commands of the project.
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: implementer
+            title: Implementer
+            agent:
+              name: implementer
+              role: implementer
+              harness: claude
+          - kind: System
+            id: open-pull-request
+            title: Open pull request
+            run: openPullRequest
+          - kind: System
+            id: await-checks
+            title: Wait for checks
+            run: awaitChecks
+            onFailure: implementer
+            maxLoops: 3
+          - kind: Parallel
+            id: reviews
+            title: Reviews
+            branches:
+              - - kind: InvokeAgent
+                  id: code-review
+                  title: Code review
+                  agent:
+                    name: code-reviewer
+                    role: code-reviewer
+                    harness: claude
+              - - kind: InvokeAgent
+                  id: security-review
+                  title: Security review
+                  agent:
+                    name: security-reviewer
+                    role: security-reviewer
+                    harness: claude
+          - kind: InvokeAgent
+            id: consolidate
+            title: Consolidate findings
+            agent:
+              name: consolidate
+              role: consolidate
+              harness: stub
+            question:
+              prompt: Fix them in another round or accept the result as it is?
+              choices: [fix, accept]
+              default: accept
+              byFindings: true
+              mode: ask
+              loop:
+                choice: fix
+                target: implementer
+                maxLoops: 4
+          - kind: InvokeAgent
+            id: approval
+            title: Approve merge
+            agent:
+              name: approval
+              role: approval
+              harness: stub
+            question:
+              prompt: Merge the pull request, or say what should change?
+              choices: [approve, revise]
+              default: approve
+              mode: ask
+              loop:
+                choice: revise
+                target: implementer
+                maxLoops: 3
+                feedback: true
+          - kind: System
+            id: merge
+            title: Merge
+            run: mergePullRequest
+        """;
 
     /// <summary>Triage of a backlog, approval of the plan, then wave by wave (ADR 0046).</summary>
     public const string PlanBacklog = """

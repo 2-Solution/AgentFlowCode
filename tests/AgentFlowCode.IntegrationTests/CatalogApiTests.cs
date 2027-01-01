@@ -135,17 +135,14 @@ public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFacto
     {
         var client = this.factory.CreateClient();
 
-        // Default creation: one localGit repository plus one local backlog, linked.
+        // Default creation: one local backlog, and no repository nobody named (ADR 0058).
         var create = await client.PostAsJsonAsync("/api/projects", new { name = $"Project {Guid.NewGuid():N}", description = "Catalog test" });
         create.StatusCode.ShouldBe(HttpStatusCode.Created);
         var project = await create.Content.ReadFromJsonAsync<JsonElement>();
         var projectId = project.GetProperty("id").GetGuid();
-        project.GetProperty("repositories").GetArrayLength().ShouldBe(1);
+        project.GetProperty("repositories").GetArrayLength().ShouldBe(0);
         project.GetProperty("backlogs").GetArrayLength().ShouldBe(1);
         var backlogId = project.GetProperty("backlogs")[0].GetProperty("id").GetGuid();
-        var repositoryId = project.GetProperty("repositories")[0].GetProperty("id").GetGuid();
-        project.GetProperty("backlogs")[0].GetProperty("repositoryIds").EnumerateArray()
-            .ShouldContain(v => v.GetGuid() == repositoryId);
 
         // Nested repository with an unknown source type is rejected.
         var badRepo = await client.PostAsJsonAsync($"/api/projects/{projectId}/repositories", new
@@ -268,7 +265,7 @@ public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFacto
     }
 
     [Fact]
-    public async Task RepositoryStateProbe_ReportsLocalGitDirectoryAndUncheckedRemoteTypes()
+    public async Task RepositoryStateProbe_AsksTheRepository()
     {
         // Issue #7: repository rows show a connection state dot; the probe
         // endpoint is the lightweight source for it.
@@ -294,24 +291,30 @@ public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFacto
         (await missingState.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetString()
             .ShouldBe("unreachable");
 
-        // Remote repository types are pure references (ADR 0019) with no
-        // connector to probe yet: not_checked.
-        var remote = await client.PostAsJsonAsync($"/api/projects/{projectId}/repositories", new
-        {
-            name = "Remote reference",
-            sourceType = "github",
-            location = "https://github.com/example/repo",
-        });
+        // Nobody answers there, and the page says so.
+        var remote = await client.PostAsJsonAsync($"/api/projects/{projectId}/repositories", new { name = "Elsewhere", sourceType = "git", location = "http://127.0.0.1:9/shop.git" });
         remote.StatusCode.ShouldBe(HttpStatusCode.Created);
         var remoteId = (await remote.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        var remoteState = await client.GetAsync($"/api/projects/{projectId}/repositories/{remoteId}/state");
-        remoteState.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await remoteState.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetString()
-            .ShouldBe("not_checked");
+        (await client.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}/repositories/{remoteId}/state")).GetProperty("state").GetString().ShouldBe("unreachable");
 
         // Unknown repository: 404.
         var unknown = await client.GetAsync($"/api/projects/{projectId}/repositories/{Guid.NewGuid()}/state");
         unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Theory]
+    [InlineData("git", "https://ada:secret@git.example.org/r", "password")]
+    [InlineData("git", "file:///etc", "https or ssh")]
+    [InlineData("git", "ext::sh -c id", "https or ssh")]
+    [InlineData("git", "../other", "https or ssh")]
+    [InlineData("github", "", "required")]
+    public async Task Repository_TakesNoOtherAddress(string source, string location, string expected)
+    {
+        var client = this.factory.CreateClient();
+        var project = await (await client.PostAsJsonAsync("/api/projects", new { name = $"P {Guid.NewGuid():N}", description = "" })).Content.ReadFromJsonAsync<JsonElement>();
+        var answer = await client.PostAsJsonAsync($"/api/projects/{project.GetProperty("id").GetGuid()}/repositories", new { name = "r", sourceType = source, location });
+        answer.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await answer.Content.ReadAsStringAsync()).ShouldContain(expected);
     }
 
     [Fact]

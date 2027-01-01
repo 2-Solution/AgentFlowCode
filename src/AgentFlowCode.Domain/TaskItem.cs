@@ -30,6 +30,9 @@ public sealed class TaskItem
     /// <summary>The items that run may plan and start; no others.</summary>
     public List<Guid> BacklogItemIds { get; set; } = [];
 
+    /// <summary>Branch its work starts from and goes back to; null is the one of the repository.</summary>
+    public string? BaseBranch { get; set; }
+
     /// <summary>Lifecycle state of the attached task (ADR 0023): Created
     /// until a run is started (StartMode Automatic or a manual start), then
     /// Started. Run progress lives in the run aggregate.</summary>

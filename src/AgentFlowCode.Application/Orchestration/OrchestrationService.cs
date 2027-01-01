@@ -179,16 +179,18 @@ public sealed class OrchestrationService(
         var resolution = new InferenceResolution(
             await inferenceRegistry.LoadAllAsync(cancellationToken),
             await inferenceRegistry.GetDefaultAsync(cancellationToken));
-        var repository = task.Project?.Repositories.FirstOrDefault(r => r.SourceType == RepositorySourceType.LocalGit && !string.IsNullOrWhiteSpace(r.Location));
+        var backlog = await this.BacklogWorkAsync(task, runId, cancellationToken);
+        var repositories = task.Project?.Repositories.Where(r => !string.IsNullOrWhiteSpace(r.Location)).OrderBy(r => r.Name, StringComparer.Ordinal).ToList() ?? [];
+        var repository = repositories.Find(r => backlog?.RepositoryIds.Contains(r.Id) == true) ?? repositories.FirstOrDefault();
         var dossier = new RunDossier(task.Title, task.Description)
         {
-            Repository = repository is null ? null : new RunRepository(runId, repository.Location, repository.DefaultBranch, repository.TokenEnvVar),
+            Repository = repository is null ? null : RunRepository.Of(runId, repository, task.BaseBranch),
             Item = task.BacklogItem is null ? null : new RunItem(task.BacklogItem.ItemTypeName, task.BacklogItem.Labels),
             ProjectId = task.ProjectId,
             TaskId = task.Id,
             RunId = runId,
             Results = results,
-            Backlog = await this.BacklogWorkAsync(task, runId, cancellationToken),
+            Backlog = backlog,
             Journal = new RunJournal(runId, steps, step => this.stopping
                 ? throw new OperationCanceledException("The process ends; the step is done again after the restart.")
                 : persistence.AddStepAsync(step)),

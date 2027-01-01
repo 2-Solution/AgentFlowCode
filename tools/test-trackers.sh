@@ -6,7 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 names=("$@"); [ ${#names[@]} -gt 0 ] || names=(Gitea Forgejo Redmine OpenProject)
-dotnet build tests/AgentFlowCode.UnitTests -v q || exit 1
+dotnet build AgentFlowCode.slnx -v q || exit 1
 out=$(mktemp -d); started=()
 trap 'docker rm -fv "${started[@]}" >/dev/null 2>&1; rm -rf "$out"' EXIT
 free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
@@ -66,4 +66,9 @@ for i in "${!names[@]}"; do
   if ! wait "${pids[$i]}" || [ ! -s "$out/$name" ]; then echo "$name did not come up"; cat "$out/$name.log"; docker logs "afc-test-${name,,}-$$" 2>&1 | tail -n 20; exit 1; fi
   export "AFC_TEST_${name^^}=${addresses[$i]}" "AFC_TEST_${name^^}_TOKEN=$(cat "$out/$name")"
 done
-dotnet test --no-build --project tests/AgentFlowCode.UnitTests --filter-class AgentFlowCode.UnitTests.Backlogs.RealTrackerTests
+failed=0
+dotnet test --no-build --project tests/AgentFlowCode.UnitTests --filter-class AgentFlowCode.UnitTests.Backlogs.RealTrackerTests || failed=1
+if [ -n "${AFC_TEST_GITEA:-}" ]; then # A whole run, from the ticket to the merge (ADR 0058).
+  dotnet test --no-build --project tests/AgentFlowCode.IntegrationTests --filter-class AgentFlowCode.IntegrationTests.RealRunTests || failed=1
+fi
+exit $failed

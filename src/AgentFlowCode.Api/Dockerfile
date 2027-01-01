@@ -27,7 +27,7 @@ RUN dotnet publish src/AgentFlowCode.Api/AgentFlowCode.Api.csproj \
 # Runtime stage: ASP.NET runtime image (LTS), non-root user.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends acl curl git \
+    && apt-get install -y --no-install-recommends acl curl git openssh-client \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*' \
     && mkdir -p /work/trees /work/repos /work/socket /work/stages /work/results /var/lib/agentflow/keys \

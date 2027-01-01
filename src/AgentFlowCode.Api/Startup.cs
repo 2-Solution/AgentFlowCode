@@ -75,6 +75,9 @@ public sealed class Startup(IConfiguration configuration)
             TimeSpan.FromSeconds(this.Configuration.GetValue("StubAgents:DelaySeconds", 0.0)),
             this.Configuration.GetValue("StubAgents:BlockingReviewRounds", 0)));
         services.Configure<CodingAgentOptions>(this.Configuration.GetSection(CodingAgentOptions.SectionName));
+        services.PostConfigure<CodingAgentOptions>(o => o.LocalRoot = this.Configuration.GetSection(FilesystemOptions.SectionName).Get<FilesystemOptions>()?.Root ?? new FilesystemOptions().Root);
+        services.AddSingleton<IGitRemotes>(p => p.GetRequiredService<PullRequests>());
+        services.AddSingleton<IRepositoryReader, RepositoryReader>();
         services.AddSingleton<IAgentAccessStore, EfAgentAccessStore>();
         services.AddSingleton<ICodingAgents, CodingAgents>();
         services.Configure<PullRequestOptions>(this.Configuration.GetSection(PullRequestOptions.SectionName));

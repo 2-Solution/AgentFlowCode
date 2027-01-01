@@ -130,7 +130,15 @@ public sealed class ConnectionsController(
             errors.Add($"There is a connection '{name}' already.");
         }
 
-        if (!connection.IsServer)
+        if (connection.Kind == ConnectionKind.Git)
+        {
+            address = address?.TrimEnd('/');
+            if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || !GitAddress.IsRemote(address) || (uri.Scheme == "ssh" ? uri.UserInfo.Contains(':') : uri.UserInfo.Length > 0))
+            {
+                errors.Add("The address is https://server, or ssh://user@server.");
+            }
+        }
+        else if (!connection.IsServer)
         {
             address = address?.TrimEnd('/');
             if (address is null ? connection.NeedsAddress

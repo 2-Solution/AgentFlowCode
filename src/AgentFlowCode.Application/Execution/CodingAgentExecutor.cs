@@ -20,7 +20,7 @@ internal sealed class CodingAgentExecutor(
         FlowMessage message, IWorkflowContext context, CancellationToken cancellationToken = default)
     {
         var repository = dossier.Repository
-            ?? throw new InvalidOperationException($"Node '{this.Id}' needs a repository: add a local git repository to the project of the task.");
+            ?? throw new InvalidOperationException($"Node '{this.Id}' needs a repository: add a repository to the project of the task.");
         var worktree = await agents.OpenWorktreeAsync(repository, cancellationToken);
         var before = await agents.ChangesAsync(worktree, cancellationToken);
 
@@ -28,10 +28,22 @@ internal sealed class CodingAgentExecutor(
         if (parallel > 1 && this.MayWrite && !message.IsFollowUp && dossier.Packages.Count > 1)
         {
             var all = await dossier.RunStepAsync(this.Id, prompt, () => this.WorkInPackagesAsync(message, worktree, cancellationToken));
+            dossier.NoteChange();
             return await AgentAnswer.ReadAsync(this.Id, all, message, proposesChoices, reviews, role, dossier, cancellationToken);
         }
 
         var answer = await dossier.RunStepAsync(this.Id, prompt, () => this.WorkAsync(worktree, prompt, cancellationToken));
+        if (this.MayWrite)
+        {
+            dossier.NoteChange();
+        }
+
+        // Also a reviewer whose findings no step collects.
+        if (reviews || (!this.MayWrite && role.Contains("review", StringComparison.OrdinalIgnoreCase)))
+        {
+            dossier.NoteReview();
+        }
+
         return await AgentAnswer.ReadAsync(this.Id, answer, message, proposesChoices, reviews, role, dossier, cancellationToken);
     }
 
@@ -151,6 +163,11 @@ internal sealed class CodingAgentExecutor(
         if (changes.Length > 0)
         {
             parts.Add($"The work so far is the difference to {baseCommit} (git diff {baseCommit}):\n{changes}");
+        }
+
+        if (!this.MayWrite && dossier.PullRequest is { } pull)
+        {
+            parts.Add($"It is offered as {(pull.IsBranch ? "the branch" : $"the pull request {pull.Url}, from")} {worktree.Branch}, to be merged into {worktree.BaseBranch}. Judge exactly this difference, and whether it does what the task asks for.");
         }
 
         if (proposesChoices && message.MayAsk)

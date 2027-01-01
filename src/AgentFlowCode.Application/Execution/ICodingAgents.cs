@@ -4,10 +4,22 @@ using AgentFlowCode.Domain;
 
 /// <summary>The repository a run works on.</summary>
 /// <param name="RunId">Names the worktree and the branch.</param>
-/// <param name="Repository">Directory of the local repository.</param>
-/// <param name="BaseBranch">Branch to start from; null for the one checked out.</param>
+/// <param name="Repository">Address, or the path of a repository on this server.</param>
+/// <param name="BaseBranch">Branch to start from and to go back to; null for the default one.</param>
 /// <param name="TokenEnvVar">NAME of the variable with the token of the code host (ADR 0012).</param>
-public sealed record RunRepository(Guid RunId, string Repository, string? BaseBranch, string? TokenEnvVar = null);
+public sealed record RunRepository(Guid RunId, string Repository, string? BaseBranch, string? TokenEnvVar = null)
+{
+    public RepositorySourceType Source { get; init; } = RepositorySourceType.LocalGit;
+
+    public Guid? ConnectionId { get; init; }
+
+    public static RunRepository Of(Guid runId, ProjectRepository repository, string? baseBranch = null) =>
+        new(runId, repository.Location.Trim(), string.IsNullOrWhiteSpace(baseBranch) ? repository.DefaultBranch : baseBranch.Trim(), repository.TokenEnvVar)
+        {
+            Source = repository.SourceType,
+            ConnectionId = repository.ConnectionId,
+        };
+}
 
 /// <summary>The git worktree of a run.</summary>
 public sealed record RunWorktree(string Path, string Branch, string BaseCommit, string BaseBranch)

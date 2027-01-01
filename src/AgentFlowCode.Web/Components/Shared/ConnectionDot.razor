@@ -20,7 +20,7 @@
     public string CssClass => CheckedState switch
     {
         "connected" => "conn-dot-connected",
-        "misconfigured" or "unreachable" => "conn-dot-failed",
+        "misconfigured" or "unreachable" or "no_branch" => "conn-dot-failed",
         { } other when other.StartsWith("http_", StringComparison.Ordinal) => "conn-dot-failed",
         _ => "conn-dot-unchecked",
     };
@@ -30,6 +30,7 @@
     {
         "connected" => "connected",
         "misconfigured" or "unreachable" => CheckedState,
+        "no_branch" => "branch missing",
         { } other when other.StartsWith("http_", StringComparison.Ordinal) => other,
         _ => "not checked",
     };

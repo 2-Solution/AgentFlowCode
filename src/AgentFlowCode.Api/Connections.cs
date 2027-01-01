@@ -98,6 +98,11 @@ public sealed class Connections(
             return (null, "It sends its tickets by itself; the last changes of its backlogs tell whether it does.", null);
         }
 
+        if (connection.Kind == ConnectionKind.Git)
+        {
+            return (null, "Its repositories tell whether it answers.", null);
+        }
+
         var token = Credentials.Read(connection.CredentialEnvVar);
         if (connection.CredentialEnvVar is { } reference && token is null)
         {

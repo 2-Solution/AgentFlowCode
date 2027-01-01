@@ -191,23 +191,6 @@ public sealed class ApiClient
             ?? throw new InvalidOperationException("Empty render response.");
     }
 
-    public async Task<DirectoryListingDto?> ListDirectoriesAsync(
-        string? path = null, CancellationToken cancellationToken = default)
-    {
-        var url = string.IsNullOrWhiteSpace(path)
-            ? "api/filesystem/directories"
-            : $"api/filesystem/directories?path={Uri.EscapeDataString(path)}";
-        var response = await http.GetAsync(url, cancellationToken);
-        await EnsureNotValidationProblemAsync(response);
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            return null;
-        }
-
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<DirectoryListingDto>(cancellationToken);
-    }
-
     public async Task<IReadOnlyList<InferenceSystemDto>> ListInferenceSystemsAsync(CancellationToken cancellationToken = default)
     {
         var systems = await http.GetFromJsonAsync<List<InferenceSystemDto>>("api/inference-systems", cancellationToken);
@@ -642,9 +625,9 @@ public sealed class ApiClient
         return null;
     }
 
-    public async Task<RunStartedResponse> StartRunAsync(Guid taskId, CancellationToken cancellationToken = default)
+    public async Task<RunStartedResponse> StartRunAsync(Guid taskId, string? baseBranch = null, CancellationToken cancellationToken = default)
     {
-        var response = await http.PostAsync($"api/tasks/{taskId}/runs", content: null, cancellationToken);
+        var response = await http.PostAsync($"api/tasks/{taskId}/runs{(string.IsNullOrWhiteSpace(baseBranch) ? string.Empty : "?baseBranch=" + Uri.EscapeDataString(baseBranch.Trim()))}", content: null, cancellationToken);
         await EnsureNotValidationProblemAsync(response);
         return await response.Content.ReadFromJsonAsync<RunStartedResponse>(cancellationToken)
             ?? throw new InvalidOperationException("Empty response while starting a run.");

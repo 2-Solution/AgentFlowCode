@@ -109,7 +109,7 @@ public sealed class EfConnectionStore(IDbContextFactory<AgentFlowDbContext> cont
                 backlog.ConnectionId = Fitting(backlog.ProjectId, Enum.Parse<ConnectionKind>(backlog.SourceType.ToString()), backlog.BaseUrl, backlog.TokenEnvVar, false);
             }
 
-            foreach (var repository in await db.Set<ProjectRepository>().Where(r => r.ConnectionId == null && r.SourceType != RepositorySourceType.LocalGit).ToListAsync(cancellationToken))
+            foreach (var repository in await db.Set<ProjectRepository>().Where(r => r.ConnectionId == null && r.SourceType != RepositorySourceType.LocalGit && r.SourceType != RepositorySourceType.Git).ToListAsync(cancellationToken))
             {
                 var server = Uri.TryCreate(repository.Location, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.GetLeftPart(UriPartial.Authority)
                     : Connection.HostOf(repository.Location) is { } host ? $"https://{host}" : null;

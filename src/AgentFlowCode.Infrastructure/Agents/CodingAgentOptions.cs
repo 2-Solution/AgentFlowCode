@@ -34,6 +34,9 @@ public sealed class CodingAgentOptions
     /// <summary>Directory for copies of the repositories; empty puts the worktrees into the repository itself.</summary>
     public string CloneRoot { get; set; } = string.Empty;
 
+    /// <summary>The only directory of repositories on this server; a location is relative to it.</summary>
+    public string LocalRoot { get; set; } = string.Empty;
+
     /// <summary>Without bubblewrap: system user of the commands of check steps.</summary>
     public int? CheckUserId { get; set; }
 

@@ -102,6 +102,25 @@ public sealed partial class RunningApp : IAsyncLifetime
         });
     }
 
+    /// <summary>A repository with one commit on the server itself; returns its location.</summary>
+    public string GitRepository(string branch)
+    {
+        var name = Unique("repo").Replace(' ', '-');
+        var place = Path.Combine(this.directory, "repos", name);
+        Directory.CreateDirectory(place);
+        foreach (var arguments in new[] { $"init -q -b {branch}", "-c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m start" })
+        {
+            using var git = Process.Start(new ProcessStartInfo("git", arguments) { WorkingDirectory = place })!;
+            git.WaitForExit();
+            if (git.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"git {arguments} failed.");
+            }
+        }
+
+        return name;
+    }
+
     public async Task<JsonElement> PostAsync(string path, object body) => await ReadAsync(await this.Api.PostAsJsonAsync(path, body));
 
     public async Task<JsonElement> GetAsync(string path) => await ReadAsync(await this.Api.GetAsync(path));

@@ -60,6 +60,37 @@ public sealed class ResourceTests(RunningApp app) : BrowserTest(app)
         await Expect(side).ToContainTextAsync($"The change reaches {projectName}");
     }, width, height);
 
+    /// <summary>The page asks the repository itself, so a wrong branch shows before a run fails (ADR 0058).</summary>
+    [Theory]
+    [InlineData(1440, 900)]
+    [InlineData(390, 844)]
+    public Task ARepository_NamesItself_AndTellsWhetherItsBranchIsThere(int width, int height) => this.InBrowserAsync(async page =>
+    {
+        var (project, _, _) = await this.App.ProjectAsync();
+        var location = this.App.GitRepository("trunk");
+        await OpenAsync(page, $"/projects/{project}");
+        await page.GetByRole(AriaRole.Button, new() { Name = "New repository" }).ClickAsync();
+        var side = page.Locator(".side");
+        await page.SelectOptionAsync("#repo-type", "git");
+        await page.FillAsync("#repo-location", location);
+        await Expect(page.Locator("#repo-name")).ToHaveValueAsync(location);
+        await Expect(page.Locator("#repo-connection")).ToHaveCountAsync(0); // A path needs none.
+        await page.FillAsync("#repo-branch", "gone");
+        await RestAsync(async () => (await BoxAsync(side)).X);
+        await LooksRightAsync(page);
+        await side.GetByRole(AriaRole.Button, new() { Name = "Add repository" }).ClickAsync();
+        await Expect(side).ToHaveCountAsync(0);
+
+        var row = page.Locator("tr").Filter(new() { HasText = location });
+        await Expect(row.Locator(".conn-dot-failed")).ToBeVisibleAsync();
+        await row.GetByRole(AriaRole.Button, new() { Name = "Edit" }).ClickAsync();
+        await Expect(page.Locator("#repo-type")).ToHaveValueAsync("git");
+        await page.FillAsync("#repo-branch", "trunk");
+        await side.GetByRole(AriaRole.Button, new() { Name = "Save repository" }).ClickAsync();
+        await Expect(side).ToHaveCountAsync(0);
+        await Expect(row.Locator(".conn-dot-connected")).ToBeVisibleAsync();
+    }, width, height);
+
     [Fact]
     public Task ARepositoryWithoutConnection_LeadsToTheRightForm_AndItsTokenIsNotShownAgain() => this.InBrowserAsync(async page =>
     {

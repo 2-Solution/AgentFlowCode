@@ -21,6 +21,13 @@ public sealed class DesignerTests(RunningApp app) : BrowserTest(app)
 
     private static ILocator Button(IPage page, string name) => page.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
 
+    /// <summary>The canvas has fields of the same names, which go with it.</summary>
+    private static async Task ShowFormsAsync(IPage page)
+    {
+        await Button(page, "Structured forms").ClickAsync();
+        await Expect(Button(page, "Structured forms")).ToHaveAttributeAsync("aria-pressed", "true");
+    }
+
     private static async Task ShowAllAsync(IPage page)
     {
         await Button(page, "Show the whole workflow").ClickAsync();
@@ -109,7 +116,7 @@ public sealed class DesignerTests(RunningApp app) : BrowserTest(app)
         await DragAsync(page, from.X + 20, from.Y + 10, to.X + (to.Width / 2), to.Y + (to.Height / 2));
         await Expect(cards).ToHaveCountAsync(count + 2);
 
-        await Button(page, "Structured forms").ClickAsync();
+        await ShowFormsAsync(page);
         var names = page.Locator("tr.is-clickable td:first-child");
         await Expect(names.First).ToBeVisibleAsync();
         (await names.AllInnerTextsAsync()).ShouldBeUnique();
@@ -146,7 +153,7 @@ public sealed class DesignerTests(RunningApp app) : BrowserTest(app)
     [Fact]
     public Task History_ShowsTheChange_AndRestoresAnOlderState() => this.DesignAsync(async page =>
     {
-        await Button(page, "Structured forms").ClickAsync();
+        await ShowFormsAsync(page);
         await page.FillAsync("#spec-title", "Renamed by a test");
         await page.Keyboard.PressAsync("Tab");
         await page.Locator(".wf-actions").GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
