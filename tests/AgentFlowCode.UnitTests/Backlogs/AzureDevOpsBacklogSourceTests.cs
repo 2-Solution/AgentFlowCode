@@ -220,6 +220,26 @@ public sealed class AzureDevOpsBacklogSourceTests
         result.Items.ShouldBeEmpty();
     }
 
+    // Regression (live stack 01.01.2027): Azure DevOps Services answers an
+    // unknown organization with an HTML error page and status 200 — reading
+    // it as JSON used to crash the endpoint with a 500 instead of reporting
+    // the not-connected state.
+    [Fact]
+    public async Task GetItems_WithNonJsonSuccessResponse_ReportsNotConnectedState()
+    {
+        var handler = new AzureDevOpsStubHandler(
+            wiqlStatus: HttpStatusCode.OK,
+            wiqlBody: "<html><body>Resource not found</body></html>");
+        var source = new AzureDevOpsBacklogSource(new StubHttpClientFactory(handler));
+        var backlog = new ProjectBacklog { Name = "b", SourceType = BacklogSourceType.AzureDevOps, ProjectKey = "acme/missing" };
+
+        var result = await source.GetItemsAsync(backlog);
+
+        result.Connected.ShouldBeFalse();
+        result.State.ShouldBe("unreachable");
+        result.Items.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

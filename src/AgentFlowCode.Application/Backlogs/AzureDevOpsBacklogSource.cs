@@ -2,6 +2,7 @@ namespace AgentFlowCode.Application.Backlogs;
 
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using AgentFlowCode.Domain;
 
@@ -151,11 +152,13 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
             return AzureDevOpsResponse<T>.Ok(payload);
         }
         catch (Exception exception) when (
-            exception is HttpRequestException or TaskCanceledException
+            exception is HttpRequestException or TaskCanceledException or JsonException
             && !cancellationToken.IsCancellationRequested)
         {
-            // Unreachable instance: report the "not connected" state instead
-            // of failing the request.
+            // Unreachable instance or a non-JSON response body (Azure DevOps
+            // Services answers with an HTML error page for unknown
+            // organizations): report the "not connected" state instead of
+            // failing the request.
             return AzureDevOpsResponse<T>.Failed("unreachable");
         }
     }
