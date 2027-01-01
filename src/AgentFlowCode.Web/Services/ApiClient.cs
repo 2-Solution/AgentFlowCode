@@ -342,6 +342,25 @@ public sealed class ApiClient
     public async Task<StageStateDto?> GetStageStateAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StageStateDto>($"api/projects/{projectId}/stages/{stageId}/state", cancellationToken);
 
+    public Task<StageTypesResponse?> GetStageTypesAsync(CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<StageTypesResponse>("api/stage-types", cancellationToken);
+
+    public async Task SaveStageTypeAsync(StageTypeDto type, CancellationToken cancellationToken = default)
+    {
+        var response = type.Id == Guid.Empty
+            ? await http.PostAsJsonAsync("api/stage-types", type, cancellationToken)
+            : await http.PutAsJsonAsync($"api/stage-types/{type.Id}", type, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task DeleteStageTypeAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync($"api/stage-types/{id}", cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task SaveStageAsync(Guid projectId, StageDto stage, CancellationToken cancellationToken = default)
     {
         var response = stage.Id == Guid.Empty

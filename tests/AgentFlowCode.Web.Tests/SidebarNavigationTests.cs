@@ -88,7 +88,7 @@ public sealed class SidebarNavigationTests : IDisposable
         var cut = this.RenderLayout();
 
         var entries = cut.FindAll(".af-nav > a");
-        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Project settings", "Connected repositories", "Connected backlogs", "Stages", "Workflows", "Resources", "AI"]);
+        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Project settings", "Connected repositories", "Connected backlogs", "Stages", "Workflows", "Resources", "Stage types", "AI"]);
         entries[0].GetAttribute("title")!.ShouldStartWith("Back to ");
         cut.Find(".af-nav > a.active").GetAttribute("title").ShouldBe(chosen);
         cut.FindAll(".af-project").ShouldBeEmpty();

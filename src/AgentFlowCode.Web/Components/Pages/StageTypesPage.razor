@@ -1,0 +1,82 @@
+@page "/stage-types"
+@rendermode InteractiveServer
+@implements IDisposable
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Components.Shared
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* Which stages of different projects belong together (ADR 0063): a column for each type, a row for each project. *@
+<PageTitle>Stage types</PageTitle>
+<div class="ops is-wide">
+    <PageHead Title="Stage types" Note="All projects">
+        @if (_data?.MayChange == true) { <button type="button" class="btn btn-primary page-sub-end" @onclick="() => _edit = new StageTypeDto(Guid.Empty, string.Empty, (_data.Types.Max(t => (int?)t.Order) ?? 0) + 1, false)">New stage type</button> }
+    </PageHead>
+    @if (_failed) { <p class="validation-errors">The stage types could not be loaded.</p> }
+    else if (_data is null) { <p class="hint" role="status">Loading ...</p> }
+    else
+    {
+        <p class="hint">Applications that talk to each other do so on stages of the same type: what is in a column belongs together.</p>
+        <div class="type-scroll"><table class="type-grid">
+            <thead><tr><td></td>@foreach (var type in _data.Types)
+            {
+                <th scope="col" @key="type.Id">@if (_data.MayChange) { <button type="button" title="Edit @type.Name" @onclick="() => _edit = type">@type.Name</button> } else { @type.Name }
+                    @if (type.IsProduction && !type.Name.Contains("prod", StringComparison.OrdinalIgnoreCase)) { <span class="hint">production</span> }</th>
+            }</tr></thead>
+            <tbody>@foreach (var project in _data.Projects.Take(_shown))
+            {
+                <tr @key="project.Id"><th scope="row"><a href="projects/@project.Id/settings/stages">@project.Name</a></th>
+                    @foreach (var type in _data.Types)
+                    {
+                        <td @key="type.Id">@foreach (var stage in _data.Stages.Where(s => s.ProjectId == project.Id && s.TypeId == type.Id))
+                        {
+                            <a class="stage-state @Tone(stage)" @key="stage.StageId" href="projects/@project.Id/stages" title="@_states.GetValueOrDefault(stage.StageId)?.Details"><i aria-hidden="true"></i>@stage.Name @if (stage.Commit is { } commit) { <span class="mono">@commit[..Math.Min(7, commit.Length)]</span> }</a>
+                        }</td>
+                    }</tr>
+            }</tbody>
+        </table></div>
+        <MoreRows Shown="Math.Min(_shown, _data.Projects.Count)" Total="_data.Projects.Count" OnMore="() => _shown += MoreRows.Step" />
+    }
+</div>
+@if (_edit is not null) { <StageTypePanel Type="_edit" OnClose="() => _edit = null" OnChanged="() => { _edit = null; return LoadAsync(); }" @key="_edit" /> }
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Dictionary<Guid, StageStateDto?> _states = [];
+    private StageTypesResponse? _data;
+    private StageTypeDto? _edit;
+    private int _shown = MoreRows.Step;
+    private bool _failed, _asked;
+
+    private string Tone(StageOfTypeDto stage) => _states.GetValueOrDefault(stage.StageId)?.IsHealthy switch { true => "is-ok", false => "is-bad", _ => string.Empty };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { (_data, _failed) = (await Api.GetStageTypesAsync(_stop.Token), false); }
+        catch (HttpRequestException) { _failed = true; }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_asked || _data is null) { return; }
+        _asked = true;
+        foreach (var stage in _data.Stages.Where(s => s.IsWatched)) { _ = AskAsync(stage); }
+    }
+
+    private async Task AskAsync(StageOfTypeDto stage)
+    {
+        try
+        {
+            _states[stage.StageId] = await Api.GetStageStateAsync(stage.ProjectId, stage.StageId, _stop.Token);
+            StateHasChanged();
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException) { } // Not known is not broken.
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

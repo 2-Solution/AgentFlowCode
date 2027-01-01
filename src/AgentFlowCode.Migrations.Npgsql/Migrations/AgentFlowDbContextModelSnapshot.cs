@@ -711,12 +711,17 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.Property<string>("Target")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("TypeId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("VersionAddress")
                         .HasColumnType("text");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ConnectionId");
+
+                    b.HasIndex("TypeId");
 
                     b.HasIndex("ProjectId", "Name")
                         .IsUnique();
@@ -867,6 +872,31 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.HasIndex("StageId");
 
                     b.ToTable("stage_records", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.StageType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsProduction")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("stage_types", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.Suggestion", b =>
@@ -1331,6 +1361,11 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("AgentFlowCode.Domain.StageType", null)
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.Responsibility", b =>

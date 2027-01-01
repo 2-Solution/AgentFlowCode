@@ -9,11 +9,12 @@
             <input id="stage-name" class="af-input" @bind="_edit.Name" placeholder="staging" />
             <label class="af-label" for="stage-order">Position on the way to production</label>
             <input id="stage-order" class="af-input" type="number" @bind="_edit.Order" />
-            <label class="af-label" for="stage-kind">Kind</label>
-            <select id="stage-kind" class="af-input" value="@_edit.Kind" @onchange="ChooseKind">
-                <option>Test</option>
-                <option>Production</option>
+            <label class="af-label" for="stage-type">Type</label>
+            <select id="stage-type" class="af-input" value="@_edit.TypeId" @onchange="ChooseType">
+                @if (_edit.TypeId is null) { <option value="">Choose one</option> }
+                @foreach (var type in _types) { <option value="@type.Id">@type.Name@(type.IsProduction ? " (production)" : "")</option> }
             </select>
+            <div class="hint">Stages of the same type belong together across projects. <a href="stage-types">All types</a></div>
             <label class="af-label" for="stage-address">Address</label>
             <input id="stage-address" class="af-input" @bind="_edit.Address" placeholder="https://staging.example.com" />
             <label class="af-label" for="stage-health">Health address (empty: the address)</label>
@@ -72,6 +73,7 @@
 
 @code {
     private StagesResponse? _data;
+    private IReadOnlyList<StageTypeDto> _types = [];
     private Form _edit = new();
 
     [Parameter, EditorRequired] public Guid ProjectId { get; set; }
@@ -85,6 +87,8 @@
         try
         {
             _data = await Api.GetStagesAsync(ProjectId);
+            _types = (await Api.GetStageTypesAsync())?.Types ?? [];
+            if (Stage is null) { _edit.TypeId = _types.FirstOrDefault(t => _data?.Stages.All(s => s.TypeId != t.Id) == true && !t.IsProduction)?.Id; }
             if (Stage is null) { _edit.Order = (_data?.Stages.Select(s => s.Order).DefaultIfEmpty(0).Max() ?? 0) + 1; }
         }
         catch (HttpRequestException)
@@ -93,10 +97,10 @@
         }
     }
 
-    private void ChooseKind(ChangeEventArgs e)
+    private void ChooseType(ChangeEventArgs e)
     {
-        _edit.Kind = (string)e.Value!;
-        if (_edit.Kind == "Production")
+        _edit.TypeId = Guid.TryParse((string?)e.Value, out var id) ? id : null;
+        if (_types.FirstOrDefault(t => t.Id == _edit.TypeId) is { IsProduction: true })
         {
             (_edit.NeedsApproval, _edit.NeedsPreviousStage) = (true, true); // To be switched off on purpose.
         }
@@ -111,7 +115,7 @@
         }
     }
 
-    private Task SaveAsync() => TryAsync(() => Api.SaveStageAsync(ProjectId, _edit.ToDto()));
+    private Task SaveAsync() => TryAsync(() => _edit.TypeId is null && _types.Count > 0 ? throw new WorkflowValidationException(["Choose the type of the stage."]) : Api.SaveStageAsync(ProjectId, _edit.ToDto()));
 
     private sealed class Form
     {
@@ -121,7 +125,7 @@
 
         public Form(StageDto s)
         {
-            (Id, Name, Order, Kind, ReachedBy) = (s.Id, s.Name, s.Order, s.Kind, s.ReachedBy);
+            (Id, Name, Order, Kind, TypeId, ReachedBy) = (s.Id, s.Name, s.Order, s.Kind, s.TypeId, s.ReachedBy);
             (Target, DeployCommand, RollbackCommand, ConnectionId) = (s.Target, s.DeployCommand, s.RollbackCommand, s.ConnectionId ?? Guid.Empty);
             (Address, HealthAddress, VersionAddress) = (s.Address, s.HealthAddress, s.VersionAddress);
             (NeedsApproval, ApproverIds, NeedsPreviousStage) = (s.NeedsApproval, [.. s.ApproverIds], s.NeedsPreviousStage);
@@ -131,6 +135,7 @@
         public string Name { get; set; } = string.Empty;
         public int Order { get; set; } = 1;
         public string Kind { get; set; } = "Test";
+        public Guid? TypeId { get; set; }
         public string ReachedBy { get; set; } = "Address";
         public string? Target { get; set; }
         public string? DeployCommand { get; set; }
@@ -144,6 +149,6 @@
         public bool NeedsPreviousStage { get; set; }
 
         public StageDto ToDto() => new(Id, Name, Order, Kind, ReachedBy, Target, DeployCommand, RollbackCommand, null,
-            Address, HealthAddress, VersionAddress, NeedsApproval, ApproverIds, NeedsPreviousStage, ConnectionId == Guid.Empty ? null : ConnectionId);
+            Address, HealthAddress, VersionAddress, NeedsApproval, ApproverIds, NeedsPreviousStage, ConnectionId == Guid.Empty ? null : ConnectionId, TypeId);
     }
 }

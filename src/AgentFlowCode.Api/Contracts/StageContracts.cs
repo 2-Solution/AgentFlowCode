@@ -1,6 +1,8 @@
 namespace AgentFlowCode.Api.Contracts;
 
 /// <summary>A stage of a project (ADR 0043), and what to save for one; the id is empty for a new one.</summary>
+/// <param name="Kind">Follows from the type; counts only while no type is given.</param>
+/// <param name="Type">Name of its type, to show.</param>
 public sealed record StageDto(
     Guid Id,
     string Name,
@@ -17,7 +19,9 @@ public sealed record StageDto(
     bool NeedsApproval,
     IReadOnlyList<Guid> ApproverIds,
     bool NeedsPreviousStage,
-    Guid? ConnectionId = null);
+    Guid? ConnectionId = null,
+    Guid? TypeId = null,
+    string? Type = null);
 
 public sealed record StageRecordDto(
     Guid StageId, Guid RunId, Guid TaskId, string TaskTitle, string Action, string Commit, bool Succeeded, string? Details, string? ApprovedBy, DateTimeOffset At);
@@ -43,3 +47,12 @@ public sealed record PersonDto(Guid Id, string Name);
 
 /// <param name="Duty">Whose turn it is when something is wrong: Outage, or Access for a refused credential (ADR 0055).</param>
 public sealed record StageStateDto(bool? IsHealthy, string? Version, string Details, string? Duty = null);
+
+/// <summary>A stage type of all projects (ADR 0063); the id is empty for a new one.</summary>
+public sealed record StageTypeDto(Guid Id, string Name, int Order, bool IsProduction);
+
+/// <param name="Projects">All projects, also those without a stage.</param>
+public sealed record StageTypesResponse(IReadOnlyList<StageTypeDto> Types, IReadOnlyList<PersonDto> Projects, IReadOnlyList<StageOfTypeDto> Stages, bool MayChange);
+
+/// <param name="Commit">What was released there last.</param>
+public sealed record StageOfTypeDto(Guid ProjectId, Guid StageId, Guid? TypeId, string Name, bool IsWatched, string? Commit);
