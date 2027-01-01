@@ -11,7 +11,9 @@
         <h2 class="af-nav-head"><span class="af-nav-label">Settings</span></h2>
         @if (_project is { } current)
         {
-            @Entry($"projects/{current.Id}/settings", "Project settings", "M3 5h7M13.500 5H15M3 13h1.500M8 13h7M11.800 3.300v3.400M6.200 11.300v3.400")
+            @Entry($"projects/{current.Id}/settings", "Project settings", "M3 5h7M13.500 5H15M3 13h1.500M8 13h7M11.800 3.300v3.400M6.200 11.300v3.400", true)
+            @Entry($"projects/{current.Id}/settings/repositories", "Connected repositories", "M5 5.500v7M5 5.500a1.500 1.500 0 1 0-.01 0M5 15.500a1.500 1.500 0 1 0-.01 0M13 7.500a1.500 1.500 0 1 0-.01 0M13 7.500c0 3-8 1.500-8 5")
+            @Entry($"projects/{current.Id}/settings/backlogs", "Connected backlogs", "M6.500 4.500H15M6.500 9H15M6.500 13.500H15M3 4.500h.5M3 9h.5M3 13.500h.5")
             @Entry($"projects/{current.Id}/stages", "Stages", "M3 12.500h3.500V9H10V5.500h5M12.500 3l2.500 2.500-2.500 2.500")
         }
         @Entry("workflows", "Workflows", "M4.5 3a2 2 0 1 0 .01 0M4.5 11a2 2 0 1 0 .01 0M13.5 6.600a2.400 2.400 0 1 0 .01 0M6.300 6.100l5.200 2M6.300 11.900l5.200-2")
@@ -34,6 +36,7 @@
             @Entry($"projects/{project.Id}", "Overview", "M3 3h5v6H3zM10 3h5v3.5h-5zM10 8.500h5v6.500h-5zM3 11h5v4H3z", true)
             @Entry($"projects/{project.Id}/backlog", "Backlog", "M6.500 4.500H15M6.500 9H15M6.500 13.500H15M3 4.500h.5M3 9h.5M3 13.500h.5")
             @Entry($"projects/{project.Id}/repositories", "Repositories", "M5 5.500v7M5 5.500a1.500 1.500 0 1 0-.01 0M5 15.500a1.500 1.500 0 1 0-.01 0M13 7.500a1.500 1.500 0 1 0-.01 0M13 7.500c0 3-8 1.500-8 5")
+            @Entry($"projects/{project.Id}/pull-requests", "Pull requests", "M5 6.500v5M5 3.500a1.500 1.500 0 1 0 .01 0M5 11.500a1.500 1.500 0 1 0 .01 0M13 11.500a1.500 1.500 0 1 0 .01 0M13 11.500V7.500a2 2 0 0 0-2-2H8.500M10.300 3.500l-2 2 2 2")
             @Entry($"projects/{project.Id}/runs", "Runs", "M6 3.500l8 5.500-8 5.500z")
         }
         else if (_loaded) { @Entry("projects", "Create a project", "M9 4v10M4 9h10") }
@@ -43,7 +46,7 @@
 
 @code {
     private const string Cookie = "af.project";
-    private static readonly string[] Sections = ["backlog", "repositories", "runs", "stages", "settings"];
+    private static readonly string[] Sections = ["backlog", "repositories", "pull-requests", "runs", "stages", "settings"];
     private IReadOnlyList<ProjectSummaryDto> _projects = [];
     private ProjectSummaryDto? _project;
     private string _section = string.Empty;

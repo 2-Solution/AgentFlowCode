@@ -8,7 +8,7 @@ using AgentFlowCode.Application.Execution;
 public sealed partial class PullRequests
 {
     /// <summary>Gitea and Forgejo; they differ only in how a pipeline is started.</summary>
-    private sealed class GiteaHost(HttpClient http, string server, string path, string token) : CodeHost(http, $"{server}/{path}.git", "oauth2", token)
+    private sealed partial class GiteaHost(HttpClient http, string server, string path, string token) : CodeHost(http, $"{server}/{path}.git", "oauth2", token)
     {
         private readonly string api = $"{server}/api/v1/repos/{string.Join('/', path.Split('/').Select(Uri.EscapeDataString))}";
 
@@ -132,7 +132,7 @@ public sealed partial class PullRequests
         }
     }
 
-    private sealed class BitbucketHost(HttpClient http, string path, string token) : CodeHost(http, $"https://bitbucket.org/{path}.git", "x-token-auth", token)
+    private sealed partial class BitbucketHost(HttpClient http, string path, string token) : CodeHost(http, $"https://bitbucket.org/{path}.git", "x-token-auth", token)
     {
         private readonly string api = $"https://api.bitbucket.org/2.0/repositories/{path}";
 
@@ -244,7 +244,7 @@ public sealed partial class PullRequests
     }
 
     /// <summary>Bitbucket on an own server.</summary>
-    private sealed class BitbucketServerHost : CodeHost
+    private sealed partial class BitbucketServerHost : CodeHost
     {
         private readonly string server;
         private readonly string repository;

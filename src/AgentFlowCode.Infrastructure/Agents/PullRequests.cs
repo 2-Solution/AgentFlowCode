@@ -23,7 +23,7 @@ public sealed class PullRequestOptions
 /// follows from the address of the repository, the token from its connection. The token goes to that host only,
 /// and never onto a command line.
 /// </summary>
-public sealed partial class PullRequests(IHttpClientFactory httpClients, IOptions<PullRequestOptions> options, IConnectionStore connections, IOptions<CodingAgentOptions>? agents = null) : IPullRequests, IPipelines, IGitRemotes
+public sealed partial class PullRequests(IHttpClientFactory httpClients, IOptions<PullRequestOptions> options, IConnectionStore connections, IOptions<CodingAgentOptions>? agents = null) : IPullRequests, IPipelines, IGitRemotes, IPullRequestList
 {
     public const string HttpClientName = "PullRequests";
 
@@ -206,7 +206,7 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
         return path.Contains('/') && !path.Split('/').Any(p => p is "" or "." or "..") ? (host, path) : null;
     }
 
-    private abstract class CodeHost(HttpClient http, string pushUrl, string? gitUser, string token)
+    private abstract partial class CodeHost(HttpClient http, string pushUrl, string? gitUser, string token)
     {
         public string PushUrl { get; } = pushUrl;
 
@@ -239,7 +239,11 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
             using var request = new HttpRequestMessage(method, url) { Content = content is null ? null : JsonContent.Create(content) };
             request.Headers.UserAgent.ParseAdd("AgentFlowCode");
             request.Headers.Accept.ParseAdd("application/json");
-            this.Authorize(request.Headers);
+            if (this.Token.Length > 0)
+            {
+                this.Authorize(request.Headers);
+            }
+
             using var response = await http.SendAsync(request, cancellationToken);
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
@@ -301,7 +305,7 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
         protected static string Text(JsonNode? node) => node?.ToString() ?? string.Empty;
     }
 
-    private sealed class GitHubHost(HttpClient http, string name, string path, string token)
+    private sealed partial class GitHubHost(HttpClient http, string name, string path, string token)
         : CodeHost(http, $"https://{name}/{path}.git", "x-access-token", token)
     {
         private readonly string api = (name.Equals("github.com", StringComparison.OrdinalIgnoreCase) ? "https://api.github.com" : $"https://{name}/api/v3") + $"/repos/{path}";
@@ -422,7 +426,7 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
         }
     }
 
-    private sealed class GitLabHost(HttpClient http, string address, string path, string token)
+    private sealed partial class GitLabHost(HttpClient http, string address, string path, string token)
         : CodeHost(http, $"{address}/{path}.git", "oauth2", token)
     {
         private readonly string api = $"{address}/api/v4/projects/{Uri.EscapeDataString(path)}";
@@ -503,7 +507,7 @@ public sealed partial class PullRequests(IHttpClientFactory httpClients, IOption
             };
     }
 
-    private sealed class AzureDevOpsHost : CodeHost
+    private sealed partial class AzureDevOpsHost : CodeHost
     {
         private const string Version = "api-version=7.1";
         private readonly string project;

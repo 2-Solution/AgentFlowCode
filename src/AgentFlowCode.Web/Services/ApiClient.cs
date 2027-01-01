@@ -372,6 +372,12 @@ public sealed class ApiClient
     /// "connected", "unreachable" (localGit directory missing) or
     /// "not_checked" (repository types without a connector yet).
     /// </summary>
+    public Task<BranchesResponse?> ListBranchesAsync(Guid projectId, Guid repositoryId, CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<BranchesResponse>($"api/projects/{projectId}/repositories/{repositoryId}/branches", cancellationToken);
+
+    public async Task<IReadOnlyList<RepositoryPullRequestsDto>> ListPullRequestsAsync(Guid projectId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<RepositoryPullRequestsDto>>($"api/projects/{projectId}/pull-requests", cancellationToken) ?? [];
+
     public async Task<ConnectionStateResponse?> GetRepositoryStateAsync(
         Guid projectId, Guid repositoryId, CancellationToken cancellationToken = default)
     {

@@ -74,6 +74,15 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ProjectRun>> ListProjectRunsAsync(Guid projectId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var runs = await db.WorkflowRuns.AsNoTracking()
+            .Join(db.Tasks.Where(t => t.ProjectId == projectId), r => r.TaskId, t => t.Id, (r, t) => new ProjectRun(r.Id, t.Id, t.Title, r.State, r.StartedAt))
+            .ToListAsync(cancellationToken);
+        return [.. runs.OrderByDescending(r => r.StartedAt)];
+    }
+
     public async Task<IReadOnlyDictionary<Guid, TaskProgress>> ListProgressAsync(CancellationToken cancellationToken = default)
     {
         // Without outputs and events: this is read again every few seconds.
