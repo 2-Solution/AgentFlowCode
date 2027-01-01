@@ -28,6 +28,8 @@ public sealed partial class RunningApp : IAsyncLifetime
 {
     public const string Admin = "ada";
     public const string Password = "a long first password";
+    /// <summary>The test model answers this by showing the resources.</summary>
+    public const string ShowWish = "Show me the resources";
     public const string ModelAnswer = "The reviewer reads the change and names its findings.";
 
     private readonly string directory = Directory.CreateTempSubdirectory("agentflow-e2e-").FullName;
@@ -266,10 +268,12 @@ public sealed partial class RunningApp : IAsyncLifetime
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         this.model = builder.Build();
         this.model.MapGet("/v1/models", () => Results.Json(new { data = new[] { new { id = "test" } } }));
-        this.model.MapPost("/v1/chat/completions", () => Results.Json(new
+        this.model.MapPost("/v1/chat/completions", (JsonElement request) => Results.Json(new
         {
             id = "1", @object = "chat.completion", created = 1, model = "test",
-            choices = new[] { new { index = 0, message = new { role = "assistant", content = ModelAnswer }, finish_reason = "stop" } },
+            choices = new object[] { request.GetProperty("messages").EnumerateArray().Last() is var last && last.GetProperty("role").GetString() == "user" && last.GetRawText().Contains(ShowWish)
+                ? new { index = 0, message = new { role = "assistant", content = (string?)null, tool_calls = new[] { new { id = "call1", type = "function", function = new { name = "show", arguments = """{"kind":"resources"}""" } } } }, finish_reason = "tool_calls" }
+                : new { index = 0, message = new { role = "assistant", content = ModelAnswer }, finish_reason = "stop" } },
             usage = new { prompt_tokens = 1, completion_tokens = 1, total_tokens = 2 },
         }));
         await this.model.StartAsync();

@@ -28,12 +28,12 @@ public sealed partial class ConversationService(
     private const int Shown = 100;
     private const int MostParts = 4;
 
-    private static readonly string[] Kinds = ["task", "project", "workflow", "ai", "resources"];
+    private static readonly string[] Kinds = ["task", "project", "backlog", "repositories", "runs", "stages", "workflow", "ai", "resources"];
 
     private static readonly JsonElement ShowSchema = AppTool.SchemaOf(
     [
-        new("kind", "string", "What to show. ai: which work runs on which agent or model. resources: hosts, inference servers, code hosts and stages.", OneOf: Kinds),
-        new("id", "id", "Id of the task, project or workflow; not for ai and resources.", true),
+        new("kind", "string", "What to show. ai: which work runs on which agent or model. resources: hosts, inference servers, code hosts and stages. backlog, repositories, runs and stages are those of one project.", OneOf: Kinds),
+        new("id", "id", "Id of the task, workflow or project; not for ai and resources.", true),
     ]);
 
     private static readonly JsonElement AskSchema = JsonDocument.Parse("""
@@ -241,7 +241,7 @@ public sealed partial class ConversationService(
         Who talks to you is most likely a software engineer. Answer in the language of the person, precisely, with the usual technical terms and at most four short sentences, unless they ask for more. Do not repeat what a shown part or a suggestion says already. Plain text only: no Markdown, no ids, no names of tools.
 
         - Look things up with your tools before you say anything about the app. Never guess what exists.
-        - Call show for the thing you talk about, so that the person sees it. Nothing appears without that call: never say that you show something before you have called it. When the person asks to see something, call show first, once per thing. At most {MostParts}, only what matters now.
+        - Call show for the thing you talk about, so that the person sees it. The first one also opens as a page beside the conversation, so begin with what matters most. Nothing appears without that call: never say that you show something before you have called it. When the person asks to see something, call show first, once per thing. At most {MostParts}, only what matters now.
         - Every tool that changes something only makes a suggestion; the person sees exactly what it would do and says yes or no. So make the suggestion instead of asking whether you should, and never say that it is done.
         - When you cannot go on without knowing something, call ask_person with everything you need at once, with choices where you can. Do not ask what you can look up or sensibly assume.
         - A wish for software: find the project, ask only what decides the result, then suggest start_work.
@@ -269,7 +269,7 @@ public sealed partial class ConversationService(
             var address = (kind, id) switch
             {
                 ("task", not null) => $"api/tasks/{id}",
-                ("project", not null) => $"api/projects/{id}",
+                ("project" or "backlog" or "repositories" or "runs" or "stages", not null) => $"api/projects/{id}",
                 ("workflow", not null) => $"api/workflows/{id}",
                 ("ai" or "resources", _) => string.Empty,
                 _ => null,

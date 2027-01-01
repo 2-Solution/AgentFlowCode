@@ -5,11 +5,18 @@
     const KEY = 'af.sidebar.collapsed';
     const root = document.documentElement;
     const TALK = 'af.talk.beside';
-    // talk: the talk stands beside the pages, as long as there is room for both.
+    // talk: the talk stands beside the page. Who goes straight to a page sees the page alone;
+    //       what is opened from the talk opens beside it (issue #68).
     // over: without that room it was asked for on this page and covers it.
     // wide: the menu was widened by hand although the talk needs the room.
-    let collapsed = false, open = false, talk = true, over = false, wide = false, follower = null, told = null, path = location.pathname;
-    try { collapsed = localStorage.getItem(KEY) === '1'; talk = localStorage.getItem(TALK) !== '0'; } catch { /* no storage: it starts expanded */ }
+    let collapsed = false, open = false, talk = false, over = false, wide = false, follower = null, told = null;
+    // path: the page that stands there; the address is ahead of it while the next one loads.
+    // straight: the way to the next page was the menu. brought: the talk chose the page, and nobody touched it since.
+    let path = location.pathname, straight = false, brought = false;
+    try {
+        collapsed = localStorage.getItem(KEY) === '1';
+        talk = sessionStorage.getItem(TALK) === '1' && performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    } catch { /* no storage: it starts expanded */ }
 
     const set = (element, name, value) => {
         if (element && element.getAttribute(name) !== value) {
@@ -17,8 +24,8 @@
         }
     };
     // The workflow designer has three columns and needs more room than the other pages.
-    const fits = () => innerWidth >= (/^\/workflows\/./.test(location.pathname) ? 1500 : 1180);
-    const shown = () => location.pathname !== '/' && (fits() ? talk : over);
+    const fits = (page = path) => innerWidth >= (/^\/workflows\/./.test(page) ? 1500 : 1180);
+    const shown = () => path !== '/' && (fits() ? talk : over);
     const narrow = () => collapsed || (shown() && innerWidth < 1800 && !wide);
     const apply = () => {
         const beside = shown() && fits();
@@ -36,23 +43,143 @@
 
     // The start page is the talk itself, so there the button only leads to it.
     const tell = () => {
-        if (follower && told !== shown()) {
+        if (follower && !leaving && told !== shown()) {
             told = shown();
             follower.invokeMethodAsync('Opened', told).catch(() => { });
         }
     };
     const setTalk = value => {
         if (fits()) {
-            talk = value;
-            try { localStorage.setItem(TALK, talk ? '1' : '0'); } catch { /* lasts for this page */ }
+            keep(value);
         } else {
             over = value;
         }
         apply();
     };
+    const keep = value => {
+        talk = value;
+        try { sessionStorage.setItem(TALK, talk ? '1' : '0'); } catch { /* lasts until the page is loaded again */ }
+    };
+
+    // Talk and page glide: each change is made at once, then both move from where they stood.
+    const MS = 420;
+    let leaving = null, running = [];
+    const part = name => document.querySelector(name);
+    const moved = x => ({ transform: `translateX(${x}px)` });
+    const glide = (element, from, to = { transform: 'none' }, stay = false) => {
+        if (!element) {
+            return Promise.resolve();
+        }
+        const way = element.animate([from, to], { duration: MS, easing: 'cubic-bezier(.22, .8, .24, 1)', fill: stay ? 'forwards' : 'none' });
+        running.push(way);
+        return way.finished.catch(() => { });
+    };
+    const rest = () => {
+        running.forEach(way => way.cancel());
+        running = [];
+        leaving?.();
+        leaving = null;
+        part('.af-shell')?.removeAttribute('data-moving');
+    };
+    // change: shows or hides the talk, or has put another page in its place already.
+    // arrives: null when the page stays, 'start' when it came from the start page, else 'page'.
+    const move = (change, arrives = null) => {
+        if (calm()) {
+            return change();
+        }
+        rest();
+        const dock = part('.af-dock'), page = part('.af-main');
+        const was = dock?.getBoundingClientRect(), left = page?.getBoundingClientRect().left;
+        const before = was?.width > 0;
+        leaving = before ? () => { } : null; // What is said stays in sight until the talk is gone.
+        change();
+        const now = dock?.getBoundingClientRect();
+        part('.af-shell')?.setAttribute('data-moving', '');
+        const all = [];
+        if (!before && now?.width > 0) {
+            // From the start page it comes from the middle, where the talk just was.
+            const from = arrives === 'start' ? (innerWidth + now.left) / 2 - now.width / 2 - now.left : -now.width;
+            all.push(glide(dock, arrives === 'start' ? moved(from) : { ...moved(from), opacity: .4 }));
+            leaving = null;
+            tell();
+        } else if (before && !now?.width) {
+            dock.style.cssText = `display:flex;position:fixed;top:0;bottom:0;left:${was.left}px;width:${was.width}px;z-index:1`;
+            leaving = () => dock.style.cssText = '';
+            all.push(glide(dock, { transform: 'none' }, moved(-was.width), true));
+        } else {
+            leaving = null;
+            tell();
+        }
+        if (arrives === 'start') {
+            all.push(glide(page, { ...moved(innerWidth - page.getBoundingClientRect().left), opacity: .5 }));
+        } else if (arrives && before === now?.width > 0) {
+            all.push(glide(page, { ...moved(24), opacity: 0 }));
+        } else if (Math.abs(left - page.getBoundingClientRect().left) > 1) {
+            all.push(glide(page, moved(left - page.getBoundingClientRect().left)));
+        }
+        const mine = running;
+        Promise.all(all).then(() => {
+            if (mine === running) {
+                rest();
+                tell();
+            }
+        });
+    };
+    // Called once the next page stands there.
+    const arrive = () => {
+        const from = path;
+        path = location.pathname;
+        rest();
+        if (path === '/') {
+            over = false;
+            apply();
+            if (!calm()) {
+                glide(part('.talk'), { opacity: 0 }, { opacity: 1 }).then(rest);
+            }
+        } else {
+            const alone = straight, here = path;
+            path = from; // What is measured first is how it stood.
+            move(() => {
+                path = here;
+                over = false;
+                if (alone || from === '/') {
+                    keep(!alone);
+                }
+                apply();
+            }, from === '/' ? 'start' : 'page');
+        }
+        straight = false;
+    };
+    // The page leaves to the right, and the talk goes to the middle, where the start page has it.
+    const close = async () => {
+        if (!calm()) {
+            rest();
+            const dock = part('.af-dock'), at = dock.getBoundingClientRect();
+            part('.af-shell')?.setAttribute('data-moving', '');
+            const mine = running;
+            await Promise.all([
+                glide(part('.af-main'), { transform: 'none' }, { ...moved(innerWidth - at.right), opacity: 0 }, true),
+                glide(dock, { transform: 'none' }, moved((innerWidth + at.left) / 2 - at.width / 2 - at.left), true),
+            ]);
+            if (mine !== running) {
+                return; // Something else was asked for meanwhile.
+            }
+        }
+        go('/');
+    };
+    const go = page => window.Blazor?.navigateTo ? window.Blazor.navigateTo(page) : location.assign(page);
     window.agentFlowTalk = {
         follow: dotnet => { follower = dotnet; told = null; tell(); },
         page: () => location.pathname,
+        // The talk shows a page that fits what was said: from the start page, or in place of one it brought before.
+        bring: page => {
+            const to = '/' + page.replace(/^\//, '');
+            if (to !== path && fits(to) && (path === '/' || (brought && shown()))) {
+                straight = false;
+                brought = true;
+                go(to);
+            }
+        },
         toEnd: end => end?.isConnected && follow(end.parentElement),
     };
     const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -105,7 +232,24 @@
         }
     });
 
+    addEventListener('popstate', () => straight = !talk);
+    for (const name of ['pointerdown', 'keydown']) {
+        document.addEventListener(name, event => {
+            if (event.target.closest?.('.af-main') && path !== '/') {
+                brought = false;
+            }
+        });
+    }
     document.addEventListener('click', event => {
+        const link = event.target.closest?.('a[href]');
+        if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            straight = !!link.closest('.af-sidebar, .af-mobilebar');
+            if (link.closest('.af-page-bar')) {
+                event.preventDefault();
+                close();
+                return;
+            }
+        }
         const action = event.target.closest?.('[data-nav]')?.dataset.nav;
         if (action === 'collapse') {
             wide = narrow();
@@ -119,10 +263,10 @@
             if (here) {
                 here.focus();
             } else {
-                setTalk(!shown());
+                move(() => setTalk(!shown()));
             }
         } else if (action === 'talk-close') {
-            setTalk(false);
+            move(() => setTalk(false));
             document.querySelector('.af-sidebar [data-nav=talk]')?.focus();
         } else if (action === 'close' || event.target.closest?.('.af-sidebar a')) {
             open = false;
@@ -146,7 +290,7 @@
             open = false;
             apply();
         } else if (event.key === 'Escape' && event.target.closest?.('.af-dock')) {
-            setTalk(false);
+            move(() => setTalk(false));
         } else if (event.key === 'Enter' && !event.isComposing && event.target.matches?.('textarea[data-send]')) {
             // Enter sends, Alt and Enter makes a new line; browsers do nothing for that by themselves.
             event.preventDefault();
@@ -167,10 +311,10 @@
         apply();
         window.Blazor?.addEventListener('enhancedload', () => {
             if (path !== location.pathname) {
-                path = location.pathname;
-                over = false;
+                arrive();
+            } else {
+                apply();
             }
-            apply();
         });
     });
     apply();

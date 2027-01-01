@@ -50,6 +50,7 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         await page.FillAsync("#proj-name", name);
         await page.ClickAsync(".side .btn-primary");
         await page.WaitForURLAsync("**/projects/*");
+        await Expect(page.Locator(".af-project summary")).ToContainTextAsync(name); // The address is there before the page.
 
         await page.ClickAsync(".af-nav a[title=Backlog]");
         await page.GetByRole(AriaRole.Button, new() { Name = "New item" }).ClickAsync();
