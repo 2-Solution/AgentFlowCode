@@ -18,6 +18,7 @@
         }
         @Entry("workflows", "Workflows", "M4.5 3a2 2 0 1 0 .01 0M4.5 11a2 2 0 1 0 .01 0M13.5 6.600a2.400 2.400 0 1 0 .01 0M6.300 6.100l5.200 2M6.300 11.900l5.200-2")
         @Entry("resources", "Resources", "M3 3h7.500v7H3zM4 13h5M6.500 10v3M12.500 6h4v8.500h-4z")
+        @Entry("stage-types", "Stage types", "M3 4h12M3 9h12M3 14h12M6 2.500v3M11 7.500v3M8 12.500v3")
         @Entry("ai", "AI", "M5.500 6h7a2 2 0 0 1 2 2v4.500a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 3v3M7 10v.5M11 10v.5M1.500 9.500v2M16.500 9.500v2")
         <p class="af-version af-nav-label">Version @AppVersion.Value</p>
     }
@@ -67,7 +68,7 @@
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Split('/');
         var id = path is ["projects", var p, ..] && Guid.TryParse(p, out var inPath) ? inPath : (Guid?)null;
         _section = path is ["projects", _, var section] && Sections.Contains(section) ? "/" + section : string.Empty;
-        _settings = path is ["workflows" or "resources" or "ai" or "agents" or "inference-systems", ..] or ["projects", _, "settings", ..];
+        _settings = path is ["workflows" or "resources" or "stage-types" or "ai" or "agents" or "inference-systems", ..] or ["projects", _, "settings", ..];
         Remember(id);
         try
         {

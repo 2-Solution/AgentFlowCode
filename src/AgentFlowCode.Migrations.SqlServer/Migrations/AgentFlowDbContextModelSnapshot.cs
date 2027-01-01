@@ -784,6 +784,9 @@ namespace AgentFlowCode.Migrations.SqlServer.Migrations
                         .HasColumnType("nvarchar(max)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<Guid?>("TypeId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("VersionAddress")
                         .HasColumnType("nvarchar(max)")
                         .UseCollation("Latin1_General_100_BIN2");
@@ -791,6 +794,8 @@ namespace AgentFlowCode.Migrations.SqlServer.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ConnectionId");
+
+                    b.HasIndex("TypeId");
 
                     b.HasIndex("ProjectId", "Name")
                         .IsUnique();
@@ -954,6 +959,32 @@ namespace AgentFlowCode.Migrations.SqlServer.Migrations
                     b.HasIndex("StageId");
 
                     b.ToTable("stage_records", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.StageType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsProduction")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("stage_types", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.Suggestion", b =>
@@ -1451,6 +1482,11 @@ namespace AgentFlowCode.Migrations.SqlServer.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("AgentFlowCode.Domain.StageType", null)
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.Responsibility", b =>

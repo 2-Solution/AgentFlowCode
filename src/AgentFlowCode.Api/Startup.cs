@@ -94,6 +94,7 @@ public sealed class Startup(IConfiguration configuration)
         // Stages (ADR 0043).
         services.Configure<StageOptions>(this.Configuration.GetSection(StageOptions.SectionName));
         services.AddSingleton<IStageStore, EfStageStore>();
+        services.AddSingleton<IStageTypeStore, EfStageTypeStore>();
         services.AddSingleton<IConnectionStore, EfConnectionStore>();
         services.AddSingleton<IResponsibilityStore, EfResponsibilityStore>();
         services.AddSingleton<Connections>();
