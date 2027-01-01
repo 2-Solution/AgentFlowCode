@@ -57,6 +57,12 @@ public sealed class HarnessOptions
 
     public string? Model { get; set; }
 
+    /// <summary>OpenCode only: own model server with the interface of OpenAI, such as LocalAI; Model is then its name there.</summary>
+    public string? BaseUrl { get; set; }
+
+    /// <summary>NAME of the variable with the key of that server.</summary>
+    public string? BaseUrlKeyVariable { get; set; }
+
     /// <summary>Further arguments, such as the provider of the model.</summary>
     public List<string> Arguments { get; set; } = [];
 

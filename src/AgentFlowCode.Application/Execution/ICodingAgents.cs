@@ -74,6 +74,10 @@ public static class CodingHarness
     public const string Claude = "claude";
     public const string Codex = "codex";
     public const string Copilot = "copilot";
+    public const string Gemini = "gemini";
+    public const string OpenCode = "opencode";
 
-    public static bool IsKnown(string harness) => harness.ToLowerInvariant() is Claude or Codex or Copilot;
+    public static IReadOnlyList<string> All { get; } = [Claude, Codex, Copilot, Gemini, OpenCode];
+
+    public static bool IsKnown(string harness) => All.Contains(harness.ToLowerInvariant());
 }

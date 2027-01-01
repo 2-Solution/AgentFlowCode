@@ -53,6 +53,7 @@ gets one; cross-reference them instead of repeating.
 | [0046](0046-backlog-workflows.md) | Workflows that work on a backlog (issue #40) |
 | [0047](0047-review-and-notify.md) | Waiting for a review by a person, and notifications (issue #39) |
 | [0048](0048-work-packages.md) | One implementer per work package, at the same time (issue #39) |
+| [0049](0049-gemini-and-opencode.md) | Gemini CLI and OpenCode as coding agents |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

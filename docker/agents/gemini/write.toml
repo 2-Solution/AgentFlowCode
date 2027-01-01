@@ -1,0 +1,5 @@
+# A step that may write.
+[[rule]]
+toolName = ["write_file", "replace"]
+decision = "allow"
+priority = 900

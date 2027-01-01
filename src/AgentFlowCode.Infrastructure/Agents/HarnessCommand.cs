@@ -10,6 +10,9 @@ using AgentFlowCode.Application.Execution;
 /// </summary>
 internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? StandardInput, Func<string, string> ReadAnswer)
 {
+    /// <summary>Settings the program takes from its environment; never a secret.</summary>
+    public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
+
     private const string ClaudeSandbox =
         """{"sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}""";
 
@@ -18,7 +21,8 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
     /// 0038): the sandbox of the program cannot start there.
     /// </param>
     /// <param name="extra">Arguments from the configuration.</param>
-    public static HarnessCommand For(CodingStep step, string? model, bool contained = false, IReadOnlyList<string>? extra = null) => step.Harness.ToLowerInvariant() switch
+    /// <param name="server">Own model server, for OpenCode only.</param>
+    public static HarnessCommand For(CodingStep step, string? model, bool contained = false, IReadOnlyList<string>? extra = null, OwnServer? server = null) => step.Harness.ToLowerInvariant() switch
     {
         CodingHarness.Claude => new(
             [
@@ -47,6 +51,8 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
             ],
             null,
             output => output.Trim()),
+        CodingHarness.Gemini => GeminiCommand.For(step, Model("--model", model), extra),
+        CodingHarness.OpenCode => OpenCodeCommand.For(step, model, extra, server),
         _ => throw new InvalidOperationException($"Unknown coding agent '{step.Harness}'."),
     };
 

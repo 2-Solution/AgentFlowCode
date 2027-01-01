@@ -14,6 +14,8 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0
 ARG CLAUDE_VERSION=2.1.358
 ARG CODEX_VERSION=0.180.0
 ARG COPILOT_VERSION=1.0.129
+ARG GEMINI_VERSION=0.74.1
+ARG OPENCODE_VERSION=1.19.6
 ARG PLAYWRIGHT_VERSION=1.57.0
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
@@ -24,6 +26,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && rm -rf /var/lib/apt/lists/* \
     && npm install -g --no-fund --no-audit \
         @anthropic-ai/claude-code@${CLAUDE_VERSION} @openai/codex@${CODEX_VERSION} @github/copilot@${COPILOT_VERSION} \
+        @google/gemini-cli@${GEMINI_VERSION} opencode-ai@${OPENCODE_VERSION} \
     && git config --system --add safe.directory '*'
 
 # A browser for end-to-end tests (ADR 0044). A project with another version of
@@ -39,13 +42,15 @@ RUN groupadd -g 1700 worktrees \
     && chown 1654:1700 /work/trees && chmod 2775 /work/trees \
     && chown 1654:1654 /work/repos \
     && chown 0:1654 /work/socket && chmod 2750 /work/socket \
-    && i=1701; for name in claude codex copilot checks; do \
+    && i=1701; for name in claude codex copilot checks gemini opencode; do \
         useradd -u $i -g 1700 -M -d /homes/$name -s /bin/sh agent-$name \
         && mkdir /homes/$name && chown $i:1700 /homes/$name && chmod 700 /homes/$name; i=$((i+1)); done
 
 COPY --from=build /app/publish /app
-COPY docker/agents/agent-login /usr/local/bin/agent-login
-RUN chmod 755 /usr/local/bin/agent-login
+COPY docker/agents/agent-login docker/agents/agent-homes /usr/local/bin/
+# Gemini CLI takes locked settings only from a directory of root (ADR 0049).
+COPY docker/agents/gemini/ /usr/local/share/agentflowcode/gemini/
+RUN chmod 755 /usr/local/bin/agent-login /usr/local/bin/agent-homes && chmod -R u=rwX,go=rX /usr/local/share/agentflowcode
 WORKDIR /app
 ENV CodingAgents__Enabled=true \
     CodingAgents__UseBubblewrap=false \
@@ -69,6 +74,13 @@ ENV CodingAgents__Enabled=true \
     CodingAgents__Harnesses__copilot__UserId=1703 \
     CodingAgents__Harnesses__copilot__PassEnvironment__0=COPILOT_GITHUB_TOKEN \
     CodingAgents__Harnesses__copilot__KeyVariables__0=COPILOT_GITHUB_TOKEN \
+    CodingAgents__Harnesses__gemini__Command=/usr/local/bin/gemini \
+    CodingAgents__Harnesses__gemini__UserId=1705 \
+    CodingAgents__Harnesses__gemini__PassEnvironment__0=GEMINI_API_KEY \
+    CodingAgents__Harnesses__gemini__KeyVariables__0=GEMINI_API_KEY \
+    CodingAgents__Harnesses__opencode__Command=/usr/local/bin/opencode \
+    CodingAgents__Harnesses__opencode__UserId=1706 \
+    CodingAgents__Harnesses__opencode__BaseUrlKeyVariable=LOCALAI_API_KEY \
     DOTNET_EnableDiagnostics=0 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DISABLE_AUTOUPDATER=1
 # Root only to change into the users above; compose takes every other right away.
-ENTRYPOINT ["/bin/sh", "-c", "umask 002 && exec dotnet /app/AgentFlowCode.AgentHost.dll"]
+ENTRYPOINT ["/bin/sh", "-c", "agent-homes; umask 002 && exec dotnet /app/AgentFlowCode.AgentHost.dll"]

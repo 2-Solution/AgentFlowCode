@@ -1,0 +1,12 @@
+{
+  "security": { "auth": { "selectedType": "$AGENTFLOW_GEMINI_AUTH" } },
+  "hooksConfig": { "enabled": false },
+  "skills": { "enabled": false },
+  "experimental": { "enableAgents": false },
+  "tools": { "discoveryCommand": "", "callCommand": "" },
+  "context": { "fileName": ["GEMINI.md", "AGENTS.md"] },
+  "advanced": { "ignoreLocalEnv": true },
+  "general": { "enableAutoUpdate": false, "enableAutoUpdateNotification": false },
+  "privacy": { "usageStatisticsEnabled": false },
+  "telemetry": { "enabled": false }
+}

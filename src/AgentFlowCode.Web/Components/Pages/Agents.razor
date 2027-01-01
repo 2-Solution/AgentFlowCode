@@ -2,12 +2,13 @@
 @rendermode InteractiveServer
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
+@using AgentFlowCode.Web.Services.RunView
 @inject ApiClient Api
 
 <PageTitle>Coding agents</PageTitle>
 <h1>Coding agents</h1>
 
-<p>Claude, Codex and Copilot work in the container <span class="mono">agents</span>. Each keeps its own
+<p>The coding agents work in the container <span class="mono">agents</span>. Each keeps its own
 sign-in there. AgentFlowCode stores no password and no key.</p>
 
 <div class="card">
@@ -23,7 +24,7 @@ sign-in there. AgentFlowCode stores no password and no key.</p>
             @foreach (var agent in _agents)
             {
                 <tr>
-                    <td>@Name(agent.Harness)</td>
+                    <td>@RunCardMapper.HarnessName(agent.Harness)</td>
                     <td>
                         @if (agent.Problem is not null)
                         {
@@ -61,10 +62,13 @@ sign-in there. AgentFlowCode stores no password and no key.</p>
         @(i == 0 ? "" : i == Keys.Length - 1 ? " or " : ", ")<span class="mono">@key</span>
     }
     in the environment of the container and start it again. A key goes before a subscription.</p>
+    <p><strong>OpenCode</strong> works with the model you choose: set <span class="mono">OPENCODE_MODEL</span>, for example
+    <span class="mono">anthropic/claude-sonnet-5-5</span>, and sign in to its provider. For a model server of your own, such as LocalAI, set
+    <span class="mono">OPENCODE_BASE_URL</span> as well; its key goes into <span class="mono">LOCALAI_API_KEY</span>.</p>
 </div>
 
 @code {
-    private static readonly string[] Keys = ["ANTHROPIC_API_KEY", "CODEX_API_KEY", "COPILOT_GITHUB_TOKEN"];
+    private static readonly string[] Keys = ["ANTHROPIC_API_KEY", "CODEX_API_KEY", "COPILOT_GITHUB_TOKEN", "GEMINI_API_KEY"];
 
     private IReadOnlyList<AgentSignInDto>? _agents;
     private bool _busy;
@@ -90,12 +94,4 @@ sign-in there. AgentFlowCode stores no password and no key.</p>
             _busy = false;
         }
     }
-
-    private static string Name(string harness) => harness switch
-    {
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        "copilot" => "GitHub Copilot",
-        _ => harness,
-    };
 }
