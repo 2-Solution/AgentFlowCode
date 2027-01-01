@@ -2,13 +2,15 @@ kind: Workflow
 id: agentflow-default
 title: AgentFlow default workflow
 description: >
-  Architect plans, the user approves the requirements, the
-  Orchestrator splits the work, the Implementer builds, Code Review
-  and Security Review inspect the checkpoint (findings loop back to
-  the Implementer), the Architect verifies the result. Ported from
-  AgentFlow's default_workflow.py; the parallel review fan-out is
-  flattened to sequential reviews because the grammar is sequential
-  (ADR 0002).
+  Architect plans, the Requirements Gate asks the user to approve
+  requirements, assumptions and the plan ("revise" loops back to the
+  Architect), the Orchestrator splits the work, the Implementer
+  builds, Code Review and Security Review inspect the checkpoint in
+  parallel, the Consolidate step merges their findings ("fix" loops
+  back to the Implementer, at most three times), the Architect
+  verifies the result and the run ends Ready for PR. Faithful port
+  of AgentFlow's default_workflow.py with a parallel review fork
+  (ADR 0002, ADR 0017).
 trigger:
   kind: OnTaskCreated
 actions:
@@ -42,31 +44,33 @@ actions:
       name: implementer
       role: implementer
       harness: stub
+  - kind: Parallel
+    id: review-fork
+    title: Review Fork
+    branches:
+      - - kind: InvokeAgent
+          id: code-review
+          title: Code Review
+          agent:
+            name: code-reviewer
+            role: code-reviewer
+            harness: stub
+      - - kind: InvokeAgent
+          id: security-review
+          title: Security Review
+          agent:
+            name: security-reviewer
+            role: security-reviewer
+            harness: stub
   - kind: InvokeAgent
-    id: code-review
-    title: Code Review
+    id: consolidate
+    title: Consolidate Findings
     agent:
-      name: code-reviewer
-      role: code-reviewer
+      name: consolidate
+      role: consolidate
       harness: stub
     question:
-      prompt: Code findings found — send back to the Implementer?
-      choices: [no-findings, fix]
-      default: no-findings
-      mode: ask
-      loop:
-        choice: fix
-        target: implementer
-        maxLoops: 3
-  - kind: InvokeAgent
-    id: security-review
-    title: Security Review
-    agent:
-      name: security-reviewer
-      role: security-reviewer
-      harness: stub
-    question:
-      prompt: Security findings found — send back to the Implementer?
+      prompt: Changes needed?
       choices: [no-findings, fix]
       default: no-findings
       mode: ask

@@ -96,6 +96,40 @@ public sealed class RunGraphComponentTests
         cut.FindAll("svg .graph-edge-loop").Count.ShouldBe(1);
     }
 
+    [Fact]
+    public void Render_ForkNode_MarksItAsParallelAndDrawsSplitAndRejoinEdges()
+    {
+        // ADR 0018: the run graph shows the parallel fork as its own node —
+        // one edge into each branch head (split) and one edge from each
+        // branch tail to the join successor (rejoin).
+        var graph = CreateGraph() with
+        {
+            Nodes =
+            [
+                new GraphNodeDto("review-fork", "Review fork", "parallel", "-", "stub", false, "Completed", IsParallel: true),
+                new GraphNodeDto("code-review", "Code review", "reviewer", "code-review", "stub", false, "Completed"),
+                new GraphNodeDto("security-review", "Security review", "reviewer", "security-review", "stub", false, "Completed"),
+                new GraphNodeDto("consolidate", "Consolidate", "consolidator", "consolidate", "stub", false, "Pending"),
+            ],
+            Edges =
+            [
+                new GraphEdgeDto("review-fork", "code-review", null, false),
+                new GraphEdgeDto("review-fork", "security-review", null, false),
+                new GraphEdgeDto("code-review", "consolidate", null, false),
+                new GraphEdgeDto("security-review", "consolidate", null, false),
+            ],
+        };
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
+
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph));
+
+        cut.FindAll("svg .graph-node-fork").Count.ShouldBe(1);
+        cut.Markup.ShouldContain("parallel fork");
+        cut.FindAll("svg .graph-edge").Count.ShouldBe(4);
+    }
+
     private static GraphDto CreateGraph() => new(
         WorkflowId: "sample-1",
         Title: "Architect -> Implementer",

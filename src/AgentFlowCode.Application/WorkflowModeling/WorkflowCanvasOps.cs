@@ -14,26 +14,73 @@ public static class WorkflowCanvasOps
     /// <summary>Adds a node at the end of the sequence and returns it.</summary>
     public static WorkflowNodeSpec AddNode(WorkflowSpec spec)
     {
-        var baseId = $"node-{spec.Nodes.Count + 1}";
+        var baseId = $"node-{CountNodes(spec) + 1}";
         var id = UniqueId(spec, baseId);
         var node = new WorkflowNodeSpec(id, id, id, "implementer", "stub", null, null);
         spec.Nodes = [.. spec.Nodes, node];
         return node;
     }
 
-    /// <summary>Removes a node from the sequence (question loop sources vanish with it).</summary>
+    /// <summary>
+    /// Removes a node from the sequence (question loop sources vanish with
+    /// it). A branch member is removed from its branch; when a branch runs
+    /// empty it is dropped and a fork left with fewer than two branches is
+    /// unwrapped (the remaining branch nodes take the fork's place).
+    /// </summary>
     public static bool RemoveNode(WorkflowSpec spec, string nodeId)
     {
         var index = IndexOf(spec, nodeId);
-        if (index < 0)
+        if (index >= 0)
         {
-            return false;
+            var nodes = new List<WorkflowNodeSpec>(spec.Nodes);
+            nodes.RemoveAt(index);
+            spec.Nodes = nodes;
+            return true;
         }
 
-        var nodes = new List<WorkflowNodeSpec>(spec.Nodes);
-        nodes.RemoveAt(index);
-        spec.Nodes = nodes;
-        return true;
+        var branchesChanged = false;
+        for (var forkIndex = 0; forkIndex < spec.Nodes.Count; forkIndex++)
+        {
+            var fork = spec.Nodes[forkIndex];
+            if (fork.Branches is null)
+            {
+                continue;
+            }
+
+            var branches = fork.Branches
+                .Select(branch => (IReadOnlyList<WorkflowNodeSpec>)[.. branch.Where(n => !IdEquals(n.Id, nodeId))])
+                .ToList();
+
+            if (branches.Select(b => b.Count).SequenceEqual(fork.Branches.Select(b => b.Count)))
+            {
+                continue; // nothing removed from this fork
+            }
+
+            var kept = branches.Where(branch => branch.Count > 0).ToList();
+            if (kept.Count >= 2)
+            {
+                ReplaceNode(spec, forkIndex, fork with { Branches = kept });
+                branchesChanged = true;
+            }
+            else if (kept.Count == 1)
+            {
+                // Unwrap: the fork is no longer parallel; the remaining
+                // branch nodes continue at its place in the sequence.
+                spec.Nodes = [
+                    .. spec.Nodes.Take(forkIndex),
+                    .. kept[0],
+                    .. spec.Nodes.Skip(forkIndex + 1),
+                ];
+                branchesChanged = true;
+            }
+            else
+            {
+                spec.Nodes = [.. spec.Nodes.Take(forkIndex), .. spec.Nodes.Skip(forkIndex + 1)];
+                branchesChanged = true;
+            }
+        }
+
+        return branchesChanged;
     }
 
     /// <summary>
@@ -42,6 +89,8 @@ public static class WorkflowCanvasOps
     /// connection moves the target to directly follow the source; a connection
     /// back to an earlier node becomes a question loop on the source; a
     /// self-loop is rejected; an existing direct succession is a no-op.
+    /// Connections touching a parallel branch member are rejected — branches
+    /// are edited in the YAML, not by cross-branch gestures (ADR 0017).
     /// </summary>
     public static CanvasConnectResult Connect(WorkflowSpec spec, string fromId, string toId)
     {
@@ -54,6 +103,13 @@ public static class WorkflowCanvasOps
         var toIndex = IndexOf(spec, toId);
         if (fromIndex < 0 || toIndex < 0)
         {
+            if (BelongsToBranch(spec, fromId) || BelongsToBranch(spec, toId))
+            {
+                return new CanvasConnectResult(
+                    false,
+                    "Connections inside a parallel branch are not supported on the canvas; edit the branch in the YAML.");
+            }
+
             return new CanvasConnectResult(false, "Unknown node on the canvas.");
         }
 
@@ -100,8 +156,11 @@ public static class WorkflowCanvasOps
             }
 
             var targetIndex = IndexOf(spec, question.LoopTarget);
-            if (targetIndex < 0 || targetIndex >= i)
+            if (targetIndex < 0 || targetIndex > i)
             {
+                // A self-loop (target == source, ADR 0002 amendment) survives
+                // every reorder; only loops pointing forward past their source
+                // are dropped.
                 droppedLoops.Add($"{node.Id}→{question.LoopTarget}");
                 nodes[i] = node with
                 {
@@ -121,12 +180,50 @@ public static class WorkflowCanvasOps
         return new CanvasConnectResult(true, $"{toId} now follows {fromId}.");
     }
 
-    /// <summary>Removes the loop edge that starts at <paramref name="fromId"/> (sequential edges are the node order and cannot be deleted).</summary>
+    /// <summary>
+    /// Removes the loop edge that starts at <paramref name="fromId"/>
+    /// (sequential edges are the node order and cannot be deleted). Also
+    /// clears loop edges that start inside a parallel branch.
+    /// </summary>
     public static bool ClearLoop(WorkflowSpec spec, string fromId)
     {
         var index = IndexOf(spec, fromId);
         if (index < 0)
         {
+            for (var forkIndex = 0; forkIndex < spec.Nodes.Count; forkIndex++)
+            {
+                var fork = spec.Nodes[forkIndex];
+                if (fork.Branches is null)
+                {
+                    continue;
+                }
+
+                var updatedBranches = new List<IReadOnlyList<WorkflowNodeSpec>>();
+                var changed = false;
+                foreach (var branch in fork.Branches)
+                {
+                    var members = branch.ToList();
+                    var memberIndex = members.FindIndex(n => IdEquals(n.Id, fromId));
+                    if (memberIndex >= 0 && members[memberIndex].Question?.LoopTarget is not null)
+                    {
+                        var member = members[memberIndex];
+                        members[memberIndex] = member with
+                        {
+                            Question = member.Question! with { LoopChoice = null, LoopTarget = null },
+                        };
+                        changed = true;
+                    }
+
+                    updatedBranches.Add(members);
+                }
+
+                if (changed)
+                {
+                    ReplaceNode(spec, forkIndex, fork with { Branches = updatedBranches });
+                    return true;
+                }
+            }
+
             return false;
         }
 
@@ -159,19 +256,48 @@ public static class WorkflowCanvasOps
         return -1;
     }
 
+    /// <summary>Total node count including parallel branch members (used for unique ids).</summary>
+    private static int CountNodes(WorkflowSpec spec) =>
+        spec.Nodes.Count + spec.Nodes.Sum(n => n.Branches?.Sum(b => b.Count) ?? 0);
+
+    /// <summary>True when the node sits inside a parallel branch instead of the top-level sequence.</summary>
+    private static bool BelongsToBranch(WorkflowSpec spec, string nodeId) =>
+        spec.Nodes.Any(n => n.Branches?.Any(b => b.Any(m => IdEquals(m.Id, nodeId))) is true);
+
+    private static bool IdEquals(string a, string b) =>
+        string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
     private static string UniqueId(WorkflowSpec spec, string baseId)
     {
-        if (spec.Nodes.All(n => !string.Equals(n.Id, baseId, StringComparison.OrdinalIgnoreCase)))
+        if (AllNodes(spec).All(n => !string.Equals(n.Id, baseId, StringComparison.OrdinalIgnoreCase)))
         {
             return baseId;
         }
 
         var suffix = 2;
-        while (spec.Nodes.Any(n => string.Equals(n.Id, $"{baseId}-{suffix}", StringComparison.OrdinalIgnoreCase)))
+        while (AllNodes(spec).Any(n => string.Equals(n.Id, $"{baseId}-{suffix}", StringComparison.OrdinalIgnoreCase)))
         {
             suffix++;
         }
 
         return $"{baseId}-{suffix}";
+    }
+
+    /// <summary>Every node of the spec: the top-level ones plus all parallel branch members.</summary>
+    private static IEnumerable<WorkflowNodeSpec> AllNodes(WorkflowSpec spec)
+    {
+        foreach (var node in spec.Nodes)
+        {
+            yield return node;
+            if (node.Branches is null)
+            {
+                continue;
+            }
+
+            foreach (var member in node.Branches.SelectMany(branch => branch))
+            {
+                yield return member;
+            }
+        }
     }
 }

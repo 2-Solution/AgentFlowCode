@@ -28,8 +28,8 @@ public sealed class InferenceBindingTests
             inferenceDefault: "local-aipc",
             architectInference: "fast-inference"));
 
-        model.FindAction("architect")!.Agent.InferenceSystem.ShouldBe("fast-inference");
-        model.FindAction("implementer")!.Agent.InferenceSystem.ShouldBeNull();
+        model.FindAction("architect")!.Agent!.InferenceSystem.ShouldBe("fast-inference");
+        model.FindAction("implementer")!.Agent!.InferenceSystem.ShouldBeNull();
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public sealed class InferenceBindingTests
         var model = this.parser.Parse(AgentFlowCode.Application.SampleWorkflows.ArchitectImplementerReviewer);
 
         model.InferenceDefault.ShouldBeNull();
-        model.Actions.ShouldAllBe(a => a.Agent.InferenceSystem == null);
+        model.Actions.ShouldAllBe(a => a.Agent!.InferenceSystem == null);
     }
 
     [Theory]
@@ -74,10 +74,10 @@ public sealed class InferenceBindingTests
             var actual = reparsed.Actions[i];
             actual.Id.ShouldBe(expected.Id);
             actual.Title.ShouldBe(expected.Title);
-            actual.Agent.Name.ShouldBe(expected.Agent.Name);
-            actual.Agent.Role.ShouldBe(expected.Agent.Role);
-            actual.Agent.Harness.ShouldBe(expected.Agent.Harness);
-            actual.Agent.InferenceSystem.ShouldBe(expected.Agent.InferenceSystem);
+            actual.Agent!.Name.ShouldBe(expected.Agent!.Name);
+            actual.Agent!.Role.ShouldBe(expected.Agent!.Role);
+            actual.Agent!.Harness.ShouldBe(expected.Agent!.Harness);
+            actual.Agent!.InferenceSystem.ShouldBe(expected.Agent!.InferenceSystem);
             actual.Question?.Prompt.ShouldBe(expected.Question?.Prompt);
             actual.Question?.Choices.ShouldBe(expected.Question?.Choices ?? []);
             actual.Question?.Mode.ShouldBe(expected.Question?.Mode);

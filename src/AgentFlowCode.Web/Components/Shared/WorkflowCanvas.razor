@@ -49,12 +49,19 @@
     {
         var nodeId = node.Id;
         var (left, top) = Position(nodeId);
-        <div class="canvas-node @(nodeId == (SelectedNodeId ?? _selectedNode) ? "is-selected" : "")"
+        <div class="canvas-node @(nodeId == (SelectedNodeId ?? _selectedNode) ? "is-selected" : "") @(node.Branches is not null ? "canvas-node-fork" : "")"
             style="@($"left:{left}px; top:{top}px;")"
             @onclick="() => OnNodeClick(nodeId)"
             @onclick:stopPropagation="true">
             <div class="canvas-node-title">@node.Title</div>
-            <div class="canvas-node-meta"><span class="mono">@node.AgentName</span> / @node.Role</div>
+            @if (node.Branches is { } branches)
+            {
+                <div class="canvas-node-meta">parallel fork - @branches.Count branches</div>
+            }
+            else
+            {
+                <div class="canvas-node-meta"><span class="mono">@node.AgentName</span> / @node.Role</div>
+            }
             @if (node.Question?.LoopTarget is not null)
             {
                 <div class="canvas-node-meta">loop &rarr; @node.Question.LoopTarget</div>
@@ -90,14 +97,7 @@
     private string? _message;
     private string? _selectedNode;
 
-    private IReadOnlyList<WorkflowEdgeSpec> Edges =>
-        Spec.Nodes
-            .Zip(Spec.Nodes.Skip(1))
-            .Select(pair => new WorkflowEdgeSpec(pair.First.Id, pair.Second.Id, null, false))
-            .Concat(Spec.Nodes
-                .Where(n => n.Question?.LoopChoice is not null && n.Question.LoopTarget is not null)
-                .Select(n => new WorkflowEdgeSpec(n.Id, n.Question!.LoopTarget!, n.Question.LoopChoice, true)))
-            .ToList();
+    private IReadOnlyList<WorkflowEdgeSpec> Edges => Spec.Edges;
 
     private (int Left, int Top) Position(string nodeId)
     {

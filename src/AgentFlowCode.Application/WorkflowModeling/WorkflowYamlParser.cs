@@ -38,6 +38,9 @@ public static class WorkflowYaml
         [YamlMember(Alias = "title")] public string? Title { get; set; }
         [YamlMember(Alias = "agent")] public AgentDto? Agent { get; set; }
         [YamlMember(Alias = "question")] public QuestionDto? Question { get; set; }
+
+        /// <summary>Branches of a Parallel action; each branch is a list of InvokeAgent actions.</summary>
+        [YamlMember(Alias = "branches")] public List<List<ActionDto>>? Branches { get; set; }
     }
 
     public sealed class AgentDto
@@ -129,38 +132,10 @@ public sealed class WorkflowYamlParser
         {
             foreach (var action in actions)
             {
-                var actionId = RequireText(action.Id, "action.id", errors);
-
-                if (actionId is not null && !ids.Add(actionId))
+                var parsed = this.ParseAction(action, ids, [.. modelActions.Select(a => a.Id)], errors);
+                if (parsed is not null)
                 {
-                    errors.Add($"action id '{actionId}' is duplicated; action ids must be unique.");
-                }
-
-                if (!string.Equals(action.Kind, "InvokeAgent", StringComparison.OrdinalIgnoreCase))
-                {
-                    errors.Add($"action '{actionId}' has unsupported kind '{action.Kind}'; only 'InvokeAgent' is supported in this slice.");
-                    continue;
-                }
-
-                var agentName = RequireText(action.Agent?.Name, $"action '{actionId}'.agent.name", errors);
-                var role = RequireText(action.Agent?.Role, $"action '{actionId}'.agent.role", errors);
-                var harness = RequireText(action.Agent?.Harness, $"action '{actionId}'.agent.harness", errors);
-                var inference = OptionalText(action.Agent?.Inference, $"action '{actionId}'.agent.inference", errors);
-
-                QuestionSpec? question = null;
-                if (action.Question is not null)
-                {
-                    question = this.ParseQuestion(actionId ?? "?", action.Question, modelActions.Select(a => a.Id), errors);
-                }
-
-                if (actionId is not null)
-                {
-                    modelActions.Add(new WorkflowAction(
-                        "InvokeAgent",
-                        actionId,
-                        action.Title ?? actionId,
-                        new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference),
-                        question));
+                    modelActions.Add(parsed);
                 }
             }
         }
@@ -178,6 +153,142 @@ public sealed class WorkflowYamlParser
             new WorkflowTrigger(triggerKind!),
             inferenceDefault,
             modelActions);
+    }
+
+    /// <summary>
+    /// Parses one top-level action: an <c>InvokeAgent</c> node or a
+    /// <c>Parallel</c> fork block. Registers the action id (and, for a
+    /// parallel block, every branch member id) in <paramref name="ids"/> so
+    /// ids stay unique across the whole workflow.
+    /// </summary>
+    private WorkflowAction? ParseAction(
+        WorkflowYaml.ActionDto action, ISet<string> ids, List<string> priorTopLevelIds, List<string> errors)
+    {
+        var actionId = RequireText(action.Id, "action.id", errors);
+
+        if (actionId is not null && !ids.Add(actionId))
+        {
+            errors.Add($"action id '{actionId}' is duplicated; action ids must be unique.");
+        }
+
+        if (string.Equals(action.Kind, "Parallel", StringComparison.OrdinalIgnoreCase))
+        {
+            return this.ParseParallel(action, actionId, ids, errors);
+        }
+
+        if (!string.Equals(action.Kind, "InvokeAgent", StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add($"action '{actionId}' has unsupported kind '{action.Kind}'; only 'InvokeAgent' and 'Parallel' are supported.");
+            return null;
+        }
+
+        // Loop targets of a top-level action may reference any earlier
+        // top-level action or the action itself (branch members are not
+        // addressable from outside their branch, ADR 0017).
+        return this.ParseInvokeAgent(action, actionId, branchPriorIds: null, priorTopLevelIds, errors);
+    }
+
+    /// <summary>
+    /// Parses a <c>Parallel</c> fork block: at least two branches, each a
+    /// non-empty list of <c>InvokeAgent</c> actions. Branch-internal question
+    /// loops may only target earlier actions of the same branch or the action
+    /// itself; they must not cross branch boundaries (ADR 0017).
+    /// </summary>
+    private WorkflowAction? ParseParallel(
+        WorkflowYaml.ActionDto action, string? actionId, ISet<string> ids, List<string> errors)
+    {
+        var label = actionId ?? "?";
+
+        if (action.Agent is not null || action.Question is not null)
+        {
+            errors.Add($"parallel block '{label}' must not define an agent or a question; it only forks branches.");
+        }
+
+        if (action.Branches is null || action.Branches.Count < 2)
+        {
+            errors.Add($"parallel block '{label}' must define at least 2 branches under 'branches'.");
+            return null;
+        }
+
+        var branches = new List<IReadOnlyList<WorkflowAction>>();
+        for (var b = 0; b < action.Branches.Count; b++)
+        {
+            var branchDto = action.Branches[b];
+            if (branchDto is null || branchDto.Count == 0)
+            {
+                errors.Add($"branch {b + 1} of parallel block '{label}' must define at least one action.");
+                branches.Add([]);
+                continue;
+            }
+
+            var branchPriorIds = new List<string>();
+            var members = new List<WorkflowAction>();
+            foreach (var memberDto in branchDto)
+            {
+                var memberId = RequireText(memberDto.Id, $"branch {b + 1} of parallel '{label}'.action.id", errors);
+
+                if (memberId is not null && !ids.Add(memberId))
+                {
+                    errors.Add($"action id '{memberId}' is duplicated; action ids must be unique.");
+                }
+
+                var member = this.ParseInvokeAgent(memberDto, memberId, branchPriorIds, [], errors);
+                if (member is not null)
+                {
+                    members.Add(member);
+                    branchPriorIds.Add(member.Id);
+                }
+            }
+
+            branches.Add(members);
+        }
+
+        if (actionId is null)
+        {
+            return null;
+        }
+
+        return new WorkflowAction("Parallel", actionId, action.Title ?? actionId, null, null, branches);
+    }
+
+    /// <summary>
+    /// Parses one <c>InvokeAgent</c> action. <paramref name="priorTopLevelIds"/>
+    /// carries the ids a question loop may reference: for a top-level action
+    /// these are the earlier top-level actions (plus the action itself,
+    /// handled in <see cref="ParseQuestion"/>); inside a parallel branch they
+    /// are the earlier actions of the same branch only.
+    /// </summary>
+    private WorkflowAction? ParseInvokeAgent(
+        WorkflowYaml.ActionDto action,
+        string? actionId,
+        List<string>? branchPriorIds,
+        List<string> priorTopLevelIds,
+        List<string> errors)
+    {
+        var label = actionId ?? "?";
+        var agentName = RequireText(action.Agent?.Name, $"action '{label}'.agent.name", errors);
+        var role = RequireText(action.Agent?.Role, $"action '{label}'.agent.role", errors);
+        var harness = RequireText(action.Agent?.Harness, $"action '{label}'.agent.harness", errors);
+        var inference = OptionalText(action.Agent?.Inference, $"action '{label}'.agent.inference", errors);
+
+        QuestionSpec? question = null;
+        if (action.Question is not null)
+        {
+            var priorIds = branchPriorIds ?? priorTopLevelIds;
+            question = this.ParseQuestion(label, action.Question, priorIds, errors);
+        }
+
+        if (actionId is null)
+        {
+            return null;
+        }
+
+        return new WorkflowAction(
+            "InvokeAgent",
+            actionId,
+            action.Title ?? actionId,
+            new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference),
+            question);
     }
 
     private QuestionSpec? ParseQuestion(

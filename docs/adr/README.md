@@ -22,6 +22,7 @@ gets one; cross-reference them instead of repeating.
 | [0015](0015-directory-picker-allowlist-root.md) | Directory picker: one read-only allow-listed root for LocalGit locations |
 | [0016](0016-github-backlog-source.md) | GitHub backlog source: read-only open issues, owner/repo project key |
 | [0017](0017-sidebar-navigation.md) | Left sidebar navigation: icons, collapsible rail, mobile drawer |
+| [0018](0018-parallel-grammar.md) | Parallel execution grammar: fork/join blocks mapped to MAF fan-out/fan-in |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

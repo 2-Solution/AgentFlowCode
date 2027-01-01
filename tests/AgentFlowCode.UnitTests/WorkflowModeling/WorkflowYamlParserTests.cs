@@ -22,8 +22,8 @@ public sealed class WorkflowYamlParserTests
         model.Title.ShouldBe("Architect -> Implementer -> Reviewer");
         model.Trigger.Kind.ShouldBe("OnTaskCreated");
         model.Actions.Count.ShouldBe(3);
-        model.Actions[0].Agent.Role.ShouldBe("architect");
-        model.Actions[0].Agent.Harness.ShouldBe("stub");
+        model.Actions[0].Agent!.Role.ShouldBe("architect");
+        model.Actions[0].Agent!.Harness.ShouldBe("stub");
     }
 
     [Fact]
@@ -91,9 +91,333 @@ public sealed class WorkflowYamlParserTests
         Should.Throw<WorkflowParseException>(() => this.parser.Parse(string.Empty));
     }
 
+    // ------------------------------------------------------------- parallel
+
+    [Fact]
+    public void Parse_ParallelBlock_MapsBranchesWithAgents()
+    {
+        var model = this.parser.Parse(ParallelSample);
+
+        model.Actions.Count.ShouldBe(3);
+        var fork = model.Actions.Single(a => a.Id == "review-fork");
+        fork.Kind.ShouldBe("Parallel");
+        fork.IsParallel.ShouldBeTrue();
+        fork.Agent.ShouldBeNull();
+        fork.Branches.ShouldNotBeNull().Count.ShouldBe(2);
+
+        var codeReview = fork.Branches![0].Single();
+        codeReview.Kind.ShouldBe("InvokeAgent");
+        codeReview.Agent!.Role.ShouldBe("code-reviewer");
+        var securityReview = fork.Branches![1].Single();
+        securityReview.Agent!.Role.ShouldBe("security-reviewer");
+    }
+
+    [Fact]
+    public void Parse_ParallelBranchWithSelfLoop_AcceptsBranchInternalLoop()
+    {
+        var yaml = """
+            kind: Workflow
+            id: branch-loop
+            title: Branch loop
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: implementer
+                title: Implementer
+                agent:
+                  name: implementer
+                  role: implementer
+                  harness: stub
+              - kind: Parallel
+                id: fork
+                branches:
+                  - - kind: InvokeAgent
+                      id: reviewer-a
+                      title: Reviewer A
+                      agent:
+                        name: a
+                        role: code-reviewer
+                        harness: stub
+                      question:
+                        prompt: Iterate?
+                        choices: [done, again]
+                        default: done
+                        mode: auto
+                        loop:
+                          choice: again
+                          target: reviewer-a
+                          maxLoops: 2
+                  - - kind: InvokeAgent
+                      id: reviewer-b
+                      title: Reviewer B
+                      agent:
+                        name: b
+                        role: security-reviewer
+                        harness: stub
+            """;
+
+        var model = this.parser.Parse(yaml);
+        var fork = model.Actions.Single(a => a.Id == "fork");
+        var loop = fork.Branches![0].Single().Question!.LoopTarget.ShouldNotBeNull();
+        loop.ShouldBe("reviewer-a");
+    }
+
+    [Theory]
+    [InlineData("at least 2 branches", "too-few-branches")]
+    [InlineData("must not define an agent or a question", "parallel-with-agent")]
+    [InlineData("duplicated", "duplicate-ids")]
+    [InlineData("references neither an earlier action nor the action itself", "cross-branch-loop")]
+    [InlineData("at least one action", "empty-branch")]
+    public void Parse_InvalidParallelBlock_CollectsErrors(string expectedFragment, string caseName)
+    {
+        var exception = Should.Throw<WorkflowParseException>(() => this.parser.Parse(InvalidParallelSamples[caseName]));
+        exception.Errors.ShouldContain(error => error.Contains(expectedFragment, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Parse_TopLevelLoopTargetingBranchMember_IsRejected()
+    {
+        var yaml = """
+            kind: Workflow
+            id: escape-loop
+            title: Escape loop
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: implementer
+                title: Implementer
+                agent:
+                  name: implementer
+                  role: implementer
+                  harness: stub
+              - kind: Parallel
+                id: fork
+                branches:
+                  - - kind: InvokeAgent
+                      id: reviewer-a
+                      title: Reviewer A
+                      agent:
+                        name: a
+                        role: code-reviewer
+                        harness: stub
+                  - - kind: InvokeAgent
+                      id: reviewer-b
+                      title: Reviewer B
+                      agent:
+                        name: b
+                        role: security-reviewer
+                        harness: stub
+              - kind: InvokeAgent
+                id: consolidate
+                title: Consolidate
+                agent:
+                  name: consolidate
+                  role: consolidate
+                  harness: stub
+                question:
+                  prompt: Fix?
+                  choices: [done, fix]
+                  default: done
+                  mode: ask
+                  loop:
+                    choice: fix
+                    target: reviewer-a
+                    maxLoops: 3
+            """;
+
+        var exception = Should.Throw<WorkflowParseException>(() => this.parser.Parse(yaml));
+        exception.Errors.ShouldContain(error => error.Contains("consolidate") && error.Contains("loop.target"));
+    }
+
+    [Fact]
+    public void Parse_AgentFlowDefaultSample_HasForkAndConsolidateLoop()
+    {
+        var model = this.parser.Parse(SampleWorkflows.AgentFlowDefault);
+
+        var fork = model.Actions.Single(a => a.Id == "review-fork");
+        fork.IsParallel.ShouldBeTrue();
+        fork.Branches!.Select(b => b.Single().Id).ShouldBe(["code-review", "security-review"]);
+
+        var consolidate = model.FindAction("consolidate").ShouldNotBeNull();
+        consolidate.Question!.LoopTarget.ShouldBe("implementer");
+        consolidate.Question.MaxLoops.ShouldBe(3);
+    }
+
     /// <summary>YAML snippets used by the parser tests.</summary>
     private static class SampleWorkflowsYaml
     {
         public const string Ask = AgentFlowCode.Application.SampleWorkflows.ArchitectImplementerReviewer;
     }
+
+    private const string ParallelSample = """
+        kind: Workflow
+        id: parallel-review
+        title: Parallel review
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: implementer
+            title: Implementer
+            agent:
+              name: implementer
+              role: implementer
+              harness: stub
+          - kind: Parallel
+            id: review-fork
+            title: Review Fork
+            branches:
+              - - kind: InvokeAgent
+                  id: code-review
+                  title: Code Review
+                  agent:
+                    name: code-reviewer
+                    role: code-reviewer
+                    harness: stub
+              - - kind: InvokeAgent
+                  id: security-review
+                  title: Security Review
+                  agent:
+                    name: security-reviewer
+                    role: security-reviewer
+                    harness: stub
+          - kind: InvokeAgent
+            id: consolidate
+            title: Consolidate
+            agent:
+              name: consolidate
+              role: consolidate
+              harness: stub
+        """;
+
+    private static readonly Dictionary<string, string> InvalidParallelSamples = new()
+    {
+        ["too-few-branches"] = """
+            kind: Workflow
+            id: too-few
+            title: Too few
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: Parallel
+                id: fork
+                branches:
+                  - - kind: InvokeAgent
+                      id: only-one
+                      title: Only one
+                      agent:
+                        name: a
+                        role: code-reviewer
+                        harness: stub
+            """,
+        ["parallel-with-agent"] = """
+            kind: Workflow
+            id: with-agent
+            title: With agent
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: Parallel
+                id: fork
+                agent:
+                  name: nope
+                  role: code-reviewer
+                  harness: stub
+                branches:
+                  - - kind: InvokeAgent
+                      id: a
+                      title: A
+                      agent:
+                        name: a
+                        role: code-reviewer
+                        harness: stub
+                  - - kind: InvokeAgent
+                      id: b
+                      title: B
+                      agent:
+                        name: b
+                        role: security-reviewer
+                        harness: stub
+            """,
+        ["duplicate-ids"] = """
+            kind: Workflow
+            id: dup
+            title: Dup
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: Parallel
+                id: fork
+                branches:
+                  - - kind: InvokeAgent
+                      id: same
+                      title: A
+                      agent:
+                        name: a
+                        role: code-reviewer
+                        harness: stub
+                  - - kind: InvokeAgent
+                      id: same
+                      title: B
+                      agent:
+                        name: b
+                        role: security-reviewer
+                        harness: stub
+            """,
+        ["cross-branch-loop"] = """
+            kind: Workflow
+            id: cross
+            title: Cross
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: Parallel
+                id: fork
+                branches:
+                  - - kind: InvokeAgent
+                      id: reviewer-a
+                      title: A
+                      agent:
+                        name: a
+                        role: code-reviewer
+                        harness: stub
+                      question:
+                        prompt: Loop?
+                        choices: [done, again]
+                        default: done
+                        mode: auto
+                        loop:
+                          choice: again
+                          target: reviewer-b
+                          maxLoops: 2
+                  - - kind: InvokeAgent
+                      id: reviewer-b
+                      title: B
+                      agent:
+                        name: b
+                        role: security-reviewer
+                        harness: stub
+            """,
+        ["empty-branch"] = """
+            kind: Workflow
+            id: empty
+            title: Empty
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: Parallel
+                id: fork
+                branches:
+                  - - kind: InvokeAgent
+                      id: reviewer-a
+                      title: A
+                      agent:
+                        name: a
+                        role: code-reviewer
+                        harness: stub
+                  - []
+            """,
+    };
 }
