@@ -7,26 +7,26 @@ using Shouldly;
 using Xunit;
 
 /// <summary>
-/// Tests for the run graph component: mermaid rendering call, node cards
-/// fallback and active-node highlighting.
+/// Tests for the run graph component (issue #2): the graph renders
+/// server-side as SVG — no JavaScript interop and no CDN dependency —
+/// with status classes and active-node highlighting.
 /// </summary>
 public sealed class RunGraphComponentTests
 {
     [Fact]
-    public void Render_CallsMermaidRenderWithGraphCode()
+    public void Render_RendersSvgWithoutJavaScriptInterop()
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        // Strict mode: any JS interop call would fail the test — the SVG
+        // graph must render entirely server-side.
+        context.JSInterop.Mode = JSRuntimeMode.Strict;
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
 
-        var invocation = context.JSInterop
-            .VerifyInvoke("agentFlow.renderGraph");
-        invocation.Arguments.Count.ShouldBe(2);
-        ((string)invocation.Arguments[0]).ShouldStartWith("graph-");
-        ((string)invocation.Arguments[1]).ShouldBe(graph.Mermaid);
+        cut.FindAll("svg .graph-node").Count.ShouldBe(2);
+        cut.FindAll("svg .graph-edge").Count.ShouldBe(1);
     }
 
     [Fact]
@@ -34,7 +34,6 @@ public sealed class RunGraphComponentTests
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Loose;
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph));
@@ -51,14 +50,50 @@ public sealed class RunGraphComponentTests
     {
         var graph = CreateGraph();
         using var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Loose;
 
         var cut = context.Render<RunGraph>(parameters => parameters
             .Add(p => p.Graph, graph)
             .Add(p => p.ActiveNodeId, "implementer"));
 
-        cut.Markup.ShouldContain("is-active");
+        cut.FindAll(".graph-node.is-active").Count.ShouldBe(1);
         cut.Find(".node-card.is-active").TextContent.ShouldContain("Implementer");
+    }
+
+    [Fact]
+    public void Render_RendersLoopEdgesDashedWithLabel()
+    {
+        var graph = CreateGraph() with
+        {
+            Edges =
+            [
+                new GraphEdgeDto("architect", "implementer", null, false),
+                new GraphEdgeDto("implementer", "architect", "revise", true),
+            ],
+        };
+        using var context = new BunitContext();
+
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph));
+
+        cut.FindAll("svg .graph-edge-loop").Count.ShouldBe(1);
+        cut.Markup.ShouldContain("revise");
+    }
+
+    [Fact]
+    public void Render_RendersSelfLoopArc()
+    {
+        // The AgentFlow default workflow loops the architect's revise choice
+        // back to the architect itself.
+        var graph = CreateGraph() with
+        {
+            Edges = [new GraphEdgeDto("architect", "architect", "revise", true)],
+        };
+        using var context = new BunitContext();
+
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph));
+
+        cut.FindAll("svg .graph-edge-loop").Count.ShouldBe(1);
     }
 
     private static GraphDto CreateGraph() => new(

@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Api;
 
+using AgentFlowCode.Api.Filesystem;
 using AgentFlowCode.Api.Hubs;
 using AgentFlowCode.Api.Services;
 using AgentFlowCode.Application;
@@ -52,6 +53,12 @@ public sealed class Startup(IConfiguration configuration)
 
         // Inference resolution and backlog sources (ADR 0011/0012).
         services.AddHttpClient();
+        services.AddHttpClient(GithubBacklogSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri(GithubBacklogSource.DefaultApiBase);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("AgentFlowCode");
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
         services.AddSingleton<IInferenceClientFactory, InferenceClientFactory>();
         services.AddSingleton<IInferenceSystemRegistry, InferenceSystemRegistry>();
         services.AddSingleton<IBacklogItemStore, EfBacklogItemStore>();
@@ -73,6 +80,9 @@ public sealed class Startup(IConfiguration configuration)
                 return new BadRequestObjectResult(new Contracts.ValidationProblemDto(errors));
             };
         });
+
+        // Read-only directory picker root (ADR 0015).
+        services.Configure<FilesystemOptions>(this.Configuration.GetSection(FilesystemOptions.SectionName));
     }
 
     public void Configure(IApplicationBuilder app, IWebHostEnvironment environment)

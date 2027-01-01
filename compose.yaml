@@ -28,6 +28,10 @@ services:
       Database__Provider: Postgres
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=agentflow;Username=agentflow;Password=CHANGE_ME"
       ASPNETCORE_ENVIRONMENT: Production
+    volumes:
+      # Host repositories, read-only: the directory picker (ADR 0015) lists
+      # LocalGit repository locations below this root.
+      - ${REPOS_ROOT:-/home/np/github}:/workspace/repos:ro
     ports:
       - "5100:8080"
     depends_on:

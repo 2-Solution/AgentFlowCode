@@ -46,6 +46,16 @@ response calls, not arbitrary executor graphs — and cannot express roles,
 review loops or question modes. Its dialect therefore remains the shape
 guide, and the own parser accepts exactly the subset of it defined here.
 
+### Amendment 2027-01-01: self-loops allowed
+
+A `question.loop.target` may also name **the action itself** (not only an
+earlier action): a review question on the planner ("plan ok?" — "revise")
+loops back to the same node, which the AgentFlow default workflow needs.
+The MAF engine executes the resulting short cycle correctly; the canvas
+still rejects a connect gesture from a node to itself because the gesture
+is redundant (the sequential edge already exists), but a declared
+self-loop parses, validates, renders and runs.
+
 ## Consequences
 
 - One format for authoring, validation, rendering and execution.

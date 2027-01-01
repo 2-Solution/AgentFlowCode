@@ -1,30 +1,32 @@
 @using AgentFlowCode.Api.Contracts
-@inject IJSRuntime JsRuntime
+@using AgentFlowCode.Web.Services
 
-<div class="mermaid-graph">
-    <div id="@_elementId" class="mermaid-target"></div>
-    <noscript>
-        <pre class="mono">@Graph.Mermaid</pre>
-    </noscript>
-</div>
+@* Server-rendered SVG graph (issue #2): no JavaScript interop and no CDN
+   script — the graph renders with the response (see GraphSvgExporter), so
+   the graphical view works wherever the page works. *@
+<div class="graph-view">
+    <div class="graph-svg">
+        @((MarkupString)GraphSvgExporter.Export(Graph, ActiveNodeId))
+    </div>
 
-<div class="node-cards">
-    @foreach (var node in Graph.Nodes)
-    {
-        <div class="node-card state-@node.State.ToLowerInvariant() @(node.Id == ActiveNodeId ? "is-active" : "")">
-            <div class="node-title">
-                <span>@node.Title</span>
-                <span class="badge @StateClass(node.State)">@node.State</span>
+    <div class="node-cards">
+        @foreach (var node in Graph.Nodes)
+        {
+            <div class="node-card state-@node.State.ToLowerInvariant() @(node.Id == ActiveNodeId ? "is-active" : "")">
+                <div class="node-title">
+                    <span>@node.Title</span>
+                    <span class="badge @StateClass(node.State)">@node.State</span>
+                </div>
+                <div class="node-role">
+                    <span class="mono">@node.AgentName</span> / @node.Role / @node.Harness
+                    @if (node.HasQuestion)
+                    {
+                        <span> - asks</span>
+                    }
+                </div>
             </div>
-            <div class="node-role">
-                <span class="mono">@node.AgentName</span> / @node.Role / @node.Harness
-                @if (node.HasQuestion)
-                {
-                    <span> - asks</span>
-                }
-            </div>
-        </div>
-    }
+        }
+    </div>
 </div>
 
 @code {
@@ -33,32 +35,6 @@
 
     /// <summary>Node the run currently waits on or executes.</summary>
     [Parameter] public string? ActiveNodeId { get; set; }
-
-    private string _elementId = $"graph-{Guid.NewGuid():N}";
-    private string _lastMermaid = string.Empty;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (Graph.Mermaid == _lastMermaid)
-        {
-            return;
-        }
-
-        _lastMermaid = Graph.Mermaid;
-        try
-        {
-            await JsRuntime.InvokeVoidAsync("agentFlow.renderGraph", _elementId, Graph.Mermaid);
-        }
-        catch (JSException)
-        {
-            // Mermaid unavailable (offline CDN) or rendering error: the node
-            // cards below remain the fallback view.
-        }
-        catch (ObjectDisposedException)
-        {
-            // Circuit disconnected while rendering.
-        }
-    }
 
     private static string StateClass(string state) => state switch
     {

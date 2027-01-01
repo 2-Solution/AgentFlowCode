@@ -218,9 +218,11 @@ public sealed class WorkflowYamlParser
             loopChoice = RequireText(dto.Loop.Choice, $"action '{actionId}'.question.loop.choice", errors);
             loopTarget = RequireText(dto.Loop.Target, $"action '{actionId}'.question.loop.target", errors);
 
-            if (loopTarget is not null && !priorIds.Contains(loopTarget, StringComparer.OrdinalIgnoreCase))
+            if (loopTarget is not null
+                && !priorIds.Contains(loopTarget, StringComparer.OrdinalIgnoreCase)
+                && !string.Equals(loopTarget, actionId, StringComparison.OrdinalIgnoreCase))
             {
-                errors.Add($"action '{actionId}'.question.loop.target '{loopTarget}' does not reference an earlier action.");
+                errors.Add($"action '{actionId}'.question.loop.target '{loopTarget}' references neither an earlier action nor the action itself.");
             }
 
             if (maxLoops < 1)

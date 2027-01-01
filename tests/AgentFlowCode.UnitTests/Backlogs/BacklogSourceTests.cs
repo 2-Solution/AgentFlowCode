@@ -7,14 +7,15 @@ using Xunit;
 
 /// <summary>
 /// Tests for the backlog-source abstraction: local backlogs read their items
-/// from the store; Jira, GitHub and GitLab are "not connected yet" stubs.
+/// from the store, GitHub lists repository issues (ADR 0016); Jira and
+/// GitLab are "not connected yet" stubs.
 /// </summary>
 public sealed class BacklogSourceTests
 {
     private readonly InMemoryBacklogItemStore store = new();
     private readonly BacklogSourceFactory factory;
 
-    public BacklogSourceTests() => this.factory = new BacklogSourceFactory(this.store);
+    public BacklogSourceTests() => this.factory = new BacklogSourceFactory(this.store, new StubHttpClientFactory());
 
     [Fact]
     public async Task LocalBacklog_ReturnsStoredItemsAsConnected()
@@ -31,7 +32,6 @@ public sealed class BacklogSourceTests
 
     [Theory]
     [InlineData(BacklogSourceType.Jira)]
-    [InlineData(BacklogSourceType.GitHub)]
     [InlineData(BacklogSourceType.GitLab)]
     public void RemoteBacklogs_ThrowNotConnectedYet(BacklogSourceType sourceType)
     {
@@ -40,6 +40,24 @@ public sealed class BacklogSourceTests
         var exception = Should.Throw<ConnectorNotConnectedException>(
             () => this.factory.Create(sourceType).GetItemsAsync(backlog).GetAwaiter().GetResult());
         exception.Message.ShouldContain("not connected");
+    }
+
+    [Fact]
+    public async Task GithubBacklog_WithoutConfiguration_ReportsNotConnected()
+    {
+        var backlog = new ProjectBacklog { Name = "b", SourceType = BacklogSourceType.GitHub, ProjectKey = "not-a-repo" };
+
+        var result = await this.factory.Create(BacklogSourceType.GitHub).GetItemsAsync(backlog);
+
+        result.Connected.ShouldBeFalse();
+        result.State.ShouldBe("misconfigured");
+        result.Items.ShouldBeEmpty();
+    }
+
+    /// <summary>HttpClient factory without a named pipeline (unit tests).</summary>
+    private sealed class StubHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new();
     }
 
     /// <summary>Minimal item store for the source tests.</summary>

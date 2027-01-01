@@ -150,6 +150,53 @@ public sealed class OrchestrationServiceTests
             Arg.Is<RunEvent>(e => e.Type == RunEventTypes.RunCompleted));
     }
 
+    [Fact]
+    public async Task StartRun_SelfLoop_AutoMode_Completes()
+    {
+        // Regression (issue #2): a question loop back to the same node (the
+        // AgentFlow default workflow's "revise the plan" on the architect)
+        // must be executable, not only loops to earlier nodes.
+        const string yaml = """
+            kind: Workflow
+            id: self-loop
+            title: Self loop
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: architect
+                title: Architect
+                agent:
+                  name: architect
+                  role: architect
+                  harness: stub
+                question:
+                  prompt: Plan ok?
+                  choices: [approve, revise]
+                  default: approve
+                  mode: auto
+                  loop:
+                    choice: revise
+                    target: architect
+                    maxLoops: 2
+              - kind: InvokeAgent
+                id: implementer
+                title: Implementer
+                agent:
+                  name: implementer
+                  role: implementer
+                  harness: stub
+            """;
+
+        var run = await this.StartRunAsync(yaml);
+
+        await WaitForAsync(() => run.State == RunState.Completed);
+
+        run.State.ShouldBe(RunState.Completed);
+        run.NodeRuns.ShouldAllBe(n => n.State == NodeRunState.Completed);
+        run.NodeRuns.Count(n => n.NodeId == "architect").ShouldBeGreaterThanOrEqualTo(1);
+    }
+
     private async Task<WorkflowRun> StartRunAsync(string yaml)
     {
         var task = new TaskItem

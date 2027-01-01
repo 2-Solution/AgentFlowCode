@@ -80,6 +80,10 @@ public sealed class ApiClient(HttpClient http)
             return null;
         }
 
+        // A stored workflow whose YAML does not convert to the structured
+        // form answers 400 with validation problems; map them so callers can
+        // show the errors instead of crashing (issue #2).
+        await EnsureNotValidationProblemAsync(response);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<WorkflowSpec>(cancellationToken);
     }
@@ -99,6 +103,23 @@ public sealed class ApiClient(HttpClient http)
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<WorkflowRenderDto>(cancellationToken)
             ?? throw new InvalidOperationException("Empty render response.");
+    }
+
+    public async Task<DirectoryListingDto?> ListDirectoriesAsync(
+        string? path = null, CancellationToken cancellationToken = default)
+    {
+        var url = string.IsNullOrWhiteSpace(path)
+            ? "api/filesystem/directories"
+            : $"api/filesystem/directories?path={Uri.EscapeDataString(path)}";
+        var response = await http.GetAsync(url, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<DirectoryListingDto>(cancellationToken);
     }
 
     public async Task<IReadOnlyList<InferenceSystemDto>> ListInferenceSystemsAsync(CancellationToken cancellationToken = default)
@@ -150,6 +171,16 @@ public sealed class ApiClient(HttpClient http)
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken)
             ?? throw new InvalidOperationException("Empty response while creating a project.");
+    }
+
+    public async Task<ProjectDetailDto> UpdateProjectAsync(
+        Guid id, UpdateProjectRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/projects/{id}", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while updating a project.");
     }
 
     public async Task<ProjectRepositoryDto> AddRepositoryAsync(Guid projectId, SaveRepositoryRequest request, CancellationToken cancellationToken = default)

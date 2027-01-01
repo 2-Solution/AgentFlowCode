@@ -7,7 +7,7 @@ to the ADRs instead of repeating them.
 ## System overview
 
 - **Web (Blazor Server)** — task list, create-task form with sample
-  templates, run page with mermaid graph, node cards, question modal and
+  templates, run page with SVG graph, node cards, question modal and
   live event log. Talks to the API over HTTP and SignalR.
 - **Api (ASP.NET Core)** — REST endpoints (`/api/tasks`, run and answer
   endpoints), the `/hubs/runs` SignalR hub, `/health`, Swagger in

@@ -1,0 +1,155 @@
+namespace AgentFlowCode.IntegrationTests;
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Shouldly;
+using Xunit;
+
+/// <summary>
+/// Regression tests for issue #2: project editing (PUT), the read-only
+/// directory listing for the repository picker (ADR 0015), the GitHub
+/// backlog source wiring (ADR 0016) and the seeded AgentFlow default
+/// workflow converting to the structured spec (root cause of the broken
+/// workflow detail page).
+/// </summary>
+public sealed class Issue2RegressionTests : IClassFixture<AgentFlowWebApplicationFactory>
+{
+    private readonly AgentFlowWebApplicationFactory factory;
+
+    public Issue2RegressionTests(AgentFlowWebApplicationFactory factory) => this.factory = factory;
+
+    [Fact]
+    public async Task ProjectUpdate_ChangesNameAndDescription()
+    {
+        var client = this.factory.CreateClient();
+        var create = await client.PostAsJsonAsync("/api/projects", new { name = $"P {Guid.NewGuid():N}", description = "before" });
+        create.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var project = await create.Content.ReadFromJsonAsync<JsonElement>();
+        var id = project.GetProperty("id").GetGuid();
+
+        var update = await client.PutAsJsonAsync($"/api/projects/{id}", new { name = "Renamed project", description = "after" });
+        update.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await update.Content.ReadFromJsonAsync<JsonElement>();
+        updated.GetProperty("name").GetString().ShouldBe("Renamed project");
+        updated.GetProperty("description").GetString().ShouldBe("after");
+
+        // An empty name is rejected; an unknown id is not found.
+        var bad = await client.PutAsJsonAsync($"/api/projects/{id}", new { name = "", description = "" });
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var missing = await client.PutAsJsonAsync($"/api/projects/{Guid.NewGuid()}", new { name = "x", description = "" });
+        missing.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task FilesystemDirectories_ListsSubdirectoriesOfTheRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"agentflow-fs-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(root, "alpha"));
+        Directory.CreateDirectory(Path.Combine(root, "beta", "nested"));
+        try
+        {
+            using var factory = this.factory.WithWebHostBuilder(builder =>
+                builder.UseSetting("Filesystem:Root", root));
+            var client = factory.CreateClient();
+
+            var list = await client.GetAsync("/api/filesystem/directories");
+            list.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var listing = await list.Content.ReadFromJsonAsync<JsonElement>();
+            listing.GetProperty("path").GetString().ShouldBe("");
+            var names = listing.GetProperty("directories").EnumerateArray()
+                .Select(d => d.GetProperty("name").GetString()).ToList();
+            names.ShouldBe(["alpha", "beta"]);
+
+            var descend = await client.GetAsync("/api/filesystem/directories?path=beta");
+            descend.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var nested = await descend.Content.ReadFromJsonAsync<JsonElement>();
+            nested.GetProperty("path").GetString().ShouldBe("beta");
+            nested.GetProperty("directories").EnumerateArray().Single()
+                .GetProperty("relativePath").GetString().ShouldBe("beta/nested");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("/etc")]
+    [InlineData("../")]
+    [InlineData("alpha/../../etc")]
+    [InlineData("alpha/../..")]
+    public async Task FilesystemDirectories_RejectsPathsOutsideTheRoot(string path)
+    {
+        var client = this.factory.CreateClient();
+
+        var response = await client.GetAsync($"/api/filesystem/directories?path={Uri.EscapeDataString(path)}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task FilesystemDirectories_UnknownDirectoryIsNotFound()
+    {
+        var client = this.factory.CreateClient();
+
+        var response = await client.GetAsync("/api/filesystem/directories?path=does-not-exist");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task SeededAgentFlowDefaultWorkflow_ConvertsToSpecAndGraph()
+    {
+        // Root cause of the broken workflow detail page (issue #2): the
+        // seeded AgentFlow default workflow loops the architect's "revise"
+        // back to the architect itself and the parser rejected self-loops —
+        // the spec endpoint answered 400 and the page crashed on the
+        // missing graph.
+        var client = this.factory.CreateClient();
+
+        var list = await client.GetFromJsonAsync<JsonElement>("/api/workflows");
+        var workflow = list.EnumerateArray()
+            .Single(w => w.GetProperty("name").GetString() == "AgentFlow default workflow");
+        var id = workflow.GetProperty("id").GetGuid();
+
+        var spec = await client.GetAsync($"/api/workflows/{id}/spec");
+        spec.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var specDto = await spec.Content.ReadFromJsonAsync<JsonElement>();
+        specDto.GetProperty("id").GetString().ShouldBe("agentflow-default");
+        specDto.GetProperty("nodes").GetArrayLength().ShouldBe(7);
+        var architect = specDto.GetProperty("nodes").EnumerateArray()
+            .Single(n => n.GetProperty("id").GetString() == "architect");
+        architect.GetProperty("question").GetProperty("loopTarget").GetString().ShouldBe("architect");
+
+        var detail = await client.GetFromJsonAsync<JsonElement>($"/api/workflows/{id}");
+        detail.GetProperty("graph").GetProperty("nodes").GetArrayLength().ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task GithubBacklog_RequiresOwnerRepoProjectKey()
+    {
+        var client = this.factory.CreateClient();
+        var create = await client.PostAsJsonAsync("/api/projects", new { name = $"P {Guid.NewGuid():N}", description = "" });
+        var project = await create.Content.ReadFromJsonAsync<JsonElement>();
+        var projectId = project.GetProperty("id").GetGuid();
+
+        var bad = await client.PostAsJsonAsync($"/api/projects/{projectId}/backlogs", new
+        {
+            name = "GitHub backlog",
+            sourceType = "github",
+        });
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        var good = await client.PostAsJsonAsync($"/api/projects/{projectId}/backlogs", new
+        {
+            name = "GitHub backlog",
+            sourceType = "github",
+            projectKey = "2-Solution/AgentFlowCode",
+            tokenEnvVar = "GITHUB_TOKEN",
+        });
+        good.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var backlog = await good.Content.ReadFromJsonAsync<JsonElement>();
+        backlog.GetProperty("projectKey").GetString().ShouldBe("2-Solution/AgentFlowCode");
+    }
+}

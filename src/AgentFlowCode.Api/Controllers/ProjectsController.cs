@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Api.Controllers;
 
+using System.Text.RegularExpressions;
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Stores;
@@ -15,7 +16,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/projects")]
 [Produces("application/json")]
-public sealed class ProjectsController(
+public sealed partial class ProjectsController(
     IProjectStore store,
     IWorkflowStore workflowStore,
     IBacklogSourceFactory backlogSources,
@@ -565,11 +566,27 @@ public sealed class ProjectsController(
             return;
         }
 
+        if (sourceType == BacklogSourceType.GitHub)
+        {
+            // The GitHub connector (ADR 0016) addresses the repository as
+            // "owner/repo" in the project key; the base URL is optional
+            // (defaults to https://api.github.com).
+            if (!GithubRepositoryRegex().IsMatch(request.ProjectKey ?? string.Empty))
+            {
+                errors.Add("A GitHub backlog needs a project key in the form 'owner/repo'.");
+            }
+
+            return;
+        }
+
         if (sourceType != BacklogSourceType.Local && string.IsNullOrWhiteSpace(request.BaseUrl))
         {
             errors.Add($"Backlog source '{request.SourceType}' requires a connection URL.");
         }
     }
+
+    [GeneratedRegex(@"^[^\s/]+/[^\s/]+$")]
+    private static partial Regex GithubRepositoryRegex();
 
     private static void ValidateRepositoryIds(Project? project, IReadOnlyList<Guid>? repositoryIds, List<string> errors)
     {

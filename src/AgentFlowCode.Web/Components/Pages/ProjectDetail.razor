@@ -10,8 +10,34 @@
 }
 else
 {
-    <h1>@_project.Name</h1>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--space-2);">
+        <h1 style="margin:0;">@_project.Name</h1>
+        <button class="btn" @onclick="StartEditing">Edit</button>
+    </div>
     <p>@_project.Description</p>
+
+    @if (_editing)
+    {
+        <div class="card" style="margin-bottom: var(--space-4);">
+            <div class="section-label">Edit project</div>
+            <div style="display:flex; gap: var(--space-6); flex-wrap: wrap;">
+                <div>
+                    <label class="af-label" for="project-name">Name</label>
+                    <input id="project-name" class="af-input" @bind="_editName" />
+                </div>
+                <div>
+                    <label class="af-label" for="project-description">Description</label>
+                    <input id="project-description" class="af-input" @bind="_editDescription" />
+                </div>
+            </div>
+            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
+                <button class="btn btn-primary" @onclick="SaveProjectAsync" disabled="_savingProject">
+                    @(_savingProject ? "Saving..." : "Save")
+                </button>
+                <button class="btn" @onclick="CancelEditing">Cancel</button>
+            </div>
+        </div>
+    }
 
     @if (_errors.Count > 0)
     {
@@ -56,15 +82,56 @@ else
                 <label class="af-label" for="repo-name">Name</label>
                 <input id="repo-name" class="af-input" @bind="_repoName" />
                 <label class="af-label" for="repo-type">Source type</label>
-                <select id="repo-type" class="af-input" @bind="_repoSourceType">
+                <select id="repo-type" class="af-input" @bind="_repoSourceType" @bind:after="OnRepoSourceTypeChanged">
                     <option value="localGit">localGit</option>
                     <option value="github">github</option>
                     <option value="gitlab">gitlab</option>
                 </select>
             </div>
             <div>
-                <label class="af-label" for="repo-location">Location (path or URL)</label>
-                <input id="repo-location" class="af-input" @bind="_repoLocation" />
+                @if (_repoSourceType == "localGit")
+                {
+                    <div class="af-label">Location (pick the repository directory on the server)</div>
+                    <div class="directory-picker">
+                        <div class="hint mono">/@_pickerPath</div>
+                        @if (_pickerError is not null)
+                        {
+                            <div class="validation-errors">@_pickerError</div>
+                        }
+                        @if (_pickerLoading)
+                        {
+                            <div class="hint">Loading directories...</div>
+                        }
+                        else
+                        {
+                            @if (_pickerPath.Length > 0)
+                            {
+                                var parent = _pickerPath.Contains('/')
+                                    ? _pickerPath[.._pickerPath.LastIndexOf('/')]
+                                    : string.Empty;
+                                <button type="button" class="btn btn-small" @onclick="() => OpenDirectoryAsync(parent)">&larr; ..</button>
+                            }
+                            @foreach (var entry in _pickerEntries)
+                            {
+                                var relativePath = entry.RelativePath;
+                                <button type="button" class="btn btn-small" @onclick="() => OpenDirectoryAsync(relativePath)">
+                                    @entry.Name
+                                </button>
+                            }
+                            <div style="margin-top: var(--space-2);">
+                                <button type="button" class="btn btn-primary" @onclick="UsePickedDirectory" disabled="@(_pickerPath.Length == 0)">
+                                    Use this directory
+                                </button>
+                            </div>
+                        }
+                    </div>
+                    <div class="hint">Selected location: <span class="mono">@(_repoLocation.Length > 0 ? _repoLocation : "-")</span></div>
+                }
+                else
+                {
+                    <label class="af-label" for="repo-location">Location (URL)</label>
+                    <input id="repo-location" class="af-input" @bind="_repoLocation" />
+                }
                 <label class="af-label" for="repo-branch">Default branch</label>
                 <input id="repo-branch" class="af-input" @bind="_repoBranch" placeholder="main" />
                 <label class="af-label" for="repo-token">Token env var (name only)</label>
@@ -132,10 +199,10 @@ else
                 </select>
             </div>
             <div>
-                <label class="af-label" for="backlog-url">Base URL (Jira/GitHub/GitLab)</label>
+                <label class="af-label" for="backlog-url">Base URL (Jira/GitLab)</label>
                 <input id="backlog-url" class="af-input" @bind="_backlogBaseUrl" />
-                <label class="af-label" for="backlog-key">Project key</label>
-                <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" />
+                <label class="af-label" for="backlog-key">Project key (owner/repo for GitHub)</label>
+                <input id="backlog-key" class="af-input" @bind="_backlogProjectKey" placeholder="owner/repo for GitHub" />
                 <label class="af-label" for="backlog-token">Token env var (name only)</label>
                 <input id="backlog-token" class="af-input mono" @bind="_backlogToken" placeholder="(remote sources only)" />
             </div>
@@ -278,6 +345,17 @@ else
     private string _repoBranch = string.Empty;
     private string _repoToken = string.Empty;
 
+    private bool _editing;
+    private bool _savingProject;
+    private string _editName = string.Empty;
+    private string _editDescription = string.Empty;
+
+    private bool _pickerLoaded;
+    private bool _pickerLoading;
+    private string _pickerPath = string.Empty;
+    private List<DirectoryEntryDto> _pickerEntries = [];
+    private string? _pickerError;
+
     private string _backlogName = string.Empty;
     private string _backlogSourceType = "local";
     private string _backlogBaseUrl = string.Empty;
@@ -300,6 +378,12 @@ else
     {
         _workflows = [.. await Api.ListWorkflowsAsync()];
         await ReloadAsync();
+
+        // The default repository source type is localGit: prime the picker.
+        if (_repoSourceType == "localGit")
+        {
+            await LoadDirectoriesAsync(string.Empty);
+        }
     }
 
     private string? WorkflowName(Guid? workflowId) =>
@@ -310,6 +394,76 @@ else
         _project = await Api.GetProjectAsync(Id);
         _notFound = _project is null;
     }
+
+    private void StartEditing()
+    {
+        _editing = true;
+        _editName = _project?.Name ?? string.Empty;
+        _editDescription = _project?.Description ?? string.Empty;
+    }
+
+    private void CancelEditing() => _editing = false;
+
+    private async Task SaveProjectAsync()
+    {
+        if (_project is null)
+        {
+            return;
+        }
+
+        _errors = [];
+        _savingProject = true;
+        try
+        {
+            _project = await Api.UpdateProjectAsync(Id, new UpdateProjectRequest(_editName, _editDescription));
+            _editing = false;
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+        finally
+        {
+            _savingProject = false;
+        }
+    }
+
+    private void OnRepoSourceTypeChanged()
+    {
+        if (_repoSourceType == "localGit" && !_pickerLoaded && !_pickerLoading)
+        {
+            _ = LoadDirectoriesAsync(string.Empty);
+        }
+    }
+
+    private async Task LoadDirectoriesAsync(string path)
+    {
+        _pickerLoading = true;
+        _pickerError = null;
+        try
+        {
+            var listing = await Api.ListDirectoriesAsync(path);
+            _pickerPath = listing?.Path ?? string.Empty;
+            _pickerEntries = [.. listing?.Directories ?? []];
+            _pickerLoaded = true;
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _pickerError = string.Join(" ", ex.Errors);
+        }
+        catch (HttpRequestException)
+        {
+            _pickerError = "The directory service is unreachable.";
+        }
+        finally
+        {
+            _pickerLoading = false;
+        }
+    }
+
+    private Task OpenDirectoryAsync(string path) => LoadDirectoriesAsync(path);
+
+    private void UsePickedDirectory() => _repoLocation = _pickerPath;
 
     private async Task AddRepositoryAsync()
     {

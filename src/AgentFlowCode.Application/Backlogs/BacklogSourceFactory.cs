@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Application.Backlogs;
 
+using System.Net.Http;
 using AgentFlowCode.Domain;
 
 /// <summary>Selects the <see cref="IBacklogSource"/> for a backlog source type.</summary>
@@ -9,17 +10,22 @@ public interface IBacklogSourceFactory
 }
 
 /// <summary>
-/// Default factory: local backlogs read from the item store; Jira, GitHub and
-/// GitLab are connector stubs that report "not connected yet" (ADR 0011).
+/// Default factory: local backlogs read from the item store; GitHub reads
+/// the open issues of a repository (read-only, ADR 0016); Jira and GitLab
+/// are connector stubs that report "not connected yet" (ADR 0011).
 /// </summary>
-public sealed class BacklogSourceFactory(IBacklogItemStore itemStore) : IBacklogSourceFactory
+public sealed class BacklogSourceFactory(
+    IBacklogItemStore itemStore,
+    IHttpClientFactory httpClientFactory) : IBacklogSourceFactory
 {
     private readonly LocalBacklogSource local = new(itemStore);
+    private readonly GithubBacklogSource github = new(httpClientFactory);
     private readonly NotConnectedBacklogSource notConnected = new();
 
     public IBacklogSource Create(BacklogSourceType sourceType) => sourceType switch
     {
         BacklogSourceType.Local => this.local,
+        BacklogSourceType.GitHub => this.github,
         _ => this.notConnected,
     };
 }

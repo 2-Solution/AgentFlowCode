@@ -110,6 +110,37 @@ public sealed class CatalogPagesComponentTests : IDisposable
         cut.Markup.ShouldContain("LocalGit");
     }
 
+    [Fact]
+    public void ProjectDetail_ShowsRepositoryDirectoryPickerForLocalGit()
+    {
+        // Regression (issue #2, ADR 0015): localGit repositories pick the
+        // location from the server's directory listing instead of free text.
+        this.handler.Responses["api/workflows"] = "[]";
+        this.handler.Responses["api/filesystem/directories"] =
+            """{"path": "", "directories": [{"name": "AgentFlowCode", "relativePath": "AgentFlowCode"}]}""";
+        this.handler.Responses["api/projects/00000000-0000-0000-0000-000000000003"] =
+            """
+            {
+                "id": "00000000-0000-0000-0000-000000000003",
+                "name": "Demo project",
+                "description": "desc",
+                "createdAt": "2027-01-01T10:00:00Z",
+                "repositories": [],
+                "backlogs": []
+            }
+            """;
+
+        using var context = new BunitContext();
+        context.Services.AddSingleton(new ApiClient(new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
+
+        var cut = context.Render<ProjectDetail>(parameters => parameters
+            .Add(p => p.Id, Guid.Parse("00000000-0000-0000-0000-000000000003")));
+
+        cut.Markup.ShouldContain("directory-picker");
+        cut.Markup.ShouldContain("AgentFlowCode");
+        cut.Markup.ShouldContain("Use this directory");
+    }
+
     public void Dispose()
     {
         this.handler.Dispose();

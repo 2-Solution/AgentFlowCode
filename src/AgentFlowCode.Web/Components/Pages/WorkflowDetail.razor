@@ -91,11 +91,18 @@ else
         </div>
     }
 
-    @if (_workflow.Graph.Nodes.Count > 0)
+    @if (_workflow.Graph is { } graph && graph.Nodes.Count > 0)
     {
         <div class="card">
             <div class="section-label">Graph</div>
-            <RunGraph Graph="_workflow.Graph" />
+            <RunGraph Graph="graph" />
+        </div>
+    }
+    else if (_spec is null && _errors.Count == 0)
+    {
+        <div class="card">
+            <div class="section-label">Graph</div>
+            <p>The stored YAML could not be converted to the graph model; fix it in the YAML editor first.</p>
         </div>
     }
 

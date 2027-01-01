@@ -1,5 +1,6 @@
 namespace AgentFlowCode.UnitTests.WorkflowModeling;
 
+using AgentFlowCode.Application;
 using AgentFlowCode.Application.WorkflowModeling;
 using Shouldly;
 using Xunit;
@@ -39,6 +40,29 @@ public sealed class WorkflowYamlParserTests
         question.LoopChoice.ShouldBe("revise");
         question.LoopTarget.ShouldBe("implementer");
         question.MaxLoops.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Parse_WithSelfLoopTarget_AcceptsTheLoopBackToTheSameAction()
+    {
+        // Regression (issue #2): the AgentFlow default workflow has the
+        // architect ask "plan ok?" and loop a "revise" back to itself; the
+        // parser used to reject that, which broke the seeded sample, the
+        // spec endpoint and with it the workflow detail page.
+        var model = this.parser.Parse(SampleWorkflows.AgentFlowDefault);
+
+        var architect = model.Actions.Single(a => a.Id == "architect");
+        architect.Question.ShouldNotBeNull();
+        architect.Question.LoopTarget.ShouldBe("architect");
+    }
+
+    [Fact]
+    public void Parse_AgentFlowDefaultSample_IsValid()
+    {
+        var model = this.parser.Parse(SampleWorkflows.AgentFlowDefault);
+
+        model.Id.ShouldBe("agentflow-default");
+        model.Actions.Count.ShouldBe(7);
     }
 
     [Theory]
