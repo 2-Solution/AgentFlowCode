@@ -60,7 +60,7 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
             }
         }
 
-        foreach (var (name, harness) in options.Harnesses.Where(h => h.Value.PassEnvironment.Any(v => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(v)))))
+        foreach (var (name, harness) in options.Harnesses.Where(h => h.Value.KeyVariables.Any(v => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(v)))))
         {
             found[name] = "API key"; // The programs prefer it, too.
         }

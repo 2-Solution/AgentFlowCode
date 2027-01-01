@@ -58,13 +58,17 @@ ENV CodingAgents__Enabled=true \
     CodingAgents__Harnesses__claude__UserId=1701 \
     CodingAgents__Harnesses__claude__PassEnvironment__0=ANTHROPIC_API_KEY \
     CodingAgents__Harnesses__claude__PassEnvironment__1=CLAUDE_CODE_OAUTH_TOKEN \
+    CodingAgents__Harnesses__claude__KeyVariables__0=ANTHROPIC_API_KEY \
+    CodingAgents__Harnesses__claude__KeyVariables__1=CLAUDE_CODE_OAUTH_TOKEN \
     CodingAgents__Harnesses__codex__Command=/usr/local/bin/codex \
     CodingAgents__Harnesses__codex__UserId=1702 \
     CodingAgents__Harnesses__codex__PassEnvironment__0=CODEX_API_KEY \
     CodingAgents__Harnesses__codex__PassEnvironment__1=LOCALAI_API_KEY \
+    CodingAgents__Harnesses__codex__KeyVariables__0=CODEX_API_KEY \
     CodingAgents__Harnesses__copilot__Command=/usr/local/bin/copilot \
     CodingAgents__Harnesses__copilot__UserId=1703 \
     CodingAgents__Harnesses__copilot__PassEnvironment__0=COPILOT_GITHUB_TOKEN \
+    CodingAgents__Harnesses__copilot__KeyVariables__0=COPILOT_GITHUB_TOKEN \
     DOTNET_EnableDiagnostics=0 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DISABLE_AUTOUPDATER=1
 # Root only to change into the users above; compose takes every other right away.
 ENTRYPOINT ["/bin/sh", "-c", "umask 002 && exec dotnet /app/AgentFlowCode.AgentHost.dll"]

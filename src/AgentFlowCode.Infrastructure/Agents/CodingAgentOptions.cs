@@ -41,6 +41,7 @@ public sealed class CodingAgentOptions
     public int? WriteGroupId { get; set; }
 
     /// <summary>A step that runs longer is stopped.</summary>
+    /// <summary>Answers "status" with a line "name: signed in" per agent.</summary>
     public string LoginProgram { get; set; } = "/usr/local/bin/agent-login";
 
     public int StepTimeoutMinutes { get; set; } = 60;
@@ -64,4 +65,7 @@ public sealed class HarnessOptions
 
     /// <summary>NAMES of environment variables the program gets besides the basic ones (ADR 0012).</summary>
     public List<string> PassEnvironment { get; set; } = [];
+
+    /// <summary>NAMES of those that sign the program in on their own; not the key of another provider.</summary>
+    public List<string> KeyVariables { get; set; } = [];
 }

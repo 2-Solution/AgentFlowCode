@@ -1,0 +1,39 @@
+# Runs on machines of GitHub only. The repository is public: a pull request from
+# a fork must never reach a runner of our own (issue #28).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [UnitTests, Web.Tests, IntegrationTests]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install the sandbox of the agents
+        if: matrix.project == 'UnitTests'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy bubblewrap
+          # Ubuntu 24.04 forbids user namespaces, which bubblewrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: dotnet test --project tests/AgentFlowCode.${{ matrix.project }}

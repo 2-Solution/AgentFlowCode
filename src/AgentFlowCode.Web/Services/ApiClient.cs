@@ -259,6 +259,12 @@ public sealed class ApiClient
     public async Task<IReadOnlyList<Application.Execution.RunResultFile>> ListResultsAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<Application.Execution.RunResultFile>>($"api/tasks/{taskId}/runs/{runId}/results", cancellationToken) ?? [];
 
+    public async Task<IReadOnlyList<AgentSignInDto>> ListAgentsAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<AgentSignInDto>>("api/agents", cancellationToken) ?? [];
+
+    public async Task<IReadOnlyList<string>> ListNotificationChannelsAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<string>>("api/notification-channels", cancellationToken) ?? [];
+
     public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
 

@@ -200,6 +200,75 @@ public sealed class CodingAgentsTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task Packages_ComeTogether_AndACollisionChangesNothing(bool clone)
+    {
+        // ADR 0048: two packages at the same time, the third one collides.
+        var agents = this.Agents("copilot", "cat > /dev/null; echo done", clone);
+        var run = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, "main"), this.token);
+        var trees = new List<RunWorktree>();
+        foreach (var (number, file) in new[] { (1, "login.py"), (2, "b.py"), (3, "login.py") })
+        {
+            var tree = await agents.OpenPackageAsync(run, number, this.token);
+            Path.GetDirectoryName(tree.Path).ShouldBe(Path.GetDirectoryName(run.Path)); // The agent container takes no other place.
+            File.WriteAllText(Path.Combine(tree.Path, file), $"{number}\n");
+            await agents.CheckpointAsync(tree, $"p{number}", this.token);
+            trees.Add(tree);
+        }
+
+        (await agents.TakeOverAsync(run, trees[0], "p1", this.token)).ShouldBeTrue();
+        (await agents.TakeOverAsync(run, trees[1], "p2", this.token)).ShouldBeTrue();
+        var head = await agents.HeadAsync(run, this.token);
+        (await agents.TakeOverAsync(run, trees[2], "p3", this.token)).ShouldBeFalse();
+
+        (await agents.HeadAsync(run, this.token)).ShouldBe(head);
+        File.ReadAllText(Path.Combine(run.Path, "login.py")).ShouldBe("1\n");
+        File.ReadAllText(Path.Combine(run.Path, "b.py")).ShouldBe("2\n");
+
+        await agents.OpenPackageAsync(run, 3, this.token); // Left over by an interrupted step.
+        foreach (var tree in trees)
+        {
+            await agents.RemovePackageAsync(run, tree, this.token);
+            Directory.Exists(tree.Path).ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task SignIns_TellSubscriptionKeyAndMissingProgram()
+    {
+        var login = Path.Combine(this.root, "agent-login");
+        File.WriteAllText(login, "#!/bin/sh\necho 'claude: signed in'\necho 'codex: not signed in'\n");
+        File.SetUnixFileMode(login, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var claude = Path.Combine(this.root, "claude");
+        File.WriteAllText(claude, "#!/bin/sh\n");
+        File.SetUnixFileMode(claude, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var agents = new CodingAgents(
+            Options.Create(new CodingAgentOptions
+            {
+                Enabled = true,
+                LoginProgram = login,
+                WorktreeRoot = Path.Combine(this.root, "worktrees"),
+                HomeRoot = Path.Combine(this.root, "homes"),
+                Harnesses = { ["claude"] = new HarnessOptions { Command = claude }, ["codex"] = new HarnessOptions { Command = claude } },
+            }),
+            NullLogger<CodingAgents>.Instance);
+
+        var all = await agents.SignInsAsync(this.token);
+
+        all.Single(a => a.Harness == "claude").By.ShouldBe("subscription");
+        all.Single(a => a.Harness == "codex").ShouldBe(new AgentSignIn("codex", null, null));
+        all.Single(a => a.Harness == "copilot").Problem.ShouldNotBeNull();
+
+        // Regression: the key of another provider is not a sign-in.
+        Environment.SetEnvironmentVariable("AFC_TEST_KEY", "k");
+        var options = new CodingAgentOptions { LoginProgram = login, Harnesses = { ["codex"] = new HarnessOptions { PassEnvironment = ["AFC_TEST_KEY"] } } };
+        (await new LocalAgentProcesses(options).SignInsAsync(this.token)).ShouldNotContainKey("codex");
+        options.Harnesses["codex"].KeyVariables = ["AFC_TEST_KEY"];
+        (await new LocalAgentProcesses(options).SignInsAsync(this.token))["codex"].ShouldBe("API key");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task Worktree_IsFoundAgainAfterARestart(bool clone)
     {
         var run = new RunRepository(Guid.NewGuid(), this.Repo, "main");

@@ -49,6 +49,10 @@ services:
       # Commands on stages run in the service "stages" (ADR 0043).
       Stages__Socket: /work/stages/stages.sock
       Results__Root: /work/results
+    env_file:
+      # Channels of the step "notify" (ADR 0047); not in the repository.
+      - path: notifications.env
+        required: false
     volumes:
       # Host repositories, read-only: the directory picker (ADR 0015) lists
       # LocalGit repository locations below this root.
