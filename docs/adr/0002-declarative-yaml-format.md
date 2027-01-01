@@ -56,6 +56,15 @@ still rejects a connect gesture from a node to itself because the gesture
 is redundant (the sequential edge already exists), but a declared
 self-loop parses, validates, renders and runs.
 
+### Amendment 2027-01-01: free-text questions
+
+A `question` block **without** `choices` is a free-text question (ADR
+0024): the run view shows an answer field, the answer is sent through the
+same `RequestPort` response as a choice and feeds the node's conversation.
+`default`, `loop` and `mode: auto` are rejected for a free-text question;
+`mode` must be `ask` or `pause`. The writer round-trips the shape without
+`choices`/`default`.
+
 ### Amendment 2027-01-01: parallel fork/join blocks
 
 Concurrent branches are declared with a top-level `Parallel` block

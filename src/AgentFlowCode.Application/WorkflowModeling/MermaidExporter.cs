@@ -28,7 +28,9 @@ public static class MermaidExporter
 
         foreach (var node in graph.Nodes)
         {
-            var label = node.HasQuestion ? $"{node.Title} (?)" : node.Title;
+            // A question node is marked "(?)"; a free-text question
+            // (ADR 0024) additionally "(✎)".
+            var label = node.HasQuestion ? $"{node.Title} {NodeQuestionMarker(node)}" : node.Title;
             var escaped = Escape(label);
             sb.AppendLine($"  {MermaidId(node.Id)}[\"{escaped}\"];");
         }
@@ -60,6 +62,9 @@ public static class MermaidExporter
     }
 
     private static string MermaidId(string id) => "n_" + id.Replace("-", "_").Replace("#", "_");
+
+    private static string NodeQuestionMarker(WorkflowGraphNode node) =>
+        node.IsFreeTextQuestion ? "(?✎)" : "(?)";
 
     private static string Escape(string text) =>
         text.Replace("\"", "&quot;").Replace("\n", " ");

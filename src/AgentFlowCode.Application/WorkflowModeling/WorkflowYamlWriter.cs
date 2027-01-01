@@ -158,7 +158,9 @@ public static class WorkflowYamlWriter
                 {
                     Prompt = node.Question.Prompt,
                     Choices = [.. node.Question.Choices],
-                    Default = node.Question.Default,
+                    // Free-text questions (no choices, ADR 0024) carry no
+                    // default; the writer omits it so the YAML stays canonical.
+                    Default = node.Question.Choices.Count == 0 ? null : node.Question.Default,
                     Mode = node.Question.Mode,
                     Loop = node.Question.LoopChoice is null || node.Question.LoopTarget is null
                         ? null

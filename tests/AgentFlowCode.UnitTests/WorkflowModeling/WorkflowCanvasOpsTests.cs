@@ -225,11 +225,11 @@ public sealed class WorkflowCanvasOpsTests
         // branch nodes continue at its place in the sequence.
         spec.Nodes.ShouldNotContain(n => n.Id == "review-fork");
         spec.Nodes.Select(n => n.Id).ShouldBe(
-            ["architect", "orchestrator", "implementer", "security-review", "consolidate", "final-architect", "ready-for-pr"]);
+            ["architect", "requirements-approval", "orchestrator", "implementer", "security-review", "consolidate", "final-architect", "ready-for-pr"]);
 
         WorkflowCanvasOps.RemoveNode(spec, "security-review").ShouldBeTrue();
         spec.Nodes.Select(n => n.Id).ShouldBe(
-            ["architect", "orchestrator", "implementer", "consolidate", "final-architect", "ready-for-pr"]);
+            ["architect", "requirements-approval", "orchestrator", "implementer", "consolidate", "final-architect", "ready-for-pr"]);
 
         var parsed = this.RoundTrip(spec);
         parsed.Nodes.Select(n => n.Id).ShouldBe(spec.Nodes.Select(n => n.Id));
@@ -270,10 +270,10 @@ public sealed class WorkflowCanvasOpsTests
         result.Success.ShouldBeTrue();
         result.Message.ShouldNotContain("removed");
         spec.Nodes.Select(n => n.Id).ShouldBe(
-            ["architect", "orchestrator", "implementer", "ready-for-pr", "review-fork", "consolidate", "final-architect"]);
+            ["architect", "requirements-approval", "orchestrator", "implementer", "ready-for-pr", "review-fork", "consolidate", "final-architect"]);
         spec.Nodes.Single(n => n.Id == "review-fork").Branches![0].Single().Id.ShouldBe("code-review");
-        // The declared self-loop on the architect survives the reorder.
-        spec.Nodes.Single(n => n.Id == "architect").Question!.LoopTarget.ShouldBe("architect");
+        // The declared self-loop on the approval node survives the reorder.
+        spec.Nodes.Single(n => n.Id == "requirements-approval").Question!.LoopTarget.ShouldBe("architect");
 
         var parsed = this.RoundTrip(spec);
         parsed.Edges.Select(e => (e.From, e.To, e.IsLoop)).ShouldBe(spec.Edges.Select(e => (e.From, e.To, e.IsLoop)));
@@ -310,7 +310,7 @@ public sealed class WorkflowCanvasOpsTests
 
         var node = WorkflowCanvasOps.AddNode(spec);
 
-        node.Id.ShouldBe("node-10");
+        node.Id.ShouldBe("node-11");
         this.RoundTrip(spec).Nodes.Select(n => n.Id).ShouldContain(node.Id);
     }
 

@@ -296,13 +296,11 @@ public sealed class WorkflowYamlParser
     {
         var prompt = RequireText(dto.Prompt, $"action '{actionId}'.question.prompt", errors);
 
+        // A question with choices is answered by picking one; a question
+        // without choices expects a typed free-text answer (ADR 0024).
         var choices = dto.Choices is { Count: > 0 }
             ? dto.Choices
             : null;
-        if (choices is null)
-        {
-            errors.Add($"action '{actionId}'.question must define at least one choice.");
-        }
 
         var modeText = dto.Mode ?? nameof(QuestionMode.Ask);
         if (!KnownQuestionModes.Contains(modeText))
@@ -311,7 +309,7 @@ public sealed class WorkflowYamlParser
         }
 
         string? defaultChoice = null;
-        if (choices is { Count: > 0 })
+        if (choices is not null)
         {
             defaultChoice = dto.Default ?? choices[0];
             if (!choices.Contains(defaultChoice))
@@ -319,12 +317,31 @@ public sealed class WorkflowYamlParser
                 errors.Add($"action '{actionId}'.question.default '{defaultChoice}' is not in choices.");
             }
         }
+        else
+        {
+            // Free text: no default to pick, no choice to loop on, and auto
+            // mode would have nothing to answer with.
+            if (dto.Default is not null)
+            {
+                errors.Add($"action '{actionId}'.question.default is only valid for a question with choices; omit it for a free-text question.");
+            }
+
+            if (dto.Loop is not null)
+            {
+                errors.Add($"action '{actionId}'.question.loop is only valid for a question with choices; a free-text question has no choice to loop on.");
+            }
+
+            if (string.Equals(modeText, nameof(QuestionMode.Auto), StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add($"action '{actionId}'.question.mode 'auto' requires choices with a default; a free-text question must be ask or pause.");
+            }
+        }
 
         string? loopChoice = null;
         string? loopTarget = null;
         var maxLoops = dto.Loop?.MaxLoops ?? 1;
 
-        if (dto.Loop is not null)
+        if (dto.Loop is not null && choices is not null)
         {
             loopChoice = RequireText(dto.Loop.Choice, $"action '{actionId}'.question.loop.choice", errors);
             loopTarget = RequireText(dto.Loop.Target, $"action '{actionId}'.question.loop.target", errors);
@@ -342,15 +359,15 @@ public sealed class WorkflowYamlParser
             }
         }
 
-        if (choices is null || defaultChoice is null)
+        if (choices is not null && defaultChoice is null)
         {
             return null;
         }
 
         return new QuestionSpec(
             prompt ?? "?",
-            choices,
-            defaultChoice,
+            choices ?? [],
+            defaultChoice ?? string.Empty,
             modeText,
             loopChoice,
             loopTarget,

@@ -31,23 +31,7 @@ else
 
     @if (_openQuestion is not null)
     {
-        <div class="question-modal">
-            <div class="section-label" style="border-bottom: none; margin-top: 0;">Question at @_openQuestion.NodeId (@_openQuestion.Mode)</div>
-            <div class="question-prompt">@_openQuestion.Prompt</div>
-            <div class="question-choices">
-                @foreach (var choice in _openQuestion.Choices)
-                {
-                    <button class="btn @(choice == _openQuestion.Choices.FirstOrDefault() ? "btn-primary" : "")"
-                            @onclick="() => AnswerAsync(choice)">
-                        @choice
-                    </button>
-                }
-            </div>
-            @if (_answerError is not null)
-            {
-                <div class="validation-errors">@_answerError</div>
-            }
-        </div>
+        <RunQuestionPanel Question="_openQuestion" Error="AnswerError" OnAnswer="AnswerAsync" />
     }
 
     <div class="card">
@@ -95,7 +79,7 @@ else
     private RunDto? _run;
     private bool _notFound;
     private bool _starting;
-    private string? _answerError;
+    private string? AnswerError { get; set; }
 
     private QuestionDto? _openQuestion;
 
@@ -141,18 +125,24 @@ else
         });
     }
 
-    private async Task AnswerAsync(string choice)
+    private async Task AnswerAsync(string answer)
     {
         if (_run is null || _openQuestion is null)
         {
             return;
         }
 
-        _answerError = null;
-        var answered = await Api.AnswerQuestionAsync(TaskId, _run.Id, _openQuestion.Id, choice);
+        AnswerError = null;
+        // Choice questions answer with the picked choice, free-text
+        // questions (empty choice list, ADR 0024) with the typed answer.
+        var isFreeText = _openQuestion.Choices.Count == 0;
+        var answered = await Api.AnswerQuestionAsync(
+            TaskId, _run.Id, _openQuestion.Id,
+            choice: isFreeText ? null : answer,
+            answer: isFreeText ? answer : null);
         if (answered is null)
         {
-            _answerError = "The run is no longer active; reload the page.";
+            AnswerError = "The run is no longer active; reload the page.";
             return;
         }
 

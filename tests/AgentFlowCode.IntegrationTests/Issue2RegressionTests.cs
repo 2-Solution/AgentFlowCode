@@ -117,10 +117,16 @@ public sealed class Issue2RegressionTests : IClassFixture<AgentFlowWebApplicatio
         spec.StatusCode.ShouldBe(HttpStatusCode.OK);
         var specDto = await spec.Content.ReadFromJsonAsync<JsonElement>();
         specDto.GetProperty("id").GetString().ShouldBe("agentflow-default");
-        specDto.GetProperty("nodes").GetArrayLength().ShouldBe(7);
+        specDto.GetProperty("nodes").GetArrayLength().ShouldBe(8);
+        var approval = specDto.GetProperty("nodes").EnumerateArray()
+            .Single(n => n.GetProperty("id").GetString() == "requirements-approval");
+        approval.GetProperty("question").GetProperty("loopTarget").GetString().ShouldBe("architect");
+
+        // The architect's question is the free-text understanding round
+        // (ADR 0024): no choices, so the user types the answer.
         var architect = specDto.GetProperty("nodes").EnumerateArray()
             .Single(n => n.GetProperty("id").GetString() == "architect");
-        architect.GetProperty("question").GetProperty("loopTarget").GetString().ShouldBe("architect");
+        architect.GetProperty("question").GetProperty("choices").GetArrayLength().ShouldBe(0);
 
         // The seeded sample carries the parallel review block (ADR 0017):
         // the spec's fork node has two branches, and the graph exposes the
@@ -131,7 +137,7 @@ public sealed class Issue2RegressionTests : IClassFixture<AgentFlowWebApplicatio
 
         var detail = await client.GetFromJsonAsync<JsonElement>($"/api/workflows/{id}");
         var graph = detail.GetProperty("graph");
-        graph.GetProperty("nodes").GetArrayLength().ShouldBe(9);
+        graph.GetProperty("nodes").GetArrayLength().ShouldBe(10);
         var graphFork = graph.GetProperty("nodes").EnumerateArray()
             .Single(n => n.GetProperty("id").GetString() == "review-fork");
         graphFork.GetProperty("isParallel").GetBoolean().ShouldBeTrue();

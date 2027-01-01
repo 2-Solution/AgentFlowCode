@@ -91,7 +91,7 @@ public sealed class OrchestrationService(
     // ----------------------------------------------------------------- answer
 
     public async Task<AgentQuestion> AnswerQuestionAsync(
-        Guid runId, Guid questionId, string choice, CancellationToken cancellationToken = default)
+        Guid runId, Guid questionId, string answer, CancellationToken cancellationToken = default)
     {
         var context = _runs.TryGetValue(runId, out var live)
             ? live
@@ -117,14 +117,30 @@ public sealed class OrchestrationService(
             var spec = context.Graph.FindQuestion(question.NodeId)
                 ?? throw new InvalidOperationException($"No question spec for node '{question.NodeId}'.");
 
-            if (!spec.Choices.Contains(choice, StringComparer.OrdinalIgnoreCase))
+            // Choice questions validate the pick; free-text questions take
+            // the typed answer (trimmed, non-empty, capped — ADR 0024).
+            if (spec.IsFreeText)
+            {
+                answer = answer.Trim();
+                if (answer.Length == 0)
+                {
+                    throw new InvalidQuestionAnswerException("A free-text answer must not be empty.");
+                }
+
+                if (answer.Length > InvalidQuestionAnswerException.MaxLength)
+                {
+                    throw new InvalidQuestionAnswerException(
+                        $"A free-text answer must be at most {InvalidQuestionAnswerException.MaxLength} characters.");
+                }
+            }
+            else if (!spec.Choices.Contains(answer, StringComparer.OrdinalIgnoreCase))
             {
                 throw new InvalidQuestionChoiceException(
-                    $"Choice '{choice}' is not allowed; allowed: {string.Join(", ", spec.Choices)}.");
+                    $"Choice '{answer}' is not allowed; allowed: {string.Join(", ", spec.Choices)}.");
             }
 
             var request = context.PendingRequest;
-            question.Answer = choice;
+            question.Answer = answer;
             question.AnsweredAt = DateTimeOffset.UtcNow;
             var node = run.NodeRuns.FirstOrDefault(n => n.NodeId == question.NodeId);
             node?.State = NodeRunState.Completed;
@@ -135,7 +151,7 @@ public sealed class OrchestrationService(
             await persistence.SaveRunAsync(run, cancellationToken);
             await this.AddEventAsync(
                 context, question.NodeId, RunEventTypes.QuestionAnswered,
-                $"Question '{question.Prompt}' answered with '{choice}'.");
+                $"Question '{question.Prompt}' answered.");
 
             // Revive the run outside the lock; restart the consume loop if the
             // previous enumeration ended while the question was open.
@@ -146,7 +162,7 @@ public sealed class OrchestrationService(
                 _ = Task.Run(() => this.ConsumeLoopAsync(context), CancellationToken.None);
             }
 
-            await context.Handle!.SendResponseAsync(request.CreateResponse(choice));
+            await context.Handle!.SendResponseAsync(request.CreateResponse(answer));
 
             return question;
         }
@@ -313,7 +329,10 @@ public sealed class OrchestrationService(
 
             var mode = spec.Mode;
             var maxLoopsReached = asked >= spec.MaxLoops;
-            var autoAnswer = mode == QuestionMode.Auto || maxLoopsReached;
+            // Free-text questions (ADR 0024) have no default to answer with,
+            // so they always wait for a human regardless of mode/maxLoops
+            // (the parser already rejects auto mode for them).
+            var autoAnswer = !spec.IsFreeText && (mode == QuestionMode.Auto || maxLoopsReached);
 
             var question = new AgentQuestion
             {

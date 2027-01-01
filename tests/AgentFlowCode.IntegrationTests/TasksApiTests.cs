@@ -87,6 +87,85 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
+    // ------------------------------------------------------ free text (ADR 0024)
+
+    [Fact]
+    public async Task AnswerQuestion_FreeTextQuestion_AcceptsTheTypedAnswer()
+    {
+        var client = this.factory.CreateClient();
+        var created = await this.CreateTaskAsync(client, SampleWorkflows.AgentFlowDefault);
+
+        var waiting = await this.WaitForAsync(client, created, run => run.State == "WaitingForUser");
+        var question = waiting.Questions.Single(q => q.Answer is null);
+        question.Choices.ShouldBeEmpty();
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/tasks/{created.Task.Id}/runs/{created.RunId}/questions/{question.Id}/answer",
+            new { answer = "Billing must stay reversible; no other open points." });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // The next question is the requirements approval (fixed choices).
+        // Questions come back unordered (persistence), so select by node id.
+        var approval = await this.WaitForAsync(
+            client, created, run => run.Questions.Any(q => q.NodeId == "requirements-approval" && q.Answer is null));
+        var approvalQuestion = approval.Questions.Single(q => q.NodeId == "requirements-approval" && q.Answer is null);
+        approvalQuestion.Choices.ShouldNotBeEmpty();
+
+        var approvalResponse = await client.PostAsJsonAsync(
+            $"/api/tasks/{created.Task.Id}/runs/{created.RunId}/questions/{approvalQuestion.Id}/answer",
+            new { choice = "approve" });
+        approvalResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // The consolidate step asks its own question before the run ends.
+        var consolidate = await this.WaitForAsync(
+            client, created, run => run.Questions.Any(q => q.NodeId == "consolidate" && q.Answer is null));
+        var consolidateQuestion = consolidate.Questions.Single(q => q.NodeId == "consolidate" && q.Answer is null);
+        var consolidateResponse = await client.PostAsJsonAsync(
+            $"/api/tasks/{created.Task.Id}/runs/{created.RunId}/questions/{consolidateQuestion.Id}/answer",
+            new { choice = "no-findings" });
+        consolidateResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var run = await this.WaitForAsync(client, created, r => r.State == "Completed");
+        run.Questions.Single(q => q.NodeId == "architect").Answer
+            .ShouldBe("Billing must stay reversible; no other open points.");
+    }
+
+    [Fact]
+    public async Task AnswerQuestion_FreeTextQuestion_WithBlankAnswer_ReturnsBadRequest()
+    {
+        var client = this.factory.CreateClient();
+        var created = await this.CreateTaskAsync(client, SampleWorkflows.AgentFlowDefault);
+
+        var waiting = await this.WaitForAsync(client, created, run => run.State == "WaitingForUser");
+        var question = waiting.Questions.Single(q => q.Answer is null);
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/tasks/{created.Task.Id}/runs/{created.RunId}/questions/{question.Id}/answer",
+            new { answer = "   " });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblem>();
+        problem!.Errors.ShouldContain(e => e.Contains("required", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task AnswerQuestion_FreeTextQuestion_WithChoiceField_ReturnsBadRequest()
+    {
+        // Backward compatibility: the choice field answers choice questions
+        // only; a free-text question needs the answer field (ADR 0024).
+        var client = this.factory.CreateClient();
+        var created = await this.CreateTaskAsync(client, SampleWorkflows.AgentFlowDefault);
+
+        var waiting = await this.WaitForAsync(client, created, run => run.State == "WaitingForUser");
+        var question = waiting.Questions.Single(q => q.Answer is null);
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/tasks/{created.Task.Id}/runs/{created.RunId}/questions/{question.Id}/answer",
+            new { choice = "approve" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task GetLatestRun_ForUnknownTask_ReturnsNotFound()
     {

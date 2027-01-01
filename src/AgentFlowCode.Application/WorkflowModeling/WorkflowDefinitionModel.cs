@@ -15,7 +15,14 @@ public sealed record QuestionSpec(
     string Mode,
     string? LoopChoice,
     string? LoopTarget,
-    int MaxLoops);
+    int MaxLoops)
+{
+    /// <summary>
+    /// True for a free-text question (ADR 0024): no choices are declared, so
+    /// the user types an answer instead of picking one.
+    /// </summary>
+    public bool IsFreeText => this.Choices.Count == 0;
+}
 
 /// <summary>
 /// Parsed action of a workflow definition. The two action kinds are the

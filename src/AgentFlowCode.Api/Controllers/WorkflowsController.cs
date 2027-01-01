@@ -346,10 +346,11 @@ public sealed class WorkflowsController(
                 errors.Add($"Node '{node.Id}' needs agent name, role and harness.");
             }
 
-            if (node.Question is not null
-                && (node.Question.Choices.Count == 0 || string.IsNullOrWhiteSpace(node.Question.Prompt)))
+            if (node.Question is not null && string.IsNullOrWhiteSpace(node.Question.Prompt))
             {
-                errors.Add($"Node '{node.Id}' has a question but no prompt or no choices.");
+                // Choices are optional (free-text question, ADR 0024); the
+                // prompt is what the user is asked.
+                errors.Add($"Node '{node.Id}' has a question but no prompt.");
             }
         }
 

@@ -13,7 +13,9 @@ public sealed record WorkflowGraphNode(
     string AgentName,
     string Harness,
     bool HasQuestion,
-    bool IsParallel = false);
+    bool IsParallel = false,
+    /// <summary>True when the node's question expects a typed answer (ADR 0024).</summary>
+    bool IsFreeTextQuestion = false);
 
 /// <summary>
 /// An edge of the renderable workflow graph.
@@ -31,7 +33,11 @@ public sealed record WorkflowGraphQuestion(
     QuestionMode Mode,
     string? LoopChoice,
     string? LoopTarget,
-    int MaxLoops);
+    int MaxLoops)
+{
+    /// <summary>True when the question expects a typed answer (no choices, ADR 0024).</summary>
+    public bool IsFreeText => this.Choices.Count == 0;
+}
 
 /// <summary>
 /// Renderable graph model of a workflow definition: nodes, edges and questions.

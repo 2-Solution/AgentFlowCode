@@ -45,15 +45,15 @@ public sealed class WorkflowYamlParserTests
     [Fact]
     public void Parse_WithSelfLoopTarget_AcceptsTheLoopBackToTheSameAction()
     {
-        // Regression (issue #2): the AgentFlow default workflow has the
-        // architect ask "plan ok?" and loop a "revise" back to itself; the
-        // parser used to reject that, which broke the seeded sample, the
-        // spec endpoint and with it the workflow detail page.
+        // Regression (issue #2): the AgentFlow default workflow loops a
+        // "revise" back to the architect itself; the parser used to reject
+        // that, which broke the seeded sample, the spec endpoint and with it
+        // the workflow detail page.
         var model = this.parser.Parse(SampleWorkflows.AgentFlowDefault);
 
-        var architect = model.Actions.Single(a => a.Id == "architect");
-        architect.Question.ShouldNotBeNull();
-        architect.Question.LoopTarget.ShouldBe("architect");
+        var approval = model.Actions.Single(a => a.Id == "requirements-approval");
+        approval.Question.ShouldNotBeNull();
+        approval.Question.LoopTarget.ShouldBe("architect");
     }
 
     [Fact]
@@ -62,7 +62,136 @@ public sealed class WorkflowYamlParserTests
         var model = this.parser.Parse(SampleWorkflows.AgentFlowDefault);
 
         model.Id.ShouldBe("agentflow-default");
-        model.Actions.Count.ShouldBe(7);
+        model.Actions.Count.ShouldBe(8);
+    }
+
+    // ------------------------------------------------------------ free text
+
+    [Fact]
+    public void Parse_WithoutChoices_ParsesFreeTextQuestion()
+    {
+        const string yaml = """
+            kind: Workflow
+            id: understanding
+            title: Understanding first
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: architect
+                title: Architect
+                agent:
+                  name: architect
+                  role: architect
+                  harness: stub
+                question:
+                  prompt: What is your understanding of the requirements?
+                  mode: ask
+            """;
+
+        var model = this.parser.Parse(yaml);
+
+        var question = model.Actions.Single().Question.ShouldNotBeNull();
+        question.Choices.ShouldBe([]);
+        question.Default.ShouldBeEmpty();
+        question.Mode.ShouldBe("ask");
+        question.LoopChoice.ShouldBeNull();
+        question.LoopTarget.ShouldBeNull();
+        question.IsFreeText.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Parse_FreeTextQuestion_WithoutModeDefaultsToAsk()
+    {
+        const string yaml = """
+            kind: Workflow
+            id: understanding
+            title: Understanding first
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: architect
+                title: Architect
+                agent:
+                  name: architect
+                  role: architect
+                  harness: stub
+                question:
+                  prompt: What is your understanding of the requirements?
+            """;
+
+        this.parser.Parse(yaml).Actions.Single().Question!.Mode.ShouldBe("Ask");
+    }
+
+    [Theory]
+    [InlineData("default", "default is only valid for a question with choices")]
+    [InlineData("loop", "loop is only valid for a question with choices")]
+    [InlineData("auto", "mode 'auto' requires choices with a default")]
+    public void Parse_FreeTextQuestion_WithChoiceOnlyFeatures_IsRejected(string feature, string expectedFragment)
+    {
+        var featureYaml = feature switch
+        {
+            "default" => "default: approve",
+            "loop" => "loop:\n        choice: revise\n        target: architect",
+            _ => "mode: auto",
+        };
+
+        var yaml = $"""
+            kind: Workflow
+            id: understanding
+            title: Understanding first
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: architect
+                title: Architect
+                agent:
+                  name: architect
+                  role: architect
+                  harness: stub
+                question:
+                  prompt: What is your understanding of the requirements?
+                  {featureYaml}
+            """;
+
+        var exception = Should.Throw<WorkflowParseException>(() => this.parser.Parse(yaml));
+        exception.Errors.ShouldContain(error => error.Contains(expectedFragment, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Writer_RoundTripsFreeTextQuestion_WithoutSemanticLoss()
+    {
+        const string yaml = """
+            kind: Workflow
+            id: understanding
+            title: Understanding first
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: architect
+                title: Architect
+                agent:
+                  name: architect
+                  role: architect
+                  harness: stub
+                question:
+                  prompt: What is your understanding of the requirements?
+                  mode: ask
+            """;
+
+        var spec = WorkflowYamlWriter.ToSpec(this.parser.Parse(yaml));
+        var reparsed = this.parser.Parse(WorkflowYamlWriter.Write(spec));
+
+        var question = reparsed.Actions.Single().Question.ShouldNotBeNull();
+        question.Prompt.ShouldBe("What is your understanding of the requirements?");
+        question.Choices.ShouldBe([]);
+        question.Default.ShouldBeEmpty();
+        question.Mode.ShouldBe("ask");
+        question.IsFreeText.ShouldBeTrue();
+        spec.Nodes.Single().Question!.IsFreeText.ShouldBeTrue();
     }
 
     [Theory]

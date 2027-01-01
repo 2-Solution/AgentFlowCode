@@ -32,6 +32,8 @@ actions:                # at least one; executed in declaration order
         choice: revise          # must be in choices
         target: implementer     # an earlier action, or the action itself
         maxLoops: 3             # >= 1; reached -> auto-answer with default
+      # Without choices the question is free text (ADR 0024): omit
+      # choices, default, loop and mode auto; mode must be ask or pause.
   - kind: Parallel       # ADR 0017: runs the branches concurrently
     id: review-fork      # required, unique
     title: Reviews       # required
@@ -49,7 +51,9 @@ collected, not first-fail): kind must be Workflow, at least one action,
 only `InvokeAgent` and `Parallel` actions, unique action ids (branch
 members share the global id space), agent name/role/harness required,
 mode in auto/ask/pause, default in choices, loop.target must reference
-an earlier action or the action itself, maxLoops >= 1, Parallel needs
+an earlier action or the action itself, maxLoops >= 1, a question without
+choices is free text (ADR 0024) and rejects default, loop and mode auto,
+Parallel needs
 >= 2 non-empty branches, loops inside a branch must stay within the
 branch and not cross the fork boundary, branch members are not
 addressable from outside their branch.

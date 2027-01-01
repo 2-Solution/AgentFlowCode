@@ -433,13 +433,17 @@ public sealed class ApiClient(HttpClient http)
             ?? throw new InvalidOperationException("Empty response while starting a run.");
     }
 
-    /// <summary>Answers a question. Returns null when the run is no longer active (409).</summary>
+    /// <summary>
+    /// Answers a question: a choice question with its choice, a free-text
+    /// question (ADR 0024) with the typed answer. Returns null when the run
+    /// is no longer active (409).
+    /// </summary>
     public async Task<string?> AnswerQuestionAsync(
-        Guid taskId, Guid runId, Guid questionId, string choice, CancellationToken cancellationToken = default)
+        Guid taskId, Guid runId, Guid questionId, string? choice, string? answer = null, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync(
             $"api/tasks/{taskId}/runs/{runId}/questions/{questionId}/answer",
-            new AnswerQuestionRequest(choice),
+            new AnswerQuestionRequest(choice, answer),
             cancellationToken);
 
         if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
@@ -448,7 +452,7 @@ public sealed class ApiClient(HttpClient http)
         }
 
         response.EnsureSuccessStatusCode();
-        return choice;
+        return answer ?? choice;
     }
 
     private static async Task EnsureNotValidationProblemAsync(HttpResponseMessage response)

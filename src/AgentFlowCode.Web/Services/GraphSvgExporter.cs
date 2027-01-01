@@ -146,7 +146,7 @@ public static class GraphSvgExporter
                 .Append("\" transform=\"translate(").Append(left).Append(',').Append(top).Append(")\">");
             sb.Append("<rect width=\"").Append(NodeWidth).Append("\" height=\"").Append(NodeHeight).Append("\" rx=\"8\"/>");
             sb.Append("<text class=\"graph-node-title\" x=\"12\" y=\"24\">")
-                .Append(Escape(node.Title + ForkMarker(node) + (node.HasQuestion ? " (?)" : string.Empty))).Append("</text>");
+                .Append(Escape(node.Title + ForkMarker(node) + QuestionMarker(node))).Append("</text>");
             if (node.IsParallel)
             {
                 sb.Append("<text class=\"graph-node-meta\" x=\"12\" y=\"44\">parallel fork: branches split and rejoin</text>");
@@ -167,6 +167,11 @@ public static class GraphSvgExporter
 
     /// <summary>Marker for a parallel fork node in the node title (the join is where the branch edges remeet).</summary>
     private static string ForkMarker(GraphNodeDto node) => node.IsParallel ? " (∥)" : string.Empty;
+
+    /// <summary>Question marker: "(?)" for a question node, "(?✎)" when it
+    /// expects a typed free-text answer (ADR 0024).</summary>
+    private static string QuestionMarker(GraphNodeDto node) =>
+        node.HasQuestion ? (node.IsFreeTextQuestion ? " (?✎)" : " (?)") : string.Empty;
 
     /// <summary>
     /// Layered layout computed from the graph structure (ADR 0017), no
