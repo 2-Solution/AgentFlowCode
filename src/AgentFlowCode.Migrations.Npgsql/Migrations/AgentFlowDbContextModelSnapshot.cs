@@ -337,6 +337,45 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.ToTable("backlog_workflow_mappings", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.Connection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("CredentialEnvVar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("ForAllProjects")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.PrimitiveCollection<List<Guid>>("ProjectIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<string>("ProtectedToken")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("connections", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.ConversationMessage", b =>
                 {
                     b.Property<long>("Id")
@@ -524,6 +563,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("DefaultWorkflowId")
                         .HasColumnType("uuid");
 
@@ -553,6 +595,8 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ConnectionId");
+
                     b.HasIndex("ProjectId");
 
                     b.ToTable("project_backlogs", (string)null);
@@ -562,6 +606,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConnectionId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("DefaultBranch")
@@ -592,6 +639,8 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ConnectionId");
+
                     b.HasIndex("ProjectId");
 
                     b.ToTable("project_repositories", (string)null);
@@ -609,6 +658,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.PrimitiveCollection<List<Guid>>("ApproverIds")
                         .IsRequired()
                         .HasColumnType("uuid[]");
+
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("CredentialEnvVar")
                         .HasColumnType("text");
@@ -657,10 +709,31 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ConnectionId");
+
                     b.HasIndex("ProjectId", "Name")
                         .IsUnique();
 
                     b.ToTable("project_stages", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.Responsibility", b =>
+                {
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Duty")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ResourceId", "Duty", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("responsibilities", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.RunEvent", b =>
@@ -1209,6 +1282,11 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
             modelBuilder.Entity("AgentFlowCode.Domain.ProjectBacklog", b =>
                 {
+                    b.HasOne("AgentFlowCode.Domain.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("AgentFlowCode.Domain.Project", null)
                         .WithMany("Backlogs")
                         .HasForeignKey("ProjectId")
@@ -1218,6 +1296,11 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
             modelBuilder.Entity("AgentFlowCode.Domain.ProjectRepository", b =>
                 {
+                    b.HasOne("AgentFlowCode.Domain.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("AgentFlowCode.Domain.Project", null)
                         .WithMany("Repositories")
                         .HasForeignKey("ProjectId")
@@ -1227,9 +1310,23 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
             modelBuilder.Entity("AgentFlowCode.Domain.ProjectStage", b =>
                 {
+                    b.HasOne("AgentFlowCode.Domain.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("AgentFlowCode.Domain.Project", null)
                         .WithMany()
                         .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.Responsibility", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -78,3 +78,10 @@ started or moved since ADR 0050 are not found by an older version.
 | Codex fails with its sandbox | it runs inside a second sandbox; agents belong into the container `agents` |
 | OpenCode is refused in a reading step | the repository brings plugins in `.opencode`, which would run (ADR 0049) |
 | Plan, no changes in the repository | the step runs on a model, which has no files; give it a coding agent |
+
+## Connections and their tokens
+
+Code hosts, trackers and servers are set up on the page Resources (ADR 0055). Tokens entered
+there are encrypted with the keys in the volume `api-keys`. Back up that volume together with
+the database: without it the tokens are unreadable and have to be entered again. Keys of
+servers stay variables of the service `stages`.

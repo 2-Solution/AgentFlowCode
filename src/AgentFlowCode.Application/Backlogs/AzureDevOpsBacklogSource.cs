@@ -60,7 +60,7 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
         }
 
         var http = httpClientFactory.CreateClient(HttpClientName);
-        var token = ResolveToken(backlog.TokenEnvVar);
+        var token = Credentials.Read(backlog.TokenEnvVar);
 
         var wiqlRequest = new HttpRequestMessage(
             HttpMethod.Post, address.RequestUrl($"_apis/wit/wiql?api-version={ApiVersion}"))
@@ -238,11 +238,6 @@ public sealed class AzureDevOpsBacklogSource(IHttpClientFactory httpClientFactor
             : uri.GetLeftPart(UriPartial.Path) + "/");
         return new Address(baseUri, path + team);
     }
-
-    private static string? ResolveToken(string? tokenEnvVar) =>
-        string.IsNullOrWhiteSpace(tokenEnvVar)
-            ? null
-            : Environment.GetEnvironmentVariable(tokenEnvVar);
 
     /// <summary>
     /// Resolves a relative API path against the Server base URL, or against

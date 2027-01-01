@@ -97,6 +97,8 @@ public sealed class AiAndConversationTests : IDisposable
         this.backend.Answers["GET api/agents"] = "[]";
         this.backend.Answers["GET api/workflows"] = "[]";
         this.backend.Answers["GET api/projects"] = "[]";
+        this.backend.Answers["GET api/connections"] = """{"connections":[],"isAdministrator":false}""";
+        this.backend.Answers["GET api/responsibilities"] = """{"responsibilities":[],"people":[],"administrators":[],"mayChange":false}""";
         this.backend.Answers["GET api/inference-systems"] = """[{"id":"00000000-0000-0000-0000-000000000002","name":"house","type":"openai-compatible","baseUrl":"http://10.0.0.5/v1","defaultModel":"qwen","models":[],"isDefault":true}]""";
         this.Talk($$"""{"id":2,"fromPerson":false,"text":"Here.","at":"2027-01-01T10:00:00Z","shows":[{"kind":"{{kind}}","id":null}],"questions":[],"suggestions":[]}""");
 

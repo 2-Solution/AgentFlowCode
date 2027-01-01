@@ -103,7 +103,8 @@ public sealed record ProjectRepositoryDto(
     string SourceType,
     string Location,
     string? DefaultBranch,
-    string? TokenEnvVar);
+    string? TokenEnvVar,
+    Guid? ConnectionId = null);
 
 public sealed record ProjectBacklogDto(
     Guid Id,
@@ -114,7 +115,8 @@ public sealed record ProjectBacklogDto(
     string? TokenEnvVar,
     IReadOnlyList<Guid> RepositoryIds,
     Guid? DefaultWorkflowId = null,
-    bool WritesBack = false);
+    bool WritesBack = false,
+    Guid? ConnectionId = null);
 
 public sealed record CreateProjectRequest(
     string Name,
@@ -129,7 +131,8 @@ public sealed record SaveRepositoryRequest(
     string SourceType,
     string Location,
     string? DefaultBranch,
-    string? TokenEnvVar);
+    string? TokenEnvVar,
+    Guid? ConnectionId = null);
 
 public sealed record SaveBacklogRequest(
     string Name,
@@ -139,7 +142,8 @@ public sealed record SaveBacklogRequest(
     string? TokenEnvVar,
     IReadOnlyList<Guid>? RepositoryIds,
     Guid? DefaultWorkflowId = null,
-    bool? WritesBack = null);
+    bool? WritesBack = null,
+    Guid? ConnectionId = null);
 
 public sealed record BacklogItemDto(
     Guid Id,
@@ -271,13 +275,17 @@ public static class CatalogMapper
         project.Backlogs.Count,
         project.CreatedAt);
 
+    /// <summary>The name of a variable; a token stored with the connection has none.</summary>
+    private static string? Named(string? reference) => Application.Credentials.IsStored(reference) ? null : reference;
+
     public static ProjectRepositoryDto ToDto(Domain.ProjectRepository repository) => new(
         repository.Id,
         repository.Name,
         repository.SourceType.ToString(),
         repository.Location,
         repository.DefaultBranch,
-        repository.TokenEnvVar);
+        Named(repository.TokenEnvVar),
+        repository.ConnectionId);
 
     public static ProjectBacklogDto ToDto(Domain.ProjectBacklog backlog) => new(
         backlog.Id,
@@ -285,10 +293,11 @@ public static class CatalogMapper
         backlog.SourceType.ToString(),
         backlog.BaseUrl,
         backlog.ProjectKey,
-        backlog.TokenEnvVar,
+        Named(backlog.TokenEnvVar),
         backlog.Repositories.Select(r => r.Id).ToList(),
         backlog.DefaultWorkflowId,
-        backlog.WritesBack);
+        backlog.WritesBack,
+        backlog.ConnectionId);
 
     public static ProjectDetailDto ToDto(Domain.Project project) => new(
         project.Id,

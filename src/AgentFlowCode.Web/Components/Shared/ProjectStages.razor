@@ -8,69 +8,7 @@
         <div class="section-label">Stages</div>
         @if (_data?.MayChange == true)
         {
-            <SectionDisclosure Open="_open" OpenChanged="Toggle" OpenLabel="New stage" Title="@(_edit.Id == Guid.Empty ? "New stage" : $"Edit {_edit.Name}")" Errors="_errors">
-                <ChildContent>
-                    <div class="wf-fields">
-                        <div>
-                            <label class="af-label" for="stage-name">Name</label>
-                            <input id="stage-name" class="af-input" @bind="_edit.Name" placeholder="staging" />
-                            <label class="af-label" for="stage-order">Position on the way to production</label>
-                            <input id="stage-order" class="af-input" type="number" @bind="_edit.Order" />
-                            <label class="af-label" for="stage-kind">Kind</label>
-                            <select id="stage-kind" class="af-input" value="@_edit.Kind" @onchange="ChooseKind">
-                                <option>Test</option>
-                                <option>Production</option>
-                            </select>
-                            <label class="af-label" for="stage-address">Address</label>
-                            <input id="stage-address" class="af-input" @bind="_edit.Address" placeholder="https://staging.example.com" />
-                            <label class="af-label" for="stage-health">Health address (empty: the address)</label>
-                            <input id="stage-health" class="af-input" @bind="_edit.HealthAddress" />
-                            <label class="af-label" for="stage-version">Address that answers with the running commit</label>
-                            <input id="stage-version" class="af-input" @bind="_edit.VersionAddress" />
-                        </div>
-                        <div>
-                            <label class="af-label" for="stage-reach">Reached by</label>
-                            <select id="stage-reach" class="af-input" @bind="_edit.ReachedBy">
-                                <option value="Address">Only an address (something else deploys)</option>
-                                <option value="Pipeline">Pipeline of the code host</option>
-                                <option value="Ssh">SSH</option>
-                                <option value="Docker">Docker</option>
-                                <option value="Kubernetes">Kubernetes</option>
-                            </select>
-                            @if (_edit.ReachedBy != "Address")
-                            {
-                                <label class="af-label" for="stage-target">@TargetLabel</label>
-                                <input id="stage-target" class="af-input mono" @bind="_edit.Target" />
-                            }
-                            @if (_edit.ReachedBy == "Pipeline")
-                            {
-                                <div class="hint">The pipeline gets stage, commit and action (deploy or rollback), at GitLab as AGENTFLOW_STAGE and so on. It uses the token of the repository.</div>
-                            }
-                            else if (_edit.ReachedBy != "Address")
-                            {
-                                <label class="af-label" for="stage-deploy">Deploy command</label>
-                                <textarea id="stage-deploy" class="af-input mono" rows="3" style="min-height: 0;" @bind="_edit.DeployCommand"></textarea>
-                                <label class="af-label" for="stage-rollback">Command for the way back</label>
-                                <textarea id="stage-rollback" class="af-input mono" rows="2" style="min-height: 0;" @bind="_edit.RollbackCommand"></textarea>
-                                <div class="hint">The variables STAGE, COMMIT and ACTION are set.</div>
-                                <label class="af-label" for="stage-credential">Variable with the @(_edit.ReachedBy == "Kubernetes" ? "kubeconfig" : "ssh key") (name only)</label>
-                                <input id="stage-credential" class="af-input mono" @bind="_edit.CredentialEnvVar" />
-                            }
-                            <label class="af-check"><input type="checkbox" @bind="_edit.NeedsPreviousStage" /> The commit must have passed the stage before</label>
-                            <label class="af-check"><input type="checkbox" @bind="_edit.NeedsApproval" /> A person approves each deployment</label>
-                            @if (_edit.NeedsApproval)
-                            {
-                                <div class="hint">Who may approve (nobody chosen: everybody)</div>
-                                @foreach (var person in _data.Approvers)
-                                {
-                                    <label class="af-check"><input type="checkbox" checked="@_edit.ApproverIds.Contains(person.Id)" @onchange="e => Choose(person.Id, (bool)e.Value!)" /> @person.Name</label>
-                                }
-                            }
-                        </div>
-                    </div>
-                    <div class="side-actions"><button class="btn btn-primary" @onclick="SaveAsync">@(_edit.Id == Guid.Empty ? "Add stage" : "Save stage")</button></div>
-                </ChildContent>
-            </SectionDisclosure>
+            <div class="section-disclosure"><button type="button" class="btn btn-small" @onclick="() => Open(null)">New stage</button></div>
         }
     </div>
     @if (_data is null)
@@ -99,7 +37,7 @@
                         <td style="white-space: nowrap;">
                             @if (_data.MayChange)
                             {
-                                <button class="btn btn-small" @onclick="() => Edit(stage)">Edit</button>
+                                <button class="btn btn-small" @onclick="() => Open(stage)">Edit</button>
                                 <button class="btn btn-small" @onclick="() => RunAsync(() => Api.DeleteStageAsync(ProjectId, stage.Id))">Delete</button>
                             }
                         </td>
@@ -137,6 +75,10 @@
         }
     }
 </div>
+@if (_open)
+{
+    <StagePanel ProjectId="ProjectId" Stage="_edit" OnClose="() => _open = false" OnChanged="() => { _open = false; return RunAsync(() => Task.CompletedTask); }" @key="_edit" />
+}
 
 @code {
     [Parameter, EditorRequired] public Guid ProjectId { get; set; }
@@ -145,15 +87,7 @@
     private Dictionary<Guid, StageStateDto?> _states = [];
     private List<string> _errors = [];
     private bool _open;
-    private Form _edit = new();
-
-    private string TargetLabel => _edit.ReachedBy switch
-    {
-        "Pipeline" => "Pipeline (GitHub: file name, Azure DevOps: id, GitLab: any name)",
-        "Ssh" => "Server (user@host)",
-        "Docker" => "Docker host (ssh://user@host)",
-        _ => "Context, or context/namespace",
-    };
+    private StageDto? _edit;
 
     protected override Task OnInitializedAsync() => RunAsync(() => Task.CompletedTask);
 
@@ -165,41 +99,7 @@
         _states = states.ToDictionary(s => s.Id, s => s.State);
     }
 
-    private void Edit(StageDto stage)
-    {
-        _edit = new Form(stage);
-        _open = true;
-    }
-
-    private void Toggle(bool open)
-    {
-        _open = open;
-        _edit = new Form { Order = (_data?.Stages.Select(s => s.Order).DefaultIfEmpty(0).Max() ?? 0) + 1 };
-    }
-
-    private void ChooseKind(ChangeEventArgs e)
-    {
-        _edit.Kind = (string)e.Value!;
-        if (_edit.Kind == "Production")
-        {
-            (_edit.NeedsApproval, _edit.NeedsPreviousStage) = (true, true); // To be switched off on purpose.
-        }
-    }
-
-    private void Choose(Guid id, bool on)
-    {
-        _edit.ApproverIds.Remove(id);
-        if (on)
-        {
-            _edit.ApproverIds.Add(id);
-        }
-    }
-
-    private Task SaveAsync() => RunAsync(async () =>
-    {
-        await Api.SaveStageAsync(ProjectId, _edit.ToDto());
-        _open = false;
-    });
+    private void Open(StageDto? stage) => (_edit, _open) = (stage, true);
 
     private async Task RunAsync(Func<Task> action)
     {
@@ -228,38 +128,4 @@
     }.OfType<string>());
 
     private static string? Short(string? commit) => commit is { Length: > 12 } ? commit[..12] : commit;
-
-    private sealed class Form
-    {
-        public Form()
-        {
-        }
-
-        public Form(StageDto s)
-        {
-            (Id, Name, Order, Kind, ReachedBy) = (s.Id, s.Name, s.Order, s.Kind, s.ReachedBy);
-            (Target, DeployCommand, RollbackCommand, CredentialEnvVar) = (s.Target, s.DeployCommand, s.RollbackCommand, s.CredentialEnvVar);
-            (Address, HealthAddress, VersionAddress) = (s.Address, s.HealthAddress, s.VersionAddress);
-            (NeedsApproval, ApproverIds, NeedsPreviousStage) = (s.NeedsApproval, [.. s.ApproverIds], s.NeedsPreviousStage);
-        }
-
-        public Guid Id { get; set; }
-        public string Name { get; set; } = string.Empty;
-        public int Order { get; set; } = 1;
-        public string Kind { get; set; } = "Test";
-        public string ReachedBy { get; set; } = "Address";
-        public string? Target { get; set; }
-        public string? DeployCommand { get; set; }
-        public string? RollbackCommand { get; set; }
-        public string? CredentialEnvVar { get; set; }
-        public string? Address { get; set; }
-        public string? HealthAddress { get; set; }
-        public string? VersionAddress { get; set; }
-        public bool NeedsApproval { get; set; }
-        public List<Guid> ApproverIds { get; set; } = [];
-        public bool NeedsPreviousStage { get; set; }
-
-        public StageDto ToDto() => new(Id, Name, Order, Kind, ReachedBy, Target, DeployCommand, RollbackCommand, CredentialEnvVar,
-            Address, HealthAddress, VersionAddress, NeedsApproval, ApproverIds, NeedsPreviousStage);
-    }
 }

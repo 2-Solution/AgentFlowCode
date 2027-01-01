@@ -49,6 +49,8 @@ services:
       # Commands on stages run in the service "stages" (ADR 0043).
       Stages__Socket: /work/stages/stages.sock
       Results__Root: /work/results
+      # Keys that encrypt the tokens of connections (ADR 0055); back them up with the database.
+      DataProtection__Path: /var/lib/agentflow/keys
     env_file:
       # Channels of the step "notify" (ADR 0047); not in the repository.
       - path: notifications.env
@@ -62,6 +64,7 @@ services:
       - agent-socket:/work/socket
       - stage-socket:/work/stages
       - run-results:/work/results
+      - api-keys:/var/lib/agentflow/keys
     group_add:
       - "1700" # Group of the worktrees.
     ports:
@@ -204,6 +207,7 @@ volumes:
   run-results:
   postgres-data:
   web-keys:
+  api-keys:
 
 networks:
   # No way out except through the proxy.

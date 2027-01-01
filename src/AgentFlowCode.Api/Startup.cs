@@ -26,6 +26,7 @@ using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Infrastructure;
 using AgentFlowCode.Infrastructure.Notifications;
 using AgentFlowCode.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -86,6 +87,12 @@ public sealed class Startup(IConfiguration configuration)
         // Stages (ADR 0043).
         services.Configure<StageOptions>(this.Configuration.GetSection(StageOptions.SectionName));
         services.AddSingleton<IStageStore, EfStageStore>();
+        services.AddSingleton<IConnectionStore, EfConnectionStore>();
+        services.AddSingleton<IResponsibilityStore, EfResponsibilityStore>();
+        services.AddSingleton<Connections>();
+        // Tokens of connections are encrypted with these keys (ADR 0055); losing them means entering the tokens again.
+        services.AddDataProtection().SetApplicationName("AgentFlowCode.Api").PersistKeysToFileSystem(new DirectoryInfo(
+            this.Configuration.GetValue<string>("DataProtection:Path") ?? Path.Combine(Path.GetTempPath(), "agentflowcode-api-keys")));
         services.AddSingleton<IStageAccess, StageAccess>();
         services.AddSingleton<StageTools>();
         var stageOptions = this.Configuration.GetSection(StageOptions.SectionName).Get<StageOptions>() ?? new StageOptions();
@@ -186,6 +193,7 @@ public sealed class Startup(IConfiguration configuration)
         // the migrations under the per-provider migrations assemblies, so
         // SQLite and PostgreSQL stay on one definition.
         this.MigrateDatabase(app);
+        app.ApplicationServices.GetRequiredService<Connections>().StartAsync(CancellationToken.None).GetAwaiter().GetResult();
 
         app.ApplicationServices.GetRequiredService<SignInService>().AnnounceSetupAsync(CancellationToken.None).GetAwaiter().GetResult();
 

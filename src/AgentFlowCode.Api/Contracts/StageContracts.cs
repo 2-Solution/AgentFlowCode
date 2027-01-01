@@ -16,7 +16,8 @@ public sealed record StageDto(
     string? VersionAddress,
     bool NeedsApproval,
     IReadOnlyList<Guid> ApproverIds,
-    bool NeedsPreviousStage);
+    bool NeedsPreviousStage,
+    Guid? ConnectionId = null);
 
 public sealed record StageRecordDto(
     Guid StageId, Guid RunId, Guid TaskId, string TaskTitle, string Action, string Commit, bool Succeeded, string? Details, string? ApprovedBy, DateTimeOffset At);
@@ -26,4 +27,5 @@ public sealed record StagesResponse(IReadOnlyList<StageDto> Stages, IReadOnlyLis
 
 public sealed record PersonDto(Guid Id, string Name);
 
-public sealed record StageStateDto(bool? IsHealthy, string? Version, string Details);
+/// <param name="Duty">Whose turn it is when something is wrong: Outage, or Access for a refused credential (ADR 0055).</param>
+public sealed record StageStateDto(bool? IsHealthy, string? Version, string Details, string? Duty = null);

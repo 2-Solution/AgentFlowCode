@@ -25,4 +25,7 @@ public sealed class ProjectRepository
 
     /// <summary>Name of the environment variable holding the access token.</summary>
     public string? TokenEnvVar { get; set; }
+
+    /// <summary>The connection it uses (ADR 0055); address and credential above are copies of it.</summary>
+    public Guid? ConnectionId { get; set; }
 }

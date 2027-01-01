@@ -76,9 +76,7 @@ public static class TrackerToken
 {
     public const string HttpClientName = "Trackers";
 
-    public static string? Of(ProjectBacklog backlog) =>
-        string.IsNullOrWhiteSpace(backlog.TokenEnvVar) || Environment.GetEnvironmentVariable(backlog.TokenEnvVar) is not { Length: > 0 } token
-            ? null : token.Trim();
+    public static string? Of(ProjectBacklog backlog) => Credentials.Read(backlog.TokenEnvVar);
 
     /// <summary>The answer, or null and why there is none.</summary>
     internal static async Task<(T? Value, string State)> ReadAsync<T>(

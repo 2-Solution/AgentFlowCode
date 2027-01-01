@@ -66,10 +66,10 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
             "dev.azure.com" or "ssh.dev.azure.com" => "azuredevops",
             _ => this.options.Hosts.GetValueOrDefault(name)?.ToLowerInvariant(),
         };
-        var token = string.IsNullOrWhiteSpace(repository.TokenEnvVar) ? null : Environment.GetEnvironmentVariable(repository.TokenEnvVar);
+        var token = Application.Credentials.Read(repository.TokenEnvVar);
         if (string.IsNullOrWhiteSpace(token))
         {
-            throw new InvalidOperationException($"Pull requests at {name} need a token: name its environment variable at the repository of the project, and set it.");
+            throw new InvalidOperationException($"Pull requests at {name} need a token: choose a connection with one at the repository of the project.");
         }
 
         var http = httpClients.CreateClient(HttpClientName);

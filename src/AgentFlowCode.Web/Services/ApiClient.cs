@@ -302,6 +302,40 @@ public sealed class ApiClient
     public async Task<IReadOnlyList<string>> ListNotificationChannelsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<string>>("api/notification-channels", cancellationToken) ?? [];
 
+    public async Task<ConnectionsResponse?> ListConnectionsAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<ConnectionsResponse>("api/connections", cancellationToken);
+
+    public async Task<StageStateDto?> GetConnectionStateAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<StageStateDto>($"api/connections/{id}/state", cancellationToken);
+
+    /// <returns>Its id.</returns>
+    public async Task<Guid> SaveConnectionAsync(SaveConnectionRequest request, Guid? id, CancellationToken cancellationToken = default)
+    {
+        var response = id is null
+            ? await http.PostAsJsonAsync("api/connections", request, cancellationToken)
+            : await http.PutAsJsonAsync($"api/connections/{id}", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<PersonDto>(cancellationToken))!.Id;
+    }
+
+    public async Task DeleteConnectionAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync($"api/connections/{id}", cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<ResponsibilitiesResponse?> ListResponsibilitiesAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<ResponsibilitiesResponse>("api/responsibilities", cancellationToken);
+
+    public async Task SetResponsibilitiesAsync(Guid resourceId, IReadOnlyList<ResponsibilityDto> responsibilities, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/responsibilities/{resourceId}", responsibilities, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
 

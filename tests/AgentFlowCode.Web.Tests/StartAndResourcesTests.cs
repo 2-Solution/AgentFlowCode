@@ -16,6 +16,7 @@ public sealed class StartAndResourcesTests : IDisposable
     private const string Project = "00000000-0000-0000-0000-000000000003";
     private const string Backlog = "00000000-0000-0000-0000-000000000005";
     private const string TaskId = "00000000-0000-0000-0000-000000000007";
+    private const string Hub = "00000000-0000-0000-0000-000000000021";
     private readonly Backend backend = new();
     private readonly BunitContext context = new();
 
@@ -32,6 +33,13 @@ public sealed class StartAndResourcesTests : IDisposable
              "backlogs":[{"id":"{{Backlog}}","name":"Ideas","sourceType":"Local","repositoryIds":[]}]}
             """;
         this.backend.Answers["GET api/tasks"] = "[]";
+        this.backend.Answers["GET api/workflows"] = "[]";
+        this.backend.Answers["GET api/connections"] = """{"connections":[],"isAdministrator":true}""";
+        this.backend.Answers["GET api/responsibilities"] = $$"""
+            {"responsibilities":[{"resourceId":"{{Hub}}","duty":"Access","userId":"00000000-0000-0000-0000-000000000011"},{"resourceId":"{{Hub}}","duty":"Access","userId":"00000000-0000-0000-0000-000000000012"}],
+             "people":[{"id":"00000000-0000-0000-0000-000000000011","name":"Ada"},{"id":"00000000-0000-0000-0000-000000000012","name":"Bo"},{"id":"00000000-0000-0000-0000-000000000013","name":"Cem"}],
+             "administrators":["00000000-0000-0000-0000-000000000013"],"mayChange":true}
+            """;
     }
 
     public void Dispose() => this.context.Dispose();
@@ -109,18 +117,51 @@ public sealed class StartAndResourcesTests : IDisposable
     public void Network_IsToldFromTheInternet(string host, bool inNetwork) => Surroundings.IsInNetwork(host).ShouldBe(inNetwork);
 
     [Fact]
+    public void Resources_TellSharedFromOwn_AndWhoTakesCareNow()
+    {
+        this.backend.Answers["GET api/inference-systems"] = "[]";
+        this.backend.Answers["GET api/agents"] = "[]";
+        this.backend.Answers[$"GET api/projects/{Project}/stages"] = """{"stages":[],"records":[],"approvers":[],"mayChange":true}""";
+        this.backend.Answers["GET api/connections"] = $$"""
+            {"isAdministrator":true,"connections":[
+             {"id":"{{Hub}}","name":"Hub","kind":"GitHub","credential":"token","forAllProjects":true,"projects":[],"uses":[],"mayChangeAccess":true,"mayChangeUse":true},
+             {"id":"00000000-0000-0000-0000-000000000022","name":"Tickets","kind":"Jira","address":"https://jira.example.com","credential":"none","forAllProjects":false,"projects":[{"id":"{{Project}}","name":"Shop"}],"uses":[],"mayChangeAccess":true,"mayChangeUse":true},
+             {"id":"00000000-0000-0000-0000-000000000023","name":"Other","kind":"GitLab","credential":"none","forAllProjects":false,"projects":[{"id":"00000000-0000-0000-0000-000000000099","name":"Blog"}],"uses":[],"mayChangeAccess":true,"mayChangeUse":true}]}
+            """;
+        this.backend.Answers[$"GET api/connections/{Hub}/state"] = """{"isHealthy":false,"details":"The token is refused; it may have expired.","duty":"Access"}""";
+
+        var cut = this.context.Render<Resources>();
+        string[] Names() => [.. cut.FindAll(".net-name").Select(d => d.TextContent)];
+
+        Names().ShouldBe(["You", "Hub", "Tickets", "Other"], ignoreOrder: true);
+        cut.FindAll(".net-scope").Select(d => d.TextContent).ShouldBe(["All projects", "Shop", "Blog"], ignoreOrder: true);
+        cut.Find(".net-filter").Change(Project);
+        Names().ShouldBe(["You", "Hub", "Tickets"], ignoreOrder: true);
+        cut.Find(".net-filter").Change("all");
+        Names().ShouldBe(["You", "Hub"]);
+
+        cut.FindAll(".net-node").Last().Click();
+        cut.Find(".side").TextContent.ShouldContain("The token is refused");
+        cut.Find(".duties dd.is-now").TextContent.ShouldBe("Ada, Bo");
+        cut.FindAll(".duties dd").Last().TextContent.ShouldContain("the administrators: Cem");
+    }
+
+    [Fact]
     public void Stages_OnOneMachine_AreOneDevice_AndOneFailureShows()
     {
-        static StageDto Stage(string name, string reach, string? target, string? address) =>
-            new(Guid.NewGuid(), name, 1, "Test", reach, target, null, null, null, address, null, null, false, [], false);
-        var (a, b, c) = (Stage("test", "Ssh", "me@box", null), Stage("staging", "Docker", "ssh://me@box", null), Stage("live", "Address", null, "https://shop.example.com/x"));
+        static StageDto Stage(string name, string reach, string? target, string? address, Guid? connection = null) =>
+            new(Guid.NewGuid(), name, 1, "Test", reach, target, null, null, null, address, null, null, false, [], false, connection);
+        var box = Guid.NewGuid();
+        var (a, b, c) = (Stage("test", "Ssh", "me@box", null, box), Stage("staging", "Ssh", "me@box", null, box), Stage("live", "Address", null, "https://shop.example.com/x"));
         var project = new ProjectDetailDto(Guid.NewGuid(), "Shop", string.Empty, null, false, "Open", "Manual", DateTimeOffset.UtcNow, [], []);
+        var connection = new ConnectionDto(box, "box", "Ssh", "me@box", "none", null, false, [new(project.Id, "Shop")],
+            [new("Stage", a.Id, a.Name, project.Id, "Shop"), new("Stage", b.Id, b.Name, project.Id, "Shop")], true, true);
 
-        var devices = Surroundings.Of([], [], [new ProjectSetup(project, [a, b, c])], new Dictionary<Guid, string>(),
+        var devices = Surroundings.Of([], [], [new ProjectSetup(project, [a, b, c])], [connection], new Dictionary<Guid, StageStateDto?>(),
             new Dictionary<Guid, StageStateDto?> { [a.Id] = new(true, null, ""), [b.Id] = new(false, null, ""), [c.Id] = new(true, null, "") }, new Dictionary<Guid, InferenceStateDto?>());
 
-        devices.Where(d => d.Kind == NodeKind.Stage).Select(d => (d.Name, d.InNetwork, d.State, d.Uses.Count))
-            .ShouldBe([("box", true, NodeState.Bad, 2), ("shop.example.com", false, NodeState.Good, 1)]);
+        devices.Where(d => d.Kind == NodeKind.Stage).OrderBy(d => d.Name).Select(d => (d.Name, d.InNetwork, d.State, d.Scope))
+            .ShouldBe([("box", true, NodeState.Bad, "Shop"), ("shop.example.com", false, NodeState.Good, "Shop")]);
     }
 
     private sealed class Backend : HttpMessageHandler

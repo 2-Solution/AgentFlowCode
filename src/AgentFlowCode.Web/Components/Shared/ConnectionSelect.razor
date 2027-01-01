@@ -1,0 +1,42 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* The connections of one kind that a project may use (ADR 0055). *@
+<label class="af-label" for="@Id">Connection</label>
+<select id="@Id" class="af-input" value="@Value" @onchange="e => ValueChanged.InvokeAsync(Guid.Parse((string)e.Value!))">
+    <option value="@Guid.Empty">@Nothing</option>
+    @foreach (var connection in Fitting) { <option value="@connection.Id">@connection.Name@(connection.ForAllProjects ? "" : connection.Projects.Count == 1 ? " (this project)" : " (shared)")</option> }
+</select>
+<div class="hint">@(_all is not null && !Fitting.Any() ? $"No connection to {PanelForm.KindName(Kind)} for this project yet. " : "")<a href="resources?add=@Kind">Add one</a> with its address and token.</div>
+
+@code {
+    private IReadOnlyList<ConnectionDto>? _all;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+
+    /// <summary>In any spelling the API knows.</summary>
+    [Parameter, EditorRequired] public string Kind { get; set; } = string.Empty;
+
+    [Parameter] public string Nothing { get; set; } = "None, public access";
+
+    [Parameter] public Guid Value { get; set; }
+
+    [Parameter] public EventCallback<Guid> ValueChanged { get; set; }
+
+    private IEnumerable<ConnectionDto> Fitting => (_all ?? []).Where(c =>
+        c.Kind.Equals(Kind, StringComparison.OrdinalIgnoreCase) && (c.ForAllProjects || c.Projects.Any(p => p.Id == ProjectId)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _all = (await Api.ListConnectionsAsync())?.Connections;
+        }
+        catch (HttpRequestException)
+        {
+            _all = null; // The form works without; saving says what is wrong.
+        }
+    }
+}

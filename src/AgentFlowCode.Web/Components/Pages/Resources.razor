@@ -1,31 +1,57 @@
 @page "/resources"
 @rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
 
 <PageTitle>Resources</PageTitle>
 <div class="ops">
     <header class="page-head">
         <div>
             <h1>Resources</h1>
-            <p>What this instance connects to, and whether it answers.@(_checkedAt is { } at ? $" Checked at {at:HH:mm:ss}." : "")</p>
+            <p>What the projects work with, who may use it, and whether it answers.@(_checkedAt is { } at ? $" Checked at {at:HH:mm:ss}." : "")</p>
         </div>
         <div class="ops-actions">
+            <select class="af-input net-filter" aria-label="Show" @bind="_scope">
+                <option value="">Everything</option>
+                <option value="all">For all projects</option>
+                @foreach (var project in _projects) { <option value="@project.Id">What @project.Name uses</option> }
+            </select>
             <div class="ops-switch" role="group" aria-label="View">
                 <button type="button" aria-pressed="@(_list ? "false" : "true")" @onclick="() => _list = false">Topology</button>
                 <button type="button" aria-pressed="@(_list ? "true" : "false")" @onclick="() => _list = true">List</button>
             </div>
             <button type="button" class="btn" disabled="@_busy" @onclick="CheckAsync">@(_busy ? "Checking ..." : "Check all")</button>
+            <button type="button" class="btn btn-primary" @onclick="() => _map?.StartAdding()">Add</button>
         </div>
     </header>
-    <ResourceMap @ref="_map" List="_list" Show="@Show" Checked="Done" />
+    <ResourceMap @ref="_map" List="_list" Show="@Show" Add="@Add" Scope="@_scope" Checked="Done" />
 </div>
 
 @code {
     private ResourceMap? _map;
     private DateTime? _checkedAt;
     private bool _list;
+    private string _scope = string.Empty;
+    private IReadOnlyList<ProjectSummaryDto> _projects = [];
     private bool _busy = true;
 
     [SupplyParameterFromQuery] public string? Show { get; set; }
+
+    /// <summary>A kind of connection to add, from the form that misses one.</summary>
+    [SupplyParameterFromQuery] public string? Add { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _projects = [.. (await Api.ListProjectsAsync()).OrderBy(p => p.Name)];
+        }
+        catch (HttpRequestException)
+        {
+            _projects = []; // The map says that the API does not answer.
+        }
+    }
 
     private async Task CheckAsync()
     {

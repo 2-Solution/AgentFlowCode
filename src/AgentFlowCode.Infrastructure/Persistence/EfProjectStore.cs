@@ -115,6 +115,7 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         tracked.Location = repository.Location;
         tracked.DefaultBranch = repository.DefaultBranch;
         tracked.TokenEnvVar = repository.TokenEnvVar;
+        tracked.ConnectionId = repository.ConnectionId;
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -166,6 +167,7 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         tracked.BaseUrl = backlog.BaseUrl;
         tracked.ProjectKey = backlog.ProjectKey;
         tracked.TokenEnvVar = backlog.TokenEnvVar;
+        tracked.ConnectionId = backlog.ConnectionId;
         tracked.DefaultWorkflowId = backlog.DefaultWorkflowId;
         tracked.WritesBack = backlog.WritesBack;
         await db.SaveChangesAsync(cancellationToken);

@@ -1,0 +1,108 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inherits PanelForm
+@* A repository of a project, on its page and among the resources. *@
+<SidePanel Title="@(Repository is null ? "New repository" : $"Edit {Repository.Name}")" OnClose="OnClose">
+    <label class="af-label" for="repo-name">Name</label>
+    <input id="repo-name" class="af-input" @bind="_name" />
+    <label class="af-label" for="repo-type">Source</label>
+    <select id="repo-type" class="af-input" @bind="_source" @bind:after="ChangeSourceAsync">
+        @foreach (var source in new[] { "localGit", "github", "gitlab", "azureDevOps" }) { <option value="@source">@KindName(source)</option> }
+    </select>
+    @if (_source == "localGit")
+    {
+        <div class="af-label">Directory on the server</div>
+        <div class="directory-picker">
+            <div class="hint mono">/@_path</div>
+            @if (_pickerError is not null) { <div class="validation-errors">@_pickerError</div> }
+            @if (_loading)
+            {
+                <div class="hint">Loading directories...</div>
+            }
+            else
+            {
+                @if (_path.Length > 0) { <button type="button" class="btn btn-small" @onclick="() => OpenAsync(_path.Contains('/') ? _path[.._path.LastIndexOf('/')] : string.Empty)">&larr; ..</button> }
+                @foreach (var entry in _entries) { <button type="button" class="btn btn-small" @onclick="() => OpenAsync(entry.RelativePath)">@entry.Name</button> }
+                <div style="margin-top: var(--space-2);"><button type="button" class="btn" @onclick="() => _location = _path" disabled="@(_path.Length == 0)">Use this directory</button></div>
+            }
+        </div>
+        <div class="hint">Chosen: <span class="mono">@(_location.Length > 0 ? _location : "-")</span></div>
+    }
+    else
+    {
+        <label class="af-label" for="repo-location">URL</label>
+        <input id="repo-location" class="af-input mono" @bind="_location" placeholder="https://github.com/owner/repository" />
+        <ConnectionSelect Id="repo-connection" ProjectId="ProjectId" Kind="@_source" @bind-Value="_connection" @key="_source" />
+    }
+    <label class="af-label" for="repo-branch">Default branch</label>
+    <input id="repo-branch" class="af-input mono" @bind="_branch" placeholder="main" />
+    <FormErrors Errors="Errors" />
+    <div class="side-actions">
+        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? "Saving..." : Repository is null ? "Add repository" : "Save repository")</button>
+        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+    </div>
+</SidePanel>
+
+@code {
+    private string _name = "", _source = "localGit", _location = "", _branch = "", _path = "";
+    private Guid _connection;
+    private IReadOnlyList<DirectoryEntryDto> _entries = [];
+    private string? _pickerError;
+    private bool _loading;
+
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+
+    /// <summary>Null makes a new one.</summary>
+    [Parameter] public ProjectRepositoryDto? Repository { get; set; }
+
+    protected override Task OnInitializedAsync()
+    {
+        if (Repository is { } r)
+        {
+            (_name, _source, _location, _branch, _connection) = (r.Name, Spelled(r.SourceType), r.Location, r.DefaultBranch ?? "", r.ConnectionId ?? Guid.Empty);
+        }
+
+        return _source == "localGit" ? OpenAsync(string.Empty) : Task.CompletedTask;
+    }
+
+    private Task ChangeSourceAsync()
+    {
+        _connection = Guid.Empty;
+        return _source == "localGit" && _entries.Count == 0 ? OpenAsync(string.Empty) : Task.CompletedTask;
+    }
+
+    private async Task OpenAsync(string path)
+    {
+        (_loading, _pickerError) = (true, null);
+        try
+        {
+            var listing = await Api.ListDirectoriesAsync(path);
+            (_path, _entries) = (listing?.Path ?? string.Empty, listing?.Directories ?? []);
+        }
+        catch (WorkflowValidationException e)
+        {
+            _pickerError = string.Join(" ", e.Errors);
+        }
+        catch (HttpRequestException)
+        {
+            _pickerError = "The directory service is unreachable.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task SaveAsync() => TryAsync(async () =>
+    {
+        var request = new SaveRepositoryRequest(_name, _source, _location, Text(_branch), null, _source == "localGit" || _connection == Guid.Empty ? null : _connection);
+        if (Repository is null)
+        {
+            await Api.AddRepositoryAsync(ProjectId, request);
+        }
+        else
+        {
+            await Api.UpdateRepositoryAsync(ProjectId, Repository.Id, request);
+        }
+    });
+}

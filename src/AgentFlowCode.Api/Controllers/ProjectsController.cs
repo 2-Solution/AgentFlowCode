@@ -28,6 +28,7 @@ public sealed partial class ProjectsController(
     BacklogTaskAutomation taskAutomation,
     IRunPersistence runs,
     IRepoFileAccess repoFiles,
+    Connections connections,
     RepoWorkflowScanner workflowScanner,
     IWorkflowRefiner workflowRefiner,
     WorkflowLoader workflowLoader,
@@ -62,11 +63,13 @@ public sealed partial class ProjectsController(
         if (request.Repository is not null)
         {
             ValidateRepositoryInput(request.Repository, errors);
+            request = request with { Repository = await this.ChooseAsync(null, request.Repository, errors, cancellationToken) };
         }
 
         if (request.Backlog is not null)
         {
-            ValidateBacklogInput(request.Backlog, errors);
+            request = request with { Backlog = await this.ChooseAsync(null, request.Backlog, errors, cancellationToken) };
+            ValidateBacklogInput(request.Backlog!, errors);
         }
 
         if (errors.Count > 0)
@@ -92,6 +95,7 @@ public sealed partial class ProjectsController(
         backlog.Repositories.Add(repository);
 
         await store.AddAsync(project, cancellationToken);
+        await connections.AdoptAsync(cancellationToken);
         logger.LogInformation("Created project {ProjectId} ({Name})", project.Id, project.Name);
 
         var created = await store.GetAsync(project.Id, cancellationToken);
@@ -212,6 +216,7 @@ public sealed partial class ProjectsController(
 
         var errors = new List<string>();
         ValidateRepositoryInput(request, errors);
+        request = await this.ChooseAsync(id, request, errors, cancellationToken);
         if (errors.Count > 0)
         {
             return this.BadRequest(new ValidationProblemDto(errors));
@@ -220,6 +225,7 @@ public sealed partial class ProjectsController(
         var repository = ToDomain(request);
         repository.ProjectId = id;
         await store.AddRepositoryAsync(repository, cancellationToken);
+        await connections.AdoptAsync(cancellationToken);
         return this.CreatedAtAction(nameof(this.Get), new { id }, CatalogMapper.ToDto(repository));
     }
 
@@ -239,6 +245,7 @@ public sealed partial class ProjectsController(
 
         var errors = new List<string>();
         ValidateRepositoryInput(request, errors);
+        request = await this.ChooseAsync(id, request, errors, cancellationToken);
         if (errors.Count > 0)
         {
             return this.BadRequest(new ValidationProblemDto(errors));
@@ -249,7 +256,9 @@ public sealed partial class ProjectsController(
         repository.Location = request.Location.Trim();
         repository.DefaultBranch = NullIfEmpty(request.DefaultBranch);
         repository.TokenEnvVar = NullIfEmpty(request.TokenEnvVar);
+        repository.ConnectionId = request.ConnectionId;
         await store.UpdateRepositoryAsync(repository, cancellationToken);
+        await connections.AdoptAsync(cancellationToken);
         return this.Ok(CatalogMapper.ToDto(repository));
     }
 
@@ -308,6 +317,7 @@ public sealed partial class ProjectsController(
         }
 
         var errors = new List<string>();
+        request = await this.ChooseAsync(id, request, errors, cancellationToken);
         ValidateBacklogInput(request, errors);
         ValidateRepositoryIds(project, request.RepositoryIds, errors);
         if (errors.Count > 0)
@@ -325,6 +335,7 @@ public sealed partial class ProjectsController(
         }
 
         await store.AddBacklogAsync(backlog, cancellationToken);
+        await connections.AdoptAsync(cancellationToken);
         if (request.RepositoryIds is { Count: > 0 })
         {
             await store.SetBacklogRepositoriesAsync(backlog.Id, request.RepositoryIds, cancellationToken);
@@ -350,6 +361,7 @@ public sealed partial class ProjectsController(
         }
 
         var errors = new List<string>();
+        request = await this.ChooseAsync(id, request, errors, cancellationToken);
         ValidateBacklogInput(request, errors);
         ValidateRepositoryIds(project, request.RepositoryIds, errors);
         if (errors.Count > 0)
@@ -362,6 +374,7 @@ public sealed partial class ProjectsController(
         backlog.BaseUrl = NullIfEmpty(request.BaseUrl);
         backlog.ProjectKey = NullIfEmpty(request.ProjectKey);
         backlog.TokenEnvVar = NullIfEmpty(request.TokenEnvVar);
+        backlog.ConnectionId = request.ConnectionId;
         backlog.WritesBack = request.WritesBack ?? backlog.WritesBack;
         if (request.DefaultWorkflowId is { } defaultWorkflowId)
         {
@@ -370,6 +383,7 @@ public sealed partial class ProjectsController(
         }
 
         await store.UpdateBacklogAsync(backlog, cancellationToken);
+        await connections.AdoptAsync(cancellationToken);
 
         if (request.RepositoryIds is not null)
         {
@@ -837,6 +851,23 @@ public sealed partial class ProjectsController(
         workflow?.Name,
         workflow?.Title);
 
+    /// <summary>Takes address and token from the chosen connection (ADR 0055); errors say why it cannot be used.</summary>
+    private async Task<SaveRepositoryRequest> ChooseAsync(Guid? projectId, SaveRepositoryRequest request, List<string> errors, CancellationToken cancellationToken)
+    {
+        ConnectionKind? kind = Enum.TryParse<ConnectionKind>(ParseRepositorySourceType(request.SourceType).ToString(), out var parsed) ? parsed : null;
+        var connection = await connections.ChooseAsync(
+            projectId, request.ConnectionId, kind, Connection.HostOf(request.Location), request.TokenEnvVar, this.User.IsInRole(Security.SessionAuthenticationHandler.AdminRole), errors, cancellationToken);
+        return connection is null ? request with { ConnectionId = null } : request with { TokenEnvVar = connection.CredentialEnvVar };
+    }
+
+    private async Task<SaveBacklogRequest> ChooseAsync(Guid? projectId, SaveBacklogRequest request, List<string> errors, CancellationToken cancellationToken)
+    {
+        ConnectionKind? kind = Enum.TryParse<ConnectionKind>(ParseBacklogSourceType(request.SourceType).ToString(), out var parsed) ? parsed : null;
+        var connection = await connections.ChooseAsync(
+            projectId, request.ConnectionId, kind, request.ConnectionId is null ? Connection.HostOf(request.BaseUrl) : null, request.TokenEnvVar, this.User.IsInRole(Security.SessionAuthenticationHandler.AdminRole), errors, cancellationToken);
+        return connection is null ? request with { ConnectionId = null } : request with { BaseUrl = connection.Address, TokenEnvVar = connection.CredentialEnvVar };
+    }
+
     private static void ValidateRepositoryInput(SaveRepositoryRequest request, List<string> errors)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
@@ -969,6 +1000,7 @@ public sealed partial class ProjectsController(
         Location = request.Location.Trim(),
         DefaultBranch = NullIfEmpty(request.DefaultBranch),
         TokenEnvVar = NullIfEmpty(request.TokenEnvVar),
+        ConnectionId = request.ConnectionId,
     };
 
     private static ProjectBacklog ToDomain(SaveBacklogRequest request) => new()
@@ -978,6 +1010,7 @@ public sealed partial class ProjectsController(
         BaseUrl = NullIfEmpty(request.BaseUrl),
         ProjectKey = NullIfEmpty(request.ProjectKey),
         TokenEnvVar = NullIfEmpty(request.TokenEnvVar),
+        ConnectionId = request.ConnectionId,
         WritesBack = request.WritesBack ?? false,
     };
 

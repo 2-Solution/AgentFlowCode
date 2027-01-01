@@ -29,9 +29,7 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
         }
 
         var http = httpClientFactory.CreateClient(HttpClientName);
-        var token = string.IsNullOrWhiteSpace(backlog.TokenEnvVar)
-            ? null
-            : Environment.GetEnvironmentVariable(backlog.TokenEnvVar);
+        var token = Credentials.Read(backlog.TokenEnvVar);
         var items = new List<BacklogItem>();
         try
         {

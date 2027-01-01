@@ -1,0 +1,87 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inherits PanelForm
+@* A backlog of a project, on its page and among the resources. *@
+<SidePanel Title="@(Backlog is null ? "New backlog" : $"Edit {Backlog.Name}")" OnClose="OnClose">
+    <label class="af-label" for="backlog-name">Name</label>
+    <input id="backlog-name" class="af-input" @bind="_name" />
+    <label class="af-label" for="backlog-type">Source</label>
+    <select id="backlog-type" class="af-input" @bind="_source" @bind:after="() => _connection = Guid.Empty">
+        @foreach (var source in new[] { "local", "jira", "github", "gitlab", "azureDevOps" }) { <option value="@source">@KindName(source)</option> }
+    </select>
+    @if (_source != "local")
+    {
+        <ConnectionSelect Id="backlog-connection" ProjectId="ProjectId" Kind="@_source" Nothing="@(_source == "jira" ? "Choose one" : "None, public access")" @bind-Value="_connection" @key="_source" />
+        <label class="af-label" for="backlog-key">Project key</label>
+        <input id="backlog-key" class="af-input mono" @bind="_key" placeholder="@KeyForm" />
+        <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> Write plan, state and comments into the tracker</label>
+        <div class="hint">Needs a token that may write. Only the system writes, never an agent.</div>
+    }
+    <label class="af-label" for="backlog-default-workflow">Default workflow</label>
+    <select id="backlog-default-workflow" class="af-input" @bind="_workflow">
+        <option value="@Guid.Empty">(none)</option>
+        @foreach (var workflow in Workflows.Where(w => !w.IsForBacklog && (w.ProjectId is null || w.ProjectId == ProjectId))) { <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option> }
+    </select>
+    @if (Repositories.Count > 0)
+    {
+        <div class="af-label">Relates to repositories</div>
+        @foreach (var repository in Repositories)
+        {
+            <label class="af-check"><input type="checkbox" checked="@_linked.Contains(repository.Id)" @onchange="e => { _linked.Remove(repository.Id); if ((bool)e.Value!) { _linked.Add(repository.Id); } }" /> @repository.Name</label>
+        }
+    }
+    <FormErrors Errors="Errors" />
+    <div class="side-actions">
+        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? "Saving..." : Backlog is null ? "Add backlog" : "Save backlog")</button>
+        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+    </div>
+</SidePanel>
+
+@code {
+    private string _name = "", _source = "local", _key = "";
+    private Guid _connection, _workflow;
+    private bool _writes;
+    private List<Guid> _linked = [];
+
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+
+    /// <summary>Null makes a new one.</summary>
+    [Parameter] public ProjectBacklogDto? Backlog { get; set; }
+
+    [Parameter] public IReadOnlyList<ProjectRepositoryDto> Repositories { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<WorkflowSummaryDto> Workflows { get; set; } = [];
+
+    private string KeyForm => _source switch
+    {
+        "jira" => "SHOP",
+        "github" => "owner/repository",
+        "gitlab" => "group/project",
+        _ => "organization/project, on an own server project",
+    };
+
+    protected override void OnInitialized()
+    {
+        if (Backlog is { } b)
+        {
+            (_name, _source, _key, _connection, _workflow, _writes, _linked) =
+                (b.Name, Spelled(b.SourceType), b.ProjectKey ?? "", b.ConnectionId ?? Guid.Empty, b.DefaultWorkflowId ?? Guid.Empty, b.WritesBack, [.. b.RepositoryIds]);
+        }
+    }
+
+    private Task SaveAsync() => TryAsync(async () =>
+    {
+        var remote = _source != "local";
+        // An empty id clears the workflow of an existing backlog; null would keep it.
+        var request = new SaveBacklogRequest(_name, _source, null, remote ? Text(_key) : null, null, _linked,
+            _workflow == Guid.Empty && Backlog is null ? null : _workflow, _writes && remote, remote && _connection != Guid.Empty ? _connection : null);
+        if (Backlog is null)
+        {
+            await Api.AddBacklogAsync(ProjectId, request);
+        }
+        else
+        {
+            await Api.UpdateBacklogAsync(ProjectId, Backlog.Id, request);
+        }
+    });
+}
