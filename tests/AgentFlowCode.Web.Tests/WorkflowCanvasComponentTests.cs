@@ -122,6 +122,45 @@ public sealed class WorkflowCanvasComponentTests
         cut.FindAll(".canvas-edge-loop").Count.ShouldBe(0);
     }
 
+    [Fact]
+    public void Render_ParallelSpec_MarksForkNodeAndDrawsSplitAndRejoinEdges()
+    {
+        // ADR 0017: the canvas renders the parallel fork as a card (with the
+        // branch count) plus one edge into each branch head and one edge
+        // from each branch tail to the join successor.
+        using var context = new BunitContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters
+            .Add(p => p.Spec, ParallelSpec())
+            .Add(p => p.SpecChanged, () => { })
+            .Add(p => p.SelectedNodeIdChanged, _ => { }));
+
+        cut.FindAll(".canvas-node-fork").Count.ShouldBe(1);
+        cut.Markup.ShouldContain("parallel fork - 2 branches");
+        var fork = cut.FindAll(".canvas-node").Single(n => n.TextContent.Contains("Review fork"));
+        fork.ClassList.ShouldContain("canvas-node-fork");
+        // 1 edge into each of the 2 branch heads + 1 edge from each branch tail.
+        cut.FindAll(".canvas-edge").Count.ShouldBe(4);
+    }
+
+    private static WorkflowSpec ParallelSpec() => new(
+        "demo",
+        "Demo",
+        string.Empty,
+        "OnTaskCreated",
+        null,
+        [
+            new WorkflowNodeSpec(
+                "review-fork", "Review fork", "parallel", "parallel", "stub", null, null)
+            {
+                Branches =
+                [
+                    [new WorkflowNodeSpec("code-review", "Code review", "code-review", "reviewer", "stub", null, null)],
+                    [new WorkflowNodeSpec("security-review", "Security review", "security-review", "reviewer", "stub", null, null)],
+                ],
+            },
+            new WorkflowNodeSpec("consolidate", "Consolidate", "consolidate", "consolidator", "stub", null, null),
+        ]);
+
     private static WorkflowSpec Spec() => new(
         "demo",
         "Demo",

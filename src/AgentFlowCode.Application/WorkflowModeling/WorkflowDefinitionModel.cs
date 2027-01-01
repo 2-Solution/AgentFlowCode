@@ -18,15 +18,22 @@ public sealed record QuestionSpec(
     int MaxLoops);
 
 /// <summary>
-/// Parsed action of a workflow definition. The first slice supports the
-/// MAF-style <c>InvokeAgent</c> action kind executed by stub agents.
+/// Parsed action of a workflow definition. The two action kinds are the
+/// sequential <c>InvokeAgent</c> and the parallel fork block (ADR 0002,
+/// ADR 0017): a parallel action carries <see cref="Branches"/> and no agent,
+/// every other action carries an <see cref="Agent"/> and optional question.
 /// </summary>
 public sealed record WorkflowAction(
     string Kind,
     string Id,
     string Title,
-    AgentSpec Agent,
-    QuestionSpec? Question);
+    AgentSpec? Agent,
+    QuestionSpec? Question,
+    IReadOnlyList<IReadOnlyList<WorkflowAction>>? Branches = null)
+{
+    /// <summary>True when this action is a parallel fork block.</summary>
+    public bool IsParallel => this.Branches is not null;
+}
 
 /// <summary>
 /// Parsed trigger of a workflow definition.

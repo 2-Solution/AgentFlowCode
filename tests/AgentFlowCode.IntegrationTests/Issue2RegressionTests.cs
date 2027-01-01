@@ -122,8 +122,27 @@ public sealed class Issue2RegressionTests : IClassFixture<AgentFlowWebApplicatio
             .Single(n => n.GetProperty("id").GetString() == "architect");
         architect.GetProperty("question").GetProperty("loopTarget").GetString().ShouldBe("architect");
 
+        // The seeded sample carries the parallel review block (ADR 0017):
+        // the spec's fork node has two branches, and the graph exposes the
+        // fork node with split and rejoin edges plus the consolidate loop.
+        var fork = specDto.GetProperty("nodes").EnumerateArray()
+            .Single(n => n.GetProperty("id").GetString() == "review-fork");
+        fork.GetProperty("branches").GetArrayLength().ShouldBe(2);
+
         var detail = await client.GetFromJsonAsync<JsonElement>($"/api/workflows/{id}");
-        detail.GetProperty("graph").GetProperty("nodes").GetArrayLength().ShouldBe(7);
+        var graph = detail.GetProperty("graph");
+        graph.GetProperty("nodes").GetArrayLength().ShouldBe(9);
+        var graphFork = graph.GetProperty("nodes").EnumerateArray()
+            .Single(n => n.GetProperty("id").GetString() == "review-fork");
+        graphFork.GetProperty("isParallel").GetBoolean().ShouldBeTrue();
+        graph.GetProperty("edges").EnumerateArray().Count(e =>
+            e.GetProperty("from").GetString() == "review-fork").ShouldBe(2);
+        graph.GetProperty("edges").EnumerateArray().Count(e =>
+            e.GetProperty("to").GetString() == "consolidate").ShouldBe(2);
+        graph.GetProperty("edges").EnumerateArray().Any(e =>
+            e.GetProperty("isLoop").GetBoolean()
+            && e.GetProperty("from").GetString() == "consolidate"
+            && e.GetProperty("to").GetString() == "implementer").ShouldBeTrue();
     }
 
     [Fact]

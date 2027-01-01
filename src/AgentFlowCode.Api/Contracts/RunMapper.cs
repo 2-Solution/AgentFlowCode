@@ -46,7 +46,8 @@ public sealed record GraphNodeDto(
     string AgentName,
     string Harness,
     bool HasQuestion,
-    string State);
+    string State,
+    bool IsParallel = false);
 
 public sealed record GraphEdgeDto(string From, string To, string? Label, bool IsLoop);
 
@@ -180,7 +181,8 @@ public static class RunMapper
             graph.Nodes
                 .Select(n => new GraphNodeDto(
                     n.Id, n.Title, n.Role, n.AgentName, n.Harness, n.HasQuestion,
-                    states?.GetValueOrDefault(n.Id).ToString() ?? NodeRunState.Pending.ToString()))
+                    states?.GetValueOrDefault(n.Id).ToString() ?? NodeRunState.Pending.ToString(),
+                    n.IsParallel))
                 .ToList(),
             graph.Edges
                 .Select(e => new GraphEdgeDto(e.From, e.To, e.Label, e.IsLoop))

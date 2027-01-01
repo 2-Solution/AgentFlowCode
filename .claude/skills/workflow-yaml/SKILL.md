@@ -1,6 +1,6 @@
 ---
 name: workflow-yaml
-description: Author or extend AgentFlowCode workflow YAML definitions (kind: Workflow with InvokeAgent actions, questions and loops). Use when writing a workflow file, a sample, or parser support for new syntax.
+description: Author or extend AgentFlowCode workflow YAML definitions (kind: Workflow with InvokeAgent actions, questions, loops and Parallel fork/join blocks). Use when writing a workflow file, a sample, or parser support for new syntax.
 ---
 
 # Workflow YAML
@@ -30,15 +30,29 @@ actions:                # at least one; executed in declaration order
       mode: ask                 # auto | ask | pause (ADR 0007)
       loop:                     # optional; loops back on one choice
         choice: revise          # must be in choices
-        target: implementer     # must reference an EARLIER action
+        target: implementer     # an earlier action, or the action itself
         maxLoops: 3             # >= 1; reached -> auto-answer with default
+  - kind: Parallel       # ADR 0017: runs the branches concurrently
+    id: review-fork      # required, unique
+    title: Reviews       # required
+    branches:            # at least 2 branches, each non-empty; the same
+      - - kind: InvokeAgent   # agent actions as above
+          id: code-review
+          agent: { name: code-review, role: code-reviewer, harness: stub }
+      - - kind: InvokeAgent
+          id: security-review
+          agent: { name: security-reviewer, role: security-reviewer, harness: stub }
 ```
 
 Validation rules (enforced by `WorkflowYamlParser`, all errors are
 collected, not first-fail): kind must be Workflow, at least one action,
-only `InvokeAgent` actions, unique action ids, agent name/role/harness
-required, mode in auto/ask/pause, default in choices, loop.target must
-reference an earlier action, maxLoops >= 1.
+only `InvokeAgent` and `Parallel` actions, unique action ids (branch
+members share the global id space), agent name/role/harness required,
+mode in auto/ask/pause, default in choices, loop.target must reference
+an earlier action or the action itself, maxLoops >= 1, Parallel needs
+>= 2 non-empty branches, loops inside a branch must stay within the
+branch and not cross the fork boundary, branch members are not
+addressable from outside their branch.
 
 When adding NEW syntax: extend the DTO classes and validation in
 `src/AgentFlowCode.Application/WorkflowModeling/`, map it in
@@ -46,6 +60,8 @@ When adding NEW syntax: extend the DTO classes and validation in
 if it changes execution, add a sample or extend the samples, and add parser
 tests to `WorkflowYamlParserTests.cs`. Update ADR 0002's format section.
 
-Ready samples: `samples/architect-implementer-reviewer.yaml` and the
-constants in `src/AgentFlowCode.Application/SampleWorkflows.cs` (ask, auto
-and pause variants).
+Ready samples: `samples/architect-implementer-reviewer.yaml`,
+`samples/agentflow-default.yaml` (the faithful AgentFlow default
+workflow with the parallel review fork, ADR 0017) and the constants in
+`src/AgentFlowCode.Application/SampleWorkflows.cs` (ask, auto and pause
+variants).

@@ -3,7 +3,8 @@ namespace AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Domain;
 
 /// <summary>
-/// A node of the renderable workflow graph (one agent action).
+/// A node of the renderable workflow graph: one agent action, or the fork
+/// node of a parallel block (ADR 0017).
 /// </summary>
 public sealed record WorkflowGraphNode(
     string Id,
@@ -11,7 +12,8 @@ public sealed record WorkflowGraphNode(
     string Role,
     string AgentName,
     string Harness,
-    bool HasQuestion);
+    bool HasQuestion,
+    bool IsParallel = false);
 
 /// <summary>
 /// An edge of the renderable workflow graph.

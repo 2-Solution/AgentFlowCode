@@ -312,6 +312,34 @@ public sealed class WorkflowsController(
                 continue;
             }
 
+            if (node.Branches is not null)
+            {
+                if (node.Branches.Count < 2)
+                {
+                    errors.Add($"Parallel fork '{node.Id}' needs at least two branches.");
+                }
+
+                foreach (var branch in node.Branches)
+                {
+                    foreach (var member in branch)
+                    {
+                        if (string.IsNullOrWhiteSpace(member.Id) || !ids.Add(member.Id))
+                        {
+                            errors.Add($"Branch node id '{member.Id}' of fork '{node.Id}' is empty or duplicated; node ids must be unique.");
+                            continue;
+                        }
+
+                        if (string.IsNullOrWhiteSpace(member.AgentName) || string.IsNullOrWhiteSpace(member.Role)
+                            || string.IsNullOrWhiteSpace(member.Harness))
+                        {
+                            errors.Add($"Branch node '{member.Id}' of fork '{node.Id}' needs agent name, role and harness.");
+                        }
+                    }
+                }
+
+                continue;
+            }
+
             if (string.IsNullOrWhiteSpace(node.AgentName) || string.IsNullOrWhiteSpace(node.Role)
                 || string.IsNullOrWhiteSpace(node.Harness))
             {

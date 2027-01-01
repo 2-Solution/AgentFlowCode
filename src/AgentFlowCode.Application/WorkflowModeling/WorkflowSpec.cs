@@ -39,16 +39,68 @@ public sealed record WorkflowSpec
 
     public IReadOnlyList<WorkflowNodeSpec> Nodes { get; set; } = [];
 
-    /// <summary>Loop edges derived from the questions; the sequential order of Nodes is the remaining edges.</summary>
-    public IReadOnlyList<WorkflowEdgeSpec> Edges =>
-    [
-        .. this.Nodes
-            .Zip(this.Nodes.Skip(1))
-            .Select(pair => new WorkflowEdgeSpec(pair.First.Id, pair.Second.Id, Label: null, IsLoop: false)),
-        .. this.Nodes
-            .Where(n => n.Question?.LoopChoice is not null && n.Question.LoopTarget is not null)
-            .Select(n => new WorkflowEdgeSpec(n.Id, n.Question!.LoopTarget!, n.Question.LoopChoice, IsLoop: true)),
-    ];
+    /// <summary>
+    /// Loop edges and the sequential/fork edges derived from the structure:
+    /// the sequential order of Nodes is the chain, a node with
+    /// <see cref="WorkflowNodeSpec.Branches"/> forks into its branches and
+    /// the branch tails fan in to the next node.
+    /// </summary>
+    public IReadOnlyList<WorkflowEdgeSpec> Edges => BuildEdges(this.Nodes);
+
+    private static List<WorkflowEdgeSpec> BuildEdges(IReadOnlyList<WorkflowNodeSpec> nodes)
+    {
+        var edges = new List<WorkflowEdgeSpec>();
+        var outgoing = new List<string>();
+
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var node = nodes[i];
+            foreach (var from in outgoing)
+            {
+                edges.Add(new WorkflowEdgeSpec(from, node.Id, Label: null, IsLoop: false));
+            }
+
+            if (node.Branches is null)
+            {
+                outgoing = [node.Id];
+                continue;
+            }
+
+            outgoing = [];
+            var hasSuccessor = i < nodes.Count - 1;
+            foreach (var branch in node.Branches)
+            {
+                for (var m = 0; m < branch.Count; m++)
+                {
+                    if (m > 0)
+                    {
+                        edges.Add(new WorkflowEdgeSpec(branch[m - 1].Id, branch[m].Id, Label: null, IsLoop: false));
+                    }
+                }
+
+                edges.Add(new WorkflowEdgeSpec(node.Id, branch[0].Id, Label: null, IsLoop: false));
+                if (hasSuccessor && branch.Count > 0)
+                {
+                    outgoing.Add(branch[^1].Id);
+                }
+            }
+        }
+
+        foreach (var node in nodes.Where(n => n.Question?.LoopChoice is not null && n.Question.LoopTarget is not null))
+        {
+            edges.Add(new WorkflowEdgeSpec(node.Id, node.Question!.LoopTarget!, node.Question.LoopChoice, IsLoop: true));
+        }
+
+        foreach (var branchNode in nodes.Where(n => n.Branches is not null).SelectMany(n => n.Branches!))
+        {
+            foreach (var member in branchNode.Where(m => m.Question?.LoopChoice is not null && m.Question.LoopTarget is not null))
+            {
+                edges.Add(new WorkflowEdgeSpec(member.Id, member.Question!.LoopTarget!, member.Question.LoopChoice, IsLoop: true));
+            }
+        }
+
+        return edges;
+    }
 }
 
 /// <summary>Structured form of one agent node.</summary>
@@ -85,6 +137,13 @@ public sealed record WorkflowNodeSpec
     public string? Inference { get; set; }
 
     public QuestionNodeSpec? Question { get; set; }
+
+    /// <summary>
+    /// Branches of a parallel fork node (ADR 0017): when set, this node is a
+    /// <c>Parallel</c> block, has no agent of its own and each branch lists
+    /// the agent nodes that run concurrently. Agent nodes never set it.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<WorkflowNodeSpec>>? Branches { get; set; }
 }
 
 /// <summary>Structured form of a node's question (mode, choices and the optional review loop).</summary>

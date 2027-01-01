@@ -65,6 +65,142 @@ public sealed class WorkflowGraphBuilderTests
         mermaid.ShouldContain("n_code_reviewer:::pending");
     }
 
+    [Fact]
+    public void Build_WithSequentialActionsOnly_ProducesTheSameGraphAsBefore()
+    {
+        // Backward compatibility (ADR 0017): a workflow without a parallel
+        // block must keep the plain order-derived graph.
+        var graph = this.GraphOf(AgentFlowCode.Application.SampleWorkflows.ArchitectImplementerReviewer);
+
+        graph.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "code-reviewer"]);
+        graph.Edges.Where(e => !e.IsLoop).Select(e => (e.From, e.To)).ShouldBe(
+            [("architect", "implementer"), ("implementer", "code-reviewer")]);
+    }
+
+    [Fact]
+    public void Build_WithParallelBlock_CreatesForkFanOutAndFanInEdges()
+    {
+        var graph = this.GraphOf(ParallelReviewYaml);
+
+        graph.Nodes.Select(n => n.Id).ShouldBe(
+            ["implementer", "review-fork", "code-review", "security-review", "consolidate"]);
+
+        var fork = graph.FindNode("review-fork").ShouldNotBeNull();
+        fork.IsParallel.ShouldBeTrue();
+        fork.Role.ShouldBe("parallel");
+
+        // Fan-out: the fork reaches every branch head; the fan-in: every
+        // branch tail rejoins into the next action. No direct edge from the
+        // predecessor past the fork, none from the fork past the branches.
+        var plain = graph.Edges.Where(e => !e.IsLoop).Select(e => (e.From, e.To));
+        plain.ShouldBe([
+            ("implementer", "review-fork"),
+            ("review-fork", "code-review"),
+            ("review-fork", "security-review"),
+            ("code-review", "consolidate"),
+            ("security-review", "consolidate"),
+        ]);
+    }
+
+    [Fact]
+    public void Build_AgentFlowDefaultSample_HasForkAndConsolidateLoop()
+    {
+        var graph = this.GraphOf(AgentFlowCode.Application.SampleWorkflows.AgentFlowDefault);
+
+        graph.Nodes.Count.ShouldBe(9);
+        graph.FindNode("review-fork").ShouldNotBeNull().IsParallel.ShouldBeTrue();
+        graph.Edges.ShouldContain(e => !e.IsLoop && e.From == "review-fork" && e.To == "code-review");
+        graph.Edges.ShouldContain(e => !e.IsLoop && e.From == "review-fork" && e.To == "security-review");
+        graph.Edges.ShouldContain(e => !e.IsLoop && e.From == "code-review" && e.To == "consolidate");
+        graph.Edges.ShouldContain(e => !e.IsLoop && e.From == "security-review" && e.To == "consolidate");
+        graph.Edges.ShouldContain(e => e.IsLoop && e.From == "consolidate" && e.To == "implementer" && e.Label == "fix");
+        graph.Edges.ShouldContain(e => e.IsLoop && e.From == "architect" && e.To == "architect");
+        graph.Edges.ShouldNotContain(e => !e.IsLoop && e.From == "implementer" && e.To == "consolidate");
+    }
+
+    [Fact]
+    public void Build_ParallelAsLastAction_FansOutWithoutFanInEdges()
+    {
+        var yaml = """
+            kind: Workflow
+            id: fork-last
+            title: Fork last
+            trigger:
+              kind: OnTaskCreated
+            actions:
+              - kind: InvokeAgent
+                id: implementer
+                title: Implementer
+                agent:
+                  name: implementer
+                  role: implementer
+                  harness: stub
+              - kind: Parallel
+                id: fork
+                branches:
+                  - - kind: InvokeAgent
+                      id: a
+                      title: A
+                      agent:
+                        name: a
+                        role: code-reviewer
+                        harness: stub
+                  - - kind: InvokeAgent
+                      id: b
+                      title: B
+                      agent:
+                        name: b
+                        role: security-reviewer
+                        harness: stub
+            """;
+
+        var graph = this.GraphOf(yaml);
+
+        var plain = graph.Edges.Where(e => !e.IsLoop).Select(e => (e.From, e.To));
+        plain.ShouldBe([("implementer", "fork"), ("fork", "a"), ("fork", "b")]);
+    }
+
     private WorkflowGraph GraphOf(string yaml) =>
         WorkflowGraphBuilder.Build(this.parser.Parse(yaml));
+
+    private const string ParallelReviewYaml = """
+        kind: Workflow
+        id: parallel-review
+        title: Parallel review
+        trigger:
+          kind: OnTaskCreated
+        actions:
+          - kind: InvokeAgent
+            id: implementer
+            title: Implementer
+            agent:
+              name: implementer
+              role: implementer
+              harness: stub
+          - kind: Parallel
+            id: review-fork
+            title: Review Fork
+            branches:
+              - - kind: InvokeAgent
+                  id: code-review
+                  title: Code Review
+                  agent:
+                    name: code-reviewer
+                    role: code-reviewer
+                    harness: stub
+              - - kind: InvokeAgent
+                  id: security-review
+                  title: Security Review
+                  agent:
+                    name: security-reviewer
+                    role: security-reviewer
+                    harness: stub
+          - kind: InvokeAgent
+            id: consolidate
+            title: Consolidate
+            agent:
+              name: consolidate
+              role: consolidate
+              harness: stub
+        """;
 }

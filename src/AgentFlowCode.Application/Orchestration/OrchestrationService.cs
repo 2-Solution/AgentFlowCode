@@ -72,6 +72,11 @@ public sealed class OrchestrationService(
         // overload (only a session-id overload); the run is not bound to the
         // request token. The consume loop below subscribes the run's own
         // cancellation source via WatchStreamAsync instead.
+        //
+        // The default in-process environment delivers the targets of a
+        // fan-out edge within one superstep concurrently (Task.WhenAll over
+        // receivers), which is what the parallel grammar's branches rely on
+        // (ADR 0017).
         var handle = await InProcessExecution.RunStreamingAsync(
             load.Workflow, new FlowMessage("task", task.Title));
         context.Handle = handle;

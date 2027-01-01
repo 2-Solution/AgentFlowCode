@@ -41,23 +41,34 @@ public static class WorkflowYamlWriter
         model.InferenceDefault,
         [.. model.Actions.Select(ToNode)]);
 
-    private static WorkflowNodeSpec ToNode(WorkflowAction action) => new(
-        action.Id,
-        action.Title,
-        action.Agent.Name,
-        action.Agent.Role,
-        action.Agent.Harness,
-        action.Agent.InferenceSystem,
-        action.Question is null
-            ? null
-            : new QuestionNodeSpec(
-                action.Question.Prompt,
-                action.Question.Choices,
-                action.Question.Default,
-                action.Question.Mode,
-                action.Question.LoopChoice,
-                action.Question.LoopTarget,
-                action.Question.MaxLoops));
+    private static WorkflowNodeSpec ToNode(WorkflowAction action)
+    {
+        if (action.IsParallel)
+        {
+            return new WorkflowNodeSpec(action.Id, action.Title, string.Empty, "parallel", "parallel", null, null)
+            {
+                Branches = [.. action.Branches!.Select(branch => (IReadOnlyList<WorkflowNodeSpec>)[.. branch.Select(ToNode)])],
+            };
+        }
+
+        return new WorkflowNodeSpec(
+            action.Id,
+            action.Title,
+            action.Agent!.Name,
+            action.Agent.Role,
+            action.Agent.Harness,
+            action.Agent.InferenceSystem,
+            action.Question is null
+                ? null
+                : new QuestionNodeSpec(
+                    action.Question.Prompt,
+                    action.Question.Choices,
+                    action.Question.Default,
+                    action.Question.Mode,
+                    action.Question.LoopChoice,
+                    action.Question.LoopTarget,
+                    action.Question.MaxLoops));
+    }
 
     // YAML DTOs for the writer (serializer side only; the parser has its own).
     public sealed class Root
@@ -88,6 +99,7 @@ public static class WorkflowYamlWriter
         public string? Title { get; set; }
         public AgentDto? Agent { get; set; }
         public QuestionDto? Question { get; set; }
+        public List<List<ActionDto>>? Branches { get; set; }
     }
 
     public sealed class AgentDto
@@ -114,33 +126,49 @@ public static class WorkflowYamlWriter
         public int MaxLoops { get; set; } = 1;
     }
 
-    private static ActionDto ToAction(WorkflowNodeSpec node) => new()
+    private static ActionDto ToAction(WorkflowNodeSpec node)
     {
-        Id = node.Id,
-        Title = node.Title,
-        Agent = new AgentDto
+        if (node.Branches is { Count: >= 2 } branches)
         {
-            Name = node.AgentName,
-            Role = node.Role,
-            Harness = node.Harness,
-            Inference = node.Inference,
-        },
-        Question = node.Question is null
-            ? null
-            : new QuestionDto
+            return new ActionDto
             {
-                Prompt = node.Question.Prompt,
-                Choices = [.. node.Question.Choices],
-                Default = node.Question.Default,
-                Mode = node.Question.Mode,
-                Loop = node.Question.LoopChoice is null || node.Question.LoopTarget is null
-                    ? null
-                    : new LoopDto
-                    {
-                        Choice = node.Question.LoopChoice,
-                        Target = node.Question.LoopTarget,
-                        MaxLoops = node.Question.MaxLoops,
-                    },
+                Kind = "Parallel",
+                Id = node.Id,
+                Title = node.Title,
+                Branches = branches
+                    .Select(branch => branch.Select(member => ToAction(member)).ToList())
+                    .ToList(),
+            };
+        }
+
+        return new ActionDto()
+        {
+            Id = node.Id,
+            Title = node.Title,
+            Agent = new AgentDto
+            {
+                Name = node.AgentName,
+                Role = node.Role,
+                Harness = node.Harness,
+                Inference = node.Inference,
             },
-    };
+            Question = node.Question is null
+                ? null
+                : new QuestionDto
+                {
+                    Prompt = node.Question.Prompt,
+                    Choices = [.. node.Question.Choices],
+                    Default = node.Question.Default,
+                    Mode = node.Question.Mode,
+                    Loop = node.Question.LoopChoice is null || node.Question.LoopTarget is null
+                        ? null
+                        : new LoopDto
+                        {
+                            Choice = node.Question.LoopChoice,
+                            Target = node.Question.LoopTarget,
+                            MaxLoops = node.Question.MaxLoops,
+                        },
+                },
+        };
+    }
 }

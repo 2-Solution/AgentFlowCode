@@ -56,6 +56,14 @@ still rejects a connect gesture from a node to itself because the gesture
 is redundant (the sequential edge already exists), but a declared
 self-loop parses, validates, renders and runs.
 
+### Amendment 2027-01-01: parallel fork/join blocks
+
+Concurrent branches are declared with a top-level `Parallel` block
+(`kind: Parallel`, `branches` with at least two branch action lists).
+The grammar rules, the fork/join graph mapping and the engine mapping
+live in [ADR 0017](0017-parallel-grammar.md); this format section stays
+the home of the sequential subset.
+
 ## Consequences
 
 - One format for authoring, validation, rendering and execution.
