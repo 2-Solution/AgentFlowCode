@@ -60,8 +60,8 @@ public sealed class ApiClient
     public Task SayAsync(SayRequest request, CancellationToken cancellationToken = default) =>
         SendAsync(http.PostAsJsonAsync("api/assistant/messages", request, cancellationToken));
 
-    public Task DecideAsync(Guid suggestionId, bool yes, CancellationToken cancellationToken = default) =>
-        SendAsync(http.PostAsync($"api/assistant/suggestions/{suggestionId}/{(yes ? "accept" : "decline")}", null, cancellationToken));
+    public Task DecideAsync(Guid suggestionId, bool yes, string? secret = null, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync($"api/assistant/suggestions/{suggestionId}/{(yes ? "accept" : "decline")}", new AcceptRequest(secret), cancellationToken));
 
     public Task ForgetConversationAsync(CancellationToken cancellationToken = default) =>
         SendAsync(http.DeleteAsync("api/assistant", cancellationToken));

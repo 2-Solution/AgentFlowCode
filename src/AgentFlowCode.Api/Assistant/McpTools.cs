@@ -21,7 +21,7 @@ public static class McpTools
         .WithHttpTransport(options => options.Stateless = true)
         .WithListToolsHandler((context, _) => ValueTask.FromResult(new ListToolsResult
         {
-            Tools = [.. AppTools.All.Where(t => !t.Changes || MayChange(context.User)).Select(t => new Tool
+            Tools = [.. AppTools.All.Where(t => !t.PersonOnly && (!t.Changes || MayChange(context.User))).Select(t => new Tool
             {
                 Name = t.Name,
                 Title = t.Title,
@@ -46,6 +46,11 @@ public static class McpTools
         if (AppTools.Find(name) is not { } tool)
         {
             return new ToolResult(false, $"There is no tool '{name}'.");
+        }
+
+        if (tool.PersonOnly)
+        {
+            return new ToolResult(false, "A person does this in AgentFlowCode itself, on its page or in the conversation there.");
         }
 
         if (tool.Changes && !MayChange(user))

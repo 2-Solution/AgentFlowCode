@@ -1,3 +1,4 @@
+@using AgentFlowCode.Api.Assistant
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
@@ -37,7 +38,7 @@
         {
             <div class="chat-line @(message.FromPerson ? "is-person" : "is-ai")" @key="message.Id">
                 @if (message.Text.Length > 0) { <p>@message.Text</p> }
-                @foreach (var part in message.Shows.Distinct()) { <AppPart @key="part" Kind="@part.Kind" Id="part.Id" /> }
+                @foreach (var part in message.Shows.Distinct()) { <AppPart @key="part" Kind="@part.Kind" Id="part.Id" IsBrief="Beside || message.Id == _brought" /> }
                 @foreach (var suggestion in message.Suggestions)
                 {
                     <div class="talk-card chat-suggestion" @key="suggestion.Id">
@@ -46,6 +47,14 @@
                             @foreach (var line in suggestion.Effect)
                             {
                                 <dt>@line.Name</dt>
+                                if (line.IsSecret)
+                                {
+                                    <dd>
+                                        @if (suggestion.State == "Open") { <SecretField Id="@($"secret-{suggestion.Id:N}")" IsKey="@(line.Name == "Private key")" Value="@_secrets.GetValueOrDefault(suggestion.Id, "")" ValueChanged="value => _secrets[suggestion.Id] = value" /> }
+                                        <span class="hint">@(suggestion.State == "Open" ? line.Value : "Entered by you, not part of the conversation")</span>
+                                    </dd>
+                                    continue;
+                                }
                                 @if (line.Value.Count(c => c == '\n') > 12) { <dd><details><summary>@(line.Value.Split('\n').Length) lines, look at them</summary><pre>@line.Value</pre></details></dd> }
                                 else { <dd>@line.Value</dd> }
                             }
@@ -54,7 +63,7 @@
                         {
                             case "Open":
                                 <div class="chat-decide">
-                                    <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => DecideAsync(suggestion, true)">Yes, do it</button>
+                                    <button type="button" class="btn btn-primary" disabled="@(_busy || (suggestion.Effect.Any(l => l.IsSecret) && string.IsNullOrWhiteSpace(_secrets.GetValueOrDefault(suggestion.Id))))" @onclick="() => DecideAsync(suggestion, true)">Yes, do it</button>
                                     <button type="button" class="btn" disabled="@_busy" @onclick="() => DecideAsync(suggestion, false)">No</button>
                                 </div>
                                 break;
@@ -90,6 +99,10 @@
             </div>
         }
         @if (_talk?.IsThinking == true) { <p class="chat-thinking" role="status"><span></span><span></span><span></span> Looking into it</p> }
+        @if (_isSecret)
+        {
+            <div class="chat-line is-ai" role="alert"><p>@SecretText.Refusal</p><CredentialEditor /></div>
+        }
         @if (_problem is not null || _talk?.Problem is not null) { <div class="validation-errors" role="alert">@(_problem ?? _talk!.Problem)</div> }
         <div class="chat-end" @ref="_end"></div>
     </div>
@@ -125,6 +138,9 @@
     private readonly List<string> _answers = [];
     private ConversationDto? _talk;
     private ElementReference _end;
+    private readonly Dictionary<Guid, string> _secrets = []; // Only until the yes.
+    private bool _isSecret;
+    private long _brought = -1;
     private long _asked;
     private long _seen = -1;
     private bool _scroll;
@@ -145,6 +161,9 @@
     [Parameter] public Func<Guid, string, Task<string?>>? Start { get; set; }
 
     [Parameter] public bool OnStartPage { get; set; }
+
+    /// <summary>A page stands beside it: what it shows is not shown here as well, only named (issue #101).</summary>
+    [Parameter] public bool Beside { get; set; }
 
     /// <summary>What the place around it adds to the head, such as a button to hide it.</summary>
     [Parameter] public RenderFragment? HeadEnd { get; set; }
@@ -238,6 +257,10 @@
                 // Only where the person talks: the same talk in another window leaves its page alone. Nor is a half-written text lost.
                 _expects = false;
                 _page = _text.Length == 0 && last.Shows.Count > 0 ? AppPart.Address(last.Shows[0].Kind, last.Shows[0].Id) : null;
+                if (_page is not null && OnStartPage && await BringsAsync(_page))
+                {
+                    _brought = last.Id;
+                }
             }
 
             _seen = last?.Id ?? 0;
@@ -258,12 +281,31 @@
             return;
         }
 
+        if (_isSecret = SecretText.IsIn(text))
+        {
+            (_problem, _scroll, _opens) = (null, true, true); // To the very end, where the field is.
+            (_text, _own) = (SecretText.Without(_text), SecretText.Without(_own));
+            return; // Not even sent: a log on the way could keep it.
+        }
+
         await DoAsync(async () =>
         {
             await Api.SayAsync(new SayRequest(text, await PageAsync()));
             _expects = true;
             taken();
         });
+    }
+
+    private async Task<bool> BringsAsync(string page)
+    {
+        try
+        {
+            return await Js.InvokeAsync<bool>("agentFlowTalk.brings", page);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     private async Task<string> PageAsync()
@@ -298,7 +340,8 @@
 
     private Task DecideAsync(SuggestionDto suggestion, bool yes) => DoAsync(async () =>
     {
-        await Api.DecideAsync(suggestion.Id, yes);
+        await Api.DecideAsync(suggestion.Id, yes, yes ? _secrets.GetValueOrDefault(suggestion.Id) : null);
+        _secrets.Remove(suggestion.Id);
         _expects = yes;
     });
 
@@ -306,6 +349,12 @@
     {
         if (Start is null || _busy || string.IsNullOrWhiteSpace(_text))
         {
+            return;
+        }
+
+        if (_isSecret = SecretText.IsIn(_text))
+        {
+            (_scroll, _opens, _text) = (true, true, SecretText.Without(_text));
             return;
         }
 

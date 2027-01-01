@@ -11,7 +11,7 @@ public sealed record ConversationMessageDto(
     long Id, bool FromPerson, string Text, DateTimeOffset At,
     IReadOnlyList<ShownPart> Shows, IReadOnlyList<AskedQuestion> Questions, IReadOnlyList<SuggestionDto> Suggestions);
 
-/// <param name="Kind">"task", "project", "workflow", "ai" or "resources".</param>
+/// <param name="Kind">A page of the app, such as "task", "project" or "resources"; "credential": a field for the credential of a connection.</param>
 public sealed record ShownPart(string Kind, Guid? Id);
 
 public sealed record AskedQuestion(string Question, IReadOnlyList<string> Choices);
@@ -20,7 +20,11 @@ public sealed record AskedQuestion(string Question, IReadOnlyList<string> Choice
 public sealed record SuggestionDto(Guid Id, string Title, IReadOnlyList<EffectLine> Effect, string State, string? Problem);
 
 /// <param name="Name">What is set, in plain words.</param>
-public sealed record EffectLine(string Name, string Value);
+/// <param name="IsSecret">The person enters it with the yes; the value only says so.</param>
+public sealed record EffectLine(string Name, string Value, bool IsSecret = false);
+
+/// <param name="Secret">The credential a suggestion asks for. It goes where it is kept, and is part of no message and no log.</param>
+public sealed record AcceptRequest(string? Secret);
 
 /// <param name="Page">Path of the page the person looks at.</param>
 public sealed record SayRequest(string? Text, string? Page);

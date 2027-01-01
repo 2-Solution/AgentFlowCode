@@ -145,6 +145,232 @@ public sealed class AssistantTests : IDisposable
         talk.Messages[^1].Text.ShouldBe("Hello.");
     }
 
+    /// <summary>What the API can change and the conversation cannot, and why (issue #102).</summary>
+    private static readonly Dictionary<string, string> NotByTalking = new()
+    {
+        ["POST api/auth/sign-in"] = "signing in",
+        ["POST api/auth/sign-in/oidc"] = "signing in",
+        ["POST api/auth/setup"] = "signing in",
+        ["POST api/auth/sign-out"] = "signing in",
+        ["POST api/auth/password"] = "the own password needs the present one; page Account",
+        ["POST api/assistant/messages"] = "the conversation itself",
+        ["POST api/assistant/suggestions/{}/accept"] = "the yes is for a person",
+        ["POST api/assistant/suggestions/{}/decline"] = "the no is for a person",
+        ["DELETE api/assistant"] = "the conversation itself",
+        ["POST api/access-keys"] = "its answer is a credential, shown once; page AI",
+        ["DELETE api/access-keys/{}"] = "belongs to the keys; page AI",
+        ["POST api/projects/{}/backlogs/{}/inbox"] = "for other systems, with their token",
+        ["PUT api/tasks/{}/runs/{}/plan"] = "a table a person goes through; page of the run",
+        ["PUT api/workflows/{}/layout"] = "where the boxes stand; designer",
+        ["PUT api/workflows/{}/spec"] = "change_workflow does it with YAML",
+        ["POST api/workflows/render"] = "changes nothing; designer",
+        ["POST api/projects/{}/workflow"] = "create_workflow and use_workflow do it",
+        ["POST api/projects/{}/repositories/{}/workflow-preview"] = "changes nothing; its page",
+        ["POST api/projects/{}/backlogs/{}/workflow-export"] = "create_ticket does it",
+    };
+
+    [Fact]
+    public void WhateverTheApiCanChange_CanBeDoneByTalking()
+    {
+        static string Plain(string method, string route) => method + " " + System.Text.RegularExpressions.Regex.Replace(route.Split('?')[0].Trim('/'), @"\{[^}]*\}", "{}");
+        var byTalking = AppTools.All.Where(t => t.Name != AppTools.StartWork).Select(t => Plain(t.Method, t.Route)).ToHashSet();
+        var api = this.factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText!.TrimStart('/').StartsWith("api/", StringComparison.Ordinal))
+            .SelectMany(e => e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()!.HttpMethods.Select(m => Plain(m, e.RoutePattern.RawText!))).ToHashSet();
+
+        api.Where(a => !a.StartsWith("GET", StringComparison.Ordinal)).Except(byTalking).Order().ShouldBe(NotByTalking.Keys.Order());
+        byTalking.Except(api).ShouldBeEmpty("a tool leads nowhere");
+        ConfigurationTools.All.Where(t => t.Method == "DELETE").ShouldAllBe(t => t.PersonOnly);
+        ConfigurationTools.All.Where(t => t.Secret is not null).ShouldAllBe(t => t.PersonOnly);
+        AppTools.All.Select(t => t.Name).ShouldBeUnique();
+    }
+
+    [Fact]
+    public async Task AChangeOfTheConfiguration_NamesOldAndNew_AndKeepsTheRest()
+    {
+        await this.AddModelAsync();
+        var project = await this.CreateProjectAsync();
+        var backlog = (await (await this.person.PostAsJsonAsync($"/api/projects/{project}/backlogs", new SaveBacklogRequest("Ideas", "Local", null, "KEY", null, null), this.token)).Content.ReadFromJsonAsync<ProjectBacklogDto>(this.token))!;
+        this.model.Steps.Enqueue(_ => Call("configuration_actions", new { area = "backlogs" }));
+        this.model.Steps.Enqueue(messages =>
+        {
+            Results(messages).ShouldContain("change_backlog");
+            return Call("configure", new { action = "change_backlog", arguments = new { projectId = project, backlogId = backlog.Id, name = "Wishes" } });
+        });
+        this.model.Steps.Enqueue(_ => Say("I would rename it."));
+
+        var suggestion = (await this.SayAsync("Call the backlog Wishes")).Messages[^1].Suggestions.ShouldHaveSingleItem();
+
+        suggestion.Effect.ShouldBe([new EffectLine("Project", "Garden"), new EffectLine("Backlog", "Ideas"), new EffectLine("Name", "Ideas \u2192 Wishes")]);
+        (await this.AcceptAsync(suggestion, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var changed = (await this.person.GetFromJsonAsync<ProjectDetailDto>($"/api/projects/{project}", this.token))!.Backlogs.Single(b => b.Id == backlog.Id);
+        (changed.Name, changed.SourceType, changed.ProjectKey).ShouldBe(("Wishes", "Local", "KEY"));
+        (await this.TalkAsync()).Messages[^1].Shows.ShouldBe([new ShownPart("backlog", project)]);
+
+        this.model.Steps.Enqueue(_ => Call("configure", new { action = "change_backlog", arguments = new { projectId = project, backlogId = backlog.Id, name = "Wishes" } }));
+        this.model.Steps.Enqueue(messages =>
+        {
+            Results(messages).ShouldContain("nothing would change");
+            return Say("It is.");
+        });
+        (await this.SayAsync("Again")).Messages[^1].Suggestions.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ACredential_IsEnteredWithTheYes_AndStandsNowhereElse()
+    {
+        const string Secret = "a-very-secret-token-77";
+        await this.AddModelAsync();
+        this.model.Steps.Enqueue(_ => Call("configure", new { action = "create_connection", arguments = new { name = "Code", kind = "Gitea", address = "https://git.example.com", credential = "token", forAllProjects = true } }));
+        this.model.Steps.Enqueue(_ => Say("I would connect it."));
+        var suggestion = (await this.SayAsync("Connect our Gitea")).Messages[^1].Suggestions.ShouldHaveSingleItem();
+        suggestion.Effect.Single(l => l.IsSecret).Name.ShouldBe("Token");
+
+        var refused = await this.AcceptAsync(suggestion, null);
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await this.TalkAsync()).Messages[^1].Suggestions.Single().State.ShouldBe("Open");
+        (await this.AcceptAsync(suggestion, Secret)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var connection = (await this.person.GetFromJsonAsync<ConnectionsResponse>("/api/connections", this.token))!.Connections.ShouldHaveSingleItem();
+        connection.Credential.ShouldBe("token");
+        (await this.person.GetStringAsync("/api/assistant", this.token)).ShouldNotContain(Secret);
+
+        // A stored token does not follow to another address; a new name needs none.
+        this.model.Steps.Enqueue(messages =>
+        {
+            string.Concat(messages.Select(m => m.Text)).ShouldNotContain(Secret);
+            return Call("configure", new { action = "change_connection", arguments = new { connectionId = connection.Id, address = "https://elsewhere.example.com" } });
+        });
+        this.model.Steps.Enqueue(_ => Call("configure", new { action = "change_connection", arguments = new { connectionId = connection.Id, name = "Our code" } }));
+        this.model.Steps.Enqueue(_ => Say("Two things."));
+        var both = (await this.SayAsync("Move and rename it")).Messages[^1].Suggestions;
+        both.Select(s => s.Effect.Any(l => l.IsSecret)).ShouldBe([true, false]);
+        (await this.AcceptAsync(both[1], null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        connection = (await this.person.GetFromJsonAsync<ConnectionsResponse>("/api/connections", this.token))!.Connections.Single();
+        (connection.Name, connection.Credential, connection.Address).ShouldBe(("Our code", "token", "https://git.example.com"));
+    }
+
+    [Fact]
+    public async Task ACredentialInAMessage_IsRefused_AndOneThatIsAskedFor_GetsItsField()
+    {
+        await this.AddModelAsync();
+        var refused = await this.person.PostAsJsonAsync("/api/assistant/messages", new SayRequest("the token is ghp_0123456789abcdefghijABCDEFGHIJ", "/"), this.token);
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await this.TalkAsync()).Messages.ShouldBeEmpty();
+        this.model.Seen.ShouldBeEmpty();
+
+        this.model.Steps.Enqueue(_ => Call("ask_person", new { questions = new[] { new { question = "Please give me the API key" } } }));
+        this.model.Steps.Enqueue(messages =>
+        {
+            Results(messages).ShouldContain("never ask for a credential");
+            return Say("Bitte gib mir das Passwort.");
+        });
+        var answer = (await this.SayAsync("Connect it")).Messages[^1];
+        answer.Questions.ShouldBeEmpty();
+        answer.Shows.ShouldBe([new ShownPart("credential", null)]);
+    }
+
+    [Theory]
+    [InlineData("password: hunter2hunter", true)]
+    [InlineData("Das Passwort lautet abcd1234", true)]
+    [InlineData("glpat-abcdefghij0123456789", true)]
+    [InlineData("-----BEGIN OPENSSH PRIVATE KEY-----", true)]
+    [InlineData("clone https://me:pa55@git.example.com/x", true)]
+    [InlineData("The token is expired, what now?", false)]
+    [InlineData("Look at commit 4ae49e5c0f2b7a1d9e8c7b6a5f4e3d2c1b0a9f8e", false)]
+    [InlineData("Add a password reset to the shop", false)]
+    [InlineData("See https://git.example.com:8443/a/b and ssh://git@server", false)]
+    public void Credentials_AreRecognised_AndOrdinaryTextIsNot(string text, bool isSecret) => SecretText.IsIn(text).ShouldBe(isSecret);
+
+    [Theory]
+    [InlineData("Please enter your token.", true)]
+    [InlineData("Wie lautet das Passwort?", true)]
+    [InlineData("The token of GitHub is stored. Which repository do you mean?", false)]
+    [InlineData("The reviewer reads the change and names its findings.", false)]
+    public void ARequestForACredential_IsRecognised(string text, bool isAsked) => SecretText.IsAskedFor(text).ShouldBe(isAsked);
+
+    [Fact]
+    public async Task Mcp_WhatOnlyAPersonMayDo_IsNotThere()
+    {
+        var key = await this.CreateKeyAsync(mayChange: true);
+        await using var program = await this.ConnectAsync(key.Token);
+        var names = (await program.ListToolsAsync(cancellationToken: this.token)).Select(t => t.Name).ToList();
+        names.ShouldContain("change_backlog");
+        names.ShouldNotContain("create_connection");
+        names.ShouldNotContain("delete_project");
+        var refused = await this.CallAsync(program, "create_user", new { userName = "x", displayName = "x", isAdmin = true });
+        refused.IsError.ShouldBe(true);
+        TextOf(refused).ShouldContain("A person does this");
+    }
+
+    /// <summary>Each of them reads how it is, changes one thing, and must not lose another.</summary>
+    [Fact]
+    public async Task EveryChange_KeepsWhatItDoesNotName()
+    {
+        await this.AddModelAsync();
+        var runner = this.factory.Services.GetRequiredService<ToolRunner>();
+        var session = this.person.DefaultRequestHeaders.Authorization!.Parameter!;
+        async Task<JsonNode?> DoAsync(string tool, object arguments)
+        {
+            var result = await runner.RunAsync(AppTools.Find(tool)!, JsonSerializer.SerializeToNode(arguments)!.AsObject(), session, this.token);
+            result.Succeeded.ShouldBeTrue($"{tool}: {result.Text}");
+            return result.Text.StartsWith('{') ? JsonNode.Parse(result.Text) : null;
+        }
+
+        async Task<JsonNode> GetAsync(string path) => JsonNode.Parse(await this.person.GetStringAsync(path, this.token))!;
+        static string Of(JsonNode? node, params string[] names) => string.Join('|', names.Select(n => node?[n]?.ToJsonString().Trim('"') ?? "-"));
+
+        var project = (await DoAsync("create_project", new { name = "Shop", description = "Tea" }))!["id"]!.ToString();
+        await DoAsync("change_project", new { projectId = project, name = "Tea shop" });
+        await DoAsync("set_automation", new { projectId = project, startMode = "Manual" });
+        Of(await GetAsync($"/api/projects/{project}"), "name", "description", "startMode").ShouldBe("Tea shop|Tea|Manual", StringCompareShould.IgnoreCase);
+
+        var repository = (await DoAsync("add_repository", new { projectId = project, name = "web", sourceType = "GitHub", location = "https://github.com/example/web", defaultBranch = "main" }))!["id"]!.ToString();
+        Of(await DoAsync("change_repository", new { projectId = project, repositoryId = repository, name = "site" }), "name", "sourceType", "location", "defaultBranch")
+            .ShouldBe("site|GitHub|https://github.com/example/web|main", StringCompareShould.IgnoreCase);
+
+        var backlog = (await DoAsync("add_backlog", new { projectId = project, name = "Ideas", sourceType = "Local", repositoryIds = new[] { repository } }))!["id"]!.ToString();
+        (await DoAsync("change_backlog", new { projectId = project, backlogId = backlog, name = "Wishes" }))!["repositoryIds"]!.AsArray().Single()!.ToString().ShouldBe(repository);
+        var ticket = (await DoAsync("create_ticket", new { projectId = project, backlogId = backlog, title = "Hours", description = "On page one" }))!["id"]!.ToString();
+        await DoAsync("change_ticket", new { projectId = project, backlogId = backlog, itemId = ticket, title = "Opening hours" });
+        await DoAsync("plan_ticket", new { projectId = project, backlogId = backlog, itemId = ticket, workedBy = "Person", assignedTo = "Mia" });
+        await DoAsync("plan_ticket", new { projectId = project, backlogId = backlog, itemId = ticket, wave = 2 });
+        Of((await GetAsync($"/api/projects/{project}/backlogs/{backlog}/items/kept")).AsArray().Single(), "title", "description", "workedBy", "assignedTo", "wave")
+            .ShouldBe("Opening hours|On page one|Person|Mia|2");
+
+        var type = (await DoAsync("add_stage_type", new { name = "Canary", order = 9, isProduction = true }))!["id"]!.ToString();
+        Of(await DoAsync("change_stage_type", new { stageTypeId = type, name = "Early" }), "name", "order", "isProduction").ShouldBe("Early|9|true");
+        var stage = (await DoAsync("add_stage", new { projectId = project, name = "early", order = 1, reachedBy = "Address", address = "https://early.example.com", typeId = type }))!["id"]!.ToString();
+        Of(await DoAsync("change_stage", new { projectId = project, stageId = stage, needsApproval = true }), "name", "address", "typeId", "needsApproval").ShouldBe($"early|https://early.example.com|{type}|true");
+
+        var model = (await GetAsync("/api/inference-systems")).AsArray().Single()!["id"]!.ToString();
+        Of(await DoAsync("change_model", new { modelId = model, notes = "In the house" }), "name", "type", "baseUrl", "defaultModel", "isDefault", "notes")
+            .ShouldBe("Models|openai-compatible|http://localhost/v1|m|true|In the house");
+        await DoAsync("set_agent_access", new { harness = "codex", access = "endpoint", endpointId = model });
+        await DoAsync("clear_agent_access", new { harness = "codex" });
+
+        var me = (await GetAsync("/api/responsibilities"))["people"]!.AsArray().First()!["id"]!.ToString();
+        await DoAsync("set_responsible", new { resourceId = model, duty = "Outage", userIds = new[] { me } });
+        await DoAsync("set_responsible", new { resourceId = model, duty = "Access", userIds = new[] { me } });
+        (await GetAsync("/api/responsibilities"))["responsibilities"]!.AsArray().Select(r => r!["duty"]!.ToString()).Order().ShouldBe(["Access", "Outage"]);
+
+        _ = await this.MemberAsync();
+        var mia = (await GetAsync("/api/users")).AsArray().Single(u => u!["userName"]!.ToString() == "mia")!["id"]!.ToString();
+        await DoAsync("change_user", new { userId = mia, isAdmin = true });
+        Of((await GetAsync("/api/users")).AsArray().Single(u => u!["id"]!.ToString() == mia), "displayName", "isAdmin", "isDisabled").ShouldBe("Mia|true|false");
+
+        await DoAsync("delete_stage", new { projectId = project, stageId = stage });
+        await DoAsync("delete_stage_type", new { stageTypeId = type });
+        await DoAsync("delete_ticket", new { projectId = project, backlogId = backlog, itemId = ticket });
+        await DoAsync("remove_backlog", new { projectId = project, backlogId = backlog });
+        await DoAsync("remove_repository", new { projectId = project, repositoryId = repository });
+        await DoAsync("delete_project", new { projectId = project });
+        await DoAsync("delete_model", new { modelId = model });
+    }
+
+    private Task<HttpResponseMessage> AcceptAsync(SuggestionDto suggestion, string? secret) =>
+        this.person.PostAsJsonAsync($"/api/assistant/suggestions/{suggestion.Id}/accept", new AcceptRequest(secret), this.token);
+
     [Fact]
     public async Task Mcp_AReadingKey_LooksButDoesNotTouch()
     {
@@ -153,7 +379,7 @@ public sealed class AssistantTests : IDisposable
         await using var program = await this.ConnectAsync(key.Token);
 
         var tools = await program.ListToolsAsync(cancellationToken: this.token);
-        tools.Select(t => t.Name).ShouldBe(AppTools.All.Where(t => !t.Changes).Select(t => t.Name), ignoreOrder: true);
+        tools.Select(t => t.Name).ShouldBe(AppTools.All.Where(t => !t.Changes && !t.PersonOnly).Select(t => t.Name), ignoreOrder: true);
         var found = await this.CallAsync(program, "get_project", new { projectId = project });
         found.IsError.ShouldNotBe(true);
         TextOf(found).ShouldContain("Garden");

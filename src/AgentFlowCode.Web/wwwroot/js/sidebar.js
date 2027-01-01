@@ -43,9 +43,10 @@
 
     // The start page is the talk itself, so there the button only leads to it.
     const tell = () => {
-        if (follower && !leaving && told !== shown()) {
-            told = shown();
-            follower.invokeMethodAsync('Opened', told).catch(() => { });
+        const now = `${shown()} ${shown() && fits()}`;
+        if (follower && !leaving && told !== now) {
+            told = now;
+            follower.invokeMethodAsync('Placed', shown(), shown() && fits()).catch(() => { });
         }
     };
     const setTalk = value => {
@@ -208,9 +209,13 @@
         follow: dotnet => { follower = dotnet; told = null; tell(); },
         page: () => location.pathname,
         // The talk shows a page that fits what was said: from the start page, or in place of one it brought before.
+        brings: page => {
+            const to = '/' + page.replace(/^\//, '');
+            return to !== path && fits(to) && (path === '/' || (brought && shown()));
+        },
         bring: page => {
             const to = '/' + page.replace(/^\//, '');
-            if (to !== path && fits(to) && (path === '/' || (brought && shown()))) {
+            if (window.agentFlowTalk.brings(page)) {
                 straight = false;
                 brought = true;
                 go(to);

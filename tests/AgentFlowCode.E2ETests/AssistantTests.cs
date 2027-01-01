@@ -162,6 +162,8 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await page.WaitForURLAsync("**/resources");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
         await Expect(page.Locator(".af-dock")).ToContainTextAsync(RunningApp.ShowWish);
+        await Expect(page.Locator(".af-dock .chat-part")).ToContainTextAsync("Resources"); // Named, not shown twice (issue #101).
+        await Expect(page.Locator(".af-dock .part-live")).ToHaveCountAsync(0);
         await Expect(page.GetByText("Close page")).ToBeVisibleAsync();
     });
 

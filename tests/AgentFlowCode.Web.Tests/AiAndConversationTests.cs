@@ -139,6 +139,59 @@ public sealed class AiAndConversationTests : IDisposable
         this.backend.Sent.ShouldContain(s => s.StartsWith($"POST api/assistant/suggestions/{Suggestion}/accept", StringComparison.Ordinal));
     }
 
+    /// <summary>A credential goes with the yes, and never into the conversation (issue #103).</summary>
+    [Fact]
+    public void ASuggestionThatNeedsAToken_HasAFieldForIt()
+    {
+        this.Talk($$"""{"id":2,"fromPerson":false,"text":"Shall we?","at":"2027-01-01T10:00:00Z","shows":[],"questions":[],"suggestions":[{"id":"{{Suggestion}}","title":"Connect a system","effect":[{"name":"Name","value":"Code"},{"name":"Token","value":"You enter it here.","isSecret":true}],"state":"Open"}]}""");
+        this.backend.Answers[$"POST api/assistant/suggestions/{Suggestion}/accept"] = "{}";
+        var cut = this.context.Render<Conversation>();
+
+        cut.Find(".chat-decide .btn-primary").HasAttribute("disabled").ShouldBeTrue();
+        cut.Find(".chat-suggestion input[type=password]").Input("s3cret-token");
+        cut.Find(".chat-decide .btn-primary").Click();
+
+        this.backend.Sent.ShouldContain(s => s.StartsWith($"POST api/assistant/suggestions/{Suggestion}/accept", StringComparison.Ordinal) && s.Contains("s3cret-token", StringComparison.Ordinal));
+        cut.Markup.ShouldNotContain("s3cret-token");
+    }
+
+    [Fact]
+    public void AMessageWithACredential_IsNotSent_ButOffersTheField()
+    {
+        const string Hub = "00000000-0000-0000-0000-000000000021";
+        this.Talk();
+        this.backend.Answers["GET api/connections"] = $$"""{"isAdministrator":true,"connections":[{"id":"{{Hub}}","name":"Hub","kind":"GitHub","credential":"token","forAllProjects":true,"projects":[],"uses":[],"mayChangeAccess":true,"mayChangeUse":true}]}""";
+        this.backend.Answers[$"PUT api/connections/{Hub}"] = $$"""{"id":"{{Hub}}","name":"Hub"}""";
+        var cut = this.context.Render<Conversation>();
+
+        cut.Find(".talk-compose textarea").Input("my token: abcdef123456");
+        cut.Find(".talk-compose").Submit();
+        this.backend.Sent.ShouldNotContain(s => s.StartsWith("POST", StringComparison.Ordinal));
+
+        cut.Find("textarea").GetAttribute("value").ShouldBe("my ...");
+        cut.Find(".chat-secret input[type=password]").Input("abcdef123456");
+        cut.Find(".chat-secret form").Submit();
+        this.backend.Sent.ShouldContain(s => s.StartsWith($"PUT api/connections/{Hub}", StringComparison.Ordinal) && s.Contains("abcdef123456", StringComparison.Ordinal));
+        cut.Find(".chat-secret").TextContent.ShouldContain("Hub has its new token");
+    }
+
+    /// <summary>What the page beside it shows is only named in the chat (issue #101).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BesideAPage_ThePartIsOnlyNamed(bool beside)
+    {
+        this.backend.Answers["GET api/agents"] = "[]";
+        this.backend.Answers["GET api/workflows"] = "[]";
+        this.backend.Answers["GET api/inference-systems"] = "[]";
+        this.Talk("""{"id":2,"fromPerson":false,"text":"Here.","at":"2027-01-01T10:00:00Z","shows":[{"kind":"ai","id":null}],"questions":[],"suggestions":[]}""");
+
+        var cut = this.context.Render<Conversation>(p => p.Add(c => c.Beside, beside));
+
+        cut.FindAll(".chat-part").Count.ShouldBe(beside ? 1 : 0);
+        cut.FindAll(".part-live").Count.ShouldBe(beside ? 0 : 1);
+    }
+
     [Fact]
     public void Questions_ComeOneAfterTheOther_AndGoOutTogether()
     {

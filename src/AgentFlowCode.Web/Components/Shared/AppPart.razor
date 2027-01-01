@@ -8,6 +8,14 @@
 {
     <p class="hint">This is not there any more.</p>
 }
+else if (Kind == "credential")
+{
+    <CredentialEditor ConnectionId="Id" />
+}
+else if (Address(Kind, Id) is { } address && (IsBrief || Kind is "stage-types" or "account"))
+{
+    @if (Title is { } title) { <a class="chat-part" href="@address">@title<svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M7 4l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></a> }
+}
 else if (_task is not null)
 {
     <a class="talk-card talk-run" href="tasks/@Id">
@@ -50,10 +58,25 @@ else if (Kind == "resources")
 
     [Parameter] public Guid? Id { get; set; }
 
+    /// <summary>Only its name, as the way to its page.</summary>
+    [Parameter] public bool IsBrief { get; set; }
+
+    private string? Title => Kind switch
+    {
+        "ai" => "AI",
+        "resources" => "Resources",
+        "stage-types" => "Stage types",
+        "account" => "Account and users",
+        "project" => _project?.Name,
+        "task" => _task?.Title,
+        "workflow" => _workflow is null ? null : _workflow.Title ?? _workflow.Name,
+        _ => _project is null ? null : $"{char.ToUpperInvariant(Kind[0])}{Kind[1..]} of {_project.Name}",
+    };
+
     /// <summary>The page with all of it.</summary>
     public static string? Address(string kind, Guid? id) => kind switch
     {
-        "ai" or "resources" => kind,
+        "ai" or "resources" or "stage-types" or "account" => kind,
         "task" or "project" or "workflow" => $"{kind}s/{id}",
         "backlog" or "repositories" or "runs" or "stages" => $"projects/{id}/{kind}",
         _ => null,
@@ -74,7 +97,7 @@ else if (Kind == "resources")
 
     private async Task LoadAsync()
     {
-        if (Id is not { } id)
+        if (Id is not { } id || Kind == "credential")
         {
             return;
         }
