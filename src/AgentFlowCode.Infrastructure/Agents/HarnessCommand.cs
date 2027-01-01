@@ -23,7 +23,7 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
         CodingHarness.Claude => new(
             [
                 "-p", "--output-format", "json", "--strict-mcp-config",
-                .. contained ? Array.Empty<string>() : ["--settings", ClaudeSandbox],
+                .. contained ? new[] { "--no-session-persistence" } : ["--settings", ClaudeSandbox], // Runs share the home there.
                 .. contained && step.MayUseShell ? ["--allowedTools", "Bash"] : Array.Empty<string>(),
                 "--permission-mode", step.MayWrite ? "acceptEdits" : "default",
                 .. Denied(step),

@@ -87,15 +87,31 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
 
         if (!options.UseBubblewrap)
         {
-            // The system user decides what the program can touch: a step that
-            // only reads is not in the group that may write the worktree.
-            var user = harness?.UserId ?? options.CheckUserId!.Value;
-            var group = request.MayWrite ? options.WriteGroupId ?? NoGroup : NoGroup;
-            return await ProcessRunner.RunAsync(
-                "/usr/bin/setsid",
-                ["/usr/bin/setpriv", $"--reuid={user}", $"--regid={group}", "--clear-groups", "--no-new-privs", program, .. command.Arguments],
-                request.Worktree, command.StandardInput, environment, cancellationToken,
-                new Dictionary<string, string> { ["HOME"] = home, ["GIT_OPTIONAL_LOCKS"] = "0" }, killGroup: true);
+            var prefix = Identity(request, harness?.UserId ?? options.CheckUserId!.Value, options.WriteGroupId);
+            string[] confine = File.Exists(options.ConfineProgram) ? [options.ConfineProgram] : [];
+            var variables = new Dictionary<string, string> { ["HOME"] = home, ["GIT_OPTIONAL_LOCKS"] = "0" };
+            var temporary = RunGate.Temporary(request.Worktree);
+            if (Directory.Exists(temporary))
+            {
+                variables["TMPDIR"] = variables["CLAUDE_CODE_TMPDIR"] = temporary;
+            }
+
+            try
+            {
+                // We cannot enter the worktree ourselves, so the program changes into it.
+                return await ProcessRunner.RunAsync(
+                    "/usr/bin/setsid", [.. prefix, "/usr/bin/env", "-C", request.Worktree, .. confine, program, .. command.Arguments],
+                    "/", command.StandardInput, environment, cancellationToken, variables, killGroup: true);
+            }
+            finally
+            {
+                if (variables.ContainsKey("TMPDIR"))
+                {
+                    // Only the user of the program can remove what it made.
+                    await ProcessRunner.RunAsync(
+                        "/usr/bin/setsid", [.. prefix, "/usr/bin/find", temporary, "-mindepth", "1", "-delete"], "/", null, [], CancellationToken.None);
+                }
+            }
         }
 
         if (harness is not null)
@@ -107,6 +123,24 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
             program, command.Arguments, request.Worktree, request.MayWrite, request.GitDirectory, harness is null ? null : home,
             [.. options.ReadOnlyPaths, .. ProgramDirectory(program)]);
         return await ProcessRunner.RunAsync(Bubblewrap.Program, wrapped, request.Worktree, command.StandardInput, environment, cancellationToken);
+    }
+
+    /// <summary>
+    /// The system user keeps the agents apart, the groups the runs (ADR 0050).
+    /// The main group differs per worktree, so the kernel also refuses /proc
+    /// of a program of another run with the same user. A step that only reads
+    /// gets none of the groups that may write.
+    /// </summary>
+    internal static string[] Identity(AgentRequest request, int user, int? writeGroup)
+    {
+        List<int> groups = [RunGate.ReadGroup(request.GitDirectory)];
+        if (request.MayWrite)
+        {
+            groups.Add(RunGate.WriteGroup(request.Worktree));
+            groups.Add(writeGroup ?? NoGroup);
+        }
+
+        return ["/usr/bin/setpriv", $"--reuid={user}", $"--regid={RunGate.ReadGroup(request.Worktree)}", $"--groups={string.Join(',', groups)}", "--no-new-privs"];
     }
 
     /// <summary>A program below /home would be gone in the sandbox.</summary>

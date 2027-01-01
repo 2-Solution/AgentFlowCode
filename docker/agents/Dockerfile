@@ -33,11 +33,12 @@ RUN npx --yes playwright@${PLAYWRIGHT_VERSION} install --with-deps chromium \
     && chmod -R a+rX /opt/browsers && rm -rf /root/.npm /var/lib/apt/lists/*
 
 # One system user per agent, so none reads the sign-in of another, and one for
-# the commands of check steps. Group 1700 may write the worktrees.
+# the commands of check steps. Group 1700 may write the files of a worktree whose
+# directory lets the program in; that is a group number per run (ADR 0050).
 RUN groupadd -g 1700 worktrees \
     && mkdir -p /work/trees /work/repos /work/socket /homes \
-    && chown 1654:1700 /work/trees && chmod 2775 /work/trees \
-    && chown 1654:1654 /work/repos \
+    && chown 1654:1700 /work/trees && chmod 2711 /work/trees \
+    && chown 1654:1654 /work/repos && chmod 711 /work/repos \
     && chown 0:1654 /work/socket && chmod 2750 /work/socket \
     && i=1701; for name in claude codex copilot checks; do \
         useradd -u $i -g 1700 -M -d /homes/$name -s /bin/sh agent-$name \
@@ -45,7 +46,8 @@ RUN groupadd -g 1700 worktrees \
 
 COPY --from=build /app/publish /app
 COPY docker/agents/agent-login /usr/local/bin/agent-login
-RUN chmod 755 /usr/local/bin/agent-login
+COPY docker/agents/confine /usr/local/bin/confine
+RUN chmod 755 /usr/local/bin/agent-login /usr/local/bin/confine
 WORKDIR /app
 ENV CodingAgents__Enabled=true \
     CodingAgents__UseBubblewrap=false \

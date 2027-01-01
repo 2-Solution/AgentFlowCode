@@ -19,6 +19,10 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         : new LocalAgentProcesses(options.Value);
     private readonly SemaphoreSlim gitLock = new(1, 1);
     private readonly ConcurrentDictionary<Guid, RunWorktree> worktrees = new();
+    private bool closed;
+
+    /// <summary>In the container of the agents, where no sandbox hides the other runs.</summary>
+    private bool Separate => this.options is { Socket.Length: > 0, CloneRoot.Length: > 0 };
 
     public string? WhyUnavailable(string? harness) =>
         !this.options.Enabled ? "coding agents are switched off (CodingAgents:Enabled)."
@@ -46,25 +50,30 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
                 : repository.BaseBranch;
             var start = string.IsNullOrWhiteSpace(repository.BaseBranch) ? "HEAD" : repository.BaseBranch;
             var commit = (await GitAsync(repository.Repository, cancellationToken, "rev-parse", "--verify", "--end-of-options", start + "^{commit}")).Trim();
-            var source = this.options.CloneRoot.Length == 0 ? repository.Repository : await this.CloneAsync(repository.Repository, commit, cancellationToken);
-
             var name = repository.RunId.ToString("N")[..12];
             var path = Path.Combine(this.options.WorktreeRoot, name);
             Directory.CreateDirectory(this.options.WorktreeRoot);
+            this.CloseRoots();
+            var source = this.options.CloneRoot.Length == 0
+                ? repository.Repository
+                : await this.CloneForRunAsync(repository.Repository, commit, name, path, cancellationToken);
+            await this.OpenCloneAsync(source, cancellationToken);
             if (Directory.Exists(path))
             {
                 // The run goes on after a restart. What an interrupted step left
                 // behind stays; the step that is repeated finds it.
                 var common = (await GitAsync(source, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim();
+                await this.PrepareTreeAsync(path, cancellationToken);
                 return this.worktrees[repository.RunId] = new RunWorktree(
-                    path, $"agentflow/{name}", (await GitAsync(source, cancellationToken, "rev-parse", "--verify", $"refs/agentflow-base/{name}")).Trim(), baseBranch)
+                    path, $"agentflow/{name}", (await GitAsync(source, cancellationToken, "rev-parse", "--verify", BaseRef(name))).Trim(), baseBranch)
                 {
                     GitDirectory = Path.Combine(common, "worktrees", name),
                 };
             }
 
+            await this.PrepareTreeAsync(path, cancellationToken);
             await GitAsync(source, cancellationToken, "worktree", "add", "-b", $"agentflow/{name}", path, commit);
-            await GitAsync(source, cancellationToken, "update-ref", $"refs/agentflow-base/{name}", commit);
+            await GitAsync(source, cancellationToken, "update-ref", BaseRef(name), commit);
             return this.worktrees[repository.RunId] = new RunWorktree(path, $"agentflow/{name}", commit, baseBranch)
             {
                 // Asked before an agent can touch the link in the worktree.
@@ -77,23 +86,118 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         }
     }
 
-    /// <summary>
-    /// A copy of the repository for the runs, so the one of the user stays
-    /// untouched and can be mounted read-only. Brings the commit up to date.
-    /// </summary>
-    private async Task<string> CloneAsync(string repository, string commit, CancellationToken cancellationToken)
+    private static string BaseRef(string name) => $"refs/agentflow-base/{name}";
+
+    /// <summary>Once per start, before the first program runs: every directory is closed until its run is opened.</summary>
+    private void CloseRoots()
     {
-        var name = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(repository)))[..16];
-        var clone = Path.Combine(this.options.CloneRoot, $"{name}.git");
-        if (!Directory.Exists(clone))
+        if (!this.Separate || this.closed)
         {
-            Directory.CreateDirectory(clone);
-            await GitAsync(clone, cancellationToken, "init", "-q", "--bare");
+            return;
         }
 
-        await GitAsync(clone, cancellationToken, "fetch", "-q", "--no-tags", repository, "+HEAD:refs/source/HEAD", "+refs/heads/*:refs/source/heads/*", "+refs/remotes/*:refs/source/remotes/*");
-        await GitAsync(clone, cancellationToken, "rev-parse", "--verify", "--end-of-options", commit + "^{commit}");
+        Directory.CreateDirectory(this.options.CloneRoot);
+        foreach (var directory in (string[])[.. RunGate.Close(this.options.WorktreeRoot), .. RunGate.Close(this.options.CloneRoot)])
+        {
+            logger.LogWarning("{Directory} belongs to another user and stays as it is", directory);
+        }
+
+        this.closed = true;
+    }
+
+    private Task OpenCloneAsync(string clone, CancellationToken cancellationToken) =>
+        this.Separate ? RunGate.OpenAsync(clone, RunGate.ReadGroup(clone), null, cancellationToken) : Task.CompletedTask;
+
+    /// <summary>Makes the directory and lets only the programs of this worktree in, before anything is in it.</summary>
+    private async Task PrepareTreeAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!this.Separate)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(path);
+        await RunGate.OpenAsync(path, RunGate.ReadGroup(path), RunGate.WriteGroup(path), cancellationToken);
+        var temporary = Directory.CreateDirectory(RunGate.Temporary(path)).FullName;
+        await RunGate.OpenAsync(temporary, null, RunGate.ReadGroup(path), cancellationToken);
+    }
+
+    /// <summary>
+    /// A copy of the repository for this run alone (ADR 0050): it shows no work
+    /// of another run, and the repository of the user stays untouched.
+    /// </summary>
+    private async Task<string> CloneForRunAsync(string repository, string commit, string name, string path, CancellationToken cancellationToken)
+    {
+        var clone = Path.Combine(this.options.CloneRoot, $"{name}.git");
+        var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(repository)))[..16];
+        var shared = Path.Combine(this.options.CloneRoot, $"{key}.git"); // Of all runs, up to ADR 0050.
+        var adopt = Directory.Exists(Path.Combine(shared, "worktrees", name));
+        if (!adopt && Directory.Exists(path) && Directory.Exists(clone)
+            && (await GitAsync(clone, cancellationToken, "for-each-ref", BaseRef(name))).Length > 0)
+        {
+            return clone;
+        }
+
+        if (!adopt && Directory.Exists(path) && !Directory.Exists(clone))
+        {
+            throw new InvalidOperationException($"The worktree '{path}' has no copy of the repository any more; it stays as it is.");
+        }
+
+        // Runs never write into this copy. Theirs link to its files, so they cost next to nothing.
+        var source = Path.Combine(this.options.CloneRoot, $"{key}-source.git");
+        if (!Directory.Exists(source))
+        {
+            Directory.CreateDirectory(source, RunGate.Owner); // Closed for good: it may hold more than a run should see.
+            await GitAsync(source, cancellationToken, "init", "-q", "--bare");
+        }
+
+        await GitAsync(source, cancellationToken, "fetch", "-q", "--no-tags", repository, "+HEAD:refs/source/HEAD", "+refs/heads/*:refs/source/heads/*", "+refs/remotes/*:refs/source/remotes/*");
+        await GitAsync(source, cancellationToken, "rev-parse", "--verify", "--end-of-options", commit + "^{commit}");
+
+        if (Directory.Exists(clone))
+        {
+            Directory.Delete(clone, recursive: true); // Not finished before a restart.
+        }
+
+        Directory.CreateDirectory(clone, RunGate.Owner);
+        await GitAsync(this.options.CloneRoot, cancellationToken, "clone", "-q", "--mirror", "--local", source, clone);
+        if (adopt)
+        {
+            await AdoptAsync(shared, clone, name, path, cancellationToken);
+        }
+        else if (Directory.Exists(path))
+        {
+            Directory.Delete(path, recursive: true); // Not finished either: no step ran in it.
+        }
+
         return clone;
+    }
+
+    /// <summary>Moves a worktree from the shared copy to the one of its run; its files stay where they are.</summary>
+    private static async Task AdoptAsync(string shared, string clone, string name, string path, CancellationToken cancellationToken)
+    {
+        var old = Path.Combine(shared, "worktrees", name);
+        foreach (var package in Directory.GetDirectories(Path.Combine(shared, "worktrees"), $"{name}-p*").Select(Path.GetFileName))
+        {
+            // The step that made it starts again.
+            await GitAsync(shared, cancellationToken, "worktree", "remove", "--force", $"{path}{package![name.Length..]}");
+        }
+
+        if (File.Exists(Path.Combine(old, "MERGE_HEAD")))
+        {
+            await GitAsync(shared, cancellationToken, $"--git-dir={old}", $"--work-tree={path}", "merge", "--abort");
+        }
+
+        await GitAsync(clone, cancellationToken, "fetch", "-q", "--no-tags", shared, $"refs/heads/agentflow/{name}:refs/heads/agentflow/{name}", $"{BaseRef(name)}:{BaseRef(name)}");
+        var own = Directory.CreateDirectory(Path.Combine(clone, "worktrees", name)).FullName;
+        var link = Path.Combine(path, ".git");
+        await File.WriteAllTextAsync(Path.Combine(own, "HEAD"), $"ref: refs/heads/agentflow/{name}\n", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(own, "commondir"), "../..\n", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(own, "gitdir"), link + "\n", cancellationToken);
+        File.Delete(link); // An agent may have made something else of it.
+        await File.WriteAllTextAsync(link, $"gitdir: {own}\n", cancellationToken);
+        await GitAsync(path, cancellationToken, $"--git-dir={own}", $"--work-tree={path}", "reset", "-q");
+        Directory.Delete(old, recursive: true); // Last: until here it is done again after a restart.
     }
 
     public async Task<string> RunAsync(CodingStep step, CancellationToken cancellationToken)
@@ -194,6 +298,7 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         await this.gitLock.WaitAsync(cancellationToken);
         try
         {
+            await this.PrepareTreeAsync(package.Path, cancellationToken);
             await GitAsync(await CommonDirectoryAsync(run, cancellationToken), cancellationToken, "worktree", "add", "-q", "-b", package.Branch, package.Path, package.BaseCommit);
             return package with { GitDirectory = (await GitAsync(package.Path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim() };
         }
@@ -231,9 +336,24 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         try
         {
             var common = await CommonDirectoryAsync(run, cancellationToken);
-            if (Directory.Exists(package.Path))
+            if (Directory.Exists(Path.Combine(common, "worktrees", Path.GetFileName(package.Path))))
             {
                 await GitAsync(common, cancellationToken, "worktree", "remove", "--force", package.Path);
+            }
+
+            foreach (var rest in (string[])[package.Path, RunGate.Temporary(package.Path)])
+            {
+                try
+                {
+                    Directory.Delete(rest, recursive: true);
+                }
+                catch (DirectoryNotFoundException)
+                {
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("{Directory} could not be removed: {Reason}", rest, e.Message);
+                }
             }
 
             if ((await GitAsync(common, cancellationToken, "branch", "--list", package.Branch)).Trim().Length > 0)

@@ -283,6 +283,91 @@ public sealed class CodingAgentsTests : IDisposable
     }
 
     [Fact]
+    public async Task CopyOfARun_ShowsNothingOfAnotherRun()
+    {
+        var agents = this.Agents("copilot", "echo done", clone: true);
+        var one = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, "main"), this.token);
+        File.WriteAllText(Path.Combine(one.Path, "secret.txt"), "secret\n");
+        await agents.CheckpointAsync(one, "secret", this.token);
+        var commit = await agents.HeadAsync(one, this.token);
+
+        var two = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, "main"), this.token);
+
+        (await CodingAgents.GitAsync(two, null, this.token, "worktree", "list")).ShouldNotContain(Path.GetFileName(one.Path));
+        (await CodingAgents.GitAsync(two, null, this.token, "for-each-ref")).ShouldNotContain(Path.GetFileName(one.Path));
+        (await CodingAgents.GitAsync(two, null, this.token, "cat-file", "--batch-all-objects", "--batch-check")).ShouldNotContain(commit);
+    }
+
+    [Fact]
+    public async Task WorktreeOfTheSharedCopy_MovesToACopyOfItsOwn()
+    {
+        // The layout before ADR 0050, in the middle of a step and with a package left over.
+        var run = new RunRepository(Guid.NewGuid(), this.Repo, "main");
+        var name = run.RunId.ToString("N")[..12];
+        var path = Path.Combine(this.root, "worktrees", name);
+        var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(this.Repo)))[..16];
+        var shared = Path.Combine(this.root, "clones", $"{key}.git");
+        var start = this.Git("rev-parse", "main").Trim();
+        this.Git("clone", "-q", "--bare", this.Repo, shared);
+        this.Git("-C", shared, "worktree", "add", "-q", "-b", $"agentflow/{name}", path, start);
+        this.Git("-C", shared, "update-ref", $"refs/agentflow-base/{name}", start);
+        this.Git("-C", shared, "worktree", "add", "-q", "-b", $"agentflow/{name}-p1", $"{path}-p1", start);
+        this.Git("-C", shared, "branch", "agentflow/other", start);
+        File.WriteAllText(Path.Combine(path, "done.txt"), "done\n");
+        this.Git("-C", path, "add", "-A");
+        this.Git("-C", path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "first step");
+        File.WriteAllText(Path.Combine(path, "half.txt"), "half\n");
+        this.Git("-C", path, "add", "half.txt");
+        var agents = this.Agents("copilot", "echo done", clone: true);
+
+        var tree = await agents.OpenWorktreeAsync(run, this.token);
+
+        tree.BaseCommit.ShouldBe(start);
+        tree.GitDirectory.ShouldBe(Path.Combine(this.root, "clones", $"{name}.git", "worktrees", name));
+        Directory.Exists($"{path}-p1").ShouldBeFalse();
+        (await CodingAgents.GitAsync(tree, null, this.token, "for-each-ref")).ShouldNotContain("agentflow/other");
+        (await agents.CheckpointAsync(tree, "second step", this.token)).ShouldContain("half.txt");
+        (await CodingAgents.GitAsync(tree, null, this.token, "log", "--format=%s", $"{start}..HEAD")).ShouldBe("second step\nfirst step\n");
+        this.Git("-C", path, "status", "--porcelain").ShouldBeEmpty();
+        (await this.Agents("copilot", "echo done", clone: true).OpenWorktreeAsync(run, this.token)).ShouldBe(tree);
+    }
+
+    [Fact]
+    public async Task Gate_LetsOnlyTheGroupsOfItsRunIn()
+    {
+        Assert.SkipUnless(File.Exists("/usr/bin/setfacl"), "needs the package acl");
+        var trees = Directory.CreateDirectory(Path.Combine(this.root, "gates")).FullName;
+        var tree = Directory.CreateDirectory(Path.Combine(trees, "0123456789ab")).FullName;
+
+        RunGate.Close(trees).ShouldBeEmpty();
+        File.GetUnixFileMode(trees).ShouldBe((UnixFileMode)Convert.ToInt32("711", 8));
+        File.GetUnixFileMode(tree).ShouldBe((UnixFileMode)Convert.ToInt32("700", 8));
+        await RunGate.OpenAsync(tree, RunGate.ReadGroup(tree), RunGate.WriteGroup(tree), this.token);
+
+        var list = (await ProcessRunner.RunAsync("/usr/bin/getfacl", ["-cnp", tree], "/", null, [], this.token)).Output;
+        list.ShouldContain("group::---");
+        list.ShouldContain("other::---");
+        list.ShouldContain($"group:{RunGate.ReadGroup(tree)}:r-x");
+        list.ShouldContain($"group:{RunGate.WriteGroup(tree)}:rwx");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Identity_GivesAReaderNoGroupThatMayWrite(bool write)
+    {
+        var request = new AgentRequest("/work/trees/0123456789ab", "/work/repos/0123456789ab.git", null, "x", write, true);
+        var identity = LocalAgentProcesses.Identity(request, 1704, 1700);
+
+        identity.ShouldContain($"--regid={RunGate.ReadGroup(request.Worktree)}");
+        var groups = identity.Single(a => a.StartsWith("--groups=", StringComparison.Ordinal))[9..].Split(',').Select(int.Parse);
+        groups.ShouldBe(write
+            ? [RunGate.ReadGroup(request.GitDirectory), RunGate.WriteGroup(request.Worktree), 1700]
+            : [RunGate.ReadGroup(request.GitDirectory)]);
+        RunGate.ReadGroup("/work/trees/0123456789ab-p1").ShouldNotBe(RunGate.ReadGroup(request.Worktree));
+    }
+
+    [Fact]
     public void MissingContainer_SaysSo()
     {
         using var remote = new RemoteAgentProcesses(Path.Combine(this.root, "none.sock"));
