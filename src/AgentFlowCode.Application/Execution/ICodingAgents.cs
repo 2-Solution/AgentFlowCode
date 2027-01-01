@@ -22,6 +22,10 @@ public sealed record RunWorktree(string Path, string Branch, string BaseCommit, 
 /// <param name="MayUseShell">True when the step may run commands.</param>
 public sealed record CodingStep(string Harness, RunWorktree Worktree, string Prompt, bool MayWrite, bool MayUseShell = true);
 
+/// <param name="Problem">Why it cannot run here at all.</param>
+/// <param name="By">"subscription", "API key", or null when it is not signed in.</param>
+public sealed record AgentSignIn(string Harness, string? Problem, string? By);
+
 /// <summary>Result of the commands of a check step.</summary>
 public sealed record CommandResult(bool Passed, string Output);
 
@@ -39,6 +43,17 @@ public interface ICodingAgents
 
     /// <summary>Commits what the implementer left; returns what changed since the base commit.</summary>
     Task<string> CheckpointAsync(RunWorktree worktree, string message, CancellationToken cancellationToken);
+
+    /// <summary>A worktree for one work package, at the commit the run stands at (ADR 0048).</summary>
+    Task<RunWorktree> OpenPackageAsync(RunWorktree run, int number, CancellationToken cancellationToken);
+
+    /// <summary>Merges the commits of a package into the worktree of the run; false, and nothing changed, when they collide.</summary>
+    Task<bool> TakeOverAsync(RunWorktree run, RunWorktree package, string title, CancellationToken cancellationToken);
+
+    Task RemovePackageAsync(RunWorktree run, RunWorktree package, CancellationToken cancellationToken);
+
+    /// <summary>Which agents can work, and whether they are signed in.</summary>
+    Task<IReadOnlyList<AgentSignIn>> SignInsAsync(CancellationToken cancellationToken);
 
     /// <summary>The commit the worktree stands at.</summary>
     Task<string> HeadAsync(RunWorktree worktree, CancellationToken cancellationToken);

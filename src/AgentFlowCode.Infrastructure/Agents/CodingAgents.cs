@@ -186,6 +186,74 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         return await this.ChangesAsync(worktree, cancellationToken);
     }
 
+    public async Task<RunWorktree> OpenPackageAsync(RunWorktree run, int number, CancellationToken cancellationToken)
+    {
+        var name = $"{Path.GetFileName(run.Path)}-p{number}";
+        var package = new RunWorktree(Path.Combine(this.options.WorktreeRoot, name), $"agentflow/{name}", await this.HeadAsync(run, cancellationToken), run.BaseBranch);
+        await this.RemovePackageAsync(run, package, cancellationToken); // An interrupted step may have left it.
+        await this.gitLock.WaitAsync(cancellationToken);
+        try
+        {
+            await GitAsync(await CommonDirectoryAsync(run, cancellationToken), cancellationToken, "worktree", "add", "-q", "-b", package.Branch, package.Path, package.BaseCommit);
+            return package with { GitDirectory = (await GitAsync(package.Path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim() };
+        }
+        finally
+        {
+            this.gitLock.Release();
+        }
+    }
+
+    public async Task<bool> TakeOverAsync(RunWorktree run, RunWorktree package, string title, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await GitAsync(
+                run, null, cancellationToken,
+                "-c", "user.name=AgentFlowCode", "-c", "user.email=agentflowcode@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+                "merge", "-q", "--no-ff", "-m", $"Work package: {title.ReplaceLineEndings(" ")}", package.Branch);
+            return true;
+        }
+        catch (InvalidOperationException) when (!cancellationToken.IsCancellationRequested)
+        {
+            if ((await GitAsync(run, null, cancellationToken, "diff", "--name-only", "--diff-filter=U")).Trim().Length == 0)
+            {
+                throw;
+            }
+
+            await GitAsync(run, null, cancellationToken, "merge", "--abort");
+            return false;
+        }
+    }
+
+    public async Task RemovePackageAsync(RunWorktree run, RunWorktree package, CancellationToken cancellationToken)
+    {
+        await this.gitLock.WaitAsync(cancellationToken);
+        try
+        {
+            var common = await CommonDirectoryAsync(run, cancellationToken);
+            if (Directory.Exists(package.Path))
+            {
+                await GitAsync(common, cancellationToken, "worktree", "remove", "--force", package.Path);
+            }
+
+            if ((await GitAsync(common, cancellationToken, "branch", "--list", package.Branch)).Trim().Length > 0)
+            {
+                await GitAsync(common, cancellationToken, "branch", "-q", "-D", package.Branch);
+            }
+        }
+        finally
+        {
+            this.gitLock.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<AgentSignIn>> SignInsAsync(CancellationToken cancellationToken)
+    {
+        string[] all = [CodingHarness.Claude, CodingHarness.Codex, CodingHarness.Copilot];
+        var signedIn = this.WhyUnavailable(null) is null ? await this.processes.SignInsAsync(cancellationToken) : new Dictionary<string, string>();
+        return [.. all.Select(h => this.WhyUnavailable(h) is { } problem ? new AgentSignIn(h, problem, null) : new AgentSignIn(h, null, signedIn.GetValueOrDefault(h)))];
+    }
+
     public async Task<IReadOnlyList<ChangedFile>> ChangedFilesAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
         [.. (await GitAsync(worktree, null, cancellationToken, "-c", "core.quotePath=false", "diff", "--numstat", "--no-renames", worktree.BaseCommit))
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)

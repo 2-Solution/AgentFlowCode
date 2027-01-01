@@ -41,6 +41,8 @@ public sealed class CodingAgentOptions
     public int? WriteGroupId { get; set; }
 
     /// <summary>A step that runs longer is stopped.</summary>
+    public string LoginProgram { get; set; } = "/usr/local/bin/agent-login";
+
     public int StepTimeoutMinutes { get; set; } = 60;
 
     /// <summary>Program per harness; a harness without an entry is not available.</summary>

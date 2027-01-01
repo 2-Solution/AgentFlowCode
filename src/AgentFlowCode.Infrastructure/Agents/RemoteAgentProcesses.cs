@@ -37,6 +37,18 @@ public sealed class RemoteAgentProcesses : IAgentProcesses, IDisposable
         }
     }
 
+    public async Task<Dictionary<string, string>> SignInsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await this.http.GetFromJsonAsync<Dictionary<string, string>>("/sign-ins", cancellationToken) ?? [];
+        }
+        catch (HttpRequestException)
+        {
+            return []; // WhyUnavailable says that the container does not answer.
+        }
+    }
+
     public async Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken)
     {
         try

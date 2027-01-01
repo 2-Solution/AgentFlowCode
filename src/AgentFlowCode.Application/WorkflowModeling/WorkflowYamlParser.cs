@@ -96,6 +96,7 @@ public static class WorkflowYaml
 
         /// <summary>What the agent may use: read, write, shell (ADR 0035).</summary>
         [YamlMember(Alias = "tools")] public List<string>? Tools { get; set; }
+        [YamlMember(Alias = "parallel")] public int? Parallel { get; set; }
     }
 
     public sealed class QuestionDto
@@ -403,7 +404,7 @@ public sealed class WorkflowYamlParser
             "InvokeAgent",
             actionId,
             action.Title ?? actionId,
-            new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference, ParseTools(label, action.Agent?.Tools, errors), OptionalText(action.Agent?.Instructions, $"action '{label}'.agent.instructions", errors)),
+            new AgentSpec(agentName ?? "?", role ?? "?", harness ?? "?", inference, ParseTools(label, action.Agent?.Tools, errors), OptionalText(action.Agent?.Instructions, $"action '{label}'.agent.instructions", errors), Math.Clamp(action.Agent?.Parallel ?? 1, 1, Execution.WorkPackages.MaxParallel)),
             question);
     }
 

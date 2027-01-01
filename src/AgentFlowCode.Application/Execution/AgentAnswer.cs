@@ -23,6 +23,11 @@ internal static class AgentAnswer
             results.Write(dossier.RunId, nodeId, DesignFiles.Extract(answer));
         }
 
+        if (dossier is { SplitsWork: true } && string.Equals(role, WorkflowModeling.StepCatalog.Orchestrator, StringComparison.OrdinalIgnoreCase))
+        {
+            dossier.Packages = WorkPackages.Read(answer);
+        }
+
         (answer, var summary) = Handoff.Extract(answer);
         var message = Read(nodeId, answer, input, mayPropose, reviews);
         if (!message.AsksUser)

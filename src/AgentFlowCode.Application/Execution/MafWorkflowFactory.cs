@@ -39,6 +39,11 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
 {
     public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null)
     {
+        if (dossier is not null)
+        {
+            dossier.SplitsWork = EnumerateActions(model).Any(a => a.Agent is { Parallel: > 1 });
+        }
+
         var executors = new Dictionary<string, Executor>(StringComparer.OrdinalIgnoreCase);
         var reviewers = ReviewersOf(model);
         foreach (var action in model.Actions.Where(a => a.IsParallel))
@@ -318,7 +323,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
             }
 
             return new CodingAgentExecutor(
-                action.Id, agent.Role, agent.Harness, tools, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents, agent.Instructions);
+                action.Id, agent.Role, agent.Harness, tools, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents, agent.Instructions, agent.Parallel);
         }
 
         var inferenceSystem = ResolveSystem(action, model, inference);
