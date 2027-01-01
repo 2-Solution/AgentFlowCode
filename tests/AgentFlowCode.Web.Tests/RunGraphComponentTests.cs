@@ -134,6 +134,42 @@ public sealed class RunGraphComponentTests : IDisposable
     }
 
     [Fact]
+    public async Task Cards_ShareOneMiddleLine_WhateverTheirHeight()
+    {
+        // Issue #22: no fixed positions, one line through the middles.
+        var cut = this.Render(Graph("Completed", "Running"), "Running");
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+
+        await cut.InvokeAsync(() => host.OnNodeHeights(new() { ["architect"] = 321, ["implementer"] = 150 }));
+
+        host.Diagram.Nodes.OfType<RunNodeModel>().Select(n => n.Middle).Distinct().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task MovedCard_IsSaved_SurvivesEvents_AndAutoLayoutForgetsIt()
+    {
+        IReadOnlyDictionary<string, double[]>? saved = null;
+        var cut = this.context.Render<RunGraph>(p => p
+            .Add(x => x.Graph, Graph("Running", "Pending")).Add(x => x.RunState, "Running")
+            .Add(x => x.Layout, new Dictionary<string, double[]> { ["architect"] = [0, 1] }).Add(x => x.OnLayoutChanged, l => saved = l));
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        var nodes = host.Diagram.Nodes.OfType<RunNodeModel>().ToDictionary(n => n.Id);
+        (nodes["architect"].Middle - nodes["implementer"].Middle).ShouldBe(RunCanvasGraph.RowPitch);
+
+        nodes["implementer"].SetPosition(nodes["implementer"].Position.X + 183, nodes["implementer"].Position.Y);
+        await cut.InvokeAsync(() => host.OnNodeDragged.InvokeAsync(nodes["implementer"]));
+        saved.ShouldNotBeNull()["implementer"].ShouldBe([0.5, 0]);
+        saved.ShouldContainKey("architect");
+
+        cut.Render(p => p.Add(x => x.Graph, Graph("Completed", "Running")));
+        nodes["implementer"].Offset.ShouldBe([0.5, 0]);
+
+        cut.FindAll("button").Single(b => b.TextContent == "Auto layout").Click();
+        nodes.Values.ShouldAllBe(n => n.Offset[0] == 0 && n.Offset[1] == 0);
+        saved.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task MeasuredCards_TakeTheirRealHeight()
     {
         var cut = this.Render(Graph("Completed", "Running"), "Running");

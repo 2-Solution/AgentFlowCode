@@ -405,6 +405,7 @@
                 && node.Size is { } size && Math.Abs(size.Height - height) >= 0.5)
             {
                 node.Size = new Blazor.Diagrams.Core.Geometry.Size(size.Width, height);
+                (node as CanvasNodeModel)?.OnHeightChanged(size.Height);
                 node.Refresh();
                 node.RefreshLinks();
                 changed = true;

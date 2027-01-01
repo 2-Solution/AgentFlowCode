@@ -99,6 +99,27 @@ public sealed class Issue2RegressionTests : IClassFixture<AgentFlowWebApplicatio
     }
 
     [Fact]
+    public async Task WorkflowLayout_IsStored_SurvivesAnEdit_AndCanBeCleared()
+    {
+        // Issue #22 / ADR 0032.
+        var client = this.factory.CreateClient();
+        var list = await client.GetFromJsonAsync<JsonElement>("/api/workflows");
+        var url = $"/api/workflows/{list.EnumerateArray().First().GetProperty("id").GetGuid()}";
+        (await client.PutAsJsonAsync(url + "/layout", new { architect = new[] { 0.5, -1 } })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var stored = await client.GetFromJsonAsync<JsonElement>(url);
+        stored.GetProperty("layout").GetProperty("architect")[1].GetDouble().ShouldBe(-1);
+        var edit = new { name = stored.GetProperty("name").GetString(), description = "edited", version = "1.1", yaml = stored.GetProperty("yaml").GetString() };
+        (await client.PutAsJsonAsync(url, edit)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetFromJsonAsync<JsonElement>(url)).GetProperty("layout").ValueKind.ShouldBe(JsonValueKind.Object);
+
+        (await client.PutAsJsonAsync(url + "/layout", new { architect = new[] { 1.0 } })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await client.PutAsJsonAsync(url + "/layout", new { })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.GetFromJsonAsync<JsonElement>(url)).GetProperty("layout").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await client.PutAsJsonAsync($"/api/workflows/{Guid.NewGuid()}/layout", new { })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task SeededAgentFlowDefaultWorkflow_ConvertsToSpecAndGraph()
     {
         // Root cause of the broken workflow detail page (issue #2): the

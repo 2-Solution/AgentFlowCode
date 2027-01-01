@@ -75,7 +75,8 @@ Fit and Follow buttons did nothing in some conditions.
 - `CanvasPointerState` is pure state and unit-tested; the components only
   translate DOM events into its calls (`RunGraphComponentTests`,
   `WorkflowCanvasComponentTests`, `CanvasPointerStateTests`).
-- Node positions are per-session UI state (like the camera): they are not
+- *Superseded by ADR 0032 (moves are saved with the workflow):*
+  node positions are per-session UI state (like the camera): they are not
   persisted, and "Reset layout" always restores the deterministic shared
   layout — the SVG export and the graph model are untouched.
 - The wheel step is gentler (1.1 per notch); users who scroll fast still

@@ -72,7 +72,8 @@ else
     {
         <div class="card">
             <div class="section-label">Canvas (edits the same structured model the forms and the YAML use)</div>
-            <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged" />
+            <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
+                            Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" />
             <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
                 <button class="btn" @onclick="RenderPreviewAsync" disabled="@_rendering">
                     @(_rendering ? "Rendering..." : "Preview YAML + graph")
@@ -309,6 +310,7 @@ else
         }
 
         _yaml = _workflow.Yaml;
+        _cardLayout = _workflow.Layout;
         try
         {
             _spec = await Api.GetWorkflowSpecAsync(Id);
@@ -317,6 +319,22 @@ else
         catch (WorkflowValidationException ex)
         {
             _errors = [.. ex.Errors];
+        }
+    }
+
+    private IReadOnlyDictionary<string, double[]>? _cardLayout;
+
+    /// <summary>Moved cards are saved at once; they are no part of the definition (ADR 0032).</summary>
+    private async Task SaveLayoutAsync(IReadOnlyDictionary<string, double[]> layout)
+    {
+        _cardLayout = layout;
+        try
+        {
+            await Api.SaveWorkflowLayoutAsync(Id, layout);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _errors = ["The card positions could not be saved."];
         }
     }
 

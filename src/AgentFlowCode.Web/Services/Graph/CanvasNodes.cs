@@ -41,6 +41,11 @@ public class CanvasNodeModel : NodeModel
     /// the loop's target — the card then offers "Remove the loop edge".
     /// </summary>
     public string? LoopFrom { get; set; }
+
+    /// <summary>The browser measured another height; <paramref name="before"/> is the old one.</summary>
+    public virtual void OnHeightChanged(double before)
+    {
+    }
 }
 
 /// <summary>

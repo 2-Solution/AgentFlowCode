@@ -28,6 +28,7 @@ wrong turns included. Decisions are in the ADRs, checks in the issues.
 | #19 | Two-finger pinch does nothing | 1. Deltas below 25 px were rounded to nothing, and our listener keeps the event from the library. 2. An open question locked the wheel too | Sending 20 wheel events of 3 px with the ctrl key: scale stayed 1. The same test with an open question showed the second cause | Proportional zoom; the listener sits above canvas and dialog |
 | #20 | Plus and minus jump | The glide existed only for framing | Counting distinct scales per key press: now about 17, before 2 | The same glide for buttons and keys |
 | #21 | Editor edges hang at the top, some arc wrongly | One anchor for all edges, the top centre. Every edge going up counted as a loop (Security Review to Consolidate). Card heights differed | Screenshot, then the path generator | Anchors in the middle of the sides, loops only where declared, one card height |
+| #22 | Cards of the default workflow zigzag; moves get lost | Coordinates copied from AgentFlow for this one workflow. Moves were kept in the browser, in the editor only in memory | Question of the user, then `RunCanvasGraph` and `WorkflowCanvas` | One automatic layout for all, moves saved with the workflow (ADR 0032) |
 
 ## The default workflow (#18)
 

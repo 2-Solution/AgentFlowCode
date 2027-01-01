@@ -125,6 +125,27 @@ public sealed class WorkflowsController(
         return this.Ok(this.ToDetail(workflow, loader));
     }
 
+    /// <summary>
+    /// Save which cards of the workflow were moved (ADR 0032): node id to
+    /// [columns, rows] away from the automatic position. An empty object
+    /// places every card automatically again.
+    /// </summary>
+    [HttpPut("{id:guid}/layout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SaveLayout(
+        Guid id, [FromBody] Dictionary<string, double[]> layout, CancellationToken cancellationToken)
+    {
+        if (layout.Count > 500 || layout.Any(l => l.Key.Length is 0 or > 200 || l.Value is not { Length: 2 } at || at.Any(v => Math.Abs(v) > 1000)))
+        {
+            return this.BadRequest(new ValidationProblemDto(["Each entry needs a node id and two numbers (columns, rows) between -1000 and 1000."]));
+        }
+
+        var json = layout.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(layout);
+        return await store.SetLayoutAsync(id, json, cancellationToken) ? this.NoContent() : this.NotFound();
+    }
+
     /// <summary>Delete a workflow from the catalog (fails while tasks still reference it).</summary>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

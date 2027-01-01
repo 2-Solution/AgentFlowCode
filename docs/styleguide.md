@@ -124,7 +124,7 @@ stripped) and the footer renders `v<AppVersion.Value>`.
 - **The editor canvas** (`.canvas-surface`) keeps the dotted ground and the
   shared `GraphLayout` geometry (180x74) on the same camera (ADR 0027).
 - Interaction (ADR 0026, ADR 0028): cards are draggable, the ground pans, a
-  drag suppresses the click that follows it, "Reset layout" restores the
+  drag suppresses the click that follows it, "Auto layout" restores the
   arrangement. Wheel zoom is anchored at the cursor and follows the scroll
   delta; `wwwroot/js/flow-canvas.js` claims the wheel so the page never
   zooms along.

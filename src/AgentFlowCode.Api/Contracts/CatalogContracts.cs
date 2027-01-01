@@ -28,7 +28,9 @@ public sealed record WorkflowDetailDto(
     Guid? ProjectId,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    GraphDto Graph);
+    GraphDto Graph,
+    /// <summary>Moved cards: node id to [columns, rows] away from the automatic position (ADR 0032).</summary>
+    IReadOnlyDictionary<string, double[]>? Layout = null);
 
 public sealed record SaveWorkflowRequest(
     string Name,
@@ -294,7 +296,10 @@ public static class CatalogMapper
         graph is null
             ? new GraphDto(workflow.WorkflowId ?? "?", workflow.Title ?? workflow.Name, workflow.Description,
                 "Unknown", [], [], string.Empty)
-            : RunMapper.ToGraphDto(graph));
+            : RunMapper.ToGraphDto(graph),
+        workflow.LayoutJson is null
+            ? null
+            : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, double[]>>(workflow.LayoutJson));
 
     public static BacklogItemDto ToDto(Domain.BacklogItem item) => new(
         item.Id,

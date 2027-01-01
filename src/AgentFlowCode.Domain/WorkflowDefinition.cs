@@ -34,6 +34,13 @@ public sealed class WorkflowDefinition
     /// <summary>Human readable title as declared in the YAML (<c>title:</c>), if valid.</summary>
     public string? Title { get; set; }
 
+    /// <summary>
+    /// Cards a user moved, as JSON (node id to [columns, rows] away from the
+    /// automatic position), or null when every card is placed automatically
+    /// (ADR 0032).
+    /// </summary>
+    public string? LayoutJson { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
