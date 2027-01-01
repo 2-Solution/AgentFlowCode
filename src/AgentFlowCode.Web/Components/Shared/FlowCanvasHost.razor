@@ -2,6 +2,10 @@
 @using AgentFlowCode.Web.Services.Graph
 @using Blazor.Diagrams
 @using Blazor.Diagrams.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 @* The shared interactive canvas host (ADR 0027): everything the three
    canvases (run, editor, preview) need from Z.Blazor.Diagrams — pan,
    cursor-anchored wheel zoom, zoom-to-fit, node dragging, keyboard
@@ -91,6 +95,8 @@
     private bool _pendingFollow;
     private bool _fitted;
     private bool _suppressClick;
+    private bool _wheelClaimed;
+    private bool _jsViewportMeasured;
 
     // Click discrimination (issue #13 behavior on the library layer): the
     // library drags nodes on any pointer movement, so a click is a press
@@ -105,6 +111,12 @@
 
     public double ViewportHeight => _measuredHeight;
 
+    /// <summary>The current camera scale (diagnostics and tests).</summary>
+    public double Scale => Diagram.Zoom;
+
+    /// <summary>The current camera pan (diagnostics and tests).</summary>
+    public (double X, double Y) Pan => (Diagram.Pan.X, Diagram.Pan.Y);
+
     protected override void OnParametersSet()
     {
         Wire();
@@ -113,6 +125,15 @@
         {
             _pendingFollow = false;
             FollowActiveNode(auto: false);
+        }
+
+        // The graph can arrive after the viewport measurement (a live run
+        // replaces an empty diagram): fit then, so Fit/Follow never no-op
+        // because of event order (issue #16).
+        if (!_fitted && Diagram.Nodes.Count > 0)
+        {
+            _fitted = true;
+            Fit(animated: false);
         }
     }
 
@@ -378,6 +399,133 @@
     private static double Anchor(double anchor, double viewport) =>
         anchor >= 0 && anchor <= viewport ? anchor : viewport / 2;
 
+    /// <summary>
+    /// First-render wiring (issue #16): claim the wheel through the
+    /// non-passive capture listener (the page must never zoom from a canvas
+    /// gesture) and measure the viewport once through JS — both the old
+    /// canvas and the library's own measurement can be the first to report,
+    /// the measurement is only a fallback when the library stayed silent.
+    /// Failures are tolerated: without JavaScript the canvas renders and
+    /// Fit/Follow keep the fallback viewport.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            var js = await JS.InvokeAsync<IJSObjectReference>("import", "/js/canvas-claims-wheel.js");
+            await js.InvokeVoidAsync("initCanvasWheelClaim.attach", this);
+            _wheelClaimed = true;
+        }
+        catch (Exception)
+        {
+            _wheelClaimed = false;
+        }
+
+        if (Diagram.Container is null)
+        {
+            try
+            {
+                var rect = await JS.InvokeAsync<Blazor.Diagrams.Core.Geometry.Rectangle>(
+                    "ZBlazorDiagrams.getBoundingClientRect", _viewport);
+                if (rect.Width > 0 && rect.Height > 0
+                    && (Math.Abs(rect.Width - _measuredWidth) > 0.5 || Math.Abs(rect.Height - _measuredHeight) > 0.5))
+                {
+                    _jsViewportMeasured = true;
+                    _measuredWidth = rect.Width;
+                    _measuredHeight = rect.Height;
+                    if (!_fitted && Diagram.Nodes.Count > 0)
+                    {
+                        _fitted = true;
+                        Fit(animated: false);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // No JavaScript: the fallback viewport takes over.
+            }
+        }
+    }
+
+    /// <summary>
+    /// The claimed wheel events (ADR 0028): the capture listener has already
+    /// called preventDefault — the page never zooms. The library's own zoom
+    /// applies its fixed ScaleFactor per event and ignores the delta (a
+    /// trackpad's line-mode delta of 3 would feel frozen next to a mouse
+    /// notch); the host therefore accumulates the raw deltas and applies the
+    /// delta-proportional part on top, anchored at the latest cursor
+    /// position, on the renderer's thread.
+    /// </summary>
+    [JSInvokable]
+    public Task OnCanvasWheel(WheelClaim claim)
+    {
+        _pendingWheelY += claim.DeltaY;
+        _pendingWheelDeltaMode = claim.DeltaMode;
+        _pendingWheelX = claim.ClientX;
+        _pendingWheelYPosition = claim.ClientY;
+        _wheelFlush = _wheelFlush ?? FlushWheel();
+        return _wheelFlush;
+    }
+
+    private double _pendingWheelY;
+    private int _pendingWheelDeltaMode;
+    private double _pendingWheelX;
+    private double _pendingWheelYPosition;
+    private Task? _wheelFlush;
+
+    /// <summary>
+    /// Applies the accumulated delta in one batch per renderer queue
+    /// (round trip + render cycle): one step per 100 normalized px, the
+    /// fling clamp per event.
+    /// </summary>
+    private async Task FlushWheel()
+    {
+        try
+        {
+            await Task.Yield();
+            var deltaY = _pendingWheelY;
+            var deltaMode = _pendingWheelDeltaMode;
+            var clientX = _pendingWheelX;
+            var clientY = _pendingWheelYPosition;
+            _pendingWheelY = 0;
+            _wheelFlush = null;
+
+            var normalized = CanvasCamera.NormalizeDeltaY(deltaY, deltaMode);
+            var factor = CanvasCamera.WheelZoomFactor(normalized);
+            if (Math.Abs(factor - 1) < 1e-9)
+            {
+                return;
+            }
+
+            var (viewportWidth, viewportHeight) = CanvasCamera.Viewport(ViewportWidth, ViewportHeight);
+            var (anchorX, anchorY) = ContainerPoint(clientX, clientY, viewportWidth, viewportHeight);
+            var (panX, panY, zoom) = CanvasCamera.ZoomAt(Diagram.Pan.X, Diagram.Pan.Y, Diagram.Zoom, factor, anchorX, anchorY);
+            Apply(panX, panY, zoom, animated: false, force: true);
+        }
+        catch (Exception)
+        {
+            _wheelFlush = null;
+        }
+    }
+
+    /// <summary>The cursor in viewport coordinates (container-relative when measured, else page-relative).</summary>
+    private (double X, double Y) ContainerPoint(double clientX, double clientY, double fallbackWidth, double fallbackHeight)
+    {
+        if (_jsViewportMeasured && Diagram.Container is { } container)
+        {
+            return (clientX - container.Left, clientY - container.Top);
+        }
+
+        return (
+            Math.Clamp(clientX, 0, fallbackWidth),
+            Math.Clamp(clientY, 0, fallbackHeight));
+    }
+
     private void OnKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs args)
     {
         switch (args.Key)
@@ -418,11 +566,20 @@
         }
     }
 
-    public void Dispose()
+    public ValueTask DisposeAsync()
     {
         if (_wired is not null)
         {
             Detach(_wired);
         }
+
+        if (_wheelClaimed)
+        {
+            _ = JS.InvokeVoidAsync("eval", "window.initCanvasWheelClaim && window.initCanvasWheelClaim.detach()");
+            _wheelClaimed = false;
+        }
+
+        return ValueTask.CompletedTask;
     }
+
 }

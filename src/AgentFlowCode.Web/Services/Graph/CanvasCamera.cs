@@ -20,8 +20,21 @@ public static class CanvasCamera
 
     public const double MaxScale = 2.5;
 
-    /// <summary>Wheel/button zoom step per notch (issue #13: delta-driven).</summary>
-    public const double WheelStep = 1.15;
+    /// <summary>Button/keyboard zoom step per notch (ADR 0028: 1.2).</summary>
+    public const double WheelStep = 1.2;
+
+    /// <summary>
+    /// Wheel zoom step per 100 px of normalized wheel delta (ADR 0028): one
+    /// mouse-wheel notch (Chrome 100 px, Chrome trackpad line-mode 3 lines x
+    /// 33 px, Firefox page-mode 1 page) is exactly one step. The library's
+    /// zoom applies its fixed <c>ScaleFactor</c> per event regardless of the
+    /// delta, so the host scales the library's step by
+    /// <c>max(1, delta / 100)</c> through the same power grid.
+    /// </summary>
+    public const double WheelStepPer100Px = 1.1;
+
+    /// <summary>One wheel event never applies more notches than this (fling clamp, ADR 0028).</summary>
+    public const int MaxWheelNotchesPerEvent = 6;
 
     /// <summary>Scale the follow camera centers the active node at (ADR 0025).</summary>
     public const double FollowScale = 1.0;
@@ -113,9 +126,42 @@ public static class CanvasCamera
     }
 
     /// <summary>
-    /// The camera after a wheel scroll of <paramref name="deltaY"/>: scroll
-    /// down zooms out, the step compounds with the delta in notches
-    /// (issue #13).
+    /// Maps a raw wheel delta to normalized pixel units (issue #16 / ADR
+    /// 0028): Chrome trackpads report line mode (deltaMode 1, ~3 px per
+    /// line) and Firefox page mode (deltaMode 2, ~100 px per page); without
+    /// normalization both feel frozen.
+    /// </summary>
+    public static double NormalizeDeltaY(double deltaY, int deltaMode) => deltaMode switch
+    {
+        1 => deltaY * 33,
+        2 => deltaY * 100,
+        _ => deltaY,
+    };
+
+    /// <summary>
+    /// The zoom factor a wheel event with normalized delta
+    /// <paramref name="deltaY"/> must apply: one step per 100 px
+    /// (<see cref="WheelStepPer100Px"/>), rounded to a 0.5-step grid and
+    /// clamped to <see cref="MaxWheelNotchesPerEvent"/> steps per event;
+    /// scroll down (positive delta) zooms out. A delta below half a step
+    /// is ignored (the event cannot be seen).
+    /// </summary>
+    public static double WheelZoomFactor(double deltaY)
+    {
+        var steps = Math.Round(Math.Abs(deltaY) / 100.0 * 2, MidpointRounding.AwayFromZero);
+        if (steps < 1)
+        {
+            return 1;
+        }
+
+        steps = Math.Min(steps, MaxWheelNotchesPerEvent * 2);
+        return Math.Pow(WheelStepPer100Px, deltaY > 0 ? -steps / 2 : steps / 2);
+    }
+
+    /// <summary>
+    /// The camera after a wheel scroll of normalized <paramref name="deltaY"/>
+    /// around (<paramref name="anchorX"/>, <paramref name="anchorY"/>): the
+    /// anchor stays under the cursor, the step follows the delta (ADR 0028).
     /// </summary>
     public static (double PanX, double PanY, double Zoom) WheelZoom(
         double panX,
@@ -123,14 +169,6 @@ public static class CanvasCamera
         double zoom,
         double deltaY,
         double anchorX,
-        double anchorY)
-    {
-        var notches = deltaY / 100.0;
-        if (notches == 0)
-        {
-            return (panX, panY, zoom);
-        }
-
-        return ZoomAt(panX, panY, zoom, Math.Pow(WheelStep, -notches), anchorX, anchorY);
-    }
+        double anchorY) =>
+        ZoomAt(panX, panY, zoom, WheelZoomFactor(deltaY), anchorX, anchorY);
 }

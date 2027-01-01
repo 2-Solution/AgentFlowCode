@@ -128,7 +128,8 @@ stripped) and the footer renders `v<AppVersion.Value>`.
   share the AgentFlow-inspired visual language (ADR 0025): a dotted-grid
   paper ground with a soft top glow (`--canvas-ground`, `--canvas-dot`,
   `--canvas-glow`), HTML node cards (180x74, shared `GraphLayout`
-  geometry) over an SVG edge layer, all inside one camera transform.
+  geometry) over an SVG edge layer, all inside the Z.Blazor.Diagrams
+  camera transform (ADR 0027).
 - Node state colors come from the status tokens above, applied through the
   `state-<status>` CSS classes: completed/failed get the status border,
   pending gets a dashed muted border without elevation, running and waiting
@@ -145,11 +146,17 @@ stripped) and the footer renders `v<AppVersion.Value>`.
   soft glow (`--flow-mid`, `--flow-light`). The camera follows the active
   node (0.6 s eased transition); drag/wheel cancels it. All motion is gated
   by `prefers-reduced-motion`.
-- Interaction (ADR 0026): node cards are individually draggable (grab
-  cursor, no text selection); the viewport pans only from background
+- Interaction (ADR 0026, ADR 0028): node cards are individually draggable
+  (grab cursor, no text selection); the viewport pans only from background
   presses; a drag suppresses the click that follows it; "Reset layout"
   (shown while any node was moved) restores the shared layout; wheel zoom
-  is anchored at the cursor and its step follows the scroll delta.
+  is anchored at the cursor and its step follows the normalized scroll
+  delta (`WheelStepPer100Px` per 100 px on a 0.5-step grid, ADR 0028). The
+  canvas claims pinch and ctrl+wheel (`touch-action: none`,
+  `overscroll-behavior: contain`, non-passive capture listener in
+  `canvas-claims-wheel.js`) so the page itself never zooms; Fit/Follow
+  always move the camera (library/container measurement, first-render JS
+  fallback, else the 960x540 fallback viewport).
 - Status is never color-only: every node carries the state as a text badge.
 
 ## Token list

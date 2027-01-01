@@ -32,6 +32,7 @@ gets one; cross-reference them instead of repeating.
 | [0025](0025-live-run-canvas.md) | Live run canvas: one graph per view, layered no-wrap layout, camera follow (AgentFlow-inspired) |
 | [0026](0026-canvas-interaction-fixes.md) | Canvas interaction fixes: cursor-anchored zoom, per-node dragging, active-element animation (issue #13) |
 | [0027](0027-zbd-canvas-library.md) | All canvases on Z.Blazor.Diagrams 3.0.5 instead of the hand-written canvas of ADR 0025 (issue #14) |
+| [0028](0028-canvas-interaction-round-2.md) | Canvas interaction round 2 on Z.Blazor.Diagrams: delta-driven wheel zoom, page-claiming wheel listener, Fit/Follow never no-op (issue #16) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

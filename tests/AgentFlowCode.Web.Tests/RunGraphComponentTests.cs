@@ -2,6 +2,7 @@ namespace AgentFlowCode.Web.Tests;
 
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Web.Components.Shared;
+using AgentFlowCode.Web.Services.Graph;
 using Bunit;
 using Shouldly;
 using Xunit;
@@ -252,6 +253,31 @@ public sealed class RunGraphInteractionTests
         active.ClassList.ShouldContain("state-running");
         active.ClassList.ShouldContain("is-running");
         cut.FindAll(".flow-live-run").Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void CanvasWheel_IsClaimed_AndTheHostAppliesTheDeltaStep()
+    {
+        // Issue #16 / ADR 0028: the claimed wheel event reaches the host
+        // (JSInvokable OnCanvasWheel) and moves the camera — anchored at
+        // the cursor, stepped by the normalized delta.
+        var graph = CreateGraph();
+        using var context = new BunitContext();
+        CanvasTestInterop.StubViewportMeasurement(context);
+        var cut = context.Render<RunGraph>(parameters => parameters
+            .Add(p => p.Graph, graph));
+
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        host.ViewportWidth.ShouldBe(960);
+        host.ViewportHeight.ShouldBe(540);
+
+        // One notch out at the cursor (viewport center): the camera steps
+        // down by WheelStepPer100Px, anchored at the anchor.
+        var (panX, panY) = host.Pan;
+        host.Scale.ShouldBe(1);
+        host.OnCanvasWheel(new WheelClaim(480, 270, 0, 100, 0, false)).GetAwaiter().GetResult();
+        cut.WaitForAssertion(() => host.Scale.ShouldBe(1 / CanvasCamera.WheelStepPer100Px, 0.0001));
+        host.Pan.X.ShouldNotBe(panX);
     }
 
     [Fact]

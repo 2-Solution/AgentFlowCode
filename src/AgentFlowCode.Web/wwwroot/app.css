@@ -359,8 +359,9 @@ label.af-label {
 
 /* ------------------------------------------------------- flow canvas (ADR 0025) */
 /* The run canvas and the editor canvas share this visual language: dotted
-   paper ground with a soft glow, HTML node cards, SVG edges, one camera
-   transform (translate + scale) driven from FlowCamera. */
+   paper ground with a soft glow, HTML node cards, SVG edges; on the
+   Z.Blazor.Diagrams layer (ADR 0027) the camera is the library's
+   translate + scale transform, driven through FlowCanvasHost. */
 
 @property --sweep-angle {
     syntax: "<angle>";
@@ -397,7 +398,12 @@ label.af-label {
     overflow: hidden;
     cursor: grab;
     outline: none;
+    /* Issue #16 / ADR 0028: the canvas owns every touch/wheel gesture
+       inside it — a two-finger trackpad pinch or ctrl+wheel must zoom the
+       canvas (claimed by the non-passive capture listener in
+       canvas-claims-wheel.js), never the page. */
     touch-action: none;
+    overscroll-behavior: contain;
     user-select: none;
 }
 
@@ -773,7 +779,10 @@ label.af-label {
     overflow: hidden;
     outline: none;
     cursor: grab;
+    /* Issue #16 / ADR 0028: see .flow-viewport — the canvas claims
+       pinch/ctrl+wheel (canvas-claims-wheel.js). */
     touch-action: none;
+    overscroll-behavior: contain;
     background:
         radial-gradient(120% 90% at 50% -10%, var(--canvas-glow), transparent 65%),
         radial-gradient(circle, var(--canvas-dot) 1.25px, transparent 1.3px),
