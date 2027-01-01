@@ -1,0 +1,21 @@
+# Architecture decision records
+
+MADR-format records, newest last. Every decision that shapes the codebase
+gets one; cross-reference them instead of repeating.
+
+| ADR | Decision |
+|---|---|
+| [0001](0001-architecture.md) | Five-layer architecture with ArchUnitNET enforcement |
+| [0002](0002-declarative-yaml-format.md) | Declarative YAML workflow format and the loader |
+| [0003](0003-maf-orchestration-runtime.md) | Microsoft Agent Framework as the orchestration runtime |
+| [0004](0004-blazor-server-ui.md) | Blazor Server for the UI |
+| [0005](0005-database-postgresql-sqlite.md) | EF Core with PostgreSQL and a SQLite fallback |
+| [0006](0006-signalr-run-events.md) | SignalR for live run events |
+| [0007](0007-human-in-the-loop-modes.md) | Human-in-the-loop: question modes auto / ask / pause |
+| [0008](0008-agent-adapters.md) | Agent adapters behind the executor contract; stubs first |
+| [0009](0009-ui-styleguide-tokens.md) | UI style as design tokens (Aspire-like dark first) |
+| [0010](0010-csharp-architecture-rules.md) | Adopted C# architecture rules from aipc |
+
+Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
+(architecture and test rules, observability privacy), `docs/styleguide.md`
+(UI tokens), `CLAUDE.md` (commands, layer rules, merge gate).

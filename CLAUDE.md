@@ -1,0 +1,63 @@
+# Working on AgentFlowCode
+
+Declarative agent-orchestration workflows on the Microsoft Agent Framework:
+YAML defines agent roles, review loops and questions; the engine runs them,
+the Blazor UI shows them live. Read `README.md` for the run commands and
+`docs/adr/README.md` for the decisions.
+
+## Commands
+
+- Build: `dotnet build ./AgentFlowCode.slnx`
+- Tests (all three use xUnit v3 on the Microsoft.Testing.Platform runner,
+  selected in `global.json`):
+  - `dotnet test --project tests/AgentFlowCode.UnitTests` — parser,
+    orchestration (real MAF engine, stub agents), ArchUnitNET layer rules
+  - `dotnet test --project tests/AgentFlowCode.IntegrationTests` — real API
+    host over the TestHost with a throwaway SQLite file
+  - `dotnet test --project tests/AgentFlowCode.Web.Tests` — bUnit component
+    tests
+- Warning scan: `tools/warnings.sh` (informational, never fails on
+  findings; see ADR 0010)
+- Run: `dotnet run --project src/AgentFlowCode.Api` (http://localhost:5000)
+  and `dotnet run --project src/AgentFlowCode.Web` (http://localhost:5052)
+
+## Architecture rules (enforced by ArchUnitNET, see ADR 0001)
+
+- Domain depends on nothing; Application only on Domain; Infrastructure
+  only on Application/Domain; Api not on Web; Web only on the Api layer.
+- The orchestration core never references ASP.NET or EF Core types.
+- Every change that adds a rule gets it enforced in
+  `tests/AgentFlowCode.UnitTests/Architecture/`.
+
+## Conventions
+
+- **ADRs:** every decision that shapes the codebase gets a MADR record in
+  `docs/adr/` (MADR format, English); link instead of repeating. The
+  `adr` skill has the template.
+- **Workflow YAML:** the format is defined in ADR 0002 and implemented by
+  `WorkflowYamlParser`; sample workflows live in
+  `src/AgentFlowCode.Application/SampleWorkflows.cs` and `samples/`. New
+  syntax needs parser support, a validation rule, a graph mapping and a
+  test. The `workflow-yaml` skill has the authoring rules.
+- **UI:** consume only the design tokens from
+  `src/AgentFlowCode.Web/wwwroot/app.css` (list in `docs/styleguide.md`);
+  if CSS and styleguide disagree, adjust the CSS, not the spec.
+- **Database:** first slice uses `EnsureCreated` (ADR 0005). Before the
+  first schema change after this slice, switch to EF migrations
+  (`dotnet ef migrations add`), keep SQLite and PostgreSQL both working,
+  and update ADR 0005.
+- **Tests:** every reported bug gets a regression test in the same change
+  (red without the fix, green with); orchestration tests run the real MAF
+  engine — see `docs/DOCUMENTATION.md` §"Architecture decisions and tests".
+- **Logging:** no prompt or answer text, keys or personal names in logs
+  (see `docs/DOCUMENTATION.md` §"Observability privacy").
+
+## Merge gate
+
+- A change is merged only after a review by someone who did not write it;
+  while one account works this repository, a self-review of the diff counts
+  once the full test suite is green.
+- Evidence before any "done": name the command and its output (the
+  `verification-before-completion` skill), never the claim alone.
+- Order of sources when rules disagree: the operator's direct request, this
+  file, the machine-wide rules (`/etc/claude-code/CLAUDE.md`), the skills.

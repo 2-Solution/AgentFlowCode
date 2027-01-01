@@ -1,0 +1,61 @@
+# 0002 — Declarative YAML workflow format and the loader
+
+- Status: Accepted
+- Date: 2027-01-01
+
+## Context
+
+Workflows are defined in YAML so they are readable, diffable and renderable
+in the UI. The Microsoft Agent Framework ships a declarative workflow loader
+(`Microsoft.Agents.AI.Workflows.Declarative`) with its own YAML dialect.
+AgentFlowCode additionally needs AgentFlow concepts the dialect does not
+know: agent roles (architect / implementer / code-reviewer /
+security-reviewer), a harness field per agent, review loops (a question
+answer loops back to an earlier node) and question modes (auto / ask / pause).
+
+## Decision Drivers
+
+- YAML stays the single definition format
+- The format must express AgentFlow concepts, not only MAF shapes
+- Load errors must be actionable (collected, not first-fail)
+- The graph must be renderable (mermaid) independently of the engine
+
+## Decision
+
+The format follows the MAF declarative dialect (`kind: Workflow`, `trigger`,
+`actions` with `kind: InvokeAgent`, `question` blocks) extended with
+`agent.role`, `agent.harness` and `question.loop` / `question.mode`.
+
+Loader: a small own parser layer.
+
+- `WorkflowYamlParser` (YamlDotNet) parses and validates the YAML into a
+  `WorkflowDefinitionModel`, collecting all validation errors
+  (`WorkflowParseException.Errors`) instead of failing on the first.
+- `WorkflowGraphBuilder` turns the model into a `WorkflowGraph` (nodes,
+  sequential edges, loop edges) for the UI and the mermaid export.
+- `MafWorkflowFactory` builds the real MAF `Workflow` from the model with
+  the core `WorkflowBuilder` API: one `Executor<FlowMessage, FlowMessage>`
+  per action, a `RequestPort` for questions, a router executor with a
+  switch (loop case back to the target, default case to the end executor).
+
+The declarative package's loader was evaluated first: a spike proved
+`DeclarativeWorkflowBuilder.Build` works with a custom
+`ResponseAgentProvider` (no Foundry account needed). It was not used
+because its object model is Responses/Foundry-shaped — actions are LLM
+response calls, not arbitrary executor graphs — and cannot express roles,
+review loops or question modes. Its dialect therefore remains the shape
+guide, and the own parser accepts exactly the subset of it defined here.
+
+## Consequences
+
+- One format for authoring, validation, rendering and execution.
+- The engine boundary is the MAF core API; an upgrade of the declarative
+  dialect may widen the accepted subset without touching the engine.
+- The parser must be kept in sync with the samples and the `workflow-yaml`
+  skill.
+
+## Alternatives considered
+
+- MAF declarative `DeclarativeWorkflowBuilder`: rejected, see above.
+- C#-only workflow definitions (no YAML): rejected, the brief requires a
+  declarative definition that is also rendered in the UI.

@@ -1,0 +1,39 @@
+kind: Workflow
+id: arch-impl-review
+title: Architect -> Implementer -> Reviewer
+description: >
+  Three agent roles run sequentially; the code reviewer asks the user
+  to approve or revise, and "revise" loops back to the implementer.
+trigger:
+  kind: OnTaskCreated
+actions:
+  - kind: InvokeAgent
+    id: architect
+    title: Architect
+    agent:
+      name: architect
+      role: architect
+      harness: stub
+  - kind: InvokeAgent
+    id: implementer
+    title: Implementer
+    agent:
+      name: implementer
+      role: implementer
+      harness: stub
+  - kind: InvokeAgent
+    id: code-reviewer
+    title: Code Reviewer
+    agent:
+      name: code-reviewer
+      role: code-reviewer
+      harness: stub
+    question:
+      prompt: Approve the implementation?
+      choices: [approve, revise]
+      default: approve
+      mode: ask
+      loop:
+        choice: revise
+        target: implementer
+        maxLoops: 3
