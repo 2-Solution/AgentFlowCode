@@ -51,3 +51,6 @@
     });
     apply();
 })();
+
+// Which device the page is open on, for the picture of the resources.
+window.agentFlowBrowser = () => navigator.userAgent;

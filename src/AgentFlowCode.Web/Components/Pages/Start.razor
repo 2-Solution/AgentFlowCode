@@ -1,0 +1,282 @@
+@page "/"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<PageTitle>AgentFlowCode</PageTitle>
+<div class="talk">
+    <h1>@Greeting</h1>
+
+    @if (_loaded)
+    {
+        @if (_waiting.Count > 0)
+        {
+            var (task, run, question) = _waiting[Math.Min(_at, _waiting.Count - 1)];
+            <section class="talk-turn" aria-label="Waiting for you">
+                <p class="talk-says">@(_waiting.Count == 1 ? "One thing needs you before the work goes on." : $"{_waiting.Count} things need you before the work goes on.")</p>
+                <div class="talk-card talk-question" @key="question.Id">
+                    @if (_waiting.Count > 1)
+                    {
+                        <div class="talk-steps">
+                            <span>@(Math.Min(_at, _waiting.Count - 1) + 1) of @_waiting.Count</span>
+                            <button type="button" class="btn btn-small" disabled="@(_at == 0)" @onclick="() => Go(-1)">Back</button>
+                            <button type="button" class="btn btn-small" disabled="@(_at >= _waiting.Count - 1)" @onclick="() => Go(1)">Later, next one</button>
+                        </div>
+                    }
+                    <div class="hint"><a href="tasks/@task.Id">@task.Title</a>@(task.ProjectName is null ? "" : $" in {task.ProjectName}"), asked by @(run.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId)?.Title ?? question.NodeId)</div>
+                    <h2>@question.Prompt</h2>
+                    @foreach (var choice in question.Choices)
+                    {
+                        <button type="button" class="talk-choice" disabled="@_sending" @onclick="() => AnswerAsync(task, run, question, choice, null)">
+                            <strong>@choice</strong>
+                            @if (choice == question.RecommendedChoice) { <span class="badge badge-accent">Recommended</span> }
+                            @if (question.ChoiceDetails?.GetValueOrDefault(choice) is { } detail) { <span class="hint">@detail</span> }
+                        </button>
+                    }
+                    @if (question.AcceptsFreeText)
+                    {
+                        <div class="talk-own">
+                            <input class="af-input" aria-label="Your own answer" placeholder="Your own answer" maxlength="4000" @bind="_answer" @bind:event="oninput" />
+                            <button type="button" class="btn" disabled="@(_sending || string.IsNullOrWhiteSpace(_answer))" @onclick="() => AnswerAsync(task, run, question, null, _answer.Trim())">Send</button>
+                        </div>
+                    }
+                    @if (_answerError is not null) { <div class="validation-errors" role="alert">@_answerError</div> }
+                    <a href="tasks/@task.Id">Look at the work first</a>
+                </div>
+            </section>
+        }
+
+        @if (_running.Count > 0)
+        {
+            <section class="talk-turn" aria-label="Running">
+                <p class="talk-says">@(_running.Count == 1 ? "This is being worked on right now." : $"{_running.Count} tasks are being worked on right now.")</p>
+                @foreach (var (task, run) in _running)
+                {
+                    <a class="talk-card talk-run" href="tasks/@task.Id" @key="task.Id">
+                        <span class="talk-run-head"><strong>@task.Title</strong><TaskStateBadge Run="task.Run" /></span>
+                        @if (run is not null)
+                        {
+                            <span class="talk-progress" role="img" aria-label="@Done(run) of @run.Graph.Nodes.Count steps done">
+                                @foreach (var node in run.Graph.Nodes) { <span class="is-@node.State.ToLowerInvariant()" title="@node.Title"></span> }
+                            </span>
+                        }
+                    </a>
+                }
+            </section>
+        }
+
+        @if (_ended.Count > 0)
+        {
+            <section class="talk-turn" aria-label="Finished">
+                <p class="talk-says">@(_waiting.Count + _running.Count == 0 ? "Nothing is running. This came out last." : "This came out last.")</p>
+                <ul class="talk-list">
+                    @foreach (var task in _ended)
+                    {
+                        <li @key="task.Id"><a href="tasks/@task.Id">@task.Title</a><TaskStateBadge Run="task.Run" /></li>
+                    }
+                </ul>
+                <a href="tasks">All tasks</a>
+            </section>
+        }
+        else if (_waiting.Count + _running.Count == 0)
+        {
+            <section class="talk-turn">
+                <p class="talk-says">@(_projects.Count == 0 ? "Let us begin with a project: it says where your code is." : "Nothing has been built yet. Say below what you would like to have.")</p>
+                @if (_projects.Count == 0) { <a class="btn btn-primary" href="projects">Create a project</a> }
+            </section>
+        }
+    }
+    else
+    {
+        <p class="hint" role="status">@(_failed ? "The server does not answer. I keep trying." : "One moment ...")</p>
+    }
+
+    @if (_projects.Count > 0)
+    {
+        <form class="talk-compose" @onsubmit="StartAsync">
+            @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
+            <textarea aria-label="What should be built or fixed" placeholder="What should be built or fixed?" rows="2" maxlength="2000" @bind="_wish" @bind:event="oninput"></textarea>
+            <div>
+                <label>in <select aria-label="Project" @bind="_projectId">
+                    @foreach (var project in _projects) { <option value="@project.Id">@project.Name</option> }
+                </select></label>
+                <button type="submit" class="btn btn-primary" disabled="@(_starting || string.IsNullOrWhiteSpace(_wish))">@(_starting ? "Starting ..." : "Start")</button>
+            </div>
+        </form>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private string? _name;
+    private bool _loaded;
+    private bool _failed;
+    private List<(TaskDto Task, RunDto Run, QuestionDto Question)> _waiting = [];
+    private List<(TaskDto Task, RunDto? Run)> _running = [];
+    private List<TaskDto> _ended = [];
+    private IReadOnlyList<ProjectSummaryDto> _projects = [];
+    private int _at;
+    private string _answer = string.Empty;
+    private string? _answerError;
+    private bool _sending;
+    private string _wish = string.Empty;
+    private Guid _projectId;
+    private bool _starting;
+    private string? _error;
+
+    private string Greeting => _name is null ? "What shall we build?" : $"What shall we build, {_name}?";
+
+    private static int Done(RunDto run) => run.Graph.Nodes.Count(n => n.State == "Completed");
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _name = (await Api.GetMeAsync()).DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            _projects = await Api.ListProjectsAsync();
+            _projectId = _projects.FirstOrDefault()?.Id ?? default;
+        }
+        catch (HttpRequestException)
+        {
+            _failed = true;
+        }
+
+        await LoadAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ = FollowAsync(_stop.Token);
+        }
+    }
+
+    private async Task FollowAsync(CancellationToken stop)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stop);
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page was left.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var tasks = (await Api.ListTasksAsync(_stop.Token)).Where(t => t.Run is not null).OrderByDescending(t => t.Run!.Since).ToList();
+            var active = tasks.Where(t => t.Run!.State is "WaitingForUser" or "Running" or "Pending" or "Paused").Take(12).ToList();
+            var runs = await Task.WhenAll(active.Select(async t => (Task: t, Run: await Api.GetLatestRunAsync(t.Id, _stop.Token))));
+
+            // The longest waiting first, and in the same order on every look.
+            _waiting = [.. runs.Where(r => r.Run is not null && r.Task.Run!.State == "WaitingForUser")
+                .SelectMany(r => r.Run!.Questions.Where(q => q.AnsweredAt is null).Select(q => (r.Task, r.Run!, q))).OrderBy(w => w.q.AskedAt)];
+            _running = [.. runs.Where(r => _waiting.All(w => w.Task.Id != r.Task.Id)).Select(r => (r.Task, r.Run))];
+            _ended = [.. tasks.Where(t => t.Run!.State is "Completed" or "Failed").Take(4)];
+            _at = Math.Clamp(_at, 0, Math.Max(0, _waiting.Count - 1));
+            (_loaded, _failed) = (true, false);
+        }
+        catch (HttpRequestException)
+        {
+            _failed = true;
+        }
+    }
+
+    private void Go(int step)
+    {
+        _at = Math.Clamp(_at + step, 0, Math.Max(0, _waiting.Count - 1));
+        (_answer, _answerError) = (string.Empty, null);
+    }
+
+    private async Task AnswerAsync(TaskDto task, RunDto run, QuestionDto question, string? choice, string? text)
+    {
+        _sending = true;
+        _answerError = null;
+        try
+        {
+            if (await Api.AnswerQuestionAsync(task.Id, run.Id, question.Id, choice, text) is null)
+            {
+                _answerError = "Somebody answered this already.";
+            }
+
+            _answer = string.Empty;
+            await LoadAsync();
+        }
+        catch (HttpRequestException)
+        {
+            _answerError = "The answer did not arrive. Try it again.";
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+
+    /// <summary>Puts the wish into the backlog of the project and starts the workflow that is set for it there.</summary>
+    private async Task StartAsync()
+    {
+        if (_starting || string.IsNullOrWhiteSpace(_wish))
+        {
+            return;
+        }
+
+        (_starting, _error) = (true, null);
+        try
+        {
+            if ((await Api.GetProjectAsync(_projectId))?.Backlogs.FirstOrDefault(b => b.SourceType == "Local") is not { } backlog)
+            {
+                _error = "The tickets of this project live elsewhere. Choose one of them under Tasks.";
+                return;
+            }
+
+            var wish = _wish.Trim();
+            var title = wish.Split('\n')[0].Trim();
+            title = title.Length > 100 ? title[..99] + "…" : title;
+            var item = await Api.AddBacklogItemAsync(_projectId, backlog.Id, new CreateBacklogItemRequest(title, wish));
+            try
+            {
+                var created = await Api.CreateTaskAsync(new CreateTaskRequest(_projectId, item.Id, title, wish));
+                Navigation.NavigateTo($"tasks/{created.Task.Id}");
+            }
+            catch (WorkflowValidationException)
+            {
+                // The project decides which workflow runs; without one the wish must not stay behind as a ticket.
+                if ((await Api.ListTasksAsync()).All(t => t.BacklogItemId != item.Id))
+                {
+                    await Api.DeleteBacklogItemAsync(_projectId, backlog.Id, item.Id);
+                }
+
+                throw;
+            }
+        }
+        catch (WorkflowValidationException e)
+        {
+            _error = string.Join(" ", e.Errors);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "The server does not answer. Your text is still here.";
+        }
+        finally
+        {
+            _starting = false;
+        }
+    }
+
+    public void Dispose() => _stop.Cancel();
+}

@@ -25,7 +25,7 @@ public sealed class SidebarNavigationTests : IDisposable
     {
         var cut = this.RenderLayout();
 
-        cut.FindAll(".af-sidebar .af-nav a").Count.ShouldBe(5);
+        cut.FindAll(".af-sidebar .af-nav a").Count.ShouldBe(7);
         cut.Markup.ShouldContain("Tasks");
         cut.Markup.ShouldContain("Workflows");
         cut.Markup.ShouldContain("Inference Systems");

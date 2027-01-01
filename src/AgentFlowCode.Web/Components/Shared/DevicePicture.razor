@@ -1,0 +1,77 @@
+@using AgentFlowCode.Web.Services
+@* A device as a thing one knows, not as a symbol (ADR 0051). It stands on the
+   lower edge; the small light shows its state. *@
+<svg class="device-picture is-@State.ToString().ToLowerInvariant()" viewBox="0 0 @Box.Width 150" style="--w: @Box.Width; --h: 150" aria-hidden="true" focusable="false">
+    @((MarkupString)Drawing)
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public DeviceArt Art { get; set; }
+
+    [Parameter] public DeviceState State { get; set; }
+
+    /// <summary>Decides the look of a building, so each service keeps its own.</summary>
+    [Parameter] public string Name { get; set; } = string.Empty;
+
+    private (int Width, int _) Box => Art switch
+    {
+        DeviceArt.Server => (112, 0),
+        DeviceArt.Computer => (190, 0),
+        DeviceArt.Phone => (70, 0),
+        DeviceArt.Model => (150, 0),
+        DeviceArt.Stage => (130, 0),
+        _ => (130, 0),
+    };
+
+    private string Drawing => Art switch
+    {
+        // A tower with a lit front.
+        DeviceArt.Server =>
+            "<path d='M92 12l14 8v122l-14 6z' fill='#1b1d22'/><rect x='8' y='8' width='84' height='140' rx='6' fill='#3b3f48'/><rect x='8' y='8' width='84' height='5' rx='2.5' fill='#5b606c'/>"
+            + "<rect x='17' y='22' width='66' height='15' rx='2.5' fill='#23262c'/><rect x='17' y='41' width='66' height='15' rx='2.5' fill='#23262c'/><rect x='17' y='60' width='66' height='15' rx='2.5' fill='#23262c'/>"
+            + "<path d='M22 29.500h34M22 48.500h34M22 67.500h34' stroke='#4a4f5a' stroke-width='3' stroke-linecap='round'/>"
+            + "<circle cx='75' cy='29.500' r='2.600' fill='#c6f04a'/><circle cx='75' cy='48.500' r='2.600' fill='#c6f04a'/><circle class='light' cx='75' cy='67.500' r='2.600'/>"
+            + "<rect x='17' y='84' width='66' height='50' rx='4' fill='#2b2e35'/>" + Grid(22, 90, 9, 6, "#16181c") + "<rect x='14' y='146' width='16' height='4' rx='1' fill='#121316'/><rect x='70' y='146' width='16' height='4' rx='1' fill='#121316'/>",
+        // A screen with this very page on it, and a keyboard.
+        DeviceArt.Computer =>
+            "<rect x='12' y='8' width='150' height='98' rx='7' fill='#23262c'/><rect x='17' y='13' width='140' height='84' rx='3' fill='#14211f'/><rect x='17' y='13' width='34' height='84' fill='#1c2e2a'/>"
+            + "<rect x='22' y='20' width='22' height='4' rx='2' fill='#c6f04a'/><rect x='22' y='31' width='18' height='3' rx='1.5' fill='#4f7a70'/><rect x='22' y='39' width='21' height='3' rx='1.5' fill='#4f7a70'/><rect x='22' y='47' width='16' height='3' rx='1.5' fill='#4f7a70'/>"
+            + "<rect x='60' y='22' width='52' height='6' rx='3' fill='#dfe9e4'/><rect x='60' y='37' width='88' height='20' rx='4' fill='#2b4a43'/><rect x='60' y='63' width='88' height='20' rx='4' fill='#24403a'/>"
+            + "<path d='M76 106h22l4 30H72z' fill='#4a4f5a'/><rect x='56' y='135' width='62' height='6' rx='3' fill='#6a707d'/><path d='M24 143h116l6 7H18z' fill='#3b3f48'/><path d='M28 145.500h108' stroke='#5b606c' stroke-width='1.500' stroke-dasharray='5 2'/><circle class='light' cx='150' cy='101.500' r='2'/><ellipse cx='166' cy='147' rx='9' ry='4' fill='#4a4f5a'/>",
+        DeviceArt.Phone =>
+            "<rect x='6' y='34' width='56' height='114' rx='10' fill='#4a4f5a'/><rect x='8' y='36' width='52' height='110' rx='8' fill='#17191d'/><rect x='11' y='40' width='46' height='102' rx='6' fill='#14211f'/><rect x='27' y='43' width='14' height='4' rx='2' fill='#050606'/>"
+            + "<rect x='16' y='56' width='26' height='5' rx='2.5' fill='#dfe9e4'/><rect x='16' y='68' width='36' height='16' rx='4' fill='#2b4a43'/><rect x='16' y='89' width='36' height='16' rx='4' fill='#24403a'/><rect x='16' y='122' width='36' height='11' rx='5.500' fill='#c6f04a'/><circle class='light' cx='50' cy='58.500' r='2.300'/>",
+        // A box whose core glows: it computes the answers.
+        DeviceArt.Model =>
+            "<path d='M128 54l14 8v80l-14 6z' fill='#141a22'/><rect x='8' y='50' width='120' height='98' rx='8' fill='#2c3644'/><rect x='8' y='50' width='120' height='5' rx='2.5' fill='#475569'/><rect x='17' y='64' width='80' height='74' rx='6' fill='#121821'/>"
+            + "<circle cx='57' cy='101' r='30' fill='#1b2735'/><circle cx='57' cy='101' r='30' fill='none' stroke='#6fb3ff' stroke-width='2.500'/><path d='M57 75c2.500 17 9 23.500 26 26-17 2.500-23.500 9-26 26-2.500-17-9-23.500-26-26 17-2.500 23.500-9 26-26z' fill='#9fd0ff'/>"
+            + "<path d='M105 68h15M105 75h15M105 82h15M105 89h15M105 96h15' stroke='#121821' stroke-width='3' stroke-linecap='round'/><circle class='light' cx='112' cy='130' r='3'/>",
+        // A flat machine in a small rack.
+        DeviceArt.Stage =>
+            "<path d='M112 34l12 7v101l-12 6z' fill='#17140f'/><rect x='8' y='30' width='104' height='118' rx='5' fill='#3a342a'/>" + string.Concat(Enumerable.Range(0, 4).Select(i =>
+                $"<rect x='15' y='{38 + i * 26}' width='90' height='21' rx='2.5' fill='#d9d3c4'/><rect x='15' y='{54 + i * 26}' width='90' height='5' rx='2' fill='#b4ad9b'/><path d='M21 {47 + i * 26}h40' stroke='#8d8674' stroke-width='5' stroke-dasharray='2 2.500'/><circle class='light' cx='95' cy='{47 + i * 26}' r='2.600'/>")),
+        _ => Building(),
+    };
+
+    private static string Grid(int x, int y, int columns, int rows, string fill) => string.Concat(
+        from r in Enumerable.Range(0, rows) from c in Enumerable.Range(0, columns) select $"<circle cx='{x + c * 7}' cy='{y + r * 7}' r='2' fill='{fill}'/>");
+
+    /// <summary>A service is somebody else's house: lit windows, and its name over the door.</summary>
+    private string Building()
+    {
+        var seed = Name.Select((c, i) => c * (i + 1)).Sum();
+        var (wall, side, sign) = (seed % 4) switch
+        {
+            0 => ("#5a4a63", "#33293a", "#f0b04a"),
+            1 => ("#3f5668", "#22313d", "#7fd4ff"),
+            2 => ("#6a5040", "#3c2c22", "#ffce8a"),
+            _ => ("#46604f", "#26372d", "#9fe3bf"),
+        };
+        var top = 24 + seed / 4 % 3 * 14;
+        var windows = string.Concat(
+            from r in Enumerable.Range(0, (100 - top) / 16) from c in Enumerable.Range(0, 4)
+            select $"<rect x='{20 + c * 20}' y='{top + 12 + r * 16}' width='12' height='9' rx='1' fill='{((seed + r * 5 + c * 3) % 3 == 0 ? side : "#ffe2a3")}'/>");
+        return $"<path d='M102 {top}l16 9v141h-16z' fill='{side}'/><rect x='10' y='{top}' width='92' height='{150 - top}' fill='{wall}'/><rect x='6' y='{top - 4}' width='100' height='6' rx='1' fill='{side}'/>{windows}"
+            + $"<rect x='44' y='126' width='24' height='24' fill='{side}'/><path d='M56 126v24' stroke='{wall}' stroke-width='1.500'/><rect x='14' y='110' width='84' height='13' rx='2' fill='{sign}'/><text x='56' y='119.500' text-anchor='middle' font-size='8.500' font-weight='700' fill='#1b1712'>{System.Net.WebUtility.HtmlEncode(Name.Length > 16 ? Name[..15] + "…" : Name)}</text><path d='M88 {top - 4}v-16' stroke='{side}' stroke-width='2.500'/><circle class='light' cx='88' cy='{top - 20}' r='3.200'/>";
+    }
+}
