@@ -336,7 +336,9 @@
             }
         }
         const action = event.target.closest?.('[data-nav]')?.dataset.nav;
-        if (action === 'collapse') {
+        if (action === 'collapse' && innerWidth < 768) {
+            open = false;
+        } else if (action === 'collapse') {
             wide = narrow();
             collapsed = !wide;
             try { localStorage.setItem(KEY, collapsed ? '1' : '0'); } catch { /* lasts for this page */ }

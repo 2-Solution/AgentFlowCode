@@ -51,7 +51,7 @@ body:has(.talk, .ops, .sign-in-page) { font-family: "Inter Variable", Inter, sys
 .talk .btn:not(.btn-small), .ops .btn { box-sizing: border-box; min-height: 44px; border-radius: 999px; padding-inline: 20px; }
 
 /* ---------------------------------------- resources: things in a place */
-.page-head { position: sticky; top: 0; z-index: 24; display: flex; align-items: center; gap: 12px; height: var(--head); margin: 0 calc(-1 * var(--space-6)); padding: 0 250px 0 var(--space-6); background: var(--bg); } html.af-talk-beside .page-head { padding-right: 290px; }
+.page-head { position: sticky; top: 0; z-index: 24; display: flex; align-items: center; gap: 12px; height: var(--head); margin: 0 calc(-1 * var(--space-6)); padding: 0 300px 0 var(--space-6); background: var(--bg); } html.af-talk-beside .page-head { padding-right: 340px; }
 .page-head h1 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 22px; line-height: 1.3; font-weight: 700; letter-spacing: -.02em; outline: none; } .page-head > :not(h1, p) { flex: none; }
 .page-head p { flex: 0 1000 auto; min-width: 0; margin: 3px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text-muted); }
 .page-sub { position: sticky; top: var(--head); z-index: 23; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: var(--sub); box-sizing: border-box; margin: 0 calc(-1 * var(--space-6)) 20px; padding: 6px var(--space-6) 10px; background: var(--bg); border-bottom: 1px solid var(--border); font-size: 13px; } .page-sub:not(:has(*)) { display: none; } .page-head:not(:has(+ .page-sub > *)) { margin-bottom: 20px; border-bottom: 1px solid var(--border); }
@@ -237,7 +237,7 @@ html.af-talk-beside .af-page-bar { display: flex; }
 
 /* ------------------------------------------------ menu: the project, and what is set up */
 .af-nav-head { margin: 14px 0 2px; padding: 14px var(--space-3) 2px; border-top: 1px solid var(--border); font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
-.af-sidebar-footer .af-nav { overflow: visible; } .af-version { margin: auto 0 0; padding: 14px var(--space-3) 6px; font-size: 12px; color: var(--text-muted); } .af-nav > a[title^="Back to"] { color: var(--text); font-weight: 600; }
+.af-sidebar .af-sidebar-footer .af-nav { flex: none; overflow: visible; } .af-nav > a[title^="Back to"] { color: var(--text); font-weight: 600; }
 .af-project { margin: 10px 0 4px; }
 .af-project summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; } .af-project summary::-webkit-details-marker { display: none; }
 .af-project summary:hover, .af-project[open] summary { background: var(--surface-raised); } .af-project summary .af-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .af-project summary svg { flex: none !important; }

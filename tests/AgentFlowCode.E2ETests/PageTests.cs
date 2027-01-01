@@ -57,6 +57,10 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
         (await Left()).ShouldBe(0);
         await page.Keyboard.PressAsync("Escape");
         (await Left()).ShouldBeLessThan(0);
+        await page.ClickAsync(".af-hamburger[data-nav=menu]");
+        (await Left()).ShouldBe(0);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync(); // Issue #104.
+        (await Left()).ShouldBeLessThan(0);
     }, 390, 844);
 
     [Fact]

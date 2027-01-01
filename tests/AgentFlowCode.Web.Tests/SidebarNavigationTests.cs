@@ -45,7 +45,7 @@ public sealed class SidebarNavigationTests : IDisposable
         cut.FindAll(".af-wordmark").Count.ShouldBeGreaterThanOrEqualTo(1);
         cut.Find(".af-sidebar .af-wordmark").TextContent.ShouldBe("AgentFlow Code");
         cut.Find(".af-sidebar a.af-brand").GetAttribute("href").ShouldBe("/"); // Issue #86: no entry of its own.
-        cut.FindAll(".af-version").ShouldBeEmpty();
+        cut.FindAll(".af-sidebar .af-version").ShouldBeEmpty();
         cut.Find(".af-nav").GetAttribute("aria-label").ShouldNotBeNullOrEmpty();
     }
 
@@ -95,7 +95,6 @@ public sealed class SidebarNavigationTests : IDisposable
         cut.Find(".af-nav > a.active").GetAttribute("title").ShouldBe(chosen);
         cut.FindAll(".af-project").ShouldBeEmpty();
         cut.Find(".af-sidebar-footer a").ClassList.ShouldContain("active");
-        cut.Find(".af-nav .af-version").TextContent.ShouldBe($"Version {AppVersion.Value}");
     }
 
     [Fact]
@@ -103,6 +102,7 @@ public sealed class SidebarNavigationTests : IDisposable
     {
         var cut = this.RenderLayout(); // Issue #36, #80.
 
+        cut.Find(".af-main .af-version").TextContent.ShouldBe(AppVersion.Value); // Issue #105.
         cut.Find(".af-main .af-help").GetAttribute("aria-label").ShouldBe("Help");
         cut.Find(".af-main .af-user-name").TextContent.ShouldContain("Tess Tester");
         cut.Find(".af-avatar").TextContent.ShouldBe("TT");

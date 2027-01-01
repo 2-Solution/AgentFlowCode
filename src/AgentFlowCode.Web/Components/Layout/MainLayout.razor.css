@@ -94,22 +94,23 @@
 .af-sidebar-footer {
     flex-shrink: 0;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
+    flex-direction: column;
+    gap: var(--space-1);
     border-top: 1px solid var(--border);
     padding-top: var(--space-3);
 }
 
 .af-collapse-toggle {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border: none;
     background: none;
     color: var(--text-muted);
     border-radius: var(--radius-control);
-    padding: var(--space-1);
+    font: inherit;
+    font-size: 13px;
     cursor: pointer;
 }
 
@@ -130,16 +131,15 @@
         padding-inline: var(--space-2);
     }
 
-    html.af-nav-collapsed .af-sidebar .af-sidebar-header,
-    html.af-nav-collapsed .af-sidebar .af-sidebar-footer {
+    html.af-nav-collapsed .af-sidebar .af-sidebar-header {
         justify-content: center;
         flex-direction: column;
         gap: var(--space-2);
     }
 
-    html.af-nav-collapsed .af-sidebar .af-sidebar-footer ::deep .af-nav {
-        flex: none;
-        align-self: stretch;
+    html.af-nav-collapsed .af-sidebar .af-collapse-toggle {
+        justify-content: center;
+        padding-inline: 0;
     }
 
     html.af-nav-collapsed .af-sidebar ::deep .af-wordmark,
@@ -251,6 +251,18 @@
 
 .af-top > * {
     pointer-events: auto;
+}
+
+.af-version {
+    color: var(--text-muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+    .af-version {
+        display: none;
+    }
 }
 
 .af-help,
