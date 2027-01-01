@@ -27,36 +27,12 @@ else
         </div>
     </div>
 
-    <RunGraph Graph="_run.Graph" ActiveNodeId="_run.CurrentNodeId" />
+    <RunGraph Graph="_run.Graph" ActiveNodeId="_run.CurrentNodeId" NodeRuns="_run.Nodes" RunState="_run.State" />
 
     @if (_openQuestion is not null)
     {
         <RunQuestionPanel Question="_openQuestion" Error="AnswerError" OnAnswer="AnswerAsync" />
     }
-
-    <div class="card">
-        <div class="section-label">Nodes</div>
-        <div class="node-cards">
-            @foreach (var node in _run.Nodes)
-            {
-                <div class="node-card state-@node.State.ToLowerInvariant() @(node.NodeId == _run.CurrentNodeId ? "is-active" : "")">
-                    <div class="node-title">
-                        <span>@node.Title</span>
-                        <span class="badge @StateBadgeClass(node.State)">@node.State</span>
-                    </div>
-                    <div class="node-role">@node.Role (iteration @(node.Iteration + 1))</div>
-                    @if (node.Output is not null)
-                    {
-                        <div class="node-role mono">@node.Output</div>
-                    }
-                    @if (node.ErrorMessage is not null)
-                    {
-                        <div class="node-role error-text">@node.ErrorMessage</div>
-                    }
-                </div>
-            }
-        </div>
-    </div>
 
     <div class="card">
         <div class="section-label">Events</div>

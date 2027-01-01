@@ -251,6 +251,65 @@ public sealed class GraphSvgExporterTests
     }
 
     [Fact]
+    public void Export_LongSequentialChain_StaysOneRowAndNeverWraps()
+    {
+        // Issue #10: long sequences grow to the right, they never wrap into
+        // a second row — pan/zoom keeps the chain reachable.
+        var nodes = Enumerable.Range(1, 8).Select(i => (Id: $"step-{i}", Title: $"Step {i}")).ToArray();
+        var edges = Enumerable.Range(1, 7)
+            .Select(i => ($"step-{i}", $"step-{i + 1}", (string?)null))
+            .ToArray();
+
+        var svg = Graph(nodes, edges);
+
+        var positions = nodes.Select(n => PositionOf(svg, n.Title)).ToList();
+        positions.Select(p => p.Y).Distinct().Count().ShouldBe(1);
+        positions.Zip(positions.Skip(1), (a, b) => a.X < b.X).All(x => x).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Export_SevenSequentialActions_EachSitsInItsOwnColumn()
+    {
+        // > 6 sequential actions: every action advances one column; no two
+        // nodes share a position and the chain width grows linearly.
+        var nodes = Enumerable.Range(1, 8).Select(i => (Id: $"s{i}", Title: $"S{i}")).ToArray();
+        var edges = Enumerable.Range(1, 7)
+            .Select(i => ($"s{i}", $"s{i + 1}", (string?)null))
+            .ToArray();
+
+        var svg = Graph(nodes, edges);
+
+        var positions = nodes.Select(n => PositionOf(svg, n.Title)).ToList();
+        positions.Select(p => p.X).Distinct().Count().ShouldBe(8);
+        positions.Zip(positions.Skip(1), (a, b) => a.X < b.X).All(x => x).ShouldBeTrue();
+        // Consecutive columns are exactly one ColumnGap apart (260).
+        for (var i = 1; i < positions.Count; i++)
+        {
+            (positions[i].X - positions[i - 1].X).ShouldBe(260);
+        }
+    }
+
+    [Fact]
+    public void Export_SampleWorkflow_NoTwoNodeBoxesOverlap()
+    {
+        // Geometric no-overlap rule: every node box is disjoint from every
+        // other node box (with a margin for the shared border stroke).
+        var svg = GraphSvgExporter.Export(SampleGraph());
+        var rects = NodeRects(svg);
+        rects.Count.ShouldBeGreaterThan(1);
+        for (var i = 0; i < rects.Count; i++)
+        {
+            for (var j = i + 1; j < rects.Count; j++)
+            {
+                var a = Inflate(rects[i], -1);
+                var b = Inflate(rects[j], -1);
+                var disjoint = a.Right <= b.Left || b.Right <= a.Left || a.Bottom <= b.Top || b.Bottom <= a.Top;
+                disjoint.ShouldBeTrue($"node boxes {rects[i]} and {rects[j]} overlap");
+            }
+        }
+    }
+
+    [Fact]
     public void Export_IsDeterministic()
     {
         // The marker id carries a random GUID (two graphs on one page must
@@ -319,7 +378,7 @@ public sealed class GraphSvgExporterTests
         {
             var left = double.Parse(node.Groups[1].Value, CultureInfo.InvariantCulture);
             var top = double.Parse(node.Groups[2].Value, CultureInfo.InvariantCulture);
-            rects.Add((left, top, left + 180, top + 64));
+            rects.Add((left, top, left + 180, top + 74));
         }
 
         return rects;

@@ -29,6 +29,7 @@ gets one; cross-reference them instead of repeating.
 | [0022](0022-graph-edge-routing.md) | Graph SVG edge routing without overlaps: corridors, spread ports, headroom for loop arcs |
 | [0023](0023-task-automation.md) | Project task automation: every issue becomes a task by default, required item state, manual/automatic start |
 | [0024](0024-free-text-questions.md) | Questions: free text and choices coexist; answers feed the node conversation; approval demoted to a confirmation step |
+| [0025](0025-live-run-canvas.md) | Live run canvas: one graph per view, layered no-wrap layout, camera follow (AgentFlow-inspired) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

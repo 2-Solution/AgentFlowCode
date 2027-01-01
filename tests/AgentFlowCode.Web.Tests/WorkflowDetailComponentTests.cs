@@ -61,6 +61,69 @@ public sealed class WorkflowDetailComponentTests : IDisposable
         cut.Markup.ShouldContain("references neither an earlier action nor the action itself");
     }
 
+    [Fact]
+    public void Render_WithGraph_ShowsNoDuplicateGraphCard()
+    {
+        // Issue #10: one graph per view — the workflow detail page no longer
+        // renders the server-side RunGraph duplicate below the editor; the
+        // graph is the canvas/preview's job (ADR 0025).
+        this.handler.Responses[$"api/workflows/{WorkflowId}"] = """
+            {
+                "id": "00000000-0000-0000-0000-000000000010",
+                "name": "AgentFlow default workflow",
+                "description": "desc",
+                "version": "1.0",
+                "yaml": "kind: Workflow\nid: agentflow-default\n",
+                "workflowId": "agentflow-default",
+                "title": "AgentFlow default workflow",
+                "createdAt": "2027-01-01T10:00:00Z",
+                "updatedAt": "2027-01-01T10:00:00Z",
+                "graph":
+                {
+                    "workflowId": "agentflow-default",
+                    "title": "AgentFlow default workflow",
+                    "description": "desc",
+                    "triggerKind": "OnTaskCreated",
+                    "nodes":
+                    [
+                        {"id": "architect", "title": "Architect", "role": "architect", "agentName": "architect", "harness": "stub", "hasQuestion": false, "state": "Pending", "isParallel": false},
+                        {"id": "implementer", "title": "Implementer", "role": "implementer", "agentName": "implementer", "harness": "stub", "hasQuestion": false, "state": "Pending", "isParallel": false}
+                    ],
+                    "edges": [{"from": "architect", "to": "implementer", "label": null, "isLoop": false}],
+                    "mermaid": "flowchart TD"
+                }
+            }
+            """;
+        this.handler.Responses[$"api/workflows/{WorkflowId}/spec"] = """
+            {
+                "id": "agentflow-default",
+                "title": "AgentFlow default workflow",
+                "description": "desc",
+                "triggerKind": "OnTaskCreated",
+                "inferenceDefault": null,
+                "nodes":
+                [
+                    {"id": "architect", "title": "Architect", "agentName": "architect", "role": "architect", "harness": "stub", "inference": null, "question": null, "branches": null},
+                    {"id": "implementer", "title": "Implementer", "agentName": "implementer", "role": "implementer", "harness": "stub", "inference": null, "question": null, "branches": null}
+                ]
+            }
+            """;
+
+        using var context = new BunitContext();
+        context.Services.AddSingleton(new ApiClient(new HttpClient(this.handler)
+        {
+            BaseAddress = new Uri("http://localhost/"),
+        }));
+
+        var cut = context.Render<WorkflowDetail>(parameters => parameters
+            .Add(p => p.Id, WorkflowId));
+
+        cut.FindAll(".flow-node").Count.ShouldBe(0);
+        cut.FindAll(".node-card").Count.ShouldBe(0);
+        cut.FindAll("svg.graph-svg").Count.ShouldBe(0);
+        cut.Markup.ShouldContain("YAML editor");
+    }
+
     public void Dispose() => this.handler.Dispose();
 
     private sealed class StubWorkflowHttpHandler : HttpMessageHandler

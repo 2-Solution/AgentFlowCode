@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Text;
 using System.Web;
 using AgentFlowCode.Api.Contracts;
+using Box = AgentFlowCode.Web.Services.GraphLayout.Box;
+using Segment = AgentFlowCode.Web.Services.GraphLayout.Segment;
 
 /// <summary>
 /// Renders a <see cref="GraphDto"/> as a static SVG flowchart. Server-side
@@ -26,11 +28,14 @@ using AgentFlowCode.Api.Contracts;
 /// </summary>
 public static class GraphSvgExporter
 {
-    private const int NodeWidth = 180;
-    private const int NodeHeight = 64;
-    private const int ColumnGap = 260;
-    private const int RowGap = 120;
-    private const int Margin = 20;
+    // Layout constants and the layered layout itself live in GraphLayout
+    // (ADR 0025) so the exporter, the run canvas and the editor canvas all
+    // agree on the geometry.
+    private const int NodeWidth = GraphLayout.NodeWidth;
+    private const int NodeHeight = GraphLayout.NodeHeight;
+    private const int ColumnGap = GraphLayout.ColumnGap;
+    private const int RowGap = GraphLayout.RowGap;
+    private const int Margin = GraphLayout.Margin;
 
     /// <summary>Free vertical strip between two node columns.</summary>
     private const int CorridorWidth = ColumnGap - NodeWidth;
@@ -59,24 +64,13 @@ public static class GraphSvgExporter
 
     public static string Export(GraphDto graph, string? activeNodeId = null)
     {
-        var ranks = Ranks(graph);
-        var positions = Layout(graph, ranks, out var width, out var height);
-
-        // Loop and back edges arc over the top of the graph. When nodes
-        // stand in the arc's way the lift needs room above the topmost
-        // row: shift the whole canvas down by the required headroom so the
-        // arcs stay inside the viewBox and clear of every box.
-        var headroom = LoopHeadroom(graph, ranks, positions);
-        if (headroom > 0)
-        {
-            foreach (var id in positions.Keys.ToList())
-            {
-                var (left, top) = positions[id];
-                positions[id] = (left, top + headroom);
-            }
-
-            height += headroom;
-        }
+        var layout = GraphLayout.Compute(
+            graph.Nodes.Select(n => n.Id).ToList(),
+            graph.Edges.Select(e => (e.From, e.To, e.IsLoop)).ToList());
+        var positions = layout.Positions.ToDictionary(p => p.Key, p => p.Value);
+        var ranks = layout.Ranks.ToDictionary(r => r.Key, r => r.Value);
+        var width = layout.Width;
+        var height = layout.Height;
 
         var markerId = $"graph-arrow-{Guid.NewGuid():N}";
 
@@ -101,7 +95,7 @@ public static class GraphSvgExporter
         for (var i = 0; i < graph.Edges.Count; i++)
         {
             var edge = graph.Edges[i];
-            if (edge.IsLoop || RankOf(ranks, edge.To) <= RankOf(ranks, edge.From))
+            if (edge.IsLoop || GraphLayout.RankOf(ranks, edge.To) <= GraphLayout.RankOf(ranks, edge.From))
             {
                 // Loops (and any edge a DFS cycle pass classified as a back
                 // edge, or a same-layer edge) are routed around the nodes
@@ -173,189 +167,6 @@ public static class GraphSvgExporter
     private static string QuestionMarker(GraphNodeDto node) =>
         node.HasQuestion ? (node.IsFreeTextQuestion ? " (?✎)" : " (?)") : string.Empty;
 
-    /// <summary>
-    /// Layered layout computed from the graph structure (ADR 0017), no
-    /// external layout library:
-    /// <list type="number">
-    /// <item>Rank every node with its longest-path depth from the graph
-    /// roots. A DFS pass (gray/black coloring, insertion order) first
-    /// classifies the edges that close a cycle — declared loop edges and
-    /// any edge pointing back to a node on the current path — as back
-    /// edges; the remaining edges form a DAG which is layered Kahn-style:
-    /// roots sit at rank 0, every other node one below its deepest
-    /// predecessor.</item>
-    /// <item>Order the nodes within a layer by first-discovery order; the
-    /// graph's node order breaks every tie, so the layout is
-    /// deterministic.</item>
-    /// <item>Layers become columns left to right; within a column nodes
-    /// stack top to bottom and the column is centered vertically, so a
-    /// fork's branch heads sit side by side and the fan-in successor
-    /// sits centered after them.</item>
-    /// </list>
-    /// </summary>
-    private static Dictionary<string, (int Left, int Top)> Layout(
-        GraphDto graph, Dictionary<string, int> ranks, out int width, out int height)
-    {
-        var layerOf = new SortedDictionary<int, List<GraphNodeDto>>();
-        foreach (var node in graph.Nodes)
-        {
-            var rank = ranks.TryGetValue(node.Id, out var r) ? r : 0;
-            if (!layerOf.TryGetValue(rank, out var layer))
-            {
-                layerOf[rank] = layer = [];
-            }
-
-            layer.Add(node);
-        }
-
-        var rows = layerOf.Count > 0 ? layerOf.Values.Max(l => l.Count) : 1;
-        var layerCount = Math.Max(1, layerOf.Count);
-        width = Margin + (layerCount - 1) * ColumnGap + NodeWidth + Margin;
-        height = Margin + (rows - 1) * RowGap + NodeHeight + Margin;
-
-        var positions = new Dictionary<string, (int Left, int Top)>();
-        foreach (var (rank, layer) in layerOf)
-        {
-            // Center the column vertically against the tallest one.
-            var offset = (rows - layer.Count) * RowGap / 2;
-            for (var i = 0; i < layer.Count; i++)
-            {
-                positions[layer[i].Id] = (Margin + rank * ColumnGap, Margin + offset + i * RowGap);
-            }
-        }
-
-        return positions;
-    }
-
-    /// <summary>Longest-path rank per node over the acyclic edge set.</summary>
-    private static Dictionary<string, int> Ranks(GraphDto graph)
-    {
-        var successors = SuccessorsWithoutBackEdges(graph);
-        var indegree = graph.Nodes.ToDictionary(n => n.Id, _ => 0);
-        foreach (var edges in successors.Values)
-        {
-            foreach (var to in edges)
-            {
-                indegree[to]++;
-            }
-        }
-
-        var ranks = new Dictionary<string, int>();
-        var queue = new List<string>();
-        foreach (var node in graph.Nodes)
-        {
-            if (indegree[node.Id] == 0)
-            {
-                ranks[node.Id] = 0;
-                queue.Add(node.Id);
-            }
-        }
-
-        for (var head = 0; head < queue.Count; head++)
-        {
-            var from = queue[head];
-            ranks.TryGetValue(from, out var rank);
-            if (!successors.TryGetValue(from, out var targets))
-            {
-                continue;
-            }
-
-            foreach (var to in targets)
-            {
-                var candidate = rank + 1;
-                if (!ranks.TryGetValue(to, out var current) || candidate > current)
-                {
-                    ranks[to] = candidate;
-                }
-
-                if (--indegree[to] == 0)
-                {
-                    queue.Add(to);
-                }
-            }
-        }
-
-        // Defensive: after removing back edges the graph is acyclic, so
-        // every node is ranked; nodes outside any edge keep rank 0 anyway.
-        foreach (var node in graph.Nodes)
-        {
-            ranks.TryAdd(node.Id, 0);
-        }
-
-        return ranks;
-    }
-
-    /// <summary>
-    /// Successor lists without the edges that close a cycle: declared loop
-    /// edges and, found by a gray/black DFS in insertion order, any edge
-    /// back to a node on the current path. The remainder is a DAG.
-    /// </summary>
-    private static Dictionary<string, List<string>> SuccessorsWithoutBackEdges(GraphDto graph)
-    {
-        var all = new Dictionary<string, List<string>>();
-        foreach (var node in graph.Nodes)
-        {
-            all[node.Id] = [];
-        }
-
-        foreach (var edge in graph.Edges)
-        {
-            if (!edge.IsLoop && edge.From != edge.To && all.ContainsKey(edge.From) && all.ContainsKey(edge.To))
-            {
-                all[edge.From].Add(edge.To);
-            }
-        }
-
-        const int White = 0, Gray = 1, Black = 2;
-        var color = graph.Nodes.ToDictionary(n => n.Id, _ => White);
-        var backEdges = new HashSet<(string From, string To)>();
-
-        foreach (var root in graph.Nodes)
-        {
-            if (color[root.Id] != White)
-            {
-                continue;
-            }
-
-            var stack = new Stack<(string Node, IEnumerator<string> Edges)>();
-            color[root.Id] = Gray;
-            stack.Push((root.Id, all[root.Id].GetEnumerator()));
-            while (stack.Count > 0)
-            {
-                var (node, edges) = stack.Peek();
-                if (!edges.MoveNext())
-                {
-                    color[node] = Black;
-                    stack.Pop();
-                    edges.Dispose();
-                    continue;
-                }
-
-                var target = edges.Current;
-                if (color[target] == Gray)
-                {
-                    backEdges.Add((node, target));
-                }
-                else if (color[target] == White)
-                {
-                    color[target] = Gray;
-                    stack.Push((target, all[target].GetEnumerator()));
-                }
-            }
-        }
-
-        var result = new Dictionary<string, List<string>>();
-        foreach (var (from, targets) in all)
-        {
-            result[from] = targets.Where(t => !backEdges.Contains((from, t))).ToList();
-        }
-
-        return result;
-    }
-
-    private static int RankOf(Dictionary<string, int> ranks, string nodeId) =>
-        ranks.GetValueOrDefault(nodeId);
-
     // ------------------------------------------------------------------
     // Edge routing (issue #8).
     // ------------------------------------------------------------------
@@ -392,7 +203,7 @@ public static class GraphSvgExporter
         for (var i = 0; i < graph.Edges.Count; i++)
         {
             var edge = graph.Edges[i];
-            if (!edge.IsLoop && RankOf(ranks, edge.To) > RankOf(ranks, edge.From))
+            if (!edge.IsLoop && GraphLayout.RankOf(ranks, edge.To) > GraphLayout.RankOf(ranks, edge.From))
             {
                 forwardIndexes.Add(i);
             }
@@ -424,7 +235,7 @@ public static class GraphSvgExporter
         // Edges between the same layer pair share the corridor: hand out
         // the spread indexes in row order.
         var spread = new Dictionary<int, int>();
-        foreach (var group in forwardIndexes.GroupBy(i => (RankOf(ranks, graph.Edges[i].From), RankOf(ranks, graph.Edges[i].To))))
+        foreach (var group in forwardIndexes.GroupBy(i => (GraphLayout.RankOf(ranks, graph.Edges[i].From), GraphLayout.RankOf(ranks, graph.Edges[i].To))))
         {
             var ordered = group
                 .OrderBy(i => departure.GetValueOrDefault(i, NodeMidY(positions, graph.Edges[i].From)))
@@ -497,7 +308,7 @@ public static class GraphSvgExporter
         var y2 = route.ArrivalY;
         var boxes = NodeBoxes(graph, positions, edge.From, edge.To);
 
-        if (y1 == y2 && Clear([new Segment(x1, y1, x2, y2)], boxes))
+        if (y1 == y2 && GraphLayout.Clear([new Segment(x1, y1, x2, y2)], boxes))
         {
             return new Route([new Segment(x1, y1, x2, y2)]);
         }
@@ -505,10 +316,10 @@ public static class GraphSvgExporter
         Segment[]? bestSegments = null;
         var bestMidX = 0.0;
         var bestCrossings = int.MaxValue;
-        foreach (var midX in CandidateMidXs(x1, x2, RankOf(ranks, edge.From), RankOf(ranks, edge.To), route.SpreadIndex))
+        foreach (var midX in CandidateMidXs(x1, x2, GraphLayout.RankOf(ranks, edge.From), GraphLayout.RankOf(ranks, edge.To), route.SpreadIndex))
         {
-            var segments = SampleSegments(CurvePoints((x1, y1), (midX, y1), (midX, y2), (x2, y2)));
-            if (!Clear(segments, boxes))
+            var segments = GraphLayout.SampleSegments(GraphLayout.CurvePoints((x1, y1), (midX, y1), (midX, y2), (x2, y2)));
+            if (!GraphLayout.Clear(segments, boxes))
             {
                 continue;
             }
@@ -661,56 +472,12 @@ public static class GraphSvgExporter
     {
         var midY = Math.Min(y1, y2) - 36;
         var boxes = NodeBoxes(graph, positions, edge.From, edge.To);
-        while (midY > 8 && !Clear(SampleSegments(CurvePoints((x1, y1), (x1, midY), (x2, midY), (x2, y2))), boxes))
+        while (midY > 8 && !GraphLayout.Clear(GraphLayout.SampleSegments(GraphLayout.CurvePoints((x1, y1), (x1, midY), (x2, midY), (x2, y2))), boxes))
         {
             midY -= 40;
         }
 
         return midY;
-    }
-
-    /// <summary>
-    /// Extra space above the topmost row that the loop/back-edge arcs need
-    /// to stay clear of the node boxes and the viewBox top: the smallest
-    /// arc control height over all loop edges, lifted (unbounded, the
-    /// canvas grows) until every arc is clear.
-    /// </summary>
-    private static int LoopHeadroom(GraphDto graph, Dictionary<string, int> ranks, Dictionary<string, (int Left, int Top)> positions)
-    {
-        var minControl = 12;
-        foreach (var edge in graph.Edges)
-        {
-            if (!edge.IsLoop && RankOf(ranks, edge.To) > RankOf(ranks, edge.From))
-            {
-                continue;
-            }
-
-            var from = positions.GetValueOrDefault(edge.From);
-            var to = positions.GetValueOrDefault(edge.To);
-            var x1 = from.Left + NodeWidth / 2;
-            var y1 = from.Top;
-            var x2 = to.Left + NodeWidth / 2;
-            var y2 = to.Top;
-            if (edge.From == edge.To)
-            {
-                // Self-loop: fixed arc 40 above the node's top edge.
-                minControl = Math.Min(minControl, y1 - 40);
-                continue;
-            }
-
-            var control = Math.Min(y1, y2) - 36;
-            var boxes = NodeBoxes(graph, positions, edge.From, edge.To);
-            for (var guard = 0;
-                 guard < 200 && !Clear(SampleSegments(CurvePoints((x1, y1), (x1, control), (x2, control), (x2, y2))), boxes);
-                 guard++)
-            {
-                control -= 40;
-            }
-
-            minControl = Math.Min(minControl, control);
-        }
-
-        return Math.Max(0, 12 - minControl);
     }
 
     private static (int X, int Y) LoopLabelPosition(
@@ -728,10 +495,6 @@ public static class GraphSvgExporter
     // ------------------------------------------------------------------
     // Geometry helpers.
     // ------------------------------------------------------------------
-
-    private sealed record Segment(double X1, double Y1, double X2, double Y2);
-
-    private sealed record Box(double Left, double Top, double Right, double Bottom);
 
     /// <summary>Node boxes of the whole graph except the given endpoints.</summary>
     private static List<Box> NodeBoxes(
@@ -752,65 +515,6 @@ public static class GraphSvgExporter
         }
 
         return boxes;
-    }
-
-    private static Box Inflate(Box box, double margin) =>
-        new(box.Left - margin, box.Top - margin, box.Right + margin, box.Bottom + margin);
-
-    /// <summary>True when no segment of the polyline enters an inflated node box.</summary>
-    private static bool Clear(Segment[] segments, List<Box> boxes)
-    {
-        foreach (var segment in segments)
-        {
-            foreach (var box in boxes)
-            {
-                if (SegmentHitsBox(segment, Inflate(box, HitMargin)))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>Liang-Barsky segment/box intersection.</summary>
-    private static bool SegmentHitsBox(Segment s, Box b)
-    {
-        var tMin = 0.0;
-        var tMax = 1.0;
-        double[] d = [s.X2 - s.X1, s.Y2 - s.Y1];
-        double[] p = [s.X1, s.Y1];
-        double[] min = [b.Left, b.Top];
-        double[] max = [b.Right, b.Bottom];
-        for (var axis = 0; axis < 2; axis++)
-        {
-            if (Math.Abs(d[axis]) < 1e-9)
-            {
-                if (p[axis] < min[axis] || p[axis] > max[axis])
-                {
-                    return false;
-                }
-            }
-            else
-            {
-                var t1 = (min[axis] - p[axis]) / d[axis];
-                var t2 = (max[axis] - p[axis]) / d[axis];
-                if (t1 > t2)
-                {
-                    (t1, t2) = (t2, t1);
-                }
-
-                tMin = Math.Max(tMin, t1);
-                tMax = Math.Min(tMax, t2);
-                if (tMin > tMax)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
     }
 
     private static int Crossings(IReadOnlyList<Segment> segments, List<IReadOnlyList<Segment>> placed)
@@ -861,35 +565,6 @@ public static class GraphSvgExporter
 
     private static double Cross(Segment s, double x, double y) =>
         (s.X2 - s.X1) * (y - s.Y1) - (s.Y2 - s.Y1) * (x - s.X1);
-
-    /// <summary>Points along the cubic bezier, endpoints included.</summary>
-    private static List<(double X, double Y)> CurvePoints(
-        (double X, double Y) p0, (double X, double Y) c1, (double X, double Y) c2, (double X, double Y) p3)
-    {
-        var points = new List<(double X, double Y)> { p0 };
-        for (var i = 1; i < CurveSamples; i++)
-        {
-            var t = (double)i / CurveSamples;
-            var u = 1 - t;
-            var x = (u * u * u * p0.X) + (3 * u * u * t * c1.X) + (3 * u * t * t * c2.X) + (t * t * t * p3.X);
-            var y = (u * u * u * p0.Y) + (3 * u * u * t * c1.Y) + (3 * u * t * t * c2.Y) + (t * t * t * p3.Y);
-            points.Add((x, y));
-        }
-
-        points.Add(p3);
-        return points;
-    }
-
-    private static Segment[] SampleSegments(List<(double X, double Y)> points)
-    {
-        var segments = new Segment[points.Count - 1];
-        for (var i = 0; i < segments.Length; i++)
-        {
-            segments[i] = new Segment(points[i].X, points[i].Y, points[i + 1].X, points[i + 1].Y);
-        }
-
-        return segments;
-    }
 
     private static string PolylinePath(IReadOnlyList<Segment> segments)
     {
