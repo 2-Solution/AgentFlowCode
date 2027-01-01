@@ -167,6 +167,7 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         tracked.ProjectKey = backlog.ProjectKey;
         tracked.TokenEnvVar = backlog.TokenEnvVar;
         tracked.DefaultWorkflowId = backlog.DefaultWorkflowId;
+        tracked.WritesBack = backlog.WritesBack;
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -326,6 +327,12 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         if (item is null)
         {
             return null;
+        }
+
+        // Chosen for this item alone (ADR 0046); gone when the workflow was deleted.
+        if (item.WorkflowId is { } own && await db.Workflows.AnyAsync(w => w.Id == own, cancellationToken))
+        {
+            return own;
         }
 
         var mappingWorkflowId = await db.Set<BacklogWorkflowMapping>()

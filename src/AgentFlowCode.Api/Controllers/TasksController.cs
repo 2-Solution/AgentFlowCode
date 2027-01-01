@@ -109,7 +109,7 @@ public sealed class TasksController(
         {
             run = await orchestration.StartRunAsync(task.Id, cancellationToken);
         }
-        catch (WorkflowInferenceException ex)
+        catch (Exception ex) when (ex is WorkflowInferenceException or InvalidOperationException)
         {
             // The task stays; the run did not start until the inference binding is fixed.
             return this.BadRequest(new ValidationProblemDto([ex.Message]));
@@ -164,7 +164,7 @@ public sealed class TasksController(
         {
             run = await orchestration.StartRunAsync(taskId, cancellationToken);
         }
-        catch (WorkflowInferenceException ex)
+        catch (Exception ex) when (ex is WorkflowInferenceException or InvalidOperationException)
         {
             return this.BadRequest(new ValidationProblemDto([ex.Message]));
         }

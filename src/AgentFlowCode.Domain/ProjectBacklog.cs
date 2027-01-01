@@ -23,6 +23,9 @@ public sealed class ProjectBacklog
     /// <summary>Name of the environment variable holding the access token.</summary>
     public string? TokenEnvVar { get; set; }
 
+    /// <summary>True lets steps change the tickets at the source; off unless somebody switched it on (ADR 0045).</summary>
+    public bool WritesBack { get; set; }
+
     /// <summary>Workflow used when no mapping exists for a backlog item's type (ADR 0013).</summary>
     public Guid? DefaultWorkflowId { get; set; }
 

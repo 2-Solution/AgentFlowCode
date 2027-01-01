@@ -49,6 +49,8 @@ gets one; cross-reference them instead of repeating.
 | [0042](0042-workflow-graph.md) | A workflow is a graph: decisions, failure edges, removable connections (issues #35, #39) |
 | [0043](0043-stages.md) | Stages of a project, their rules, and the container that reaches them (issue #42) |
 | [0044](0044-tests-and-design.md) | End-to-end tests, load tests, design, and the files a run leaves (issue #41) |
+| [0045](0045-trackers-write.md) | Reading and writing trackers, and who may change a backlog (issue #27) |
+| [0046](0046-backlog-workflows.md) | Workflows that work on a backlog (issue #40) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

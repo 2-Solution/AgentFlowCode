@@ -10,9 +10,14 @@ internal static class AgentAnswer
     /// <param name="reviews">True when the next step consolidates the agent's findings.</param>
     /// <param name="role">Role of the agent.</param>
     /// <param name="dossier">Takes the result and the hand-over for the later steps (ADR 0033).</param>
-    public static FlowMessage Read(
-        string nodeId, string answer, FlowMessage input, bool mayPropose, bool reviews, string role, RunDossier? dossier)
+    public static async ValueTask<FlowMessage> ReadAsync(
+        string nodeId, string answer, FlowMessage input, bool mayPropose, bool reviews, string role, RunDossier? dossier, CancellationToken cancellationToken)
     {
+        if (dossier?.Backlog is { } backlog && string.Equals(role, WorkflowModeling.StepCatalog.Triage, StringComparison.OrdinalIgnoreCase))
+        {
+            await backlog.ProposeAsync(answer, cancellationToken);
+        }
+
         if (dossier?.Results is { } results && string.Equals(role, "designer", StringComparison.OrdinalIgnoreCase))
         {
             results.Write(dossier.RunId, nodeId, DesignFiles.Extract(answer));

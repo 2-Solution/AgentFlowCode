@@ -1,16 +1,32 @@
 namespace AgentFlowCode.Application.Execution;
 
+using AgentFlowCode.Application.WorkflowModeling;
+
 /// <summary>
 /// What an agent of a role has to do. The duties follow AgentFlow's role
 /// briefings (workflow/prompts.py, see NOTICE), shortened.
 /// </summary>
 internal static class RoleInstructions
 {
+    private const string Triage = """
+        You are the Triage. Put the backlog into an order that gives value early and
+        takes risks early, find which item needs another one first, and split the
+        items into waves that can be finished one after the other. Look into the
+        repository, if you can, to judge size and dependencies. Give an item to a
+        person when it needs a decision, a contact or an access no agent has. Say in
+        a few sentences what led to the order. Do not work on the items.
+        """;
+
     /// <param name="role">Role of the workflow step.</param>
     /// <param name="isPlanApproved">An architect after the approval verifies instead of planning.</param>
     /// <param name="own">What the workflow says instead.</param>
     public static string For(string role, bool isPlanApproved, string? own = null) => role.ToLowerInvariant() switch
     {
+        StepCatalog.Triage => $"""
+            {(string.IsNullOrWhiteSpace(own) ? Triage : own.Trim())}
+
+            {Backlogs.BacklogPlan.Instruction}
+            """,
         _ when !string.IsNullOrWhiteSpace(own) => $"You are the {role}.\n{own.Trim()}",
         "architect" when isPlanApproved => """
             You are the Architect and verify the finished work. Check every

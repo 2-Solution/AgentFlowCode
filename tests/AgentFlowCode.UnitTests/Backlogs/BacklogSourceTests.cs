@@ -8,7 +8,7 @@ using Xunit;
 /// <summary>
 /// Tests for the backlog-source abstraction: local backlogs read their items
 /// from the store, GitHub lists repository issues (ADR 0016), Azure DevOps
-/// lists work items (ADR 0019); Jira and GitLab are "not connected yet" stubs.
+/// lists work items (ADR 0019); Jira and GitLab are in <see cref="TrackerTests"/>.
 /// </summary>
 public sealed class BacklogSourceTests
 {
@@ -28,18 +28,6 @@ public sealed class BacklogSourceTests
 
         result.Connected.ShouldBeTrue();
         result.Items.ShouldHaveSingleItem().Title.ShouldBe("First item");
-    }
-
-    [Theory]
-    [InlineData(BacklogSourceType.Jira)]
-    [InlineData(BacklogSourceType.GitLab)]
-    public void RemoteBacklogs_ThrowNotConnectedYet(BacklogSourceType sourceType)
-    {
-        var backlog = new ProjectBacklog { Name = "b", SourceType = sourceType, BaseUrl = "https://example.com" };
-
-        var exception = Should.Throw<ConnectorNotConnectedException>(
-            () => this.factory.Create(sourceType).GetItemsAsync(backlog).GetAwaiter().GetResult());
-        exception.Message.ShouldContain("not connected");
     }
 
     [Fact]

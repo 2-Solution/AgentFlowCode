@@ -115,6 +115,8 @@ public static class WorkflowYamlWriter
         public QuestionDto? Question { get; set; }
         public string? Run { get; set; }
         public string? Stage { get; set; }
+        public string? State { get; set; }
+        public int? Limit { get; set; }
         public string? Start { get; set; }
         public string? Address { get; set; }
         public LoadDto? Load { get; set; }
@@ -219,6 +221,8 @@ public static class WorkflowYamlWriter
                 Title = node.Title,
                 Run = system.Operation,
                 Stage = system.Stage,
+                State = system.State is { } state ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(state.ToString()) : null,
+                Limit = system.Limit,
                 Start = system.Start,
                 Address = system.Address,
                 Load = system.Load is not { } load ? null

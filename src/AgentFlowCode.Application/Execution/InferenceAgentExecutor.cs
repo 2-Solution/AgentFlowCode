@@ -61,7 +61,7 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         var content = this.dossier is null
             ? await this.AskAsync(system, user, cancellationToken)
             : await this.dossier.RunStepAsync(this.Id, $"{system}\n\n{user}", () => this.AskAsync(system, user, cancellationToken));
-        return AgentAnswer.Read(this.Id, content, message, this.proposesChoices, this.reviews, this.role, this.dossier);
+        return await AgentAnswer.ReadAsync(this.Id, content, message, this.proposesChoices, this.reviews, this.role, this.dossier, cancellationToken);
     }
 
     private async Task<string> AskAsync(string system, string user, CancellationToken cancellationToken)

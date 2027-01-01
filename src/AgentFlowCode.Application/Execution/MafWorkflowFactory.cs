@@ -273,6 +273,12 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
 
         if (action.System is { } system)
         {
+            if (SystemOperation.IsOnBacklog(system.Operation))
+            {
+                return new SystemStepExecutor(
+                    action.Id, system, action.Flow, dossier ?? new RunDossier(model.Title, string.Empty), codingAgents!, pullRequests!, stages, systemSteps ?? SystemStepOptions.Default);
+            }
+
             return codingAgents is null || pullRequests is null || dossier is null
                 ? throw new WorkflowInferenceException($"Step '{action.Id}' needs a repository and git, which are not set up here.")
                 : codingAgents.WhyUnavailable(null) is { } missing

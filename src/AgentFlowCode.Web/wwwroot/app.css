@@ -1233,3 +1233,14 @@ h1 + .card:has(> .section-disclosure:only-child > :only-child) {
     border: 1px solid var(--border);
     border-radius: var(--radius-sm, 4px);
 }
+
+/* Planning a backlog (ADR 0046). */
+.plan-bar, .item-plan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.plan-bar { margin: var(--space-2) 0; }
+.plan-bar .af-input, .item-plan .af-input, .plan-editor .af-input { width: auto; max-width: 13rem; margin: 0; }
+.plan-bar .af-input.plan-wave, .item-plan .af-input.plan-wave, .plan-editor .af-input.plan-wave { width: 5rem; }
+.plan-editor { overflow: auto; max-height: 50vh; flex-shrink: 0; }
+.plan-editor td { vertical-align: top; }
+.item-plan { flex-wrap: nowrap; }
+.item-plan .af-input { padding: 4px 8px; max-width: 10rem; min-height: 0; height: auto; }
+.item-plan .af-input.plan-wave { width: 4.2rem; }

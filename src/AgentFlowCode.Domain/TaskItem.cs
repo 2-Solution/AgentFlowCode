@@ -24,6 +24,12 @@ public sealed class TaskItem
     /// <summary>Backlog item the task works on, if it was created from one (manual tasks have none).</summary>
     public Guid? BacklogItemId { get; set; }
 
+    /// <summary>Set for a run over a whole backlog (ADR 0046).</summary>
+    public Guid? BacklogId { get; set; }
+
+    /// <summary>The items that run may plan and start; no others.</summary>
+    public List<Guid> BacklogItemIds { get; set; } = [];
+
     /// <summary>Lifecycle state of the attached task (ADR 0023): Created
     /// until a run is started (StartMode Automatic or a manual start), then
     /// Started. Run progress lives in the run aggregate.</summary>

@@ -68,6 +68,22 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(
+        IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tasks = await db.Tasks.Where(t => t.BacklogItemId != null && itemIds.Contains(t.BacklogItemId.Value))
+            .Select(t => new { ItemId = t.BacklogItemId!.Value, t.Id, Runs = t.Runs.Select(r => new { r.State, r.StartedAt }).ToList() })
+            .ToListAsync(cancellationToken);
+        return tasks.ToDictionary(t => t.ItemId, t => (t.Id, t.Runs.OrderByDescending(r => r.StartedAt).FirstOrDefault()?.State));
+    }
+
+    public async Task UpdateTaskWorkflowAsync(Guid taskId, Guid workflowId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await db.Tasks.Where(t => t.Id == taskId).ExecuteUpdateAsync(t => t.SetProperty(x => x.WorkflowId, workflowId), cancellationToken);
+    }
+
     public async Task<WorkflowRun?> GetRunAsync(Guid runId, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);

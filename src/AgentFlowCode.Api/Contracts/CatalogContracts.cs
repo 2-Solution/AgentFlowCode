@@ -15,7 +15,8 @@ public sealed record WorkflowSummaryDto(
     string? Title,
     Guid? ProjectId,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool IsForBacklog = false);
 
 public sealed record WorkflowDetailDto(
     Guid Id,
@@ -112,7 +113,8 @@ public sealed record ProjectBacklogDto(
     string? ProjectKey,
     string? TokenEnvVar,
     IReadOnlyList<Guid> RepositoryIds,
-    Guid? DefaultWorkflowId = null);
+    Guid? DefaultWorkflowId = null,
+    bool WritesBack = false);
 
 public sealed record CreateProjectRequest(
     string Name,
@@ -136,7 +138,8 @@ public sealed record SaveBacklogRequest(
     string? ProjectKey,
     string? TokenEnvVar,
     IReadOnlyList<Guid>? RepositoryIds,
-    Guid? DefaultWorkflowId = null);
+    Guid? DefaultWorkflowId = null,
+    bool? WritesBack = null);
 
 public sealed record BacklogItemDto(
     Guid Id,
@@ -147,7 +150,13 @@ public sealed record BacklogItemDto(
     DateTimeOffset CreatedAt,
     string State = "Open",
     Guid? TaskId = null,
-    string? TaskState = null);
+    string? TaskState = null,
+    int? Wave = null,
+    string WorkedBy = "Agents",
+    string? AssignedTo = null,
+    Guid? WorkflowId = null,
+    IReadOnlyList<Guid>? DependsOn = null,
+    IReadOnlyList<string>? Labels = null);
 
 public sealed record CreateBacklogItemRequest(string Title, string? Description, string? ItemTypeName = null);
 
@@ -239,7 +248,8 @@ public static class CatalogMapper
         workflow.Title,
         workflow.ProjectId,
         workflow.CreatedAt,
-        workflow.UpdatedAt);
+        workflow.UpdatedAt,
+        Application.Backlogs.BacklogWork.IsForBacklog(workflow));
 
     public static InferenceSystemDto ToDto(Domain.InferenceSystem system) => new(
         system.Id,
@@ -276,7 +286,8 @@ public static class CatalogMapper
         backlog.ProjectKey,
         backlog.TokenEnvVar,
         backlog.Repositories.Select(r => r.Id).ToList(),
-        backlog.DefaultWorkflowId);
+        backlog.DefaultWorkflowId,
+        backlog.WritesBack);
 
     public static ProjectDetailDto ToDto(Domain.Project project) => new(
         project.Id,
@@ -318,7 +329,13 @@ public static class CatalogMapper
         item.Title,
         item.Description,
         item.CreatedAt,
-        item.State.ToString());
+        item.State.ToString(),
+        Wave: item.Wave,
+        WorkedBy: item.WorkedBy.ToString(),
+        AssignedTo: item.AssignedTo,
+        WorkflowId: item.WorkflowId,
+        DependsOn: item.DependsOn,
+        Labels: item.Labels);
 }
 
 /// <summary>Validate-YAML request (no persistence).</summary>

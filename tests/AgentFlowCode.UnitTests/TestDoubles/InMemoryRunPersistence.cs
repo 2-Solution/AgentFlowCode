@@ -22,6 +22,11 @@ public sealed class InMemoryRunPersistence : IRunPersistence
     public Task<TaskItem?> GetTaskForBacklogItemAsync(Guid backlogItemId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.tasks.Values.FirstOrDefault(t => t.BacklogItemId == backlogItemId));
 
+    public Task UpdateTaskWorkflowAsync(Guid taskId, Guid workflowId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(
+        IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
     public Task UpdateTaskStateAsync(Guid taskId, TaskItemState state, CancellationToken cancellationToken = default)
     {
         if (this.tasks.TryGetValue(taskId, out var task))

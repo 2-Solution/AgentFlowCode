@@ -360,6 +360,7 @@ public sealed partial class ProjectsController(
         backlog.BaseUrl = NullIfEmpty(request.BaseUrl);
         backlog.ProjectKey = NullIfEmpty(request.ProjectKey);
         backlog.TokenEnvVar = NullIfEmpty(request.TokenEnvVar);
+        backlog.WritesBack = request.WritesBack ?? backlog.WritesBack;
         if (request.DefaultWorkflowId is { } defaultWorkflowId)
         {
             // Guid.Empty clears the default; a value must exist in the catalog.
@@ -410,16 +411,7 @@ public sealed partial class ProjectsController(
             return this.NotFound();
         }
 
-        BacklogItemsResult result;
-        try
-        {
-            result = await backlogSources.Create(backlog.SourceType).GetItemsAsync(backlog, cancellationToken);
-        }
-        catch (ConnectorNotConnectedException)
-        {
-            return this.Ok(new BacklogItemsResponse(false, "not_connected_yet", []));
-        }
-
+        var result = await backlogSources.Create(backlog.SourceType).GetItemsAsync(backlog, cancellationToken);
         if (!result.Connected)
         {
             return this.Ok(new BacklogItemsResponse(
@@ -432,7 +424,7 @@ public sealed partial class ProjectsController(
             return this.NotFound();
         }
 
-        var outcomes = await taskAutomation.SyncAsync(project, backlog, result.Items, cancellationToken);
+        var outcomes = await taskAutomation.SyncAsync(project, backlog, result, cancellationToken);
         var items = outcomes.Select(outcome => CatalogMapper.ToDto(outcome.Item) with
         {
             TaskId = outcome.TaskId,
@@ -919,11 +911,29 @@ public sealed partial class ProjectsController(
             return;
         }
 
-        if (sourceType != BacklogSourceType.Local && string.IsNullOrWhiteSpace(request.BaseUrl))
+        if (sourceType == BacklogSourceType.GitLab && !GitLabProjectRegex().IsMatch(request.ProjectKey ?? string.Empty))
+        {
+            errors.Add("A GitLab backlog needs a project key in the form 'group/project'.");
+        }
+
+        if (sourceType == BacklogSourceType.Jira && !JiraProjectRegex().IsMatch(request.ProjectKey ?? string.Empty))
+        {
+            errors.Add("A Jira backlog needs the key of the project, such as 'SHOP'.");
+        }
+
+        if (sourceType != BacklogSourceType.Local && (string.IsNullOrWhiteSpace(request.BaseUrl)
+            ? sourceType == BacklogSourceType.Jira
+            : !Uri.TryCreate(request.BaseUrl.Trim(), UriKind.Absolute, out var server) || server.Scheme is not ("http" or "https")))
         {
             errors.Add($"Backlog source '{request.SourceType}' requires a connection URL.");
         }
     }
+
+    [GeneratedRegex(@"^[^\s/]+(/[^\s/]+)+$")]
+    private static partial Regex GitLabProjectRegex();
+
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]+$")]
+    private static partial Regex JiraProjectRegex();
 
     [GeneratedRegex(@"^[^\s/]+/[^\s/]+$")]
     private static partial Regex GithubRepositoryRegex();
@@ -964,6 +974,7 @@ public sealed partial class ProjectsController(
         BaseUrl = NullIfEmpty(request.BaseUrl),
         ProjectKey = NullIfEmpty(request.ProjectKey),
         TokenEnvVar = NullIfEmpty(request.TokenEnvVar),
+        WritesBack = request.WritesBack ?? false,
     };
 
     private static RepositorySourceType ParseRepositorySourceType(string text) =>

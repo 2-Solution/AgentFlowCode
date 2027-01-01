@@ -2,6 +2,7 @@ namespace AgentFlowCode.Api;
 
 using AgentFlowCode.Api.Security;
 using AgentFlowCode.Application.Users;
+using AgentFlowCode.Infrastructure.Backlogs;
 using AgentFlowCode.Infrastructure.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -116,6 +117,19 @@ public sealed class Startup(IConfiguration configuration)
         // Project task automation (ADR 0023): mirrors fetched backlog items
         // and attaches one task per qualifying item.
         services.AddSingleton<BacklogTaskAutomation>();
+        services.AddSingleton<BacklogMirror>();
+        services.AddSingleton<IBacklogPlanStore, EfBacklogPlanStore>();
+        services.AddSingleton<BacklogDesk>();
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<BacklogServices>(provider) with
+        {
+            PollInterval = TimeSpan.FromSeconds(this.Configuration.GetValue("Backlogs:PollSeconds", 5.0)),
+        });
+        services.AddSingleton<ITrackers, Trackers>();
+        services.AddHttpClient(TrackerToken.HttpClientName, client =>
+        {
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("AgentFlowCode");
+            client.Timeout = TimeSpan.FromSeconds(20);
+        });
 
         // Repo-derived workflow preview (ADR 0020): heuristic scanner, the
         // optional LLM refinement pass over the configured default inference

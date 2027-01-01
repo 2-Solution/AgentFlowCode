@@ -2,6 +2,7 @@ namespace AgentFlowCode.Application.Orchestration;
 
 using System.Collections.Concurrent;
 using System.Text.Json;
+using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.WorkflowModeling;
@@ -22,7 +23,8 @@ public sealed class OrchestrationService(
     IRunPersistence persistence,
     IRunEventBroadcaster broadcaster,
     ILogger<OrchestrationService> logger,
-    IRunResults? results = null) : IOrchestrationService
+    IRunResults? results = null,
+    BacklogServices? backlogs = null) : IOrchestrationService
 {
     private readonly ConcurrentDictionary<Guid, RunContext> _runs = new();
     private readonly SemaphoreSlim resumeGate = new(1, 1);
@@ -38,6 +40,11 @@ public sealed class OrchestrationService(
         if (task.Workflow is null)
         {
             throw new InvalidOperationException($"Task '{taskId}' has no workflow assigned.");
+        }
+
+        if (task.BacklogItem is { WorkedBy: BacklogWorker.Person })
+        {
+            throw new InvalidOperationException("A person does this item. Give it to the agents first.");
         }
 
         var runId = Guid.NewGuid();
@@ -181,11 +188,31 @@ public sealed class OrchestrationService(
             TaskId = task.Id,
             RunId = runId,
             Results = results,
+            Backlog = await this.BacklogWorkAsync(task, runId, cancellationToken),
             Journal = new RunJournal(runId, steps, step => this.stopping
                 ? throw new OperationCanceledException("The process ends; the step is done again after the restart.")
                 : persistence.AddStepAsync(step)),
         };
         return (new WorkflowLoader(workflowFactory).Load(yaml, resolution, dossier), dossier);
+    }
+
+    private async Task<BacklogWork?> BacklogWorkAsync(TaskItem task, Guid runId, CancellationToken cancellationToken)
+    {
+        if (backlogs is null || task.ProjectId is not { } projectId || (task.BacklogId ?? task.BacklogItem?.BacklogId) is not { } backlogId
+            || await backlogs.Projects.GetBacklogAsync(projectId, backlogId, cancellationToken) is not { } backlog)
+        {
+            return null;
+        }
+
+        var briefing = string.Empty;
+        IReadOnlyCollection<Guid> scope = task.BacklogItem is null ? task.BacklogItemIds : [task.BacklogItem.Id];
+        if (task.BacklogItem is null)
+        {
+            var items = (await backlogs.Items.ListAsync(backlogId, cancellationToken)).Where(i => scope.Contains(i.Id));
+            briefing = BacklogPlan.Describe(items, BacklogWork.TicketWorkflows(await backlogs.Workflows.ListAsync(cancellationToken), projectId));
+        }
+
+        return new BacklogWork(runId, backlog, scope, briefing, backlogs, (taskId, token) => this.StartRunAsync(taskId, token));
     }
 
     private async Task LaunchAsync(RunContext context, Workflow workflow, string title)

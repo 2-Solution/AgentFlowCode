@@ -82,16 +82,74 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.ToTable("agent_questions", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.BacklogChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("After")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("BacklogId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Before")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ItemTitle")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("What")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BacklogId", "At");
+
+                    b.ToTable("backlog_changes", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.BacklogItem", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("AssignedTo")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("BacklogId")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("DependsOn")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Description")
@@ -111,6 +169,9 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("Rank")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -121,12 +182,60 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("Wave")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("WorkedBy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Agents");
+
+                    b.Property<Guid?>("WorkflowId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BacklogId", "ExternalId")
                         .IsUnique();
 
                     b.ToTable("backlog_items", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.BacklogProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChangedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EntriesJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId")
+                        .IsUnique();
+
+                    b.ToTable("backlog_proposals", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.BacklogWorkflowMapping", b =>
@@ -335,6 +444,9 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.Property<string>("TokenEnvVar")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("WritesBack")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
@@ -580,7 +692,14 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("BacklogId")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid?>("BacklogItemId")
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("BacklogItemIds")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -608,6 +727,8 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BacklogId");
 
                     b.HasIndex("BacklogItemId")
                         .IsUnique();
@@ -861,11 +982,29 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.BacklogChange", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.ProjectBacklog", null)
+                        .WithMany()
+                        .HasForeignKey("BacklogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.BacklogItem", b =>
                 {
                     b.HasOne("AgentFlowCode.Domain.ProjectBacklog", null)
                         .WithMany("Items")
                         .HasForeignKey("BacklogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.BacklogProposal", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.WorkflowRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -950,6 +1089,11 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
 
             modelBuilder.Entity("AgentFlowCode.Domain.TaskItem", b =>
                 {
+                    b.HasOne("AgentFlowCode.Domain.ProjectBacklog", null)
+                        .WithMany()
+                        .HasForeignKey("BacklogId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("AgentFlowCode.Domain.BacklogItem", "BacklogItem")
                         .WithMany()
                         .HasForeignKey("BacklogItemId")

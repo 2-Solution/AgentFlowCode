@@ -102,7 +102,12 @@ else
                         <RunQuestionPanel @key="dialog.Id" Question="dialog" Error="@_answerError"
                                           Title="@cards.FirstOrDefault(c => c.Id == dialog.NodeId)?.Title"
                                           IsFeedback="@(dialog.Id == _writing)" OnClose="() => _writing = null"
-                                          OnAnswer="answer => AnswerAsync(dialog, answer)" />
+                                          OnAnswer="answer => AnswerAsync(dialog, answer)">
+                            @if (_task?.BacklogId is not null)
+                            {
+                                <BacklogPlanEditor TaskId="TaskId" RunId="_run.Id" />
+                            }
+                        </RunQuestionPanel>
                     }
                 </RunGraph>
                 <aside class="side">
@@ -118,6 +123,11 @@ else
                 </aside>
             </div>
         </div>
+
+        @if (_task?.BacklogId is not null)
+        {
+            <BacklogProgress TaskId="TaskId" IsLive="!IsOver" />
+        }
 
         <section class="panel activity" aria-label="Live activity">
             <h2>Live activity</h2>

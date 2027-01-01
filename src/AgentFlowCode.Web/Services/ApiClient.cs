@@ -478,6 +478,38 @@ public sealed class ApiClient
         return await response.Content.ReadFromJsonAsync<BacklogItemDto>(cancellationToken);
     }
 
+    public Task<TaskCreatedResponse> StartBacklogRunAsync(Guid projectId, Guid backlogId, Guid workflowId, CancellationToken cancellationToken = default) =>
+        ReadAsync<TaskCreatedResponse>(http.PostAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}/runs", new StartBacklogRunRequest(workflowId, null), cancellationToken));
+
+    public Task<BacklogItemDto> PlanItemAsync(Guid projectId, Guid backlogId, Guid itemId, PlanItemRequest request, CancellationToken cancellationToken = default) =>
+        ReadAsync<BacklogItemDto>(http.PutAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/plan", request, cancellationToken));
+
+    public Task<BacklogItemDto> SetItemStateAsync(Guid projectId, Guid backlogId, Guid itemId, string state, CancellationToken cancellationToken = default) =>
+        ReadAsync<BacklogItemDto>(http.PutAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/state", new SetItemStateRequest(state), cancellationToken));
+
+    public async Task<IReadOnlyList<BacklogChangeDto>> ListBacklogChangesAsync(Guid projectId, Guid backlogId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<BacklogChangeDto>>($"api/projects/{projectId}/backlogs/{backlogId}/changes", cancellationToken) ?? [];
+
+    public async Task<IReadOnlyList<BacklogProgressDto>> GetBacklogProgressAsync(Guid taskId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<BacklogProgressDto>>($"api/tasks/{taskId}/backlog", cancellationToken) ?? [];
+
+    public async Task<BacklogPlanDto?> GetPlanAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.GetAsync($"api/tasks/{taskId}/runs/{runId}/plan", cancellationToken);
+        return response.StatusCode == System.Net.HttpStatusCode.NotFound ? null : await ReadAsync<BacklogPlanDto>(Task.FromResult(response));
+    }
+
+    public Task<BacklogPlanDto> SavePlanAsync(Guid taskId, Guid runId, IReadOnlyList<Application.Backlogs.PlanEntry> entries, CancellationToken cancellationToken = default) =>
+        ReadAsync<BacklogPlanDto>(http.PutAsJsonAsync($"api/tasks/{taskId}/runs/{runId}/plan", new SavePlanRequest(entries), cancellationToken));
+
+    private static async Task<T> ReadAsync<T>(Task<HttpResponseMessage> sending)
+    {
+        var response = await sending;
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<T>() ?? throw new HttpRequestException("The server sent an empty answer.");
+    }
+
     public async Task<TaskCreatedResponse> CreateTaskAsync(CreateTaskRequest request, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync("api/tasks", request, cancellationToken);

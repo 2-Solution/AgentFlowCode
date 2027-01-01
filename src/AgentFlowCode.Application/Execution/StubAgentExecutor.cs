@@ -54,6 +54,11 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
             content += $"\n\n{StubProposal.ToBlock()}";
         }
 
+        if (this.dossier?.Backlog is { } backlog && string.Equals(this.role, WorkflowModeling.StepCatalog.Triage, StringComparison.OrdinalIgnoreCase))
+        {
+            content += "\n\n" + Backlogs.BacklogPlan.StubPlan(backlog.Briefing);
+        }
+
         if (string.Equals(this.role, "designer", StringComparison.OrdinalIgnoreCase))
         {
             content += "\n\n```design screen.html\n<!doctype html><title>Screen</title><h1>Example screen</h1><p>Written by the stand-in, not by an agent.</p>\n```";
@@ -72,7 +77,7 @@ internal sealed class StubAgentExecutor : Executor<FlowMessage, FlowMessage>
         }
 
         content = this.dossier is null ? await Work() : await this.dossier.RunStepAsync(NodeId, this.dossier.BriefFor(NodeId, message), Work);
-        return AgentAnswer.Read(NodeId, content, message, this.proposesChoices, this.reviews, this.role, this.dossier);
+        return await AgentAnswer.ReadAsync(NodeId, content, message, this.proposesChoices, this.reviews, this.role, this.dossier, cancellationToken);
     }
 
     private const int MaxQuote = 1000;

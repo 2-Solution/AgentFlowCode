@@ -1,0 +1,95 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@implements IDisposable
+@* The items of a run over a backlog, wave by wave (ADR 0046). *@
+
+@if (_items is { Count: > 0 })
+{
+    <section class="panel activity" aria-label="Items of this run">
+        <h2>Items</h2>
+        @foreach (var wave in _items.GroupBy(i => i.Item.Wave))
+        {
+            <h4>@(wave.Key is null ? "Not planned yet" : $"Wave {wave.Key}")</h4>
+            <table class="af-table">
+                <tbody>
+                @foreach (var (item, state) in wave.Select(i => (i.Item, i.RunState)))
+                {
+                    <tr @key="item.Id">
+                        <td class="mono">@item.ExternalId</td>
+                        <td>@if (item.TaskId is { } task) { <a href="/tasks/@task">@item.Title</a> } else { @item.Title }</td>
+                        <td>@(item.WorkedBy == "Person" ? item.AssignedTo is null ? "A person" : $"A person: {item.AssignedTo}" : "Agents")</td>
+                        <td><span class="badge @Tone(item, state)">@Text(item, state)</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid TaskId { get; set; }
+
+    /// <summary>True while the run goes on; then the list is read again and again.</summary>
+    [Parameter] public bool IsLive { get; set; }
+
+    private IReadOnlyList<BacklogProgressDto>? _items;
+    private CancellationTokenSource? _stop;
+    private (Guid, bool) _shown;
+
+    protected override void OnParametersSet()
+    {
+        if (_shown == (TaskId, IsLive) && _stop is not null)
+        {
+            return;
+        }
+
+        _shown = (TaskId, IsLive);
+        _stop?.Cancel();
+        _stop = new CancellationTokenSource();
+        _ = ReadAsync(TaskId, IsLive, _stop.Token);
+    }
+
+    private async Task ReadAsync(Guid task, bool isLive, CancellationToken stop)
+    {
+        do
+        {
+            try
+            {
+                _items = await Api.GetBacklogProgressAsync(task, stop);
+                await InvokeAsync(StateHasChanged);
+                await Task.Delay(TimeSpan.FromSeconds(5), stop);
+            }
+            catch (HttpRequestException)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(15), stop).ContinueWith(_ => { }, TaskScheduler.Default); // The API restarts.
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+        while (isLive && !stop.IsCancellationRequested);
+    }
+
+    public static string Text(BacklogItemDto item, string? run) => item.State is "Done" or "Closed" ? "Done" : run switch
+    {
+        "Running" => "Running",
+        "WaitingForUser" or "Paused" => "Waits for an answer",
+        "Completed" => "Done",
+        "Failed" => "Failed",
+        _ => item.WorkedBy == "Person" ? "Waits for a person" : "Not started",
+    };
+
+    private static string Tone(BacklogItemDto item, string? run) => Text(item, run) switch
+    {
+        "Done" => "COMPLETED",
+        "Running" => "RUNNING",
+        "Failed" => "FAILED",
+        "Waits for an answer" or "Waits for a person" => "WAITING_FOR_USER",
+        _ => "",
+    };
+
+    public void Dispose() => _stop?.Cancel();
+}

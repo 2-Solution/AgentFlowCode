@@ -144,10 +144,30 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             // Internal item state, mapped from the source-specific state
             // (ADR 0023).
             entity.Property(i => i.State).HasConversion<string>().HasMaxLength(16);
+            entity.Property(i => i.WorkedBy).HasConversion<string>().HasMaxLength(16).HasDefaultValue(BacklogWorker.Agents);
+            entity.Property(i => i.AssignedTo).HasMaxLength(200);
             // Stable item identity for remote sources: one mirrored row per
             // (backlog, external id); NULL external ids (local items) are
             // distinct in both providers.
             entity.HasIndex(i => new { i.BacklogId, i.ExternalId }).IsUnique();
+        });
+
+        modelBuilder.Entity<BacklogProposal>(entity =>
+        {
+            entity.ToTable("backlog_proposals");
+            entity.HasIndex(p => p.RunId).IsUnique();
+            entity.HasOne<WorkflowRun>().WithMany().HasForeignKey(p => p.RunId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BacklogChange>(entity =>
+        {
+            entity.ToTable("backlog_changes");
+            entity.Property(c => c.ItemTitle).HasMaxLength(300);
+            entity.Property(c => c.By).HasMaxLength(200);
+            entity.Property(c => c.What).HasMaxLength(50);
+            entity.Property(c => c.Problem).HasMaxLength(1000);
+            entity.HasIndex(c => new { c.BacklogId, c.At });
+            entity.HasOne<ProjectBacklog>().WithMany().HasForeignKey(c => c.BacklogId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<BacklogWorkflowMapping>(entity =>
@@ -185,6 +205,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
                 .WithMany()
                 .HasForeignKey(t => t.BacklogItemId)
                 .OnDelete(DeleteBehavior.SetNull);
+            task.HasOne<ProjectBacklog>().WithMany().HasForeignKey(t => t.BacklogId).OnDelete(DeleteBehavior.SetNull);
             task.HasMany(t => t.Runs)
                 .WithOne()
                 .HasForeignKey(r => r.TaskId)

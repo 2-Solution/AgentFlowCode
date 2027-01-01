@@ -42,6 +42,8 @@ public static class WorkflowYaml
         /// <summary>Operation of a System action (ADR 0035).</summary>
         [YamlMember(Alias = "run")] public string? Run { get; set; }
         [YamlMember(Alias = "stage")] public string? Stage { get; set; }
+        [YamlMember(Alias = "state")] public string? State { get; set; }
+        [YamlMember(Alias = "limit")] public int? Limit { get; set; }
         [YamlMember(Alias = "start")] public string? Start { get; set; }
         [YamlMember(Alias = "address")] public string? Address { get; set; }
         [YamlMember(Alias = "load")] public LoadDto? Load { get; set; }
@@ -197,6 +199,16 @@ public sealed class WorkflowYamlParser
         }
 
         CheckFlow(modelActions, errors);
+        foreach (var step in modelActions.Where(s => s.System is not null))
+        {
+            // A plan and its waves need a backlog, every other system step a ticket with a worktree.
+            var needsBacklog = step.System!.Operation is SystemOperation.ApplyPlan or SystemOperation.StartWaves;
+            if (triggerKind is not null && needsBacklog != (triggerKind == WorkflowSpec.OnBacklog))
+            {
+                errors.Add($"system step '{step.Id}': run: {step.System.Operation} belongs to a workflow that works on {(needsBacklog ? "a backlog (trigger.kind: OnBacklog)" : "a ticket")}.");
+            }
+        }
+
         var opened = false;
         foreach (var step in modelActions)
         {
@@ -519,6 +531,24 @@ public sealed class WorkflowYamlParser
             errors.Add($"system step '{label}': 'load' belongs to run: loadTest: a path, at most {LoadSpec.MaxUsers} users and {LoadSpec.MaxSeconds} seconds, and limits p95Ms and errorPercent.");
         }
 
+        BacklogItemState? state = null;
+        if (action.State is not null)
+        {
+            if (operation == SystemOperation.UpdateTicket && Enum.TryParse<BacklogItemState>(action.State, ignoreCase: true, out var known) && Enum.IsDefined(known))
+            {
+                state = known;
+            }
+            else
+            {
+                errors.Add($"system step '{label}': 'state' belongs to run: updateTicket and is one of: open, inProgress, done, closed.");
+            }
+        }
+
+        if (action.Limit is not null && (operation != SystemOperation.StartWaves || action.Limit is < 1 or > SystemSpec.MaxLimit))
+        {
+            errors.Add($"system step '{label}': 'limit' belongs to run: startWaves and is between 1 and {SystemSpec.MaxLimit}.");
+        }
+
         if (action.MaxLoops is < 1)
         {
             errors.Add($"system step '{label}'.maxLoops must be at least 1.");
@@ -532,6 +562,7 @@ public sealed class WorkflowYamlParser
                 {
                     Stage = action.Stage?.Trim(), Start = action.Start?.Trim(), Address = action.Address?.Trim(),
                     Load = operation == SystemOperation.LoadTest ? load ?? LoadSpec.Default : null,
+                    State = state, Limit = operation == SystemOperation.StartWaves ? action.Limit ?? SystemSpec.DefaultLimit : null,
                 },
             };
     }

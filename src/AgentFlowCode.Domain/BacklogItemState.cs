@@ -32,10 +32,25 @@ public static class BacklogItemStateMapping
     /// Unknown values map to Open (an unreadable state must not silently
     /// exclude an item from automation).
     /// </summary>
-    public static BacklogItemState FromGitHub(string? issueState) => issueState is not null
+    public static BacklogItemState FromGitHub(string? issueState, IEnumerable<string>? labels = null) => issueState is not null
         && issueState.Equals("closed", StringComparison.OrdinalIgnoreCase)
         ? BacklogItemState.Closed
+        : labels?.Contains(InProgressLabel, StringComparer.OrdinalIgnoreCase) == true ? BacklogItemState.InProgress
         : BacklogItemState.Open;
+
+    /// <summary>GitHub and GitLab only know open and closed; this label says the rest.</summary>
+    public const string InProgressLabel = "in-progress";
+
+    public static BacklogItemState FromGitLab(string? state, IEnumerable<string>? labels) =>
+        FromGitHub(state, labels);
+
+    /// <summary>Jira: the category of the status; the names of the statuses are free there.</summary>
+    public static BacklogItemState FromJira(string? category) => category switch
+    {
+        "indeterminate" => BacklogItemState.InProgress,
+        "done" => BacklogItemState.Done,
+        _ => BacklogItemState.Open,
+    };
 
     /// <summary>
     /// Azure DevOps System.State (ADR 0019): Active/New/Proposed (and
@@ -54,10 +69,4 @@ public static class BacklogItemStateMapping
     /// Local items have no upstream lifecycle: they start Open.
     /// </summary>
     public static BacklogItemState FromLocal() => BacklogItemState.Open;
-
-    /// <summary>
-    /// Jira/GitLab connectors are stubs (ADR 0011); items from them map
-    /// like local items until the connectors exist.
-    /// </summary>
-    public static BacklogItemState FromUnknownSource() => BacklogItemState.Open;
 }

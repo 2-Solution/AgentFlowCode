@@ -31,6 +31,10 @@ public static class StepCatalog
     public const string Designer = "designer";
     public const string EndToEnd = "e2e-tests";
     public const string LoadTest = "load-test";
+    public const string Triage = "triage";
+    public const string ApplyPlan = "apply-plan";
+    public const string StartWaves = "start-waves";
+    public const string UpdateTicket = "update-ticket";
     public const string Deploy = "deploy";
     public const string VerifyStage = "verify-stage";
     public const string Rollback = "rollback";
@@ -44,11 +48,11 @@ public static class StepCatalog
         new(Designer, "Design", "Works out the screens; a person approves them, and the implementer builds them.", "Plan", [Approval, Orchestrator, Implementer]),
         new(Orchestrator, "Orchestrator", "Splits the approved plan into work packages.", "Plan", [Implementer]),
         new(Approval, "Approval", "A person approves or sends the work back.", "People",
-            [Orchestrator, Implementer, Designer, OpenPullRequest, Merge, Deploy, Done]),
+            [Orchestrator, Implementer, Designer, OpenPullRequest, Merge, Deploy, Done, UpdateTicket]),
         new(Implementer, "Implementer", "Changes the code.", "Build",
             [Checks, EndToEnd, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest]),
         new(Checks, "Checks", "The system runs build and tests; a failure goes back to the implementer.", "Build",
-            [Reviews, EndToEnd, CodeReview, SecurityReview, Verification, Approval, OpenPullRequest, Merge, Done]),
+            [Reviews, EndToEnd, CodeReview, SecurityReview, Verification, Approval, OpenPullRequest, Merge, Done, UpdateTicket]),
         new(EndToEnd, "End-to-end tests", "The system starts the application, or takes a stage, and runs the browser tests.", "Build",
             [Reviews, CodeReview, SecurityReview, LoadTest, Verification, Approval, OpenPullRequest, Merge, Deploy, Done]),
         new(LoadTest, "Load test", "The system puts load on a test stage; response time and error rate decide.", "Build",
@@ -59,23 +63,28 @@ public static class StepCatalog
         new(Consolidate, "Consolidate findings", "Sends blocking findings back to the implementer, else goes on.", "Review",
             [Verification, Checks, Approval, OpenPullRequest, Done]),
         new(Verification, "Final verification", "The architect compares the result with the plan.", "Review", [Approval, OpenPullRequest, Merge, Done]),
-        new(OpenPullRequest, "Open pull request", "The system pushes the branch and opens a pull request.", "Deliver", [AwaitChecks, Approval, Merge, Deploy, Done]),
-        new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [Approval, Merge, Deploy, Done]),
-        new(Merge, "Merge pull request", "The system merges what passed its checks.", "Deliver", [Deploy, Done]),
+        new(OpenPullRequest, "Open pull request", "The system pushes the branch and opens a pull request.", "Deliver", [AwaitChecks, Approval, Merge, Deploy, Done, UpdateTicket]),
+        new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [Approval, Merge, Deploy, Done, UpdateTicket]),
+        new(Merge, "Merge pull request", "The system merges what passed its checks.", "Deliver", [Deploy, Done, UpdateTicket]),
         new(Deploy, "Deploy", "The system brings the commit to a stage of the project.", "Deliver", [VerifyStage, Done]),
-        new(VerifyStage, "Verify stage", "The system waits until the stage answers and runs the commit.", "Deliver", [EndToEnd, LoadTest, Approval, Deploy, Merge, Rollback, Done]),
+        new(VerifyStage, "Verify stage", "The system waits until the stage answers and runs the commit.", "Deliver", [EndToEnd, LoadTest, Approval, Deploy, Merge, Rollback, Done, UpdateTicket]),
         new(Rollback, "Roll back", "The system brings back the last commit that passed the stage.", "Deliver", [Done]),
         new(Decision, "Decision", "Picks the way on by facts: type, label, answer, findings or changed files.", "Flow",
             [Architect, Orchestrator, Implementer, Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest, Merge, Done]),
         new(OwnAgent, "Own agent", "An agent with the duties you write.", "Build",
             [Implementer, Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest, Done]),
+        new(Triage, "Triage", "An agent orders the backlog and proposes waves, dependencies and who does what.", "Backlog", [Approval, ApplyPlan]),
+        new(ApplyPlan, "Apply plan", "The system writes the approved plan into the backlog.", "Backlog", [StartWaves, Done]),
+        new(StartWaves, "Work off waves", "The system starts the items of a wave, waits for them, and goes on with the next wave.", "Backlog", [Approval, Done]),
+        new(UpdateTicket, "Update ticket", "The system sets the state of the ticket and comments plan, result and pull request.", "Deliver",
+            [Orchestrator, Implementer, Checks, AwaitChecks, Approval, Merge, Deploy, Done]),
         new(Done, "Done", "A person confirms the result; the run ends.", "People", []),
     ];
 
     public const string DefaultBrowserTests = "npx playwright test --output=\"$RESULTS_DIR/files\"";
 
     /// <summary>A workflow begins with one of these.</summary>
-    private static readonly string[] First = [Architect, Designer, Implementer, Decision, OwnAgent];
+    private static readonly string[] First = [Triage, Architect, Designer, Implementer, Decision, OwnAgent];
 
     public static StepType Get(string key) => All.First(t => t.Key == key);
 
@@ -100,6 +109,9 @@ public static class StepCatalog
             SystemOperation.MergePullRequest => Merge,
             SystemOperation.EndToEndTests => EndToEnd,
             SystemOperation.LoadTest => LoadTest,
+            SystemOperation.ApplyPlan => ApplyPlan,
+            SystemOperation.StartWaves => StartWaves,
+            SystemOperation.UpdateTicket => UpdateTicket,
             SystemOperation.Deploy => Deploy,
             SystemOperation.VerifyStage => VerifyStage,
             SystemOperation.Rollback => Rollback,
@@ -110,6 +122,7 @@ public static class StepCatalog
                 "architect" => Architect,
                 "approval" => Approval,
                 "orchestrator" => Orchestrator,
+                "triage" => Triage,
                 "designer" => Designer,
                 "implementer" => Implementer,
                 "code-reviewer" or "reviewer" => CodeReview,
@@ -152,7 +165,7 @@ public static class StepCatalog
         var found = new List<string>();
         for (var i = 1; i < spec.Nodes.Count; i++)
         {
-            if (TypeOf(spec.Nodes[i - 1]) is { } before && TypeOf(spec.Nodes[i]) is { } after && !before.Next.Contains(after.Key) && after.Key != Decision && spec.Nodes[i - 1].Flow.Next is null)
+            if (TypeOf(spec.Nodes[i - 1]) is { } before && TypeOf(spec.Nodes[i]) is { } after && !before.Next.Contains(after.Key) && after.Key is not (Decision or UpdateTicket) && spec.Nodes[i - 1].Flow.Next is null)
             {
                 found.Add($"{after.Title} ({spec.Nodes[i].Id}) usually does not follow {before.Title} ({spec.Nodes[i - 1].Id}).");
             }
@@ -194,8 +207,16 @@ public static class StepCatalog
     private static bool Possible(WorkflowSpec spec, int index, StepType type)
     {
         var before = spec.Nodes.Take(index + 1).Select(n => TypeOf(n)?.Key).ToList();
+        var forBacklog = type.Group == "Backlog";
+        if (type.Key is not (Approval or Decision or Done) && forBacklog != (spec.TriggerKind == WorkflowSpec.OnBacklog))
+        {
+            return false;
+        }
+
         return type.Key switch
         {
+            ApplyPlan => before.Contains(Triage) && !before.Contains(ApplyPlan),
+            StartWaves => !before.Contains(StartWaves),
             AwaitChecks or Merge => before.Contains(OpenPullRequest),
             VerifyStage or Rollback or LoadTest => before.Contains(Deploy),
             OpenPullRequest => !before.Contains(OpenPullRequest) && before.Contains(Implementer),
@@ -228,7 +249,7 @@ public static class StepCatalog
                 AgentChoices = true,
                 AllowFreeText = true,
             }),
-            Approval => Earlier(Implementer, Designer, Architect) is { } target
+            Approval => Earlier(Implementer, Designer, Triage, Architect) is { } target
                 ? Agent(id, type.Title, "approval", new QuestionNodeSpec(
                     "Approve the result, or say what should change?", ["approve", "revise"], "approve", "ask", "revise", target, 3) { LoopFeedback = true })
                 : Agent(id, type.Title, "approval", new QuestionNodeSpec("Approve the result?", ["approve"], "approve", "ask", null, null, 1)),
@@ -261,6 +282,9 @@ public static class StepCatalog
                 Stage = stage, Start = stage is null ? "npm start" : null, Address = stage is null ? "http://127.0.0.1:3000" : null,
             }),
             LoadTest => Tests(new SystemSpec(SystemOperation.LoadTest, [], Earlier(Implementer), 3) { Stage = stage ?? "staging", Load = LoadSpec.Default }),
+            ApplyPlan => System(SystemOperation.ApplyPlan),
+            StartWaves => Tests(new SystemSpec(SystemOperation.StartWaves, [], null, 3) { Limit = SystemSpec.DefaultLimit }),
+            UpdateTicket => Tests(new SystemSpec(SystemOperation.UpdateTicket, [], null, 3) { State = spec.Nodes.Take(at).Any(n => TypeOf(n)?.Key == Merge) ? Domain.BacklogItemState.Done : Domain.BacklogItemState.InProgress }),
             Deploy => System(SystemOperation.Deploy, stage: stage is null ? "staging" : "production"),
             VerifyStage => System(SystemOperation.VerifyStage, stage: stage ?? "staging"),
             Rollback => System(SystemOperation.Rollback, stage: stage ?? "staging"),

@@ -88,17 +88,75 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.ToTable("agent_questions", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.BacklogChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("After")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("BacklogId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Before")
+                        .HasColumnType("text");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ItemTitle")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("What")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BacklogId", "At");
+
+                    b.ToTable("backlog_changes", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.BacklogItem", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AssignedTo")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid>("BacklogId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.PrimitiveCollection<List<Guid>>("DependsOn")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
 
                     b.Property<string>("Description")
                         .HasMaxLength(4000)
@@ -117,6 +175,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.Property<int?>("Rank")
+                        .HasColumnType("integer");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -127,12 +188,60 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<int?>("Wave")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("WorkedBy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Agents");
+
+                    b.Property<Guid?>("WorkflowId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BacklogId", "ExternalId")
                         .IsUnique();
 
                     b.ToTable("backlog_items", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.BacklogProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChangedBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EntriesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<List<string>>("Notes")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId")
+                        .IsUnique();
+
+                    b.ToTable("backlog_proposals", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.BacklogWorkflowMapping", b =>
@@ -341,6 +450,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.Property<string>("TokenEnvVar")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("WritesBack")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -586,8 +698,15 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("BacklogId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("BacklogItemId")
                         .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<List<Guid>>("BacklogItemIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -614,6 +733,8 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BacklogId");
 
                     b.HasIndex("BacklogItemId")
                         .IsUnique();
@@ -867,11 +988,29 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.BacklogChange", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.ProjectBacklog", null)
+                        .WithMany()
+                        .HasForeignKey("BacklogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.BacklogItem", b =>
                 {
                     b.HasOne("AgentFlowCode.Domain.ProjectBacklog", null)
                         .WithMany("Items")
                         .HasForeignKey("BacklogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.BacklogProposal", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.WorkflowRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -956,6 +1095,11 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
             modelBuilder.Entity("AgentFlowCode.Domain.TaskItem", b =>
                 {
+                    b.HasOne("AgentFlowCode.Domain.ProjectBacklog", null)
+                        .WithMany()
+                        .HasForeignKey("BacklogId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("AgentFlowCode.Domain.BacklogItem", "BacklogItem")
                         .WithMany()
                         .HasForeignKey("BacklogItemId")

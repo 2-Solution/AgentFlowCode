@@ -28,6 +28,12 @@ public interface IRunPersistence
     /// <summary>Returns the most recent run of a task, children included.</summary>
     Task<WorkflowRun?> GetLatestRunAsync(Guid taskId, CancellationToken cancellationToken = default);
 
+    /// <summary>Task and state of the latest run of each item that has a task.</summary>
+    Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+
+    /// <summary>The workflow of the next run; earlier runs keep theirs.</summary>
+    Task UpdateTaskWorkflowAsync(Guid taskId, Guid workflowId, CancellationToken cancellationToken = default);
+
     Task AddRunAsync(WorkflowRun run, CancellationToken cancellationToken = default);
 
     /// <summary>Persists changes of the run aggregate (state, node runs, questions, events).</summary>

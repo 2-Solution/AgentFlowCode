@@ -1,5 +1,7 @@
 namespace AgentFlowCode.Application.WorkflowModeling;
 
+using AgentFlowCode.Domain;
+
 /// <summary>A step with fixed rules that the system does itself (YAML <c>kind: System</c>, ADR 0035).</summary>
 /// <param name="Operation">One of <see cref="SystemOperation"/>.</param>
 /// <param name="Commands">Shell commands of <see cref="SystemOperation.Checks"/>.</param>
@@ -17,6 +19,15 @@ public sealed record SystemSpec(string Operation, IReadOnlyList<string> Commands
     public string? Address { get; init; }
 
     public LoadSpec? Load { get; init; }
+
+    /// <summary>State an updated ticket gets; null only comments.</summary>
+    public BacklogItemState? State { get; init; }
+
+    /// <summary>How many items of a wave run at the same time.</summary>
+    public int? Limit { get; init; }
+
+    public const int DefaultLimit = 2;
+    public const int MaxLimit = 20;
 }
 
 /// <summary>A load test and its limits (ADR 0044).</summary>
@@ -63,7 +74,19 @@ public static class SystemOperation
     /// <summary>Puts load on a test stage; the limits decide.</summary>
     public const string LoadTest = "loadTest";
 
-    public static readonly IReadOnlyList<string> All = [Checks, EndToEndTests, LoadTest, OpenPullRequest, AwaitChecks, MergePullRequest, Deploy, VerifyStage, Rollback];
+    /// <summary>Sets the state of the ticket and comments plan, result and pull request (ADR 0045).</summary>
+    public const string UpdateTicket = "updateTicket";
+
+    /// <summary>Writes the approved plan of a triage into the backlog (ADR 0046).</summary>
+    public const string ApplyPlan = "applyPlan";
+
+    /// <summary>Starts the items wave by wave and waits for them.</summary>
+    public const string StartWaves = "startWaves";
+
+    /// <summary>These steps need no repository.</summary>
+    public static bool IsOnBacklog(string? operation) => operation is UpdateTicket or ApplyPlan or StartWaves;
+
+    public static readonly IReadOnlyList<string> All = [UpdateTicket, ApplyPlan, StartWaves, Checks, EndToEndTests, LoadTest, OpenPullRequest, AwaitChecks, MergePullRequest, Deploy, VerifyStage, Rollback];
 
     public static bool NeedsStage(string? operation) => operation is Deploy or VerifyStage or Rollback or LoadTest;
 

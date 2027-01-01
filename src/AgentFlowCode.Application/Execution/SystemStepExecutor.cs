@@ -37,6 +37,7 @@ internal sealed class SystemStepExecutor(
         dossier.CheckedCommit = outcome.CheckedCommit ?? dossier.CheckedCommit;
         dossier.PullRequest = outcome.PullRequest ?? dossier.PullRequest;
         dossier.IsMerged |= outcome.Merged;
+        dossier.Posted.UnionWith(outcome.Posted ?? []);
         if (!outcome.Failed)
         {
             return new FlowMessage(this.Id, outcome.Text) { Decision = FindingsDecision.Continue };
@@ -48,7 +49,7 @@ internal sealed class SystemStepExecutor(
         }
 
         this.failures++;
-        return new FlowMessage(this.Id, $"{outcome.Text}{(spec.Stage is null ? $" Fix the cause (round {this.failures} of {spec.MaxLoops})." : string.Empty)}\n\n{outcome.Output}")
+        return new FlowMessage(this.Id, $"{outcome.Text}{(spec.Stage is null && !SystemOperation.IsOnBacklog(spec.Operation) ? $" Fix the cause (round {this.failures} of {spec.MaxLoops})." : string.Empty)}\n\n{outcome.Output}")
         {
             Decision = FindingsDecision.Loop,
             IsFollowUp = true,
@@ -56,10 +57,16 @@ internal sealed class SystemStepExecutor(
     }
 
     /// <summary>What a step ended with, as the journal keeps it.</summary>
-    private sealed record Outcome(string Text, string? Output = null, bool Failed = false, string? CheckedCommit = null, PullRequest? PullRequest = null, bool GaveUp = false, bool Merged = false);
+    private sealed record Outcome(string Text, string? Output = null, bool Failed = false, string? CheckedCommit = null, PullRequest? PullRequest = null, bool GaveUp = false, bool Merged = false,
+        IReadOnlyList<string>? Posted = null);
 
     private async Task<Outcome> WorkAsync(CancellationToken cancellationToken)
     {
+        if (SystemOperation.IsOnBacklog(spec.Operation))
+        {
+            return await this.WorkOnBacklogAsync(cancellationToken);
+        }
+
         var repository = dossier.Repository
             ?? throw new InvalidOperationException($"Step '{this.Id}' needs a repository: add a local git repository to the project of the task.");
         var worktree = await agents.OpenWorktreeAsync(repository, cancellationToken);
@@ -123,6 +130,30 @@ internal sealed class SystemStepExecutor(
 
                 await pullRequests.MergeAsync(repository, this.PullRequest, commit, cancellationToken);
                 return new Outcome($"Merged {Short(commit)}: {this.PullRequest.Url}", Merged: true);
+        }
+    }
+
+    private async Task<Outcome> WorkOnBacklogAsync(CancellationToken cancellationToken)
+    {
+        if (dossier.Backlog is not { } backlog)
+        {
+            return spec.Operation == SystemOperation.UpdateTicket
+                ? new Outcome("This run has no ticket to update.")
+                : throw new InvalidOperationException($"Step '{this.Id}' needs a run over a backlog; start it at the backlog of a project.");
+        }
+
+        switch (spec.Operation)
+        {
+            case SystemOperation.ApplyPlan:
+                return new Outcome(await backlog.ApplyPlanAsync(this.Id, cancellationToken));
+
+            case SystemOperation.StartWaves:
+                var (text, stuck) = await backlog.RunWavesAsync(spec.Limit ?? SystemSpec.DefaultLimit, cancellationToken);
+                return stuck is null ? new Outcome(text) : this.Failed(text, stuck);
+
+            default:
+                var (comment, parts) = dossier.TicketComment();
+                return new Outcome(await backlog.UpdateTicketAsync(this.Id, spec.State, comment, cancellationToken), Posted: parts);
         }
     }
 

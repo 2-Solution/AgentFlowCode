@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Application.Execution;
 
+using System.Security.Cryptography;
 using System.Text;
 
 /// <summary>
@@ -49,6 +50,40 @@ public sealed class RunDossier(string title, string description)
     public Guid TaskId { get; init; }
 
     public string Title => title;
+
+    /// <summary>The backlog this run works on or has its ticket from; null without one.</summary>
+    public Backlogs.BacklogWork? Backlog { get; init; }
+
+    /// <summary>Parts that were commented on the ticket already.</summary>
+    public HashSet<string> Posted { get; } = [];
+
+    /// <summary>What a person reading the ticket wants to know and was not told yet.</summary>
+    public (string? Text, IReadOnlyList<string> Parts) TicketComment()
+    {
+        lock (this.gate)
+        {
+            var work = this.entries.FindLast(e => string.Equals(e.Role, ImplementerRole, StringComparison.OrdinalIgnoreCase));
+            (string Heading, string? Text)[] all =
+            [
+                ("Approved plan", this.Plan),
+                ("Result", work?.Summary),
+                ("Pull request", this.PullRequest is { } pull ? this.IsMerged ? $"{pull.Url} (merged)" : pull.Url : null),
+            ];
+            var open = all.Where(p => !string.IsNullOrWhiteSpace(p.Text))
+                .Select(p => (p.Heading, Text: p.Text!.Trim(), Key: p.Heading + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(p.Text!.Trim())))[..12]))
+                .Where(p => !this.Posted.Contains(p.Key)).ToList();
+            if (open.Count == 0)
+            {
+                return (null, []);
+            }
+
+            var text = string.Join("\n\n", open.Select(p => $"## {p.Heading}\n\n{p.Text}"));
+
+            // A name in the text of an agent must not call people.
+            text = (text.Length > 20_000 ? text[..20_000] + "…" : text).Replace("@", "@\u200b", StringComparison.Ordinal);
+            return ($"AgentFlowCode:\n\n{text}", [.. open.Select(p => p.Key)]);
+        }
+    }
 
     /// <summary>Takes files for a person; null where nothing is kept.</summary>
     public IRunResults? Results { get; init; }
@@ -145,6 +180,7 @@ public sealed class RunDossier(string title, string description)
         {
             var brief = new StringBuilder();
             Section(brief, "Task", string.IsNullOrWhiteSpace(description) ? title : $"{title}\n\n{description}");
+            Section(brief, "Backlog", this.Backlog?.Briefing);
             Section(brief, "Decisions of the user", string.Join('\n', this.answers.Select(a => $"- [{a.NodeId}] {a.Question} -> {a.Answer}")));
             Section(brief, "Approved plan", this.Plan);
 

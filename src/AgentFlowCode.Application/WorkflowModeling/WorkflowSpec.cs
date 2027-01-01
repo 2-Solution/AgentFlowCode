@@ -32,6 +32,9 @@ public sealed record WorkflowSpec
 
     public string Description { get; set; } = string.Empty;
 
+    /// <summary>Trigger of a workflow for a whole backlog; every other one works on one ticket (ADR 0046).</summary>
+    public const string OnBacklog = "OnBacklog";
+
     public string TriggerKind { get; set; } = "OnTaskCreated";
 
     /// <summary>Workflow-level <c>inference.default</c> binding, if any.</summary>

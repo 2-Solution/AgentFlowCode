@@ -190,9 +190,10 @@ else
         <input id="spec-title" class="af-input" @bind="_spec.Title" />
         <label class="af-label" for="spec-description">Description</label>
         <input id="spec-description" class="af-input" @bind="_spec.Description" />
-        <label class="af-label" for="spec-trigger">Trigger</label>
+        <label class="af-label" for="spec-trigger">Works on</label>
         <select id="spec-trigger" class="af-input" @bind="_spec.TriggerKind">
-            <option>OnTaskCreated</option>
+            <option value="OnTaskCreated">A ticket</option>
+            <option value="@WorkflowSpec.OnBacklog">A whole backlog</option>
         </select>
         <label class="af-label" for="spec-inference">Default inference system</label>
         <input id="spec-inference" class="af-input" @bind="_spec.InferenceDefault"
@@ -208,7 +209,7 @@ else
     </div>;
 
     private static SystemSpec WithOperation(SystemSpec system, string operation) =>
-        WithStage(system with { Operation = operation, Load = operation == SystemOperation.LoadTest ? system.Load ?? LoadSpec.Default : null },
+        WithStage(system with { Operation = operation, State = operation == SystemOperation.UpdateTicket ? system.State : null, Limit = operation == SystemOperation.StartWaves ? system.Limit ?? SystemSpec.DefaultLimit : null, Load = operation == SystemOperation.LoadTest ? system.Load ?? LoadSpec.Default : null },
             SystemOperation.NeedsStage(operation) ? system.Stage ?? "staging" : null);
 
     /// <summary>Tests without a stage start the application themselves.</summary>
@@ -257,6 +258,9 @@ else
                     <option value="@SystemOperation.Deploy">Deploy to a stage</option>
                     <option value="@SystemOperation.VerifyStage">Verify a stage</option>
                     <option value="@SystemOperation.Rollback">Roll back a stage</option>
+                    <option value="@SystemOperation.UpdateTicket">Update the ticket</option>
+                    <option value="@SystemOperation.ApplyPlan">Write the plan into the backlog</option>
+                    <option value="@SystemOperation.StartWaves">Work off the waves</option>
                 </select>
                 @if (SystemOperation.NeedsStage(system.Operation) || system.Operation == SystemOperation.EndToEndTests)
                 {
@@ -269,6 +273,20 @@ else
                     <input id="system-start" class="af-input mono" value="@system.Start" @onchange="e => node.System = system with { Start = Text(e) }" />
                     <label class="af-label" for="system-address">Address it answers at</label>
                     <input id="system-address" class="af-input mono" value="@system.Address" @onchange="e => node.System = system with { Address = Text(e) }" />
+                }
+                @if (system.Operation == SystemOperation.UpdateTicket)
+                {
+                    <label class="af-label" for="system-state">New state of the ticket</label>
+                    <select id="system-state" class="af-input" value="@(system.State?.ToString() ?? "")" @onchange="e => node.System = system with { State = Enum.TryParse<AgentFlowCode.Domain.BacklogItemState>((string?)e.Value, out var state) ? state : null }">
+                        <option value="">Leave it, only comment</option>
+                        <option value="Open">Open</option>
+                        <option value="InProgress">In progress</option>
+                        <option value="Done">Done</option>
+                    </select>
+                }
+                @if (system.Operation == SystemOperation.StartWaves)
+                {
+                    @Number("system-limit", "Items at the same time", system.Limit ?? SystemSpec.DefaultLimit, n => node.System = system with { Limit = Math.Clamp(n, 1, SystemSpec.MaxLimit) })
                 }
                 @if (system.Load is { } load)
                 {

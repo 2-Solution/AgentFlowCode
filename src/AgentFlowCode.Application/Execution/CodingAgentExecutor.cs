@@ -26,7 +26,7 @@ internal sealed class CodingAgentExecutor(
 
         var prompt = this.Prompt(message, worktree, before);
         var answer = await dossier.RunStepAsync(this.Id, prompt, () => this.WorkAsync(worktree, prompt, cancellationToken));
-        return AgentAnswer.Read(this.Id, answer, message, proposesChoices, reviews, role, dossier);
+        return await AgentAnswer.ReadAsync(this.Id, answer, message, proposesChoices, reviews, role, dossier, cancellationToken);
     }
 
     private async Task<string> WorkAsync(RunWorktree worktree, string prompt, CancellationToken cancellationToken)
