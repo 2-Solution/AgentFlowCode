@@ -56,25 +56,27 @@ public sealed class SidebarNavigationTests : IDisposable
         this.context.Services.GetRequiredService<NavigationManager>().NavigateTo($"projects/{Shop}/backlog");
         var cut = this.RenderLayout();
 
-        cut.FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(
-            ["Dashboard", "Overview", "Backlog", "Repositories", "Pull requests", "Stages", "Runs", "Settings"]);
+        cut.FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(
+            ["Dashboard", "Overview", "Backlog", "Repositories", "Pull requests", "Stages", "Runs"]);
         cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
         cut.Find(".af-project summary").TextContent.ShouldContain("Shop");
-        cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog", "projects", "tasks"]);
+        cut.Find(".af-sidebar-footer a").GetAttribute("href").ShouldBe($"projects/{Shop}/settings"); // At the very bottom (issue #97).
+        cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog", "tasks"]);
     }
 
     [Fact]
     public void Menu_WithoutAProject_LeadsToTheFirst_AndStaysWithoutAnApi()
     {
         this.backend.Answers["GET api/projects"] = "[]";
-        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Create a project", "Settings"]);
+        this.RenderLayout().FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(["Create a project"]);
 
         this.backend.Answers.Remove("GET api/projects");
-        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Settings"]);
+        this.RenderLayout().FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBeEmpty();
     }
 
     /// <summary>The settings take the place of the menu, and there is a way back (issue #71).</summary>
     [Theory]
+    [InlineData("projects", "Projects")] // Issue #98.
     [InlineData($"projects/{Shop}/settings", "Project settings")]
     [InlineData($"projects/{Shop}/settings/repositories", "Connected repositories")]
     [InlineData($"projects/{Shop}/settings/backlogs", "Connected backlogs")]
@@ -87,11 +89,12 @@ public sealed class SidebarNavigationTests : IDisposable
         this.context.Services.GetRequiredService<NavigationManager>().NavigateTo(page);
         var cut = this.RenderLayout();
 
-        var entries = cut.FindAll(".af-nav > a");
-        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Project settings", "Connected repositories", "Connected backlogs", "Stages", "Workflows", "Resources", "Stage types", "AI"]);
+        var entries = cut.FindAll("[aria-label='Main navigation'] > a");
+        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Projects", "Project settings", "Connected repositories", "Connected backlogs", "Stages", "Workflows", "Resources", "Stage types", "AI"]);
         entries[0].GetAttribute("title")!.ShouldStartWith("Back to ");
         cut.Find(".af-nav > a.active").GetAttribute("title").ShouldBe(chosen);
         cut.FindAll(".af-project").ShouldBeEmpty();
+        cut.Find(".af-sidebar-footer a").ClassList.ShouldContain("active");
         cut.Find(".af-nav .af-version").TextContent.ShouldBe($"Version {AppVersion.Value}");
     }
 

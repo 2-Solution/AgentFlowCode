@@ -137,6 +137,11 @@
         gap: var(--space-2);
     }
 
+    html.af-nav-collapsed .af-sidebar .af-sidebar-footer ::deep .af-nav {
+        flex: none;
+        align-self: stretch;
+    }
+
     html.af-nav-collapsed .af-sidebar ::deep .af-wordmark,
     html.af-nav-collapsed .af-sidebar ::deep .af-nav-label {
         position: absolute;

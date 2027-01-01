@@ -237,7 +237,7 @@ html.af-talk-beside .af-page-bar { display: flex; }
 
 /* ------------------------------------------------ menu: the project, and what is set up */
 .af-nav-head { margin: 14px 0 2px; padding: 14px var(--space-3) 2px; border-top: 1px solid var(--border); font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
-.af-nav > a[title=Settings] { margin-top: 14px; } .af-version { margin: auto 0 0; padding: 14px var(--space-3) 6px; font-size: 12px; color: var(--text-muted); } .af-nav > a[title^="Back to"] { color: var(--text); font-weight: 600; }
+.af-sidebar-footer .af-nav { overflow: visible; } .af-version { margin: auto 0 0; padding: 14px var(--space-3) 6px; font-size: 12px; color: var(--text-muted); } .af-nav > a[title^="Back to"] { color: var(--text); font-weight: 600; }
 .af-project { margin: 10px 0 4px; }
 .af-project summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; } .af-project summary::-webkit-details-marker { display: none; }
 .af-project summary:hover, .af-project[open] summary { background: var(--surface-raised); } .af-project summary .af-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .af-project summary svg { flex: none !important; }

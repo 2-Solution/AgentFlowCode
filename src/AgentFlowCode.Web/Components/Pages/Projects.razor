@@ -45,11 +45,11 @@
             @foreach (var project in _projects)
             {
                 <tr>
-                    <td><a href="projects/@project.Id">@project.Name</a></td>
+                    <td><a href="projects/@project.Id/settings">@project.Name</a></td>
                     <td>@project.RepositoryCount</td>
                     <td>@project.BacklogCount</td>
                     <td>@project.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
-                    <td><a href="projects/@project.Id">Open</a></td>
+                    <td><a href="projects/@project.Id/settings" aria-label="@($"Edit {project.Name}")">Edit</a> <a href="projects/@project.Id" aria-label="@($"Go to {project.Name}")" style="margin-left: var(--space-4)">Go to project</a></td>
                 </tr>
             }
             </tbody>

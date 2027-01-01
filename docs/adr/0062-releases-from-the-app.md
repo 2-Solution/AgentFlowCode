@@ -10,7 +10,7 @@ stages only where these are set up, and a release needed a ticket with a workflo
 
 ## Decision
 
-- **Settings > Stages** says what a stage is and how it is reached. **Stages** in the menu of the
+- **Configuration > Stages** says what a stage is and how it is reached. **Stages** in the menu of the
   project shows what runs there, what comes next and what was there before.
 - A release that a person starts is a run like all other work, with a workflow of its own per stage
   ("Release to ..."): approval if the stage asks for it, deployment, check, way back. So there is one
