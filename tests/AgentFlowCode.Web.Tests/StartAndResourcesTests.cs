@@ -217,20 +217,4 @@ public sealed class StartAndResourcesTests : IDisposable
         devices.Where(d => d.Kind == NodeKind.Stage).OrderBy(d => d.Name).Select(d => (d.Name, d.InNetwork, d.State, d.Scope))
             .ShouldBe([("box", true, NodeState.Bad, "Shop"), ("shop.example.com", false, NodeState.Good, "Shop")]);
     }
-
-    private sealed class Backend : HttpMessageHandler
-    {
-        public Dictionary<string, string> Answers { get; } = [];
-
-        public List<string> Sent { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var key = $"{request.Method} {request.RequestUri!.AbsolutePath.TrimStart('/')}";
-            this.Sent.Add(key + " " + (request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken)));
-            var answer = this.Answers.GetValueOrDefault(key);
-            var status = answer is null ? HttpStatusCode.NotFound : answer.StartsWith("400 ", StringComparison.Ordinal) ? HttpStatusCode.BadRequest : HttpStatusCode.OK;
-            return new HttpResponseMessage(status) { Content = new StringContent(status == HttpStatusCode.BadRequest ? answer![4..] : answer ?? "", Encoding.UTF8, "application/json") };
-        }
-    }
 }

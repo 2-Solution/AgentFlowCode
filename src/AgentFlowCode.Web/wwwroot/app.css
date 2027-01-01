@@ -720,7 +720,7 @@ textarea.af-input {
 /* Click-revealed form sections: the toggle button row sits below the
    table, the form renders only while open. */
 .section-disclosure { display: flex; justify-content: flex-end; margin-left: auto; }
-.card-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
 .card-head .section-label { margin: 0; border: 0; }
 
 /* Sub-section header inside a card (e.g. the per-backlog item lists). */

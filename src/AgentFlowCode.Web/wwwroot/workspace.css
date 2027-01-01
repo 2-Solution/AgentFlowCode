@@ -229,3 +229,22 @@ html.af-talk-beside .af-main { --page-bar: 44px; } html.af-talk-beside .af-main:
 .side fieldset { border: 0; margin: 14px 0 0; padding: 0; } .side legend { padding: 0; font-weight: 600; font-size: 13px; }
 .scope-list { max-height: 220px; overflow: auto; margin-left: 24px; }
 .duties { margin-top: 18px; } .side .duties dl { display: block; } .duties dd { margin: 0 0 8px; } .duties .is-now { color: var(--status-failed); font-weight: 600; }
+
+/* ------------------------------------------------ menu: the project, and what is set up */
+.af-nav-head { margin: 14px 0 2px; padding: 14px var(--space-3) 2px; border-top: 1px solid var(--border); font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+.af-project { margin: 10px 0 4px; }
+.af-project summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; } .af-project summary::-webkit-details-marker { display: none; }
+.af-project summary:hover, .af-project[open] summary { background: var(--surface-raised); } .af-project summary .af-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .af-project summary svg { flex: none !important; }
+.af-project-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 700; }
+.af-projects { position: fixed; z-index: 45; width: 220px; max-height: 60vh; overflow-y: auto; margin-top: 6px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); box-shadow: 0 12px 40px var(--overlay); }
+.af-sidebar .af-projects a { justify-content: flex-start; padding: 9px 12px; white-space: normal; overflow-wrap: anywhere; } .af-projects a[aria-current] { color: var(--accent-text); font-weight: 600; } .af-projects-all { margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px !important; }
+.af-sidebar:has(.af-project[open]) { z-index: 45; }
+@media (min-width: 768px) { html.af-nav-collapsed .af-nav-head { padding-inline: 0; font-size: 0; } html.af-nav-collapsed .af-project summary { justify-content: center; padding-inline: 0; border-color: transparent; } }
+
+/* ------------------------------------------------ pages of a project */
+.ops.is-wide { max-width: none; } .ops .card h2 { margin: 0; font-size: 17px; } .row-actions { white-space: nowrap; text-align: right; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 24px; margin: 0; } .facts dt { color: var(--text-muted); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+.over { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); gap: 40px; } html.af-page-narrow .over { gap: 28px; } @media (max-width: 767.98px) { .over { grid-template-columns: minmax(0, 1fr); } }
+.over h2 { margin: 24px 0 6px; font-size: 15px; } .over section h2:first-child, .over aside h2:first-child { margin-top: 0; } .over h2 a { color: inherit; } .over h2 a:hover { color: var(--accent-text); }
+.over-runs { list-style: none; margin: 0; padding: 0; } .over-runs li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; padding: 14px 16px; margin-bottom: 8px; border-radius: 14px; background: var(--surface); } .over-runs a { color: var(--text); font-weight: 600; }
+.over-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }

@@ -1,7 +1,10 @@
 namespace AgentFlowCode.Web.Tests;
 
 using AgentFlowCode.Web.Components.Layout;
+using AgentFlowCode.Web.Services;
 using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
@@ -12,12 +15,20 @@ using Xunit;
 /// </summary>
 public sealed class SidebarNavigationTests : IDisposable
 {
+    private const string Shop = "00000000-0000-0000-0000-000000000001";
+    private const string Blog = "00000000-0000-0000-0000-000000000002";
+    private readonly Backend backend = new();
     private readonly BunitContext context = new();
 
     public SidebarNavigationTests()
     {
         this.context.AddAuthorization().SetAuthorized("Tess Tester");
         this.context.JSInterop.Mode = JSRuntimeMode.Loose;
+        this.context.Services.AddSingleton(new ApiClient(new HttpClient(this.backend) { BaseAddress = new Uri("http://localhost/") }));
+        this.backend.Answers["GET api/projects"] = $$"""
+            [{"id":"{{Shop}}","name":"Shop","description":"","repositoryCount":1,"backlogCount":1,"createdAt":"2027-01-01T10:00:00Z"},
+             {"id":"{{Blog}}","name":"Blog","description":"","repositoryCount":1,"backlogCount":1,"createdAt":"2027-01-01T10:00:00Z"}]
+            """;
     }
 
     public void Dispose() => this.context.Dispose();
@@ -29,16 +40,36 @@ public sealed class SidebarNavigationTests : IDisposable
     {
         var cut = this.RenderLayout();
 
-        cut.FindAll(".af-sidebar .af-nav a").Count.ShouldBe(6);
-        cut.Markup.ShouldContain("Tasks");
-        cut.Markup.ShouldContain("Workflows");
         cut.Markup.ShouldContain("Talk to the AI");
-        cut.Markup.ShouldContain("Projects");
         cut.FindAll(".af-sidebar .af-logo").ShouldHaveSingleItem();
         cut.FindAll(".af-wordmark").Count.ShouldBeGreaterThanOrEqualTo(1);
         cut.Markup.ShouldContain("AgentFlowCode");
         cut.Find(".af-sidebar .af-version").TextContent.ShouldBe($"v{AppVersion.Value}");
         cut.Find(".af-nav").GetAttribute("aria-label").ShouldNotBeNullOrEmpty();
+    }
+
+    /// <summary>What is worked with belongs to one project and stands apart from what is set up (issue #60).</summary>
+    [Fact]
+    public void Menu_KeepsTheProject_AndThePageOfIt()
+    {
+        this.context.Services.GetRequiredService<NavigationManager>().NavigateTo($"projects/{Shop}/backlog");
+        var cut = this.RenderLayout();
+
+        cut.FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(
+            ["Start", "Overview", "Backlog", "Repositories", "Runs", "Stages", "Project settings", "Workflows", "Resources", "AI"]);
+        cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
+        cut.Find(".af-project summary").TextContent.ShouldContain("Shop");
+        cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog", "projects", "tasks"]);
+    }
+
+    [Fact]
+    public void Menu_WithoutAProject_LeadsToTheFirst_AndStaysWithoutAnApi()
+    {
+        this.backend.Answers["GET api/projects"] = "[]";
+        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Start", "Create a project", "Workflows", "Resources", "AI"]);
+
+        this.backend.Answers.Remove("GET api/projects");
+        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Start", "Workflows", "Resources", "AI"]);
     }
 
     [Fact]
@@ -70,6 +101,6 @@ public sealed class SidebarNavigationTests : IDisposable
         cut.FindAll("[data-nav=talk]").Count.ShouldBe(2); // In the menu, and in the bar of a phone.
         cut.Find(".af-hamburger").GetAttribute("data-nav").ShouldBe("menu");
         cut.Find(".af-backdrop").GetAttribute("data-nav").ShouldBe("close");
-        cut.FindAll(".af-sidebar .af-nav a").ShouldAllBe(a => a.HasAttribute("title"));
+        cut.FindAll(".af-sidebar .af-nav > a").ShouldAllBe(a => a.HasAttribute("title"));
     }
 }

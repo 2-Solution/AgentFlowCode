@@ -14,7 +14,7 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
     public Task EveryPage_IsReadable_WithoutErrors(int width, int height) => this.InBrowserAsync(async page =>
     {
         var (project, name, _) = await this.App.ProjectAsync();
-        foreach (var path in new[] { "/", "/tasks", "/projects", $"/projects/{project}", "/workflows", "/resources", "/ai", "/account" })
+        foreach (var path in new[] { "/", "/tasks", "/projects", $"/projects/{project}", $"/projects/{project}/backlog", $"/projects/{project}/repositories", $"/projects/{project}/runs", $"/projects/{project}/stages", $"/projects/{project}/settings", "/workflows", "/resources", "/ai", "/account" })
         {
             await OpenAsync(page, path);
             await LooksRightAsync(page);
@@ -38,8 +38,8 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
         await page.ClickAsync(".af-collapse-toggle");
         await RestAsync(async () => (await BoxAsync(menu)).Width);
         (await BoxAsync(menu)).Width.ShouldBeLessThan(wide / 2);
-        await page.ClickAsync(".af-nav a[title=Projects]");
-        await Expect(page.Locator("h1")).ToHaveTextAsync("Projects");
+        await page.ClickAsync(".af-nav a[title=Resources]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
         await page.ReloadAsync();
         (await BoxAsync(menu)).Width.ShouldBeLessThan(wide / 2);
         await page.ClickAsync(".af-collapse-toggle");

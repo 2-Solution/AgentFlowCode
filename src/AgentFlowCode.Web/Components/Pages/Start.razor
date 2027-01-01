@@ -77,7 +77,7 @@
                         <li @key="task.Id"><a href="tasks/@task.Id">@task.Title</a><TaskStateBadge Run="task.Run" /></li>
                     }
                 </ul>
-                <a href="tasks">All tasks</a>
+                <a href="tasks">All runs</a>
             </section>
         }
         else if (_waiting.Count + _running.Count == 0)

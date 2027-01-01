@@ -26,8 +26,8 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
 
         await OpenAsync(page, "/workflows");
         await Expect(page.Locator(".af-dock")).ToContainTextAsync(RunningApp.ModelAnswer);
-        await page.ClickAsync(".af-nav a[title=Projects]");
-        await Expect(page.Locator("h1")).ToHaveTextAsync("Projects");
+        await page.ClickAsync(".af-nav a[title=Resources]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
         await Expect(page.Locator(".af-dock .talk-compose")).ToBeVisibleAsync();
         Task<bool> ToTheLeft() => page.EvaluateAsync<bool>("() => document.querySelector('.af-dock').getBoundingClientRect().right <= document.querySelector('.af-main').getBoundingClientRect().left + 1");
         (await ToTheLeft()).ShouldBeTrue();
@@ -37,11 +37,11 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await page.GetByText("Close page").ClickAsync();
         await Expect(page.Locator(".talk .chat")).ToContainTextAsync(RunningApp.ModelAnswer);
         await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
-        await page.ClickAsync(".af-nav a[title=Projects]");
+        await page.ClickAsync(".af-nav a[title=Resources]");
         await page.ClickAsync("[data-nav=talk-close]");
         await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
         await Expect(page.GetByText("Close page")).ToBeHiddenAsync();
-        await Expect(page.Locator("h1")).ToHaveTextAsync("Projects");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
         await page.ReloadAsync();
         await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
 
@@ -51,8 +51,8 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
         await page.ClickAsync(".af-sidebar [data-nav=talk]");
         await Expect(page.Locator(".af-dock .talk-compose")).ToBeVisibleAsync();
-        await page.ClickAsync(".af-nav a[title=Tasks]");
-        await Expect(page.Locator("h1")).ToHaveTextAsync("Tasks");
+        await page.ClickAsync(".af-nav a[title=Workflows]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Workflows");
         await Expect(page.Locator(".af-dock")).ToBeHiddenAsync();
     });
 

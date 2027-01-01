@@ -1,4 +1,5 @@
 @page "/tasks"
+@page "/projects/{ProjectId:guid}/runs"
 @rendermode InteractiveServer
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
@@ -6,13 +7,15 @@
 @inject NavigationManager Navigation
 @implements IDisposable
 
-<header class="page-head"><h1>Tasks</h1><button type="button" class="btn btn-primary" @onclick="() => _formOpen = true">New task</button></header>
+<PageTitle>Runs</PageTitle>
+<div class="ops is-wide">
+<header class="page-head"><div><h1>Runs</h1><p>@(ProjectId is null ? "All projects" : Project?.Name)</p></div><div class="ops-actions"><button type="button" class="btn btn-primary" @onclick="OpenFormAsync">New run</button></div></header>
 
 <div class="card">
     @{ var shown = _view.Apply(_tasks); }
     @if (_tasks.Count == 0)
     {
-        <p>No tasks yet.</p>
+        <p>Nothing has run yet.</p>
     }
     else
     {
@@ -25,10 +28,12 @@
                     <option value="@key">@text (@_tasks.Count(t => TaskListView.StateOf(t) == key))</option>
                 }
             </select>
+            @if (ProjectId is null) {
             <select class="af-input" aria-label="Project of the tasks" value="@(_view.Project ?? "")" @onchange="e => Show(_view with { Project = Value(e) })">
                 <option value="">All projects</option>
                 @foreach (var name in Names(t => t.ProjectName, _view.Project)) { <option value="@name">@name</option> }
             </select>
+            }
             <select class="af-input" aria-label="Workflow of the tasks" value="@(_view.Workflow ?? "")" @onchange="e => Show(_view with { Workflow = Value(e) })">
                 <option value="">All workflows</option>
                 @foreach (var name in Names(TaskListView.WorkflowOf, _view.Workflow)) { <option value="@name">@name</option> }
@@ -46,7 +51,7 @@
         <table class="af-table">
             <thead>
             <tr>
-                @foreach (var (column, text) in Columns)
+                @foreach (var (column, text) in Columns.Where(c => ProjectId is null || c.Column != "project"))
                 {
                     <th aria-sort="@(_view.Sort != column ? "none" : _view.Descending ? "descending" : "ascending")">
                         <button type="button" class="sort" @onclick="() => Show(_view.SortBy(column))">@text<span aria-hidden="true">@(_view.Sort != column ? "" : _view.Descending ? " ↓" : " ↑")</span></button>
@@ -61,7 +66,7 @@
                 <tr @key="task.Id">
                     <td><TaskStateBadge Run="task.Run" /></td>
                     <td>@task.Title</td>
-                    <td>@task.ProjectName</td>
+                    @if (ProjectId is null) { <td>@task.ProjectName</td> }
                     <td><span class="mono">@(task.WorkflowTitle ?? task.WorkflowName)</span></td>
                     <td>@task.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
                     <td>@if (task.Run is not null) { <a href="tasks/@task.Id">Open run</a> }</td>
@@ -71,10 +76,11 @@
         </table>
     }
 </div>
+</div>
 
 @if (_formOpen)
 {
-    <SidePanel Title="New task" OnClose="() => _formOpen = false">
+    <SidePanel Title="New run" OnClose="() => _formOpen = false">
         <form @onsubmit="CreateAsync">
             <label for="task-project">Project</label>
             <select id="task-project" class="af-input" @bind="_selectedProjectId" @bind:after="OnProjectChanged">
@@ -122,7 +128,7 @@
             }
             else if (_selectedBacklogId != default)
             {
-                <div class="hint">No backlog items yet: add one in the <a href="projects/@_selectedProjectId">project</a>.</div>
+                <div class="hint">No backlog items yet: add one in the <a href="projects/@_selectedProjectId/backlog">backlog</a>.</div>
             }
 
             <label for="task-title">Title</label>
@@ -142,7 +148,7 @@
             }
             <div class="side-actions">
                 <button type="submit" class="btn btn-primary" disabled="@_creating">
-                    @(_creating ? "Creating..." : "Create task and run")
+                    @(_creating ? "Creating..." : "Start the run")
                 </button>
             </div>
         </form>
@@ -153,6 +159,23 @@
     private static readonly (string Column, string Text)[] Columns = [("state", "State"), ("title", "Title"), ("project", "Project"), ("workflow", "Workflow"), ("created", "Created")];
 
     private TaskListView _view = new();
+
+    /// <summary>The project whose runs are shown; without one those of all.</summary>
+    [Parameter] public Guid? ProjectId { get; set; }
+
+    private ProjectSummaryDto? Project => _projects.FirstOrDefault(p => p.Id == ProjectId);
+
+    private async Task ReadAsync(CancellationToken stop = default) => _tasks = [.. (await Api.ListTasksAsync(stop)).Where(t => ProjectId is null || t.ProjectId == ProjectId)];
+
+    private async Task OpenFormAsync()
+    {
+        _formOpen = true;
+        if (ProjectId is { } project && _selectedProjectId != project)
+        {
+            _selectedProjectId = project;
+            await OnProjectChanged();
+        }
+    }
 
     [SupplyParameterFromQuery(Name = "q")] private string? Search { get; set; }
 
@@ -200,8 +223,21 @@
     protected override async Task OnInitializedAsync()
     {
         _view = new TaskListView(Search, State, ProjectName, WorkflowName, Sort?.TrimStart('-') ?? "created", Sort?.StartsWith('-') ?? true);
-        _tasks = [.. await Api.ListTasksAsync()];
+        _shown = ProjectId;
+        await ReadAsync();
         _projects = [.. await Api.ListProjectsAsync()];
+    }
+
+    private Guid? _shown;
+
+    /// <summary>The menu leads from the runs of one project to those of another without a new page.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_shown != ProjectId)
+        {
+            _shown = ProjectId;
+            await ReadAsync();
+        }
     }
 
     protected override void OnAfterRender(bool firstRender)
@@ -224,7 +260,7 @@
                 await Task.Delay(TimeSpan.FromSeconds(5), stop);
                 try
                 {
-                    _tasks = [.. await Api.ListTasksAsync(stop)];
+                    await ReadAsync(stop);
                     await InvokeAsync(StateHasChanged);
                 }
                 catch (HttpRequestException)

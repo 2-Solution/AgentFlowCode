@@ -214,20 +214,4 @@ public sealed class AiAndConversationTests : IDisposable
 
     private void Talk(string message = "") =>
         this.backend.Answers["GET api/assistant"] = $$"""{"model":"house","isThinking":false,"problem":null,"messages":[{{message}}]}""";
-
-    private sealed class Backend : HttpMessageHandler
-    {
-        public Dictionary<string, string> Answers { get; } = [];
-
-        public List<string> Sent { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var key = $"{request.Method} {request.RequestUri!.AbsolutePath.TrimStart('/')}";
-            this.Sent.Add(key + " " + (request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken)));
-            var answer = this.Answers.GetValueOrDefault(key);
-            var status = answer is null ? HttpStatusCode.NotFound : answer.StartsWith("400 ", StringComparison.Ordinal) ? HttpStatusCode.BadRequest : HttpStatusCode.OK;
-            return new HttpResponseMessage(status) { Content = new StringContent(status == HttpStatusCode.BadRequest ? answer![4..] : answer ?? "", Encoding.UTF8, "application/json") };
-        }
-    }
 }

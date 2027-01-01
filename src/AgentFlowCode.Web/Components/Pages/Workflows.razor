@@ -2,64 +2,46 @@
 @rendermode InteractiveServer
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
+@using System.Text.RegularExpressions
 @inject ApiClient Api
 @inject NavigationManager Navigation
 
-<h1>Workflows</h1>
+<PageTitle>Workflows</PageTitle>
+<div class="ops is-wide">
+<header class="page-head">
+    <div><h1>Workflows</h1><p>How work is done, step by step. A project chooses which one its tickets use.</p></div>
+    <div class="ops-actions"><button type="button" class="btn btn-primary" @onclick="Open">New workflow</button></div>
+</header>
 
-<div class="card">
-    <SectionDisclosure Open="_formOpen" OpenChanged="value => _formOpen = value"
-        OpenLabel="New workflow">
-        <ChildContent>
-            <label class="af-label" for="wf-name">Name</label>
-            <input id="wf-name" class="af-input" @bind="_name" placeholder="arch-impl-review" />
-            <label class="af-label" for="wf-description">Description</label>
-            <input id="wf-description" class="af-input" @bind="_description" placeholder="What this flow does" />
-            <label class="af-label" for="wf-yaml">Workflow YAML</label>
-            <textarea id="wf-yaml" class="af-input mono" rows="14" @oninput="OnYamlInput"
-                placeholder="@SampleYaml">@_yaml</textarea>
-            @if (_validation is not null)
+@if (_formOpen)
+{
+    <SidePanel Title="New workflow" OnClose="() => _formOpen = false">
+        <form @onsubmit="CreateAsync">
+            <label for="wf-name">Name</label>
+            <input id="wf-name" class="af-input" @bind="_name" placeholder="Bug fixes" />
+            <label for="wf-start">Start with</label>
+            <select id="wf-start" class="af-input" @bind="_start">
+                @foreach (var workflow in _workflows) { <option value="@workflow.Id">A copy of @(workflow.Title ?? workflow.Name)</option> }
+                <option value="@Empty">A single step</option>
+                <option value="@Import">YAML I already have</option>
+            </select>
+            @if (_start == Import)
             {
-                @if (_validation.IsValid)
-                {
-                    <div class="validation-ok">Valid workflow: @_validation.Title (@_validation.WorkflowId)</div>
-                }
-                else
-                {
-                    <div class="validation-errors">
-                        @foreach (var error in _validation.Errors)
-                        {
-                            <div>@error</div>
-                        }
-                    </div>
-                }
+                <label for="wf-yaml">YAML</label>
+                <textarea id="wf-yaml" class="af-input mono" rows="14" @bind="_yaml"></textarea>
             }
-            @if (_errors.Count > 0)
-            {
-                <div class="validation-errors">
-                    @foreach (var error in _errors)
-                    {
-                        <div>@error</div>
-                    }
-                </div>
-            }
-            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-                <button class="btn" @onclick="ValidateAsync" disabled="@_validating">
-                    @(_validating ? "Validating..." : "Validate")
-                </button>
-                <button class="btn btn-primary" @onclick="CreateAsync" disabled="@_creating">
-                    @(_creating ? "Creating..." : "Create workflow")
-                </button>
-            </div>
-        </ChildContent>
-    </SectionDisclosure>
-</div>
+            else { <p class="hint">It opens in the designer, where steps are added and changed.</p> }
+            @if (_errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in _errors) { <div>@error</div> }</div> }
+            <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_creating">@(_creating ? "Creating..." : "Create and open")</button></div>
+        </form>
+    </SidePanel>
+}
 
 <div class="card">
     <div class="section-label">Catalog</div>
     @if (_workflows.Count == 0)
     {
-        <p>No workflows yet. Create one with the sample YAML above as a starting point.</p>
+        <p>No workflows yet. Create the first one.</p>
     }
     else
     {
@@ -90,36 +72,34 @@
         </table>
     }
 </div>
+</div>
 
 @code {
-    private const string SampleYaml = """
+    private const string Empty = "empty";
+    private const string Import = "import";
+
+    /// <summary>The smallest workflow: one agent does the ticket.</summary>
+    private const string SingleStep = """
         kind: Workflow
-        id: my-flow
-        title: My flow
+        id: new
+        title: New
         trigger:
           kind: OnTaskCreated
         actions:
           - kind: InvokeAgent
-            id: architect
-            title: Architect
+            id: implementer
+            title: Implementer
             agent:
-              name: architect
-              role: architect
+              name: implementer
+              role: implementer
               harness: stub
         """;
 
     private List<WorkflowSummaryDto> _workflows = [];
     private Dictionary<Guid, int> _nodeCounts = [];
-
-    private string _name = string.Empty;
-    private string _description = string.Empty;
-    private string _yaml = string.Empty;
-
-    private WorkflowValidationDto? _validation;
+    private string _name = string.Empty, _yaml = string.Empty, _start = Empty;
     private List<string> _errors = [];
-    private bool _validating;
-    private bool _creating;
-    private bool _formOpen;
+    private bool _creating, _formOpen;
 
     protected override async Task OnInitializedAsync()
     {
@@ -137,39 +117,27 @@
         }
     }
 
-    private async Task OnYamlInput(ChangeEventArgs args)
+    private void Open()
     {
-        // Live validation: debounced through the input event, no extra task on save.
-        _yaml = args.Value?.ToString() ?? string.Empty;
-        if (_yaml.Trim().Length == 0)
-        {
-            _validation = null;
-            return;
-        }
-
-        _validation = await Api.ValidateWorkflowAsync(_yaml);
-    }
-
-    private async Task ValidateAsync()
-    {
-        _validating = true;
-        try
-        {
-            _validation = await Api.ValidateWorkflowAsync(_yaml);
-        }
-        finally
-        {
-            _validating = false;
-        }
+        var usual = _workflows.FirstOrDefault(w => w.Name == "Ticket to pull request") ?? _workflows.FirstOrDefault(w => !w.IsForBacklog);
+        (_formOpen, _name, _yaml, _errors, _start) = (true, string.Empty, string.Empty, [], usual?.Id.ToString() ?? Empty);
     }
 
     private async Task CreateAsync()
     {
-        _errors = [];
-        _creating = true;
+        var name = _name.Trim();
+        if (name.Length == 0)
+        {
+            _errors = ["Give it a name."];
+            return;
+        }
+
+        (_errors, _creating) = ([], true);
         try
         {
-            var created = await Api.CreateWorkflowAsync(new SaveWorkflowRequest(_name, _description, "1.0", _yaml));
+            var source = Guid.TryParse(_start, out var id) ? await Api.GetWorkflowAsync(id) : null;
+            var yaml = _start == Import ? _yaml : Named(source?.Yaml ?? SingleStep, name);
+            var created = await Api.CreateWorkflowAsync(new SaveWorkflowRequest(name, source?.Description ?? string.Empty, "1.0", yaml));
             Navigation.NavigateTo($"workflows/{created.Id}");
         }
         catch (WorkflowValidationException ex)
@@ -180,5 +148,13 @@
         {
             _creating = false;
         }
+    }
+
+    /// <summary>The same steps under a name of their own.</summary>
+    private static string Named(string yaml, string name)
+    {
+        var id = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        yaml = new Regex("^id:.*$", RegexOptions.Multiline).Replace(yaml, $"id: {(id.Length == 0 ? "workflow" : id)}", 1);
+        return new Regex("^title:.*$", RegexOptions.Multiline).Replace(yaml, _ => $"title: '{name.Replace("'", "''")}'", 1);
     }
 }

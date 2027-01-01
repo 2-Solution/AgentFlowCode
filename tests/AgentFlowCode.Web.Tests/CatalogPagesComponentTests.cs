@@ -59,7 +59,7 @@ public sealed class CatalogPagesComponentTests : IDisposable
     }
 
     [Fact]
-    public void ProjectDetail_ShowsRepositoriesAndBacklogs()
+    public void ProjectOverview_ShowsRepositoriesAndBacklogs()
     {
         this.handler.Responses["api/workflows"] = "[]";
         this.handler.Responses["api/projects/00000000-0000-0000-0000-000000000003"] =
@@ -81,12 +81,11 @@ public sealed class CatalogPagesComponentTests : IDisposable
         using var context = new BunitContext();
         context.Services.AddSingleton(new ApiClient(new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
 
-        var cut = context.Render<ProjectDetail>(parameters => parameters
+        var cut = context.Render<ProjectOverview>(parameters => parameters
             .Add(p => p.Id, Guid.Parse("00000000-0000-0000-0000-000000000003")));
 
         cut.Markup.ShouldContain("Demo repository");
         cut.Markup.ShouldContain("Demo backlog");
-        cut.Markup.ShouldContain("Git on this server");
     }
 
     public void Dispose()

@@ -131,8 +131,18 @@
         }
         apply();
     });
+    // The list of projects closes after a choice, a click beside it, and Escape.
+    document.addEventListener('click', event => document.querySelectorAll('.af-project[open]').forEach(list => {
+        if (!event.target.closest?.('.af-project summary')) {
+            list.open = false;
+        }
+    }));
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && open) {
+        const list = event.key === 'Escape' && document.querySelector('.af-project[open]');
+        if (list) {
+            list.open = false;
+            list.querySelector('summary').focus();
+        } else if (event.key === 'Escape' && open) {
             open = false;
             apply();
         } else if (event.key === 'Escape' && event.target.closest?.('.af-dock')) {

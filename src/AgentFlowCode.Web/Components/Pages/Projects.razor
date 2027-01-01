@@ -5,7 +5,9 @@
 @inject ApiClient Api
 @inject NavigationManager Navigation
 
-<h1>Projects</h1>
+<PageTitle>Projects</PageTitle>
+<div class="ops is-wide">
+<header class="page-head"><div><h1>Projects</h1></div></header>
 
 <div class="card">
     <SectionDisclosure Open="_formOpen" OpenChanged="value => _formOpen = value"
@@ -56,7 +58,7 @@
             @foreach (var project in _projects)
             {
                 <tr>
-                    <td>@project.Name</td>
+                    <td><a href="projects/@project.Id">@project.Name</a></td>
                     <td>@project.RepositoryCount</td>
                     <td>@project.BacklogCount</td>
                     <td>@project.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
@@ -66,6 +68,7 @@
             </tbody>
         </table>
     }
+</div>
 </div>
 
 @code {
