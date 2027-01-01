@@ -64,6 +64,43 @@ public sealed class PullRequestsTests : IDisposable
         this.host.Requests.ShouldNotContain(open);
     }
 
+    [Fact]
+    public async Task Pipelines_StartWithStageAndCommit_AtEveryHost()
+    {
+        var inputs = new Dictionary<string, string> { ["stage"] = "staging", ["commit"] = "c1" };
+        async Task<(PipelineRun, CheckState)> RunAsync(string remote, string pipeline)
+        {
+            this.Git("remote", "remove", "origin");
+            this.Git("remote", "add", "origin", remote);
+            var run = await this.PullRequests().StartAsync(this.Repository, pipeline, "main", inputs, this.token);
+            return (run, await this.PullRequests().StateAsync(this.Repository, run, this.token));
+        }
+
+        this.Git("remote", "add", "origin", "x");
+        this.host.Answer("POST", "https://gitlab.com/api/v4/projects/g%2Fr/pipeline", """{"id":5,"web_url":"https://web/5"}""");
+        this.host.Answer("GET", "https://gitlab.com/api/v4/projects/g%2Fr/pipelines/5", """{"status":"success"}""");
+        (await RunAsync("https://gitlab.com/g/r.git", "any")).ShouldBe((new PipelineRun("5", "https://web/5"), CheckState.Passed));
+
+        this.host.Answer("POST", "https://dev.azure.com/o/p/_apis/pipelines/9/runs", """{"id":6,"_links":{"web":{"href":"https://web/6"}}}""");
+        this.host.Answer("GET", "https://dev.azure.com/o/p/_apis/pipelines/9/runs/6", """{"state":"completed","result":"failed"}""");
+        (await RunAsync("https://dev.azure.com/o/p/_git/r", "9")).ShouldBe((new PipelineRun("9/runs/6", "https://web/6"), CheckState.Failed));
+
+        // GitHub does not name the run it starts; only the new one may be taken for it.
+        const string Workflow = "https://api.github.com/repos/o/r/actions/workflows/deploy.yml";
+        this.host.Answer("GET", Workflow + "/runs", """{"workflow_runs":[{"id":3,"html_url":"old"}]}""");
+        this.host.Answer("POST", Workflow + "/dispatches", string.Empty);
+        this.host.Answer("GET", "https://api.github.com/repos/o/r/actions/runs/4", """{"status":"in_progress"}""");
+        this.host.OnRequest = key =>
+        {
+            if (key.EndsWith("/dispatches", StringComparison.Ordinal))
+            {
+                this.host.Answer("GET", Workflow + "/runs", """{"workflow_runs":[{"id":4,"html_url":"https://web/4"},{"id":3,"html_url":"old"}]}""");
+            }
+        };
+        (await RunAsync("https://github.com/o/r.git", "deploy.yml")).ShouldBe((new PipelineRun("4", "https://web/4"), CheckState.Pending));
+        this.host.Bodies[^1].ShouldBe("""{"ref":"main","inputs":{"stage":"staging","commit":"c1"}}""");
+    }
+
     [Theory]
     [InlineData("[]", """{"state":"pending","statuses":[]}""", CheckState.None)]
     [InlineData("""[{"name":"build","status":"in_progress"}]""", """{"state":"pending","statuses":[]}""", CheckState.Pending)]
@@ -162,6 +199,8 @@ public sealed class PullRequestsTests : IDisposable
     {
         private readonly Dictionary<string, string> answers = [];
 
+        public Action<string>? OnRequest { get; set; }
+
         public List<string> Requests { get; } = [];
 
         public List<string> Bodies { get; } = [];
@@ -174,6 +213,7 @@ public sealed class PullRequestsTests : IDisposable
         {
             var key = $"{request.Method} {request.RequestUri!.GetLeftPart(UriPartial.Path)}";
             this.Requests.Add(key);
+            this.OnRequest?.Invoke(key);
             if (request.Content is not null)
             {
                 this.Bodies.Add(await request.Content.ReadAsStringAsync(cancellationToken));

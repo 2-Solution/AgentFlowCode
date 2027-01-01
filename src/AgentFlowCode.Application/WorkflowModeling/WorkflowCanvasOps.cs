@@ -174,7 +174,7 @@ public static class WorkflowCanvasOps
     private static CanvasConnectResult LoopBack(WorkflowSpec spec, int index, string toId)
     {
         var source = spec.Nodes[index];
-        if (source.System is { } system && system.Operation is SystemOperation.Checks or SystemOperation.AwaitChecks)
+        if (source.System is { } system && system.Operation is not (SystemOperation.OpenPullRequest or SystemOperation.MergePullRequest or SystemOperation.Rollback))
         {
             ReplaceNode(spec, index, source with { System = source.System! with { OnFailure = toId } });
             return new CanvasConnectResult(true, $"When {source.Id} fails, the run goes back to {toId}.");

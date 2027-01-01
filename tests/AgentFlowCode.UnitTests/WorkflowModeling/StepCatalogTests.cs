@@ -38,7 +38,7 @@ public sealed class StepCatalogTests
             var after = spec.Nodes.Count == 0 ? null : spec.Nodes[^1].Id;
             foreach (var type in StepCatalog.NextFor(spec, after))
             {
-                var next = spec with { };
+                var next = spec with { Nodes = [.. spec.Nodes.Select(n => n with { })] };
                 var node = StepCatalog.Insert(next, type.Key, after);
                 if (node.System is { Operation: SystemOperation.Checks } checks)
                 {
@@ -73,5 +73,22 @@ public sealed class StepCatalogTests
             .ShouldBe([StepCatalog.Reviews, StepCatalog.CodeReview, StepCatalog.SecurityReview]);
         StepCatalog.NextFor(spec, "consolidate").Select(t => t.Key).ShouldNotContain(StepCatalog.Merge);
         StepCatalog.Unusual(spec).Single().ShouldContain("consolidate");
+    }
+
+    [Fact]
+    public void Rollback_IsTheWayOfAFailedStage_NotTheNextStep()
+    {
+        var spec = new WorkflowSpec("w", "w", string.Empty, "OnTaskCreated", null, []);
+        string? last = null;
+        foreach (var key in new[] { StepCatalog.Implementer, StepCatalog.Deploy, StepCatalog.VerifyStage, StepCatalog.Done })
+        {
+            last = StepCatalog.Insert(spec, key, last).Id;
+        }
+
+        StepCatalog.Insert(spec, StepCatalog.Rollback, "verify-stage");
+
+        spec.Edges.Where(e => e.From == "verify-stage").Select(e => (e.To, e.Kind)).ShouldBe(
+            [("done", WorkflowEdgeKind.Next), ("rollback", WorkflowEdgeKind.Failure)], ignoreOrder: true);
+        new WorkflowYamlParser().Parse(WorkflowYamlWriter.Write(spec)).Actions.Single(a => a.Id == "rollback").System!.Stage.ShouldBe("staging");
     }
 }

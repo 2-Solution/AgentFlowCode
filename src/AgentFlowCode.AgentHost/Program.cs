@@ -1,8 +1,40 @@
 using AgentFlowCode.Infrastructure.Agents;
+using AgentFlowCode.Infrastructure.Stages;
 
 // The service in the container of the agents (ADR 0038). It runs one program
 // per request in the worktree of a run and listens on a unix socket only.
 var builder = WebApplication.CreateSlimBuilder(args);
+
+// The same program is the service that reaches the stages (ADR 0043). It runs
+// in a container of its own: that one has the credentials and no agents.
+if (builder.Configuration.GetSection(StageOptions.SectionName).Get<StageOptions>() is { RunHere: true } stages)
+{
+    File.Delete(stages.Socket);
+    builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenUnixSocket(stages.Socket));
+    var host = builder.Build();
+    var commands = new LocalStageCommands(stages);
+    host.MapPost("/stage", async (StageCommand command, CancellationToken cancellationToken) =>
+    {
+        if (Path.GetDirectoryName(Path.GetFullPath(command.Worktree)) != stages.WorktreeRoot.TrimEnd('/') || !Directory.Exists(command.Worktree))
+        {
+            return Results.Text("this is not the worktree of a run.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        try
+        {
+            return Results.Ok(await commands.RunAsync(command, cancellationToken));
+        }
+        catch (InvalidOperationException e)
+        {
+            return Results.Text(e.Message, statusCode: StatusCodes.Status422UnprocessableEntity);
+        }
+    });
+    await host.StartAsync();
+    File.SetUnixFileMode(stages.Socket, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite);
+    await host.WaitForShutdownAsync();
+    return;
+}
+
 var options = builder.Configuration.GetSection(CodingAgentOptions.SectionName).Get<CodingAgentOptions>() ?? new CodingAgentOptions();
 if (!Path.IsPathFullyQualified(options.Socket) || !Path.IsPathFullyQualified(options.WorktreeRoot))
 {

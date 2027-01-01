@@ -46,6 +46,8 @@ services:
       CodingAgents__Socket: /work/socket/agents.sock
       CodingAgents__WorktreeRoot: /work/trees
       CodingAgents__CloneRoot: /work/repos
+      # Commands on stages run in the service "stages" (ADR 0043).
+      Stages__Socket: /work/stages/stages.sock
     volumes:
       # Host repositories, read-only: the directory picker (ADR 0015) lists
       # LocalGit repository locations below this root.
@@ -53,6 +55,7 @@ services:
       - agent-trees:/work/trees
       - agent-repos:/work/repos
       - agent-socket:/work/socket
+      - stage-socket:/work/stages
     group_add:
       - "1700" # Group of the worktrees.
     ports:
@@ -140,6 +143,29 @@ services:
     depends_on:
       - agent-proxy
 
+  # Deploys by ssh, docker and kubernetes. It alone has the credentials of the
+  # stages, from the file stages.env next to this one; no agent runs here.
+  stages:
+    build:
+      context: .
+      dockerfile: docker/stages/Dockerfile
+    env_file:
+      - path: stages.env
+        required: false
+    volumes:
+      - agent-trees:/work/trees:ro
+      - agent-repos:/work/repos:ro
+      - stage-socket:/work/stages
+      - stage-state:/state
+    networks:
+      - stages
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+
   agent-proxy:
     build:
       context: .
@@ -159,6 +185,8 @@ volumes:
   agent-repos:
   agent-socket:
   agent-homes:
+  stage-socket:
+  stage-state:
   postgres-data:
   web-keys:
 
@@ -167,6 +195,7 @@ networks:
   agents:
     internal: true
   agent-egress:
+  stages:
   # External: the AI Platform's internal network that exposes the LocalAI
   # engine as "aipc-localai-engine". Present on the platform host; set
   # COMPOSE_SKIP_EXTERNAL_NETWORK_CHECK or run without this override where

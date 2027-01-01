@@ -8,3 +8,6 @@ TestResults/
 
 # Local NuGet fallback cache (never commit packages)
 tools/.packages/
+
+# Credentials of the stages (ADR 0043).
+stages.env

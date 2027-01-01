@@ -1,0 +1,3 @@
+#!/bin/sh
+# docker starts ssh itself and cannot name a configuration; this does it.
+exec /usr/bin/ssh ${STAGE_SSH_CONFIG:+-F "$STAGE_SSH_CONFIG"} "$@"

@@ -176,6 +176,8 @@ public sealed class OrchestrationService(
         {
             Repository = repository is null ? null : new RunRepository(runId, repository.Location, repository.DefaultBranch, repository.TokenEnvVar),
             Item = task.BacklogItem is null ? null : new RunItem(task.BacklogItem.ItemTypeName, task.BacklogItem.Labels),
+            ProjectId = task.ProjectId,
+            TaskId = task.Id,
             Journal = new RunJournal(runId, steps, step => this.stopping
                 ? throw new OperationCanceledException("The process ends; the step is done again after the restart.")
                 : persistence.AddStepAsync(step)),
@@ -205,7 +207,7 @@ public sealed class OrchestrationService(
     // ----------------------------------------------------------------- answer
 
     public async Task<AgentQuestion> AnswerQuestionAsync(
-        Guid runId, Guid questionId, string answer, string? answeredBy = null, CancellationToken cancellationToken = default)
+        Guid runId, Guid questionId, string answer, string? answeredBy = null, Guid? answeredById = null, CancellationToken cancellationToken = default)
     {
         var context = _runs.TryGetValue(runId, out var live)
             ? live
@@ -271,9 +273,11 @@ public sealed class OrchestrationService(
             var request = context.PendingRequest;
             question.Answer = answer;
             question.AnsweredBy = answeredBy;
+            question.AnsweredById = answeredById;
             question.AnsweredAt = DateTimeOffset.UtcNow;
             context.Answered.Add(question);
             context.Dossier.AddAnswer(question.NodeId, question.Prompt, answer);
+            NoteApproval(context, question);
             context.PendingQuestionId = null;
 
             if (context.OpenProposals.Count > 0)
@@ -313,6 +317,19 @@ public sealed class OrchestrationService(
         finally
         {
             context.Lock.Release();
+        }
+    }
+
+    /// <summary>An approval step that a person let pass counts for the stages (ADR 0043).</summary>
+    private static void NoteApproval(RunContext context, AgentQuestion question)
+    {
+        if (question is { AutoAnswered: false, AnsweredById: { } userId }
+            && context.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId) is { Role: var role }
+            && string.Equals(role, "approval", StringComparison.OrdinalIgnoreCase))
+        {
+            // Sent back, or answered with words of one's own: no approval.
+            var approved = string.Equals(question.Answer, "approve", StringComparison.OrdinalIgnoreCase);
+            context.Dossier.Approval = approved ? new Stages.StageApproval(userId, question.AnsweredBy ?? userId.ToString()) : null;
         }
     }
 
@@ -543,6 +560,7 @@ public sealed class OrchestrationService(
             {
                 context.Answered.Add(asked);
                 context.Dossier.AddAnswer(nodeId, asked.Prompt, asked.AutoAnswered ? $"{asked.Answer} (default, nobody was asked)" : asked.Answer);
+                NoteApproval(context, asked);
             }
 
             return asked.Answer is not null;

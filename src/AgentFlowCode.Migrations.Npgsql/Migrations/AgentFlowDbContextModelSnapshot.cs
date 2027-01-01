@@ -43,6 +43,9 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("AnsweredById")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("AskedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -385,6 +388,72 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.ToTable("project_repositories", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.ProjectStage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<List<Guid>>("ApproverIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<string>("CredentialEnvVar")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DeployCommand")
+                        .HasColumnType("text");
+
+                    b.Property<string>("HealthAddress")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("NeedsApproval")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NeedsPreviousStage")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReachedBy")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("RollbackCommand")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Target")
+                        .HasColumnType("text");
+
+                    b.Property<string>("VersionAddress")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("project_stages", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.RunEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -461,6 +530,54 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsUnique();
 
                     b.ToTable("run_steps", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.StageRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Commit")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Details")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Succeeded")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TaskTitle")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StageId");
+
+                    b.ToTable("stage_records", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.TaskItem", b =>
@@ -801,6 +918,15 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.ProjectStage", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.RunEvent", b =>
                 {
                     b.HasOne("AgentFlowCode.Domain.WorkflowRun", null)
@@ -815,6 +941,15 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.HasOne("AgentFlowCode.Domain.WorkflowRun", null)
                         .WithMany()
                         .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.StageRecord", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.ProjectStage", null)
+                        .WithMany()
+                        .HasForeignKey("StageId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

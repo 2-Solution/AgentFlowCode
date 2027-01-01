@@ -41,6 +41,7 @@ public static class WorkflowYaml
 
         /// <summary>Operation of a System action (ADR 0035).</summary>
         [YamlMember(Alias = "run")] public string? Run { get; set; }
+        [YamlMember(Alias = "stage")] public string? Stage { get; set; }
         [YamlMember(Alias = "commands")] public List<string>? Commands { get; set; }
         [YamlMember(Alias = "onFailure")] public string? OnFailure { get; set; }
         [YamlMember(Alias = "maxLoops")] public int? MaxLoops { get; set; }
@@ -485,6 +486,11 @@ public sealed class WorkflowYamlParser
             errors.Add($"system step '{label}': 'commands' belongs to run: checks, which needs at least one.");
         }
 
+        if (operation is not null && SystemOperation.NeedsStage(operation) == string.IsNullOrWhiteSpace(action.Stage))
+        {
+            errors.Add($"system step '{label}': 'stage' names the stage of a step that works on one.");
+        }
+
         if (action.MaxLoops is < 1)
         {
             errors.Add($"system step '{label}'.maxLoops must be at least 1.");
@@ -494,7 +500,7 @@ public sealed class WorkflowYamlParser
             ? null
             : new WorkflowAction("System", actionId, action.Title ?? actionId, new AgentSpec(operation, "system", "system"), null)
             {
-                System = new SystemSpec(operation, commands, action.OnFailure, action.MaxLoops ?? 3),
+                System = new SystemSpec(operation, commands, action.OnFailure, action.MaxLoops ?? 3) { Stage = action.Stage?.Trim() },
             };
     }
 

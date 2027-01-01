@@ -256,6 +256,24 @@ public sealed class ApiClient
         return await response.Content.ReadFromJsonAsync<ProjectDetailDto>(cancellationToken);
     }
 
+    public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
+
+    public async Task<StageStateDto?> GetStageStateAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<StageStateDto>($"api/projects/{projectId}/stages/{stageId}/state", cancellationToken);
+
+    public async Task SaveStageAsync(Guid projectId, StageDto stage, CancellationToken cancellationToken = default)
+    {
+        var response = stage.Id == Guid.Empty
+            ? await http.PostAsJsonAsync($"api/projects/{projectId}/stages", stage, cancellationToken)
+            : await http.PutAsJsonAsync($"api/projects/{projectId}/stages/{stage.Id}", stage, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task DeleteStageAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
+        (await http.DeleteAsync($"api/projects/{projectId}/stages/{stageId}", cancellationToken)).EnsureSuccessStatusCode();
+
     public async Task<ProjectRepositoryDto> AddRepositoryAsync(Guid projectId, SaveRepositoryRequest request, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync($"api/projects/{projectId}/repositories", request, cancellationToken);

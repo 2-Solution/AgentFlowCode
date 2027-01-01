@@ -207,6 +207,9 @@ else
         }
     </div>;
 
+    private static SystemSpec WithOperation(SystemSpec system, string operation) =>
+        system with { Operation = operation, Stage = SystemOperation.NeedsStage(operation) ? system.Stage ?? "staging" : null };
+
     private RenderFragment NodeFields(WorkflowNodeSpec node) => @<div @key="node">
         <div class="section-label">Node: @node.Id</div>
         <div class="wf-fields">
@@ -226,12 +229,20 @@ else
             {
             <div>
                 <label class="af-label" for="system-run">System step</label>
-                <select id="system-run" class="af-input" value="@system.Operation" @onchange="e => node.System = system with { Operation = (string)e.Value! }">
+                <select id="system-run" class="af-input" value="@system.Operation" @onchange="e => node.System = WithOperation(system, (string)e.Value!)">
                     <option value="@SystemOperation.Checks">Run checks in the worktree</option>
                     <option value="@SystemOperation.OpenPullRequest">Open a pull request</option>
                     <option value="@SystemOperation.AwaitChecks">Wait for the checks of the code host</option>
                     <option value="@SystemOperation.MergePullRequest">Merge the pull request</option>
+                    <option value="@SystemOperation.Deploy">Deploy to a stage</option>
+                    <option value="@SystemOperation.VerifyStage">Verify a stage</option>
+                    <option value="@SystemOperation.Rollback">Roll back a stage</option>
                 </select>
+                @if (SystemOperation.NeedsStage(system.Operation))
+                {
+                    <label class="af-label" for="system-stage">Stage (its name in the project)</label>
+                    <input id="system-stage" class="af-input" value="@system.Stage" @onchange="e => node.System = system with { Stage = Text(e) }" />
+                }
                 @if (system.Operation == SystemOperation.Checks)
                 {
                     <label class="af-label" for="system-commands">Commands (one per line)</label>

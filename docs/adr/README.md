@@ -47,6 +47,7 @@ gets one; cross-reference them instead of repeating.
 | [0040](0040-sign-in.md) | Everyone signs in: own users, LDAP and OIDC (issue #36) |
 | [0041](0041-workflow-history.md) | Every saved state of a workflow is kept (issue #37) |
 | [0042](0042-workflow-graph.md) | A workflow is a graph: decisions, failure edges, removable connections (issues #35, #39) |
+| [0043](0043-stages.md) | Stages of a project, their rules, and the container that reaches them (issue #42) |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

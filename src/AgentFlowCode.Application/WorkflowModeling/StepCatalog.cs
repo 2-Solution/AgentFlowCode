@@ -28,6 +28,9 @@ public static class StepCatalog
     public const string OpenPullRequest = "open-pull-request";
     public const string AwaitChecks = "await-checks";
     public const string Merge = "merge-pull-request";
+    public const string Deploy = "deploy";
+    public const string VerifyStage = "verify-stage";
+    public const string Rollback = "rollback";
     public const string Done = "done";
     public const string Decision = "decision";
     public const string OwnAgent = "own-agent";
@@ -37,7 +40,7 @@ public static class StepCatalog
         new(Architect, "Architect", "Works out requirements and plan, and asks if something is unclear.", "Plan", [Approval, Orchestrator, Implementer]),
         new(Orchestrator, "Orchestrator", "Splits the approved plan into work packages.", "Plan", [Implementer]),
         new(Approval, "Approval", "A person approves or sends the work back.", "People",
-            [Orchestrator, Implementer, OpenPullRequest, Merge, Done]),
+            [Orchestrator, Implementer, OpenPullRequest, Merge, Deploy, Done]),
         new(Implementer, "Implementer", "Changes the code.", "Build",
             [Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest]),
         new(Checks, "Checks", "The system runs build and tests; a failure goes back to the implementer.", "Build",
@@ -48,9 +51,12 @@ public static class StepCatalog
         new(Consolidate, "Consolidate findings", "Sends blocking findings back to the implementer, else goes on.", "Review",
             [Verification, Checks, Approval, OpenPullRequest, Done]),
         new(Verification, "Final verification", "The architect compares the result with the plan.", "Review", [Approval, OpenPullRequest, Merge, Done]),
-        new(OpenPullRequest, "Open pull request", "The system pushes the branch and opens a pull request.", "Deliver", [AwaitChecks, Approval, Merge, Done]),
-        new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [Approval, Merge, Done]),
-        new(Merge, "Merge pull request", "The system merges what passed its checks.", "Deliver", [Done]),
+        new(OpenPullRequest, "Open pull request", "The system pushes the branch and opens a pull request.", "Deliver", [AwaitChecks, Approval, Merge, Deploy, Done]),
+        new(AwaitChecks, "Wait for checks", "The system waits for the checks of the code host.", "Deliver", [Approval, Merge, Deploy, Done]),
+        new(Merge, "Merge pull request", "The system merges what passed its checks.", "Deliver", [Deploy, Done]),
+        new(Deploy, "Deploy", "The system brings the commit to a stage of the project.", "Deliver", [VerifyStage, Done]),
+        new(VerifyStage, "Verify stage", "The system waits until the stage answers and runs the commit.", "Deliver", [Approval, Deploy, Merge, Rollback, Done]),
+        new(Rollback, "Roll back", "The system brings back the last commit that passed the stage.", "Deliver", [Done]),
         new(Decision, "Decision", "Picks the way on by facts: type, label, answer, findings or changed files.", "Flow",
             [Architect, Orchestrator, Implementer, Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest, Merge, Done]),
         new(OwnAgent, "Own agent", "An agent with the duties you write.", "Build",
@@ -82,6 +88,9 @@ public static class StepCatalog
             SystemOperation.OpenPullRequest => OpenPullRequest,
             SystemOperation.AwaitChecks => AwaitChecks,
             SystemOperation.MergePullRequest => Merge,
+            SystemOperation.Deploy => Deploy,
+            SystemOperation.VerifyStage => VerifyStage,
+            SystemOperation.Rollback => Rollback,
             _ => node.Role.Trim().ToLowerInvariant() switch
             {
                 // The architect has two jobs; without a question of its own it verifies.
@@ -156,6 +165,14 @@ public static class StepCatalog
             before.Flow = before.Flow with { Next = null };
         }
 
+        if (key == Rollback && at > 0 && spec.Nodes[at - 1] is { System.Operation: SystemOperation.VerifyStage } verify)
+        {
+            // Only a stage that is not in order is rolled back.
+            verify.System = verify.System with { OnFailure = node.Id };
+            verify.Flow = verify.Flow with { Next = node.Flow.Next ?? spec.Nodes.Skip(at).FirstOrDefault()?.Id ?? StepFlow.End };
+            node.Flow = node.Flow with { Next = StepFlow.End };
+        }
+
         spec.Nodes = [.. spec.Nodes.Take(at), node, .. spec.Nodes.Skip(at)];
         return node;
     }
@@ -167,6 +184,7 @@ public static class StepCatalog
         return type.Key switch
         {
             AwaitChecks or Merge => before.Contains(OpenPullRequest),
+            VerifyStage or Rollback => before.Contains(Deploy),
             OpenPullRequest => !before.Contains(OpenPullRequest) && before.Contains(Implementer),
             Consolidate => before.Contains(Implementer),
             _ => true,
@@ -181,8 +199,11 @@ public static class StepCatalog
         string? Earlier(params string[] keys) => spec.Nodes.Take(at).LastOrDefault(n => TypeOf(n) is { } t && keys.Contains(t.Key))?.Id;
         WorkflowNodeSpec Agent(string stepId, string title, string role, QuestionNodeSpec? question = null) =>
             new(stepId, title, role, role, harness, null, question);
-        WorkflowNodeSpec System(string operation, string? onFailure = null) =>
-            new(id, type.Title, operation, "system", "system", null, null) { System = new SystemSpec(operation, [], onFailure, 3) };
+        WorkflowNodeSpec System(string operation, string? onFailure = null, string? stage = null) =>
+            new(id, type.Title, operation, "system", "system", null, null) { System = new SystemSpec(operation, [], onFailure, 3) { Stage = stage } };
+
+        // The stage of the deployment before; another deployment goes on to the next one.
+        var stage = spec.Nodes.Take(at).LastOrDefault(n => n.System?.Stage is not null)?.System!.Stage;
 
         return key switch
         {
@@ -220,6 +241,9 @@ public static class StepCatalog
             },
             OwnAgent => Agent(id, type.Title, "assistant") with { Instructions = "Describe here what this agent has to do and what it must not do." },
             Merge => System(SystemOperation.MergePullRequest),
+            Deploy => System(SystemOperation.Deploy, stage: stage is null ? "staging" : "production"),
+            VerifyStage => System(SystemOperation.VerifyStage, stage: stage ?? "staging"),
+            Rollback => System(SystemOperation.Rollback, stage: stage ?? "staging"),
             Done => Agent(id, type.Title, "terminal", new QuestionNodeSpec("Confirm the result.", ["approve"], "approve", "ask", null, null, 1)),
             _ => Agent(id, type.Title, key),
         };

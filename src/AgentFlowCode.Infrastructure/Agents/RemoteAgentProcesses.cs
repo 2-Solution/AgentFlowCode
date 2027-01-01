@@ -1,7 +1,6 @@
 namespace AgentFlowCode.Infrastructure.Agents;
 
 using System.Net.Http.Json;
-using System.Net.Sockets;
 
 /// <summary>
 /// Hands the programs to the container of the agents (ADR 0038). The way is a
@@ -20,27 +19,7 @@ public sealed class RemoteAgentProcesses : IAgentProcesses, IDisposable
     public RemoteAgentProcesses(string socket)
     {
         this.socket = socket;
-        this.http = new HttpClient(new SocketsHttpHandler
-        {
-            ConnectCallback = async (_, cancellationToken) =>
-            {
-                var connection = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-                try
-                {
-                    await connection.ConnectAsync(new UnixDomainSocketEndPoint(socket), cancellationToken);
-                    return new NetworkStream(connection, ownsSocket: true);
-                }
-                catch
-                {
-                    connection.Dispose();
-                    throw;
-                }
-            },
-        })
-        {
-            BaseAddress = new Uri("http://agents"),
-            Timeout = Timeout.InfiniteTimeSpan, // The caller limits the time of a step.
-        };
+        this.http = UnixSocketClient.Create(socket);
     }
 
     public string? WhyUnavailable(string? harness)

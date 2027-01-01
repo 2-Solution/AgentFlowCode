@@ -114,6 +114,7 @@ public static class WorkflowYamlWriter
         public AgentDto? Agent { get; set; }
         public QuestionDto? Question { get; set; }
         public string? Run { get; set; }
+        public string? Stage { get; set; }
         public List<string>? Commands { get; set; }
         public string? OnFailure { get; set; }
         public int? MaxLoops { get; set; }
@@ -205,6 +206,7 @@ public static class WorkflowYamlWriter
                 Id = node.Id,
                 Title = node.Title,
                 Run = system.Operation,
+                Stage = system.Stage,
                 Commands = [.. system.Commands],
                 OnFailure = system.OnFailure,
                 MaxLoops = system.OnFailure is null ? null : system.MaxLoops,

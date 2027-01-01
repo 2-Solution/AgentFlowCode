@@ -271,6 +271,26 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<ProjectStage>(entity =>
+        {
+            entity.ToTable("project_stages");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Name).HasMaxLength(100).IsRequired();
+            entity.Property(s => s.Kind).HasConversion<string>().HasMaxLength(16);
+            entity.Property(s => s.ReachedBy).HasConversion<string>().HasMaxLength(16);
+            entity.HasOne<Project>().WithMany().HasForeignKey(s => s.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => new { s.ProjectId, s.Name }).IsUnique();
+        });
+
+        modelBuilder.Entity<StageRecord>(entity =>
+        {
+            entity.ToTable("stage_records");
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Action).HasConversion<string>().HasMaxLength(16);
+            entity.Property(r => r.Commit).HasMaxLength(64);
+            entity.HasOne<ProjectStage>().WithMany().HasForeignKey(r => r.StageId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<RunStep>(entity =>
         {
             entity.ToTable("run_steps");

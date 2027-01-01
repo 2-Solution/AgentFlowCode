@@ -22,7 +22,7 @@ public sealed class PullRequestOptions
 /// environment variable its settings name. The token goes to that host only,
 /// and never onto a command line.
 /// </summary>
-public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRequestOptions> options) : IPullRequests
+public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRequestOptions> options) : IPullRequests, IPipelines
 {
     public const string HttpClientName = "PullRequests";
 
@@ -42,6 +42,13 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
 
     public async Task MergeAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
         await (await this.HostAsync(repository, cancellationToken)).MergeAsync(pullRequest, commit, cancellationToken);
+
+    public async Task<PipelineRun> StartAsync(
+        RunRepository repository, string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken) =>
+        await (await this.HostAsync(repository, cancellationToken)).StartAsync(pipeline, branch, inputs, cancellationToken);
+
+    public async Task<CheckState> StateAsync(RunRepository repository, PipelineRun run, CancellationToken cancellationToken) =>
+        await (await this.HostAsync(repository, cancellationToken)).StateAsync(run, cancellationToken);
 
     private async Task<CodeHost> HostAsync(RunRepository repository, CancellationToken cancellationToken)
     {
@@ -118,6 +125,10 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
 
         public abstract Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken);
 
+        public abstract Task<PipelineRun> StartAsync(string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken);
+
+        public abstract Task<CheckState> StateAsync(PipelineRun run, CancellationToken cancellationToken);
+
         protected abstract void Authorize(HttpRequestHeaders headers);
 
         protected async Task<JsonNode> SendAsync(HttpMethod method, string url, object? content, CancellationToken cancellationToken)
@@ -132,6 +143,11 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
             {
                 throw new InvalidOperationException(
                     $"{request.RequestUri!.Host} answered {(int)response.StatusCode} to {method} {request.RequestUri.AbsolutePath}: {(text.Length > 300 ? text[..300] : text)}");
+            }
+
+            if (text.Length == 0)
+            {
+                return new JsonObject();
             }
 
             try
@@ -205,6 +221,35 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
 
         public override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
             this.SendAsync(HttpMethod.Put, $"{this.api}/pulls/{pullRequest.Id}/merge", new { sha = commit }, cancellationToken);
+
+        public override async Task<PipelineRun> StartAsync(string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken)
+        {
+            var workflow = $"{this.api}/actions/workflows/{Uri.EscapeDataString(pipeline)}";
+            var list = $"{workflow}/runs?event=workflow_dispatch&branch={Uri.EscapeDataString(branch)}&per_page=20";
+            long Newest(JsonNode runs) => runs["workflow_runs"]!.AsArray().Select(r => (long)r!["id"]!).DefaultIfEmpty(0).Max();
+            var before = Newest(await this.SendAsync(HttpMethod.Get, list, null, cancellationToken));
+            await this.SendAsync(HttpMethod.Post, $"{workflow}/dispatches", new { @ref = branch, inputs }, cancellationToken);
+
+            // The answer does not name the run; it appears in the list a moment later.
+            for (var attempt = 0; attempt < 30; attempt++)
+            {
+                var runs = await this.SendAsync(HttpMethod.Get, list, null, cancellationToken);
+                if (runs["workflow_runs"]!.AsArray().LastOrDefault(r => (long)r!["id"]! > before) is { } run)
+                {
+                    return new PipelineRun(Text(run["id"]), Text(run["html_url"]));
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            }
+
+            throw new InvalidOperationException($"GitHub did not start '{pipeline}' within a minute.");
+        }
+
+        public override async Task<CheckState> StateAsync(PipelineRun run, CancellationToken cancellationToken)
+        {
+            var state = await this.SendAsync(HttpMethod.Get, $"{this.api}/actions/runs/{run.Id}", null, cancellationToken);
+            return Text(state["status"]) != "completed" ? CheckState.Pending : Text(state["conclusion"]) == "success" ? CheckState.Passed : CheckState.Failed;
+        }
     }
 
     private sealed class GitLabHost(HttpClient http, string name, string path, string token)
@@ -241,6 +286,22 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
 
         public override Task MergeAsync(PullRequest pullRequest, string commit, CancellationToken cancellationToken) =>
             this.SendAsync(HttpMethod.Put, $"{this.api}/merge_requests/{pullRequest.Id}/merge", new { sha = commit }, cancellationToken);
+
+        public override async Task<PipelineRun> StartAsync(string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken)
+        {
+            var run = await this.SendAsync(
+                HttpMethod.Post, $"{this.api}/pipeline",
+                new { @ref = branch, variables = inputs.Select(i => new { key = "AGENTFLOW_" + i.Key.ToUpperInvariant(), value = i.Value }) }, cancellationToken);
+            return new PipelineRun(Text(run["id"]), Text(run["web_url"]));
+        }
+
+        public override async Task<CheckState> StateAsync(PipelineRun run, CancellationToken cancellationToken) =>
+            Text((await this.SendAsync(HttpMethod.Get, $"{this.api}/pipelines/{run.Id}", null, cancellationToken))["status"]) switch
+            {
+                "success" => CheckState.Passed,
+                "failed" or "canceled" or "skipped" => CheckState.Failed,
+                _ => CheckState.Pending,
+            };
     }
 
     private sealed class AzureDevOpsHost : CodeHost
@@ -328,6 +389,21 @@ public sealed class PullRequests(IHttpClientFactory httpClients, IOptions<PullRe
             }
 
             throw new InvalidOperationException("Azure DevOps did not finish the merge within a minute.");
+        }
+
+        public override async Task<PipelineRun> StartAsync(string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken)
+        {
+            var runs = $"{this.project}/_apis/pipelines/{Uri.EscapeDataString(pipeline)}/runs";
+            var run = await this.SendAsync(
+                HttpMethod.Post, $"{runs}?{Version}",
+                new { resources = new { repositories = new { self = new { refName = $"refs/heads/{branch}" } } }, templateParameters = inputs }, cancellationToken);
+            return new PipelineRun($"{pipeline}/runs/{Text(run["id"])}", Text(run["_links"]?["web"]?["href"]));
+        }
+
+        public override async Task<CheckState> StateAsync(PipelineRun run, CancellationToken cancellationToken)
+        {
+            var state = await this.SendAsync(HttpMethod.Get, $"{this.project}/_apis/pipelines/{run.Id}?{Version}", null, cancellationToken);
+            return Text(state["state"]) != "completed" ? CheckState.Pending : Text(state["result"]) == "succeeded" ? CheckState.Passed : CheckState.Failed;
         }
 
         private Task<JsonNode> PullAsync(PullRequest pullRequest, CancellationToken cancellationToken) =>

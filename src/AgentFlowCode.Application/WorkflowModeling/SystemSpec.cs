@@ -5,7 +5,11 @@ namespace AgentFlowCode.Application.WorkflowModeling;
 /// <param name="Commands">Shell commands of <see cref="SystemOperation.Checks"/>.</param>
 /// <param name="OnFailure">Step that gets the output of a failed check; null ends the run.</param>
 /// <param name="MaxLoops">How often a failure goes back.</param>
-public sealed record SystemSpec(string Operation, IReadOnlyList<string> Commands, string? OnFailure, int MaxLoops);
+public sealed record SystemSpec(string Operation, IReadOnlyList<string> Commands, string? OnFailure, int MaxLoops)
+{
+    /// <summary>Name of the stage of the project (ADR 0043).</summary>
+    public string? Stage { get; init; }
+}
 
 public static class SystemOperation
 {
@@ -21,7 +25,18 @@ public static class SystemOperation
     /// <summary>Merges the pull request; refused unless this commit passed its checks.</summary>
     public const string MergePullRequest = "mergePullRequest";
 
-    public static readonly IReadOnlyList<string> All = [Checks, OpenPullRequest, AwaitChecks, MergePullRequest];
+    /// <summary>Brings the commit to a stage.</summary>
+    public const string Deploy = "deploy";
+
+    /// <summary>Waits until the stage answers and runs the commit.</summary>
+    public const string VerifyStage = "verifyStage";
+
+    /// <summary>Brings back the last commit that passed the stage.</summary>
+    public const string Rollback = "rollback";
+
+    public static readonly IReadOnlyList<string> All = [Checks, OpenPullRequest, AwaitChecks, MergePullRequest, Deploy, VerifyStage, Rollback];
+
+    public static bool NeedsStage(string? operation) => operation is Deploy or VerifyStage or Rollback;
 }
 
 /// <summary>What an agent may use in a step (YAML <c>agent.tools</c>).</summary>

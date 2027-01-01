@@ -41,6 +41,18 @@ public sealed class RunDossier(string title, string description)
 
     public PullRequest? PullRequest { get; set; }
 
+    public bool IsMerged { get; set; }
+
+    /// <summary>The project with the stages, if the task has one.</summary>
+    public Guid? ProjectId { get; init; }
+
+    public Guid TaskId { get; init; }
+
+    public string Title => title;
+
+    /// <summary>Who approved the work as it is now.</summary>
+    public Stages.StageApproval? Approval { get; set; }
+
     /// <summary>Title and text of the pull request.</summary>
     public (string Title, string Body) PullRequestText()
     {
@@ -87,6 +99,10 @@ public sealed class RunDossier(string title, string description)
         {
             this.entries.RemoveAll(e => e.NodeId == nodeId);
             this.entries.Add(new Entry(nodeId, role, output, summary));
+            if (string.Equals(role, ImplementerRole, StringComparison.OrdinalIgnoreCase))
+            {
+                this.Approval = null; // Nobody has seen this change yet.
+            }
         }
     }
 

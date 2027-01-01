@@ -149,6 +149,7 @@ public sealed class EfRunPersistence(IDbContextFactory<AgentFlowDbContext> conte
                 var trackedQuestion = tracked.Questions.First(q => q.Id == question.Id);
                 trackedQuestion.Answer = question.Answer;
                 trackedQuestion.AnsweredBy = question.AnsweredBy;
+                trackedQuestion.AnsweredById = question.AnsweredById;
                 trackedQuestion.AnsweredAt = question.AnsweredAt;
                 trackedQuestion.AutoAnswered = question.AutoAnswered;
             }

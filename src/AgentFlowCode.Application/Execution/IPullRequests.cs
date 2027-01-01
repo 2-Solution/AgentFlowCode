@@ -28,3 +28,16 @@ public interface IPullRequests
     /// <summary>Merges only when the pull request still stands at <paramref name="commit"/>.</summary>
     Task MergeAsync(RunRepository repository, PullRequest pullRequest, string commit, CancellationToken cancellationToken);
 }
+
+/// <summary>A running pipeline of the code host.</summary>
+public sealed record PipelineRun(string Id, string Url);
+
+/// <summary>Starts pipelines (GitHub workflow, GitLab pipeline, Azure pipeline) with the token of the repository.</summary>
+public interface IPipelines
+{
+    /// <param name="pipeline">File name at GitHub, id at Azure DevOps; GitLab has one per repository.</param>
+    Task<PipelineRun> StartAsync(
+        RunRepository repository, string pipeline, string branch, IReadOnlyDictionary<string, string> inputs, CancellationToken cancellationToken);
+
+    Task<CheckState> StateAsync(RunRepository repository, PipelineRun run, CancellationToken cancellationToken);
+}

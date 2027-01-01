@@ -35,7 +35,7 @@ public interface IMafWorkflowFactory
 /// registry default, in that order.
 /// </summary>
 public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients, StubAgentOptions? stubAgents = null, ICodingAgents? codingAgents = null,
-    IPullRequests? pullRequests = null, SystemStepOptions? systemSteps = null) : IMafWorkflowFactory
+    IPullRequests? pullRequests = null, SystemStepOptions? systemSteps = null, Stages.StageTools? stages = null) : IMafWorkflowFactory
 {
     public Workflow Build(WorkflowDefinitionModel model, InferenceResolution? inference, RunDossier? dossier = null)
     {
@@ -277,7 +277,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
                 ? throw new WorkflowInferenceException($"Step '{action.Id}' needs a repository and git, which are not set up here.")
                 : codingAgents.WhyUnavailable(null) is { } missing
                 ? throw new WorkflowInferenceException($"Step '{action.Id}' cannot run: {missing}")
-                : new SystemStepExecutor(action.Id, system, action.Flow, dossier, codingAgents, pullRequests, systemSteps ?? SystemStepOptions.Default);
+                : new SystemStepExecutor(action.Id, system, action.Flow, dossier, codingAgents, pullRequests, stages, systemSteps ?? SystemStepOptions.Default);
         }
 
         if (action.Question is { ByFindings: true } question)

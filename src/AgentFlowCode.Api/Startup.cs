@@ -14,7 +14,9 @@ using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Inference;
 using AgentFlowCode.Application.Orchestration;
+using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Application.Stores;
+using AgentFlowCode.Infrastructure.Stages;
 using AgentFlowCode.Application.WorkflowDerivation;
 using AgentFlowCode.Domain;
 using AgentFlowCode.Application.WorkflowModeling;
@@ -59,7 +61,22 @@ public sealed class Startup(IConfiguration configuration)
         services.Configure<CodingAgentOptions>(this.Configuration.GetSection(CodingAgentOptions.SectionName));
         services.AddSingleton<ICodingAgents, CodingAgents>();
         services.Configure<PullRequestOptions>(this.Configuration.GetSection(PullRequestOptions.SectionName));
-        services.AddSingleton<IPullRequests, PullRequests>();
+        services.AddSingleton<PullRequests>();
+        services.AddSingleton<IPullRequests>(p => p.GetRequiredService<PullRequests>());
+        services.AddSingleton<IPipelines>(p => p.GetRequiredService<PullRequests>());
+
+        // Stages (ADR 0043).
+        services.Configure<StageOptions>(this.Configuration.GetSection(StageOptions.SectionName));
+        services.AddSingleton<IStageStore, EfStageStore>();
+        services.AddSingleton<IStageAccess, StageAccess>();
+        services.AddSingleton<StageTools>();
+        var stageOptions = this.Configuration.GetSection(StageOptions.SectionName).Get<StageOptions>() ?? new StageOptions();
+        services.AddSingleton(SystemStepOptions.Default with { HealthTimeout = TimeSpan.FromMinutes(stageOptions.HealthMinutes) });
+        services.AddHttpClient(StageAccess.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+            client.MaxResponseContentBufferSize = 1_000_000;
+        });
         services.AddHttpClient(PullRequests.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<IMafWorkflowFactory, MafWorkflowFactory>();

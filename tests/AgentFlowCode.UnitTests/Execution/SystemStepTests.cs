@@ -76,8 +76,10 @@ public sealed class SystemStepTests
     [Theory]
     [InlineData("run: checks, commands: [make test]", "run: checks", "needs at least one")]
     [InlineData("onFailure: code", "onFailure: nowhere", "another step")]
-    [InlineData("run: openPullRequest", "run: deploy", "must be one of")]
+    [InlineData("run: openPullRequest", "run: launch", "must be one of")]
     [InlineData("id: open, run: openPullRequest", "id: open, run: awaitChecks", "needs an earlier step")]
+    [InlineData("run: openPullRequest", "run: deploy", "names the stage")]
+    [InlineData("run: openPullRequest", "run: openPullRequest, stage: test", "names the stage")]
     [InlineData("harness: claude", "harness: claude, tools: [write]", "must contain 'read'")]
     public void WrongSteps_AreReported(string from, string to, string expected) =>
         Should.Throw<WorkflowParseException>(() => new WorkflowYamlParser().Parse(Flow.Replace(from, to, StringComparison.Ordinal)))
