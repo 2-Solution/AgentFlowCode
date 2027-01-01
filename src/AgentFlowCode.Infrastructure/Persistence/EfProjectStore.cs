@@ -149,6 +149,7 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         tracked.BaseUrl = backlog.BaseUrl;
         tracked.ProjectKey = backlog.ProjectKey;
         tracked.TokenEnvVar = backlog.TokenEnvVar;
+        tracked.DefaultWorkflowId = backlog.DefaultWorkflowId;
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -239,5 +240,74 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         db.Set<BacklogItem>().Remove(tracked);
         await db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    public async Task<IReadOnlyList<BacklogWorkflowMapping>> ListWorkflowMappingsAsync(
+        Guid backlogId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var mappings = await db.Set<BacklogWorkflowMapping>()
+            .Where(m => m.BacklogId == backlogId)
+            .ToListAsync(cancellationToken);
+        return mappings.OrderBy(m => m.ItemTypeName, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public async Task<BacklogWorkflowMapping?> AddWorkflowMappingAsync(
+        BacklogWorkflowMapping mapping, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var duplicate = await db.Set<BacklogWorkflowMapping>()
+            .AnyAsync(m => m.BacklogId == mapping.BacklogId
+                && m.ItemTypeName == mapping.ItemTypeName, cancellationToken);
+        if (duplicate)
+        {
+            return null;
+        }
+
+        db.Set<BacklogWorkflowMapping>().Add(mapping);
+        await db.SaveChangesAsync(cancellationToken);
+        return mapping;
+    }
+
+    public async Task<bool> DeleteWorkflowMappingAsync(
+        Guid mappingId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var tracked = await db.Set<BacklogWorkflowMapping>()
+            .FirstOrDefaultAsync(m => m.Id == mappingId, cancellationToken);
+        if (tracked is null)
+        {
+            return false;
+        }
+
+        db.Set<BacklogWorkflowMapping>().Remove(tracked);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<Guid?> ResolveWorkflowIdAsync(
+        Guid backlogItemId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var item = await db.Set<BacklogItem>()
+            .FirstOrDefaultAsync(i => i.Id == backlogItemId, cancellationToken);
+        if (item is null)
+        {
+            return null;
+        }
+
+        var mappingWorkflowId = await db.Set<BacklogWorkflowMapping>()
+            .Where(m => m.BacklogId == item.BacklogId && m.ItemTypeName == item.ItemTypeName)
+            .Select(m => (Guid?)m.WorkflowId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (mappingWorkflowId is { } mapped)
+        {
+            return mapped;
+        }
+
+        return await db.Set<ProjectBacklog>()
+            .Where(b => b.Id == item.BacklogId)
+            .Select(b => b.DefaultWorkflowId)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 }

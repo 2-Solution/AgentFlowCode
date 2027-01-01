@@ -23,8 +23,14 @@ public sealed class ProjectBacklog
     /// <summary>Name of the environment variable holding the access token.</summary>
     public string? TokenEnvVar { get; set; }
 
+    /// <summary>Workflow used when no mapping exists for a backlog item's type (ADR 0013).</summary>
+    public Guid? DefaultWorkflowId { get; set; }
+
     /// <summary>Repositories of the same project this backlog relates to.</summary>
     public List<ProjectRepository> Repositories { get; set; } = [];
+
+    /// <summary>Per-item-type workflow wiring of this backlog (ADR 0013).</summary>
+    public List<BacklogWorkflowMapping> WorkflowMappings { get; set; } = [];
 
     public List<BacklogItem> Items { get; set; } = [];
 }

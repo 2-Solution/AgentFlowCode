@@ -46,6 +46,19 @@ public interface IProjectStore
     Task AddBacklogItemAsync(BacklogItem item, CancellationToken cancellationToken = default);
 
     Task<bool> DeleteBacklogItemAsync(Guid backlogItemId, CancellationToken cancellationToken = default);
+
+    // ------------------------------------------------- backlog workflow wiring
+
+    /// <summary>The workflow mappings of a backlog, newest first.</summary>
+    Task<IReadOnlyList<BacklogWorkflowMapping>> ListWorkflowMappingsAsync(Guid backlogId, CancellationToken cancellationToken = default);
+
+    /// <summary>Adds a type-to-workflow mapping; duplicates of the same type are rejected.</summary>
+    Task<BacklogWorkflowMapping?> AddWorkflowMappingAsync(BacklogWorkflowMapping mapping, CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteWorkflowMappingAsync(Guid mappingId, CancellationToken cancellationToken = default);
+
+    /// <summary>The workflow a backlog item should run: type mapping first, then the backlog default.</summary>
+    Task<Guid?> ResolveWorkflowIdAsync(Guid backlogItemId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Outcome of a project delete attempt.</summary>

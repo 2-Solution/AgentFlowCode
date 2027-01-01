@@ -25,8 +25,9 @@ public sealed class TasksController(
     ILogger<TasksController> logger) : ControllerBase
 {
     /// <summary>
-    /// Create a task from the catalog (project + workflow, optionally a
-    /// backlog item) and start a run. The task never carries workflow YAML.
+    /// Create a task from a backlog item of a project and start a run. The
+    /// workflow is derived from the item's type through the backlog wiring
+    /// (ADR 0013); the task never carries workflow YAML or a workflow choice.
     /// </summary>
     [HttpPost]
     [ProducesResponseType(typeof(TaskCreatedResponse), StatusCodes.Status201Created)]
@@ -47,20 +48,35 @@ public sealed class TasksController(
             errors.Add($"Project '{request.ProjectId}' does not exist.");
         }
 
-        var workflow = request.WorkflowId != default
-            ? await workflowStore.GetAsync(request.WorkflowId, cancellationToken)
-            : null;
-        if (workflow is null)
+        BacklogItem? item = null;
+        if (request.BacklogItemId != default && project is not null)
         {
-            errors.Add($"Workflow '{request.WorkflowId}' does not exist in the catalog.");
-        }
-
-        if (request.BacklogItemId is { } backlogItemId && project is not null)
-        {
-            var item = await projectStore.GetBacklogItemAsync(backlogItemId, cancellationToken);
+            item = await projectStore.GetBacklogItemAsync(request.BacklogItemId, cancellationToken);
             if (item is null || await projectStore.GetBacklogAsync(request.ProjectId, item.BacklogId, cancellationToken) is null)
             {
-                errors.Add($"Backlog item '{backlogItemId}' does not exist in this project.");
+                errors.Add($"Backlog item '{request.BacklogItemId}' does not exist in this project.");
+                item = null;
+            }
+        }
+
+        // ADR 0013: the workflow comes from the backlog wiring, never from the request.
+        Guid workflowCatalogId = default;
+        if (errors.Count == 0 && item is not null)
+        {
+            workflowCatalogId = await projectStore.ResolveWorkflowIdAsync(item.Id, cancellationToken) ?? default;
+            if (workflowCatalogId == default
+                || await workflowStore.GetAsync(workflowCatalogId, cancellationToken) is not { } resolved)
+            {
+                errors.Add(
+                    $"No workflow is wired for backlog items of type '{item.ItemTypeName}'"
+                    + " and no default workflow is set on the backlog."
+                    + " Wire the item type in the project's backlog mappings first.");
+            }
+            else
+            {
+                logger.LogInformation(
+                    "Task for backlog item {BacklogItemId} (type {ItemTypeName}) resolves to workflow {WorkflowCatalogId}",
+                    item.Id, item.ItemTypeName, workflowCatalogId);
             }
         }
 
@@ -74,8 +90,8 @@ public sealed class TasksController(
             Title = request.Title.Trim(),
             Description = request.Description,
             ProjectId = request.ProjectId,
-            WorkflowId = request.WorkflowId,
-            BacklogItemId = request.BacklogItemId,
+            WorkflowId = workflowCatalogId,
+            BacklogItemId = item?.Id,
         };
 
         await persistence.AddTaskAsync(task, cancellationToken);

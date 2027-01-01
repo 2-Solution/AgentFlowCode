@@ -15,6 +15,10 @@ gets one; cross-reference them instead of repeating.
 | [0008](0008-agent-adapters.md) | Agent adapters behind the executor contract; stubs first |
 | [0009](0009-ui-styleguide-tokens.md) | UI style as design tokens (Aspire-like dark first) |
 | [0010](0010-csharp-architecture-rules.md) | Adopted C# architecture rules from aipc |
+| [0011](0011-workflow-catalog-projects-inference-registry.md) | Workflow catalog, project domain and the inference registry |
+| [0012](0012-credentials-by-env-reference.md) | Credentials by reference: env var names, never values |
+| [0013](0013-backlog-workflow-wiring.md) | Backlog workflow wiring decides the workflow of a task |
+| [0014](0014-workflow-canvas.md) | Workflow canvas: a third view over the structured spec |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

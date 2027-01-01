@@ -14,6 +14,13 @@ public sealed class BacklogItem
     /// <summary>Item identifier in the source system (Jira key, issue number), if any.</summary>
     public string? ExternalId { get; set; }
 
+    /// <summary>
+    /// Type of the item (Story, Bug, Task, Epic, ...). The project wires
+    /// workflows per backlog and item type; the task's workflow is resolved
+    /// from this type (ADR 0013).
+    /// </summary>
+    public string ItemTypeName { get; set; } = "Story";
+
     public string Title { get; set; } = string.Empty;
 
     public string? Description { get; set; }

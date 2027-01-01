@@ -221,6 +221,47 @@ public sealed class ApiClient(HttpClient http)
         response.EnsureSuccessStatusCode();
     }
 
+    public async Task<IReadOnlyList<BacklogWorkflowMappingDto>> ListWorkflowMappingsAsync(
+        Guid projectId, Guid backlogId, CancellationToken cancellationToken = default)
+    {
+        var mappings = await http.GetFromJsonAsync<List<BacklogWorkflowMappingDto>>(
+            $"api/projects/{projectId}/backlogs/{backlogId}/mappings", cancellationToken);
+        return mappings ?? [];
+    }
+
+    public async Task<BacklogWorkflowMappingDto> AddWorkflowMappingAsync(
+        Guid projectId, Guid backlogId, SaveBacklogWorkflowMappingRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsJsonAsync(
+            $"api/projects/{projectId}/backlogs/{backlogId}/mappings", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<BacklogWorkflowMappingDto>(cancellationToken)
+            ?? throw new InvalidOperationException("Empty response while adding a workflow mapping.");
+    }
+
+    public async Task DeleteWorkflowMappingAsync(
+        Guid projectId, Guid backlogId, Guid mappingId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync(
+            $"api/projects/{projectId}/backlogs/{backlogId}/mappings/{mappingId}", cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<WorkflowResolutionDto?> ResolveTaskWorkflowAsync(
+        Guid projectId, Guid backlogId, Guid itemId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.GetAsync(
+            $"api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/workflow", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<WorkflowResolutionDto>(cancellationToken);
+    }
+
     public async Task<TaskCreatedResponse> CreateTaskAsync(CreateTaskRequest request, CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsJsonAsync("api/tasks", request, cancellationToken);

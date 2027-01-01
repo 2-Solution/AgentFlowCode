@@ -86,6 +86,7 @@ else
                 <th>Base URL</th>
                 <th>Project key</th>
                 <th>Relates to repositories</th>
+                <th>Default workflow</th>
                 <th></th>
             </tr>
             </thead>
@@ -108,6 +109,7 @@ else
                             <span>-</span>
                         }
                     </td>
+                    <td>@(WorkflowName(backlog.DefaultWorkflowId) ?? "-")</td>
                     <td>
                         <button class="btn btn-small" @onclick="() => SelectBacklog(backlog)">Items</button>
                         <button class="btn btn-small" @onclick="() => DeleteBacklogAsync(backlog)">Delete</button>
@@ -138,6 +140,14 @@ else
                 <input id="backlog-token" class="af-input mono" @bind="_backlogToken" placeholder="(remote sources only)" />
             </div>
             <div>
+                <label class="af-label" for="backlog-default-workflow">Default workflow (fallback, ADR 0013)</label>
+                <select id="backlog-default-workflow" class="af-input" @bind="_backlogDefaultWorkflowId">
+                    <option value="">(none)</option>
+                    @foreach (var workflow in _workflows)
+                    {
+                        <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                    }
+                </select>
                 <div class="af-label">Relates to repositories</div>
                 @foreach (var repository in _project.Repositories)
                 {
@@ -190,9 +200,62 @@ else
                 <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3);">
                     <input class="af-input" style="max-width: 24rem;" @bind="_itemTitle" placeholder="New item title" />
                     <input class="af-input" style="max-width: 24rem;" @bind="_itemDescription" placeholder="Description (optional)" />
+                    <input class="af-input" style="max-width: 10rem;" @bind="_itemType" placeholder="Type (Story)" />
                     <button class="btn btn-primary" @onclick="AddItemAsync">Add item</button>
                 </div>
             }
+        </div>
+
+        <div class="card">
+            <div class="section-label">Workflow wiring: @_selectedBacklog.Name</div>
+            <div class="hint">Maps backlog item types to catalog workflows (ADR 0013). Items of a type without a mapping run the backlog's default workflow.</div>
+            @if (_backlogMappings.Count == 0)
+            {
+                <p>No mappings yet — every item type would use the default workflow.</p>
+            }
+            else
+            {
+                <table class="af-table">
+                    <thead>
+                    <tr>
+                        <th>Item type</th>
+                        <th>Workflow</th>
+                        <th></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var mapping in _backlogMappings)
+                    {
+                        <tr>
+                            <td class="mono">@mapping.ItemTypeName</td>
+                            <td>@(mapping.WorkflowTitle ?? mapping.WorkflowName ?? mapping.WorkflowId.ToString())</td>
+                            <td><button class="btn btn-small" @onclick="() => DeleteMappingAsync(mapping)">Remove</button></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+            <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3);">
+                <input class="af-input" style="max-width: 12rem;" @bind="_mappingItemType" placeholder="Item type (Story)" />
+                <select class="af-input" style="max-width: 24rem;" @bind="_mappingWorkflowId">
+                    <option value="">(select a workflow)</option>
+                    @foreach (var workflow in _workflows)
+                    {
+                        <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                    }
+                </select>
+                <button class="btn" @onclick="AddMappingAsync">Wire item type</button>
+            </div>
+            <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3);">
+                <label class="af-label" for="selected-default-workflow">Default workflow</label>
+                <select id="selected-default-workflow" class="af-input" style="max-width: 24rem;" @bind="_selectedDefaultWorkflowId" @bind:after="SaveDefaultWorkflowAsync">
+                    <option value="">(none)</option>
+                    @foreach (var workflow in _workflows)
+                    {
+                        <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
+                    }
+                </select>
+            </div>
         </div>
     }
 }
@@ -206,6 +269,8 @@ else
     private ProjectBacklogDto? _selectedBacklog;
     private BacklogItemsResponse? _backlogState;
     private List<BacklogItemDto> _backlogItems = [];
+    private List<BacklogWorkflowMappingDto> _backlogMappings = [];
+    private List<WorkflowSummaryDto> _workflows = [];
 
     private string _repoName = string.Empty;
     private string _repoSourceType = "localGit";
@@ -218,17 +283,27 @@ else
     private string _backlogBaseUrl = string.Empty;
     private string _backlogProjectKey = string.Empty;
     private string _backlogToken = string.Empty;
+    private Guid _backlogDefaultWorkflowId;
     private List<Guid> _backlogLinkedRepositoryIds = [];
 
     private string _itemTitle = string.Empty;
     private string _itemDescription = string.Empty;
+    private string _itemType = string.Empty;
+
+    private string _mappingItemType = string.Empty;
+    private Guid _mappingWorkflowId;
+    private Guid _selectedDefaultWorkflowId;
 
     private List<string> _errors = [];
 
     protected override async Task OnInitializedAsync()
     {
+        _workflows = [.. await Api.ListWorkflowsAsync()];
         await ReloadAsync();
     }
+
+    private string? WorkflowName(Guid? workflowId) =>
+        workflowId is { } id ? _workflows.FirstOrDefault(w => w.Id == id) is { } workflow ? workflow.Title ?? workflow.Name : id.ToString() : null;
 
     private async Task ReloadAsync()
     {
@@ -293,8 +368,10 @@ else
                 string.IsNullOrWhiteSpace(_backlogBaseUrl) ? null : _backlogBaseUrl.Trim(),
                 string.IsNullOrWhiteSpace(_backlogProjectKey) ? null : _backlogProjectKey.Trim(),
                 string.IsNullOrWhiteSpace(_backlogToken) ? null : _backlogToken.Trim(),
-                [.. _backlogLinkedRepositoryIds]));
+                [.. _backlogLinkedRepositoryIds],
+                _backlogDefaultWorkflowId == default ? null : _backlogDefaultWorkflowId));
             _backlogName = _backlogBaseUrl = _backlogProjectKey = _backlogToken = string.Empty;
+            _backlogDefaultWorkflowId = default;
             _backlogLinkedRepositoryIds = [];
             await ReloadAsync();
         }
@@ -329,6 +406,10 @@ else
         var response = await Api.ListBacklogItemsAsync(Id, backlog.Id);
         _backlogState = response;
         _backlogItems = [.. response?.Items ?? []];
+        _backlogMappings = [.. await Api.ListWorkflowMappingsAsync(Id, backlog.Id)];
+        _selectedDefaultWorkflowId = backlog.DefaultWorkflowId ?? default;
+        _mappingItemType = string.Empty;
+        _mappingWorkflowId = default;
     }
 
     private async Task AddItemAsync()
@@ -341,9 +422,79 @@ else
         _errors = [];
         try
         {
-            await Api.AddBacklogItemAsync(Id, _selectedBacklog.Id, new CreateBacklogItemRequest(_itemTitle, _itemDescription));
-            _itemTitle = _itemDescription = string.Empty;
+            await Api.AddBacklogItemAsync(Id, _selectedBacklog.Id, new CreateBacklogItemRequest(
+                _itemTitle,
+                _itemDescription,
+                string.IsNullOrWhiteSpace(_itemType) ? null : _itemType.Trim()));
+            _itemTitle = _itemDescription = _itemType = string.Empty;
             await SelectBacklog(_selectedBacklog);
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+    }
+
+    private async Task AddMappingAsync()
+    {
+        if (_selectedBacklog is null || _mappingWorkflowId == default)
+        {
+            return;
+        }
+
+        _errors = [];
+        try
+        {
+            await Api.AddWorkflowMappingAsync(Id, _selectedBacklog.Id, new SaveBacklogWorkflowMappingRequest(
+                _mappingItemType.Trim(),
+                _mappingWorkflowId));
+            _mappingItemType = string.Empty;
+            _mappingWorkflowId = default;
+            _backlogMappings = [.. await Api.ListWorkflowMappingsAsync(Id, _selectedBacklog.Id)];
+            await ReloadAsync();
+        }
+        catch (WorkflowValidationException ex)
+        {
+            _errors = [.. ex.Errors];
+        }
+    }
+
+    private async Task DeleteMappingAsync(BacklogWorkflowMappingDto mapping)
+    {
+        if (_selectedBacklog is null)
+        {
+            return;
+        }
+
+        await Api.DeleteWorkflowMappingAsync(Id, _selectedBacklog.Id, mapping.Id);
+        _backlogMappings = [.. await Api.ListWorkflowMappingsAsync(Id, _selectedBacklog.Id)];
+    }
+
+    private async Task SaveDefaultWorkflowAsync()
+    {
+        if (_selectedBacklog is null)
+        {
+            return;
+        }
+
+        _errors = [];
+        try
+        {
+            var backlog = _selectedBacklog;
+            await Api.UpdateBacklogAsync(Id, backlog.Id, new SaveBacklogRequest(
+                backlog.Name,
+                backlog.SourceType,
+                backlog.BaseUrl,
+                backlog.ProjectKey,
+                backlog.TokenEnvVar,
+                backlog.RepositoryIds,
+                _selectedDefaultWorkflowId == default ? Guid.Empty : _selectedDefaultWorkflowId));
+            await ReloadAsync();
+            var updated = _project?.Backlogs.FirstOrDefault(b => b.Id == backlog.Id);
+            if (updated is not null)
+            {
+                _selectedBacklog = updated;
+            }
         }
         catch (WorkflowValidationException ex)
         {

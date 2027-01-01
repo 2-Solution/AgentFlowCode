@@ -222,6 +222,8 @@ public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFacto
         remoteAdd.StatusCode.ShouldBe(HttpStatusCode.Conflict);
 
         // A referenced workflow/project cannot be deleted while tasks use them.
+        // ADR 0013: the task never chooses the workflow — it is derived from
+        // the backlog item's type through the backlog wiring.
         var workflow = await client.PostAsJsonAsync("/api/workflows", new
         {
             name = $"Task wf {Guid.NewGuid():N}",
@@ -231,10 +233,25 @@ public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFacto
         });
         var workflowDto = await workflow.Content.ReadFromJsonAsync<JsonElement>();
         var workflowId = workflowDto.GetProperty("id").GetGuid();
+        var wire = await client.PostAsJsonAsync(
+            $"/api/projects/{projectId}/backlogs/{backlogId}/mappings",
+            new { itemTypeName = "Story", workflowId });
+        if (wire.StatusCode != HttpStatusCode.Created)
+        {
+            throw new Xunit.Sdk.XunitException(
+                $"Mapping wiring failed: {await wire.Content.ReadAsStringAsync()}");
+        }
+
+        var blockItem = await client.PostAsJsonAsync(
+            $"/api/projects/{projectId}/backlogs/{backlogId}/items",
+            new { title = "Task blocks deletion", description = "From the test" });
+        blockItem.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var blockItemDto = await blockItem.Content.ReadFromJsonAsync<JsonElement>();
+
         var task = await client.PostAsJsonAsync("/api/tasks", new
         {
             projectId,
-            workflowId,
+            backlogItemId = blockItemDto.GetProperty("id").GetGuid(),
             title = "Task blocks deletion",
             description = "From the test",
         });

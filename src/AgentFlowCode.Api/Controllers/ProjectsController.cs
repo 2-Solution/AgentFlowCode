@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Mvc;
 [Produces("application/json")]
 public sealed class ProjectsController(
     IProjectStore store,
+    IWorkflowStore workflowStore,
     IBacklogSourceFactory backlogSources,
     ILogger<ProjectsController> logger) : ControllerBase
 {
@@ -277,6 +278,12 @@ public sealed class ProjectsController(
         backlog.BaseUrl = NullIfEmpty(request.BaseUrl);
         backlog.ProjectKey = NullIfEmpty(request.ProjectKey);
         backlog.TokenEnvVar = NullIfEmpty(request.TokenEnvVar);
+        if (request.DefaultWorkflowId is { } defaultWorkflowId)
+        {
+            // Guid.Empty clears the default; a value must exist in the catalog.
+            backlog.DefaultWorkflowId = defaultWorkflowId == Guid.Empty ? null : defaultWorkflowId;
+        }
+
         await store.UpdateBacklogAsync(backlog, cancellationToken);
 
         if (request.RepositoryIds is not null)
@@ -356,6 +363,9 @@ public sealed class ProjectsController(
         var item = new BacklogItem
         {
             BacklogId = backlogId,
+            ItemTypeName = string.IsNullOrWhiteSpace(request.ItemTypeName)
+                ? "Story"
+                : request.ItemTypeName.Trim(),
             Title = request.Title.Trim(),
             Description = request.Description,
         };
@@ -386,7 +396,135 @@ public sealed class ProjectsController(
         return this.NoContent();
     }
 
+    // ------------------------------------------------------ workflow wiring
+
+    /// <summary>List the workflow mappings of a backlog (item type -> workflow, ADR 0013).</summary>
+    [HttpGet("{id:guid}/backlogs/{backlogId:guid}/mappings")]
+    [ProducesResponseType(typeof(IReadOnlyList<BacklogWorkflowMappingDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ListWorkflowMappings(
+        Guid id, Guid backlogId, CancellationToken cancellationToken)
+    {
+        if (await store.GetBacklogAsync(id, backlogId, cancellationToken) is null)
+        {
+            return this.NotFound();
+        }
+
+        var mappings = await store.ListWorkflowMappingsAsync(backlogId, cancellationToken);
+        var dtos = new List<BacklogWorkflowMappingDto>();
+        foreach (var mapping in mappings)
+        {
+            var workflow = await workflowStore.GetAsync(mapping.WorkflowId, cancellationToken);
+            dtos.Add(ToMappingDto(mapping, workflow));
+        }
+
+        return this.Ok(dtos);
+    }
+
+    /// <summary>Wire a backlog item type to a workflow (ADR 0013).</summary>
+    [HttpPost("{id:guid}/backlogs/{backlogId:guid}/mappings")]
+    [ProducesResponseType(typeof(BacklogWorkflowMappingDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> AddWorkflowMapping(
+        Guid id, Guid backlogId, [FromBody] SaveBacklogWorkflowMappingRequest request, CancellationToken cancellationToken)
+    {
+        if (await store.GetBacklogAsync(id, backlogId, cancellationToken) is null)
+        {
+            return this.NotFound();
+        }
+
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.ItemTypeName))
+        {
+            errors.Add("ItemTypeName is required.");
+        }
+
+        var workflow = request.WorkflowId != default
+            ? await workflowStore.GetAsync(request.WorkflowId, cancellationToken)
+            : null;
+        if (workflow is null)
+        {
+            errors.Add($"Workflow '{request.WorkflowId}' does not exist in the catalog.");
+        }
+
+        if (errors.Count > 0)
+        {
+            return this.BadRequest(new ValidationProblemDto(errors));
+        }
+
+        var mapping = await store.AddWorkflowMappingAsync(new BacklogWorkflowMapping
+        {
+            BacklogId = backlogId,
+            ItemTypeName = request.ItemTypeName.Trim(),
+            WorkflowId = request.WorkflowId,
+        }, cancellationToken);
+
+        return mapping is null
+            ? this.Conflict(new ValidationProblemDto(
+                [$"Item type '{request.ItemTypeName}' is already wired to a workflow on this backlog."]))
+            : this.CreatedAtAction(nameof(this.ListWorkflowMappings), new { id, backlogId }, ToMappingDto(mapping, workflow));
+    }
+
+    /// <summary>Remove a workflow mapping from a backlog.</summary>
+    [HttpDelete("{id:guid}/backlogs/{backlogId:guid}/mappings/{mappingId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteWorkflowMapping(
+        Guid id, Guid backlogId, Guid mappingId, CancellationToken cancellationToken)
+    {
+        if (await store.GetBacklogAsync(id, backlogId, cancellationToken) is null)
+        {
+            return this.NotFound();
+        }
+
+        return await store.DeleteWorkflowMappingAsync(mappingId, cancellationToken)
+            ? this.NoContent()
+            : this.NotFound();
+    }
+
+    /// <summary>Show which workflow a backlog item resolves to for task creation (ADR 0013).</summary>
+    [HttpGet("{id:guid}/backlogs/{backlogId:guid}/items/{itemId:guid}/workflow")]
+    [ProducesResponseType(typeof(WorkflowResolutionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ResolveItemWorkflow(
+        Guid id, Guid backlogId, Guid itemId, CancellationToken cancellationToken)
+    {
+        var backlog = await store.GetBacklogAsync(id, backlogId, cancellationToken);
+        if (backlog is null)
+        {
+            return this.NotFound();
+        }
+
+        var item = await store.GetBacklogItemAsync(itemId, cancellationToken);
+        if (item is null || item.BacklogId != backlogId)
+        {
+            return this.NotFound();
+        }
+
+        var workflowId = await store.ResolveWorkflowIdAsync(itemId, cancellationToken);
+        if (workflowId is not { } catalogId || await workflowStore.GetAsync(catalogId, cancellationToken) is not { } workflow)
+        {
+            return this.Ok(new WorkflowResolutionDto(
+                null, null, null,
+                $"No workflow is wired for items of type '{item.ItemTypeName}'"
+                + " and no default workflow is set on the backlog."));
+        }
+
+        return this.Ok(new WorkflowResolutionDto(catalogId, workflow.Name, workflow.Title, null));
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private static BacklogWorkflowMappingDto ToMappingDto(
+        BacklogWorkflowMapping mapping, Domain.WorkflowDefinition? workflow) => new(
+        mapping.Id,
+        mapping.BacklogId,
+        mapping.ItemTypeName,
+        mapping.WorkflowId,
+        workflow?.Name,
+        workflow?.Title);
 
     private static void ValidateRepositoryInput(SaveRepositoryRequest request, List<string> errors)
     {

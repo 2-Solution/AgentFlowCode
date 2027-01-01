@@ -94,7 +94,8 @@ public sealed record ProjectBacklogDto(
     string? BaseUrl,
     string? ProjectKey,
     string? TokenEnvVar,
-    IReadOnlyList<Guid> RepositoryIds);
+    IReadOnlyList<Guid> RepositoryIds,
+    Guid? DefaultWorkflowId = null);
 
 public sealed record CreateProjectRequest(
     string Name,
@@ -117,16 +118,37 @@ public sealed record SaveBacklogRequest(
     string? BaseUrl,
     string? ProjectKey,
     string? TokenEnvVar,
-    IReadOnlyList<Guid>? RepositoryIds);
+    IReadOnlyList<Guid>? RepositoryIds,
+    Guid? DefaultWorkflowId = null);
 
 public sealed record BacklogItemDto(
     Guid Id,
     string? ExternalId,
+    string ItemTypeName,
     string Title,
     string? Description,
     DateTimeOffset CreatedAt);
 
-public sealed record CreateBacklogItemRequest(string Title, string? Description);
+public sealed record CreateBacklogItemRequest(string Title, string? Description, string? ItemTypeName = null);
+
+/// <summary>One backlog-item-type-to-workflow wiring of a backlog (ADR 0013).</summary>
+public sealed record BacklogWorkflowMappingDto(
+    Guid Id,
+    Guid BacklogId,
+    string ItemTypeName,
+    Guid WorkflowId,
+    string? WorkflowName,
+    string? WorkflowTitle);
+
+/// <summary>Create a backlog-item-type-to-workflow mapping.</summary>
+public sealed record SaveBacklogWorkflowMappingRequest(string ItemTypeName, Guid WorkflowId);
+
+/// <summary>The workflow a backlog item resolves to for task creation (ADR 0013).</summary>
+public sealed record WorkflowResolutionDto(
+    Guid? WorkflowCatalogId,
+    string? WorkflowName,
+    string? WorkflowTitle,
+    string? Error);
 
 /// <summary>Backlog items of a source that is not connected yet (stub connectors).</summary>
 public sealed record BacklogItemsResponse(bool Connected, string State, IReadOnlyList<BacklogItemDto> Items);
@@ -182,7 +204,8 @@ public static class CatalogMapper
         backlog.BaseUrl,
         backlog.ProjectKey,
         backlog.TokenEnvVar,
-        backlog.Repositories.Select(r => r.Id).ToList());
+        backlog.Repositories.Select(r => r.Id).ToList(),
+        backlog.DefaultWorkflowId);
 
     public static ProjectDetailDto ToDto(Domain.Project project) => new(
         project.Id,
@@ -211,6 +234,7 @@ public static class CatalogMapper
     public static BacklogItemDto ToDto(Domain.BacklogItem item) => new(
         item.Id,
         item.ExternalId,
+        item.ItemTypeName,
         item.Title,
         item.Description,
         item.CreatedAt);

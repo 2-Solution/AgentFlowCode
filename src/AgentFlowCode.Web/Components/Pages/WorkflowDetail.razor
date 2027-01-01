@@ -32,32 +32,64 @@ else
         <div class="validation-ok">@_notice</div>
     }
 
-    <div class="card">
-        <div class="section-label">YAML editor (live validation)</div>
-        <textarea class="af-input mono" rows="22" @oninput="OnYamlInput">@_yaml</textarea>
-        @if (_validation is not null)
-        {
-            @if (_validation.IsValid)
-            {
-                <div class="validation-ok">Valid: @_validation.Title (@_validation.WorkflowId)</div>
-            }
-            else
-            {
-                <div class="validation-errors">
-                    @foreach (var error in _validation.Errors)
-                    {
-                        <div>@error</div>
-                    }
-                </div>
-            }
-        }
-        <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
-            <button class="btn" @onclick="ValidateAsync">Validate</button>
-            <button class="btn btn-primary" @onclick="SaveYamlAsync" disabled="_savingYaml">
-                @(_savingYaml ? "Saving..." : "Save YAML")
-            </button>
-        </div>
+    <div style="display:flex; gap: var(--space-2); margin-bottom: var(--space-3);">
+        <button class="btn @(_mode == EditorMode.Yaml ? "btn-primary" : "")" @onclick="SwitchToYaml">YAML editor</button>
+        <button class="btn @(_mode == EditorMode.Canvas ? "btn-primary" : "")" @onclick="SwitchToCanvas">Canvas</button>
+        <button class="btn @(_mode == EditorMode.Forms ? "btn-primary" : "")" @onclick="SwitchToForms">Structured forms</button>
     </div>
+
+    @if (_mode == EditorMode.Yaml)
+    {
+        <div class="card">
+            <div class="section-label">YAML editor (live validation)</div>
+            <textarea class="af-input mono" rows="22" @oninput="OnYamlInput">@_yaml</textarea>
+            @if (_validation is not null)
+            {
+                @if (_validation.IsValid)
+                {
+                    <div class="validation-ok">Valid: @_validation.Title (@_validation.WorkflowId)</div>
+                }
+                else
+                {
+                    <div class="validation-errors">
+                        @foreach (var error in _validation.Errors)
+                        {
+                            <div>@error</div>
+                        }
+                    </div>
+                }
+            }
+            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
+                <button class="btn" @onclick="ValidateAsync">Validate</button>
+                <button class="btn btn-primary" @onclick="SaveYamlAsync" disabled="_savingYaml">
+                    @(_savingYaml ? "Saving..." : "Save YAML")
+                </button>
+            </div>
+        </div>
+    }
+
+    @if (_mode == EditorMode.Canvas && _spec is not null)
+    {
+        <div class="card">
+            <div class="section-label">Canvas (edits the same structured model the forms and the YAML use)</div>
+            <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged" />
+            <div style="display:flex; gap: var(--space-2); margin-top: var(--space-3);">
+                <button class="btn" @onclick="RenderPreviewAsync" disabled="_rendering">
+                    @(_rendering ? "Rendering..." : "Preview YAML + graph")
+                </button>
+                <button class="btn btn-primary" @onclick="SaveSpecAsync" disabled="_savingSpec">
+                    @(_savingSpec ? "Saving..." : "Save via canvas")
+                </button>
+            </div>
+        </div>
+    }
+    else if (_mode == EditorMode.Canvas)
+    {
+        <div class="card">
+            <div class="section-label">Canvas</div>
+            <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor first.</p>
+        </div>
+    }
 
     @if (_workflow.Graph.Nodes.Count > 0)
     {
@@ -67,8 +99,10 @@ else
         </div>
     }
 
-    <div class="card">
-        <div class="section-label">Structured editor (declarative forms, round-trips the YAML)</div>
+    @if (_mode == EditorMode.Forms)
+    {
+        <div class="card">
+            <div class="section-label">Structured editor (declarative forms, round-trips the YAML)</div>
         @if (_spec is null)
         {
             <p>The stored YAML could not be converted to the structured form; fix it in the YAML editor above.</p>
@@ -214,11 +248,19 @@ else
                 }
             }
         }
-    </div>
+        </div>
+    }
 }
 
 @code {
     [Parameter] public Guid Id { get; set; }
+
+    private enum EditorMode
+    {
+        Yaml,
+        Canvas,
+        Forms,
+    }
 
     private WorkflowDetailDto? _workflow;
     private WorkflowSpec? _spec;
@@ -228,6 +270,8 @@ else
     private string? _notice;
     private string _yaml = string.Empty;
     private string _questionChoicesText = string.Empty;
+    private EditorMode _mode = EditorMode.Yaml;
+    private string? _canvasSelectedNode;
 
     private int _selectedNodeIndex = -1;
     private bool _hasQuestion;
@@ -259,6 +303,41 @@ else
         {
             _errors = [.. ex.Errors];
         }
+    }
+
+    private void SwitchToYaml() => _mode = EditorMode.Yaml;
+
+    private void SwitchToForms() => _mode = EditorMode.Forms;
+
+    private void SwitchToCanvas() => _mode = EditorMode.Canvas;
+
+    private async Task OnCanvasNodeSelected(string nodeId)
+    {
+        _canvasSelectedNode = nodeId;
+        var nodes = _spec?.Nodes;
+        var index = -1;
+        if (nodes is not null)
+        {
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i].Id == nodeId)
+                {
+                    index = i;
+                    break;
+                }
+            }
+        }
+        if (index >= 0)
+        {
+            _selectedNodeIndex = index;
+            SyncSelectedNode();
+        }
+    }
+
+    private async Task OnCanvasChanged()
+    {
+        SyncSelectedNode();
+        await InvokeAsync(StateHasChanged);
     }
 
     private void SyncSelectedNode()

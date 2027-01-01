@@ -82,6 +82,7 @@ public sealed class CatalogPagesComponentTests : IDisposable
     [Fact]
     public void ProjectDetail_ShowsRepositoriesAndBacklogs()
     {
+        this.handler.Responses["api/workflows"] = "[]";
         this.handler.Responses["api/projects/00000000-0000-0000-0000-000000000003"] =
             """
             {

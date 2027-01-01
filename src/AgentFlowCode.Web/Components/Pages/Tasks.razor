@@ -18,18 +18,9 @@
         }
     </select>
 
-    <label class="af-label" for="task-workflow">Workflow</label>
-    <select id="task-workflow" class="af-input" @bind="_selectedWorkflowId">
-        <option value="">(select a workflow)</option>
-        @foreach (var workflow in _workflows)
-        {
-            <option value="@workflow.Id">@(workflow.Title ?? workflow.Name) (@workflow.Version)</option>
-        }
-    </select>
-
     <label class="af-label" for="task-backlog">Backlog</label>
     <select id="task-backlog" class="af-input" @bind="_selectedBacklogId" @bind:after="OnBacklogChanged">
-        <option value="">(manual task, no backlog item)</option>
+        <option value="">(select a backlog)</option>
         @foreach (var backlog in _backlogs)
         {
             <option value="@backlog.Id">@backlog.Name (@backlog.SourceType)</option>
@@ -43,13 +34,28 @@
     else if (_backlogItems.Count > 0)
     {
         <label class="af-label" for="task-backlog-item">Backlog item</label>
-        <select id="task-backlog-item" class="af-input" @bind="_selectedBacklogItemId">
-            <option value="">(none)</option>
+        <select id="task-backlog-item" class="af-input" @bind="_selectedBacklogItemId" @bind:after="OnBacklogItemChanged">
+            <option value="">(select a backlog item)</option>
             @foreach (var item in _backlogItems)
             {
                 <option value="@item.Id">@(item.ExternalId is null ? item.Title : $"{item.ExternalId} {item.Title}")</option>
             }
         </select>
+        @if (_resolution is not null)
+        {
+            @if (_resolution.WorkflowCatalogId is { } workflowId)
+            {
+                <div class="hint">Runs workflow <span class="mono">@(_resolution.WorkflowTitle ?? _resolution.WorkflowName ?? workflowId.ToString())</span> (item type "@_resolutionWorkflowType", ADR 0013).</div>
+            }
+            else if (_resolution.Error is { } error)
+            {
+                <div class="validation-errors">@error</div>
+            }
+        }
+    }
+    else
+    {
+        <div class="hint">No backlog items yet — create one in the project's backlogs.</div>
     }
 
     <label class="af-label" for="task-title">Title</label>
@@ -109,13 +115,13 @@
 @code {
     private List<TaskDto> _tasks = [];
     private List<ProjectSummaryDto> _projects = [];
-    private List<WorkflowSummaryDto> _workflows = [];
     private List<ProjectBacklogDto> _backlogs = [];
     private List<BacklogItemDto> _backlogItems = [];
     private BacklogItemsResponse? _backlogState;
+    private WorkflowResolutionDto? _resolution;
+    private string? _resolutionWorkflowType;
 
     private Guid _selectedProjectId;
-    private Guid _selectedWorkflowId;
     private Guid _selectedBacklogId;
     private Guid _selectedBacklogItemId;
     private string _title = string.Empty;
@@ -127,7 +133,6 @@
     {
         _tasks = [.. await Api.ListTasksAsync()];
         _projects = [.. await Api.ListProjectsAsync()];
-        _workflows = [.. await Api.ListWorkflowsAsync()];
     }
 
     private async Task OnProjectChanged()
@@ -150,6 +155,7 @@
         _backlogItems.Clear();
         _backlogState = null;
         _selectedBacklogItemId = default;
+        _resolution = null;
 
         if (_selectedBacklogId != default)
         {
@@ -158,16 +164,47 @@
         }
     }
 
+    private async Task OnBacklogItemChanged()
+    {
+        _resolution = null;
+        _resolutionWorkflowType = null;
+
+        if (_selectedBacklogItemId != default)
+        {
+            _resolution = await Api.ResolveTaskWorkflowAsync(_selectedProjectId, _selectedBacklogId, _selectedBacklogItemId);
+            _resolutionWorkflowType = _backlogItems.FirstOrDefault(i => i.Id == _selectedBacklogItemId)?.ItemTypeName;
+        }
+    }
+
     private async Task CreateAsync()
     {
         _errors.Clear();
+        if (_selectedProjectId == default)
+        {
+            _errors.Add("Select a project.");
+        }
+
+        if (_selectedBacklogId == default)
+        {
+            _errors.Add("Select a backlog.");
+        }
+
+        if (_selectedBacklogItemId == default)
+        {
+            _errors.Add("Select a backlog item — the workflow is derived from it (ADR 0013).");
+        }
+
+        if (_errors.Count > 0)
+        {
+            return;
+        }
+
         _creating = true;
         try
         {
             var created = await Api.CreateTaskAsync(new CreateTaskRequest(
                 _selectedProjectId,
-                _selectedWorkflowId,
-                _selectedBacklogItemId == default ? null : _selectedBacklogItemId,
+                _selectedBacklogItemId,
                 _title,
                 _description));
             Navigation.NavigateTo($"tasks/{created.Task.Id}");

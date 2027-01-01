@@ -60,7 +60,7 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
         var response = await client.PostAsJsonAsync("/api/tasks", new
         {
             projectId = Guid.Empty,
-            workflowId = Guid.Empty,
+            backlogItemId = Guid.Empty,
             title = "Broken",
             description = "unknown references",
         });
@@ -97,9 +97,70 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task CreateTask_WithoutWorkflowWiring_IsRejectedWithGuidance()
+    {
+        var client = this.factory.CreateClient();
+        var projectResponse = await client.PostAsJsonAsync("/api/projects", new { name = "Unwired project", description = "" });
+        var project = await projectResponse.Content.ReadFromJsonAsync<ProjectDetail>();
+        var backlog = project!.Backlogs.Single();
+
+        var itemResponse = await client.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/backlogs/{backlog.Id}/items",
+            new { title = "Unwired item" });
+        var item = await itemResponse.Content.ReadFromJsonAsync<BacklogItem>();
+
+        var resolution = await client.GetAsync(
+            $"/api/projects/{project.Id}/backlogs/{backlog.Id}/items/{item!.Id}/workflow");
+        resolution.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var resolutionDto = await resolution.Content.ReadFromJsonAsync<Resolution>();
+        resolutionDto!.WorkflowCatalogId.ShouldBeNull();
+        resolutionDto.Error.ShouldContain("Story");
+
+        var response = await client.PostAsJsonAsync("/api/tasks", new
+        {
+            projectId = project.Id,
+            backlogItemId = item.Id,
+            title = "Unwired task",
+            description = "no wiring yet",
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblem>();
+        problem!.Errors.ShouldContain(e => e.Contains("Story"));
+    }
+
+    [Fact]
+    public async Task BacklogMapping_DuplicateItemType_IsRejected()
+    {
+        var client = this.factory.CreateClient();
+        var projectResponse = await client.PostAsJsonAsync("/api/projects", new { name = "Wiring project", description = "" });
+        var project = await projectResponse.Content.ReadFromJsonAsync<ProjectDetail>();
+        var backlog = project!.Backlogs.Single();
+
+        var workflowResponse = await client.PostAsJsonAsync("/api/workflows", new
+        {
+            name = $"Integration workflow {Guid.NewGuid():N}",
+            description = string.Empty,
+            version = "1.0",
+            yaml = SampleWorkflows.ArchitectImplementerReviewerAuto,
+        });
+        var workflow = await workflowResponse.Content.ReadFromJsonAsync<WorkflowDetail>();
+
+        var first = await client.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/backlogs/{backlog.Id}/mappings",
+            new { itemTypeName = "Story", workflowId = workflow!.Id });
+        first.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var duplicate = await client.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/backlogs/{backlog.Id}/mappings",
+            new { itemTypeName = "Story", workflowId = workflow.Id });
+        duplicate.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
     // ------------------------------------------------------------------ helpers
 
-    /// <summary>Seeds a project (default repository + backlog) and a workflow, then creates and runs a task from the catalog.</summary>
+    /// <summary>Seeds a project (default repository + backlog), a workflow, the backlog wiring (ADR 0013)
+    /// and a backlog item, then creates and runs a task from the backlog item.</summary>
     private async Task<CreatedTask> CreateTaskAsync(HttpClient client, string yaml)
     {
         var projectResponse = await client.PostAsJsonAsync("/api/projects", new { name = "Integration project", description = "" });
@@ -116,10 +177,22 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
         workflowResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
         var workflow = await workflowResponse.Content.ReadFromJsonAsync<WorkflowDetail>();
 
+        var backlog = project!.Backlogs.Single();
+        var mappingResponse = await client.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/backlogs/{backlog.Id}/mappings",
+            new { itemTypeName = "Story", workflowId = workflow!.Id });
+        mappingResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var itemResponse = await client.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/backlogs/{backlog.Id}/items",
+            new { title = "Integration backlog item", description = "Created by the integration tests" });
+        itemResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var item = await itemResponse.Content.ReadFromJsonAsync<BacklogItem>();
+
         var response = await client.PostAsJsonAsync("/api/tasks", new
         {
-            projectId = project!.Id,
-            workflowId = workflow!.Id,
+            projectId = project.Id,
+            backlogItemId = item!.Id,
             title = "Integration task",
             description = "Created by the integration tests",
         });
@@ -165,7 +238,10 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
         string? DefaultBranch, string? TokenEnvVar);
 
     private sealed record ProjectBacklogDto(Guid Id, string Name, string SourceType, string? BaseUrl,
-        string? ProjectKey, string? TokenEnvVar, Guid[] RepositoryIds);
+        string? ProjectKey, string? TokenEnvVar, Guid[] RepositoryIds, Guid? DefaultWorkflowId);
+
+    private sealed record BacklogItem(Guid Id, string? ExternalId, string ItemTypeName, string Title,
+        string? Description, DateTimeOffset CreatedAt);
 
     private sealed record WorkflowDetail(Guid Id, string Name, string Description, string Version, string Yaml,
         string? WorkflowId, string? Title, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, RunGraphDto Graph);
@@ -186,4 +262,6 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
         string Mode, string? Answer, bool AutoAnswered);
 
     private sealed record ValidationProblem(string[] Errors);
+
+    private sealed record Resolution(Guid? WorkflowCatalogId, string? WorkflowName, string? WorkflowTitle, string? Error);
 }

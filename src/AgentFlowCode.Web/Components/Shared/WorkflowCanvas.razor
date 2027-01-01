@@ -1,0 +1,201 @@
+@using AgentFlowCode.Application.WorkflowModeling
+
+<div class="canvas-toolbar">
+    <button class="btn btn-small" @onclick="AddNodeClicked">Add node</button>
+    @if (_pendingFrom is not null)
+    {
+        <span class="hint">Connecting from "@_pendingFrom" — click the target node (Escape cancels).</span>
+    }
+    @if (_message is not null)
+    {
+        <span class="hint">@_message</span>
+    }
+</div>
+
+<div class="canvas-surface" @onclick="OnSurfaceClick" tabindex="0" @onkeydown="OnSurfaceKeyDown">
+    <svg class="canvas-edges" width="100%" height="100%">
+        <defs>
+            <marker id="canvas-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+                <path d="M0,0 L7,3 L0,6 z" fill="var(--text-muted)" />
+            </marker>
+            <marker id="canvas-arrow-loop" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+                <path d="M0,0 L7,3 L0,6 z" fill="var(--status-waiting)" />
+            </marker>
+        </defs>
+        @foreach (var edge in Edges)
+        {
+            var (x1, y1, x2, y2) = EdgePoints(edge);
+            if (edge.IsLoop)
+            {
+                var midX = (x1 + x2) / 2;
+                var midY = Math.Min(y1, y2) - 40;
+                <path class="canvas-edge canvas-edge-loop" d="@($"M{x1},{y1} Q{midX},{midY} {x2},{y2}")"
+                    marker-end="url(#canvas-arrow-loop)" @onclick="() => ClearLoop(edge.From)" />
+            }
+            else
+            {
+                <line class="canvas-edge" x1="@x1" y1="@y1" x2="@x2" y2="@y2" marker-end="url(#canvas-arrow)" />
+            }
+        }
+    </svg>
+    @foreach (var loop in Edges.Where(e => e.IsLoop))
+    {
+        var (lx1, ly1, lx2, ly2) = EdgePoints(loop);
+        var lMidY = Math.Min(ly1, ly2) - 46;
+        <div class="canvas-edge-label" style="@($"left:{(lx1 + lx2) / 2 - 60}px; top:{lMidY}px; width:120px;")"
+            @onclick="() => ClearLoop(loop.From)">@(loop.Label ?? "loop")</div>
+    }
+    @foreach (var node in Spec.Nodes)
+    {
+        var nodeId = node.Id;
+        var (left, top) = Position(nodeId);
+        <div class="canvas-node @(nodeId == (SelectedNodeId ?? _selectedNode) ? "is-selected" : "")"
+            style="@($"left:{left}px; top:{top}px;")"
+            @onclick="() => OnNodeClick(nodeId)"
+            @onclick:stopPropagation="true">
+            <div class="canvas-node-title">@node.Title</div>
+            <div class="canvas-node-meta"><span class="mono">@node.AgentName</span> / @node.Role</div>
+            @if (node.Question?.LoopTarget is not null)
+            {
+                <div class="canvas-node-meta">loop &rarr; @node.Question.LoopTarget</div>
+            }
+            <button class="canvas-port" title="Connect from this node"
+                @onclick="() => StartConnection(nodeId)" @onclick:stopPropagation="true">→</button>
+            <button class="canvas-node-remove" title="Remove node"
+                @onclick="() => RemoveNodeClicked(nodeId)" @onclick:stopPropagation="true">×</button>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The structured spec — the one source of truth; the canvas edits it in place.</summary>
+    [Parameter, EditorRequired] public WorkflowSpec Spec { get; set; } = null!;
+
+    /// <summary>Notifies the parent that the spec changed (to refresh forms and previews).</summary>
+    [Parameter] public EventCallback SpecChanged { get; set; }
+
+    /// <summary>Node id selected on the canvas (for the shared structured form).</summary>
+    [Parameter] public string? SelectedNodeId { get; set; }
+
+    [Parameter] public EventCallback<string> SelectedNodeIdChanged { get; set; }
+
+    private const int NodeWidth = 180;
+    private const int NodeHeight = 74;
+    private const int ColumnGap = 260;
+    private const int RowGap = 110;
+    private const int PerRow = 3;
+
+    private readonly Dictionary<string, (int X, int Y)> _positions = [];
+    private string? _pendingFrom;
+    private string? _message;
+    private string? _selectedNode;
+
+    private IReadOnlyList<WorkflowEdgeSpec> Edges =>
+        Spec.Nodes
+            .Zip(Spec.Nodes.Skip(1))
+            .Select(pair => new WorkflowEdgeSpec(pair.First.Id, pair.Second.Id, null, false))
+            .Concat(Spec.Nodes
+                .Where(n => n.Question?.LoopChoice is not null && n.Question.LoopTarget is not null)
+                .Select(n => new WorkflowEdgeSpec(n.Id, n.Question!.LoopTarget!, n.Question.LoopChoice, true)))
+            .ToList();
+
+    private (int Left, int Top) Position(string nodeId)
+    {
+        if (!_positions.TryGetValue(nodeId, out var position))
+        {
+            var index = _positions.Count;
+            position = (20 + (index % PerRow) * ColumnGap, 20 + (index / PerRow) * RowGap);
+            _positions[nodeId] = position;
+        }
+
+        return position;
+    }
+
+    private (int X1, int Y1, int X2, int Y2) EdgePoints(WorkflowEdgeSpec edge)
+    {
+        var from = Position(edge.From);
+        var to = Position(edge.To);
+        return (from.Left + NodeWidth, from.Top + NodeHeight / 2, to.Left, to.Top + NodeHeight / 2);
+    }
+
+    private async Task NotifyChanged() => await SpecChanged.InvokeAsync();
+
+    private async Task AddNodeClicked()
+    {
+        var node = WorkflowCanvasOps.AddNode(Spec);
+        await Select(node.Id);
+        await NotifyChanged();
+    }
+
+    private async Task RemoveNodeClicked(string nodeId)
+    {
+        WorkflowCanvasOps.RemoveNode(Spec, nodeId);
+        _positions.Remove(nodeId);
+        if (_selectedNode == nodeId)
+        {
+            _selectedNode = null;
+            await SelectedNodeIdChanged.InvokeAsync(_selectedNode);
+        }
+
+        await NotifyChanged();
+    }
+
+    private void StartConnection(string nodeId)
+    {
+        _pendingFrom = nodeId;
+        _message = null;
+    }
+
+    private async Task OnNodeClick(string nodeId)
+    {
+        if (_pendingFrom is { } from && from != nodeId)
+        {
+            var result = WorkflowCanvasOps.Connect(Spec, from, nodeId);
+            _pendingFrom = null;
+            _message = result.Message;
+            if (result.Success)
+            {
+                await NotifyChanged();
+            }
+
+            return;
+        }
+
+        await Select(nodeId);
+    }
+
+    private async Task ClearLoop(string fromId)
+    {
+        WorkflowCanvasOps.ClearLoop(Spec, fromId);
+        _message = $"Loop edge from {fromId} removed.";
+        await NotifyChanged();
+    }
+
+    private async Task Select(string nodeId)
+    {
+        _selectedNode = nodeId;
+        await SelectedNodeIdChanged.InvokeAsync(nodeId);
+    }
+
+    private async Task OnSurfaceKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape" && _pendingFrom is not null)
+        {
+            _pendingFrom = null;
+            _message = "Connection cancelled.";
+        }
+        else if (args.Key == "Delete" && _selectedNode is { } selected)
+        {
+            await RemoveNodeClicked(selected);
+        }
+    }
+
+    private async Task OnSurfaceClick()
+    {
+        if (_pendingFrom is not null)
+        {
+            _pendingFrom = null;
+            _message = "Connection cancelled.";
+        }
+    }
+}

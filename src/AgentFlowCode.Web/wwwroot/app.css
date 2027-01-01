@@ -440,6 +440,107 @@ label.af-label {
     margin: var(--space-2) 0;
 }
 
+.hint {
+    color: var(--text-secondary);
+    font-size: 12px;
+    margin: var(--space-2) 0;
+}
+
+.canvas-toolbar {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+}
+
+.canvas-surface {
+    position: relative;
+    min-height: 320px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    overflow: auto;
+}
+
+.canvas-edges {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.canvas-edge {
+    stroke: var(--text-muted);
+    stroke-width: 1.5;
+    fill: none;
+}
+
+.canvas-edge-loop {
+    stroke: var(--status-waiting);
+    stroke-dasharray: 5 4;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.canvas-edge-label {
+    fill: var(--text-muted);
+    font-size: 11px;
+}
+
+.canvas-node {
+    position: absolute;
+    width: 180px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: var(--space-2);
+    cursor: grab;
+    user-select: none;
+}
+
+.canvas-node.is-selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.canvas-node-title {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.canvas-node-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.canvas-port {
+    position: absolute;
+    right: -12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: crosshair;
+    font-size: 11px;
+    line-height: 1;
+    padding: 0;
+}
+
+.canvas-node-remove {
+    position: absolute;
+    right: var(--space-1);
+    top: var(--space-1);
+    border: none;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0;
+}
+
 tr.is-active {
     background: var(--accent-soft);
 }

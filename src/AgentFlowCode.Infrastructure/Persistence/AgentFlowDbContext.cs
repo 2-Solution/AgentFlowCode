@@ -21,6 +21,8 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
 
     public DbSet<BacklogItem> BacklogItems => this.Set<BacklogItem>();
 
+    public DbSet<BacklogWorkflowMapping> BacklogWorkflowMappings => this.Set<BacklogWorkflowMapping>();
+
     public DbSet<WorkflowRun> WorkflowRuns => this.Set<WorkflowRun>();
 
     public DbSet<NodeRun> NodeRuns => this.Set<NodeRun>();
@@ -96,12 +98,17 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(b => b.BaseUrl).HasMaxLength(500);
             entity.Property(b => b.ProjectKey).HasMaxLength(100);
             entity.Property(b => b.TokenEnvVar).HasMaxLength(200);
+            entity.Property(b => b.DefaultWorkflowId);
             entity.HasMany(b => b.Repositories)
                 .WithMany()
                 .UsingEntity("backlog_repository_links");
             entity.HasMany(b => b.Items)
                 .WithOne()
                 .HasForeignKey(i => i.BacklogId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(b => b.WorkflowMappings)
+                .WithOne()
+                .HasForeignKey(m => m.BacklogId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -110,8 +117,21 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.ToTable("backlog_items");
             entity.HasKey(i => i.Id);
             entity.Property(i => i.ExternalId).HasMaxLength(200);
+            entity.Property(i => i.ItemTypeName).HasMaxLength(100).IsRequired();
             entity.Property(i => i.Title).HasMaxLength(300).IsRequired();
             entity.Property(i => i.Description).HasMaxLength(4000);
+        });
+
+        modelBuilder.Entity<BacklogWorkflowMapping>(entity =>
+        {
+            entity.ToTable("backlog_workflow_mappings");
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.ItemTypeName).HasMaxLength(100).IsRequired();
+            entity.HasIndex(m => new { m.BacklogId, m.ItemTypeName }).IsUnique();
+            entity.HasOne<WorkflowDefinition>()
+                .WithMany()
+                .HasForeignKey(m => m.WorkflowId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<TaskItem>(task =>

@@ -7,12 +7,12 @@ using AgentFlowCode.Domain;
 // Request DTOs
 // ---------------------------------------------------------------------------
 
-/// <summary>Create-task request: a task references a project, a catalog workflow
-/// and (optionally) a backlog item; it never carries workflow YAML itself.</summary>
+/// <summary>Create-task request: a task references a project and a backlog item;
+/// the workflow is derived from the item's type through the backlog wiring
+/// (ADR 0013) and never chosen by the task itself.</summary>
 public sealed record CreateTaskRequest(
     Guid ProjectId,
-    Guid WorkflowId,
-    Guid? BacklogItemId,
+    Guid BacklogItemId,
     string Title,
     string Description);
 
