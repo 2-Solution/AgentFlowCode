@@ -138,7 +138,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loaded == Key) { return; }
+        // The form comes with the first render that reacts; what is typed before would be lost.
+        if (_loaded == Key || !RendererInfo.IsInteractive) { return; }
         _loaded = Key;
         try
         {

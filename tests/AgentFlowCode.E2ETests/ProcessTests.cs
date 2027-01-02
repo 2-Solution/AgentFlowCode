@@ -16,6 +16,8 @@ public sealed class ProcessTests(RunningApp app) : BrowserTest(app)
         await OpenAsync(page, "/processes");
         await page.Locator(".process-card.is-template").Filter(new() { HasText = "Specification first" }).ClickAsync();
         await page.WaitForURLAsync("**/processes/new?from=*");
+        // The form is not there before the page reacts: what is typed then would be lost.
+        (await (await page.APIRequest.GetAsync(page.Url)).TextAsync()).ShouldNotContain("process-title");
         await page.Locator("#process-title").FillAsync(title);
         await page.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
         await Expect(page.GetByText("Saved.", new() { Exact = true })).ToBeVisibleAsync();
