@@ -105,7 +105,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
             return this.worktrees[repository.RunId] = new RunWorktree(path, $"agentflow/{name}", commit, baseBranch)
             {
                 // Asked before an agent can touch the link in the worktree.
-                GitDirectory = (await GitAsync(path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim(),
+                GitDirectory = Path.GetFullPath((await GitAsync(path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim()),
             };
         }
         finally
@@ -420,7 +420,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         {
             await this.PrepareTreeAsync(package.Path, cancellationToken);
             await GitAsync(await CommonDirectoryAsync(run, cancellationToken), cancellationToken, "worktree", "add", "-q", "-b", package.Branch, package.Path, package.BaseCommit);
-            return package with { GitDirectory = (await GitAsync(package.Path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim() };
+            return package with { GitDirectory = Path.GetFullPath((await GitAsync(package.Path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim()) };
         }
         finally
         {
@@ -523,7 +523,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         (await GitAsync(worktree, null, cancellationToken, "diff", "--stat", worktree.BaseCommit)).TrimEnd();
 
     private static async Task<string> CommonDirectoryAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
-        (await GitAsync(worktree, null, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim();
+        Path.GetFullPath((await GitAsync(worktree, null, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim());
 
     /// <summary>Branch and commit; only the system moves them.</summary>
     private static async Task<string> PositionAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
@@ -555,8 +555,9 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
     internal static async Task<string> GitAsync(
         string directory, IReadOnlyDictionary<string, string>? secrets, CancellationToken cancellationToken, params string[] arguments)
     {
+        // Git for Windows would give files other line ends than they have for a runner on Linux.
         var (code, output, error) = await ProcessRunner.RunAsync(
-            "git", arguments, directory, null, LocalAgentProcesses.BasicEnvironment, cancellationToken, secrets);
+            "git", ["-c", "core.autocrlf=false", .. arguments], directory, null, LocalAgentProcesses.BasicEnvironment, cancellationToken, secrets);
         return code == 0 ? output : throw new InvalidOperationException($"git {arguments.First(a => !a.StartsWith('-'))} failed: {Tail(error)}");
     }
 

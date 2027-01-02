@@ -234,7 +234,7 @@ public sealed class RunDossier(string title, string description)
     {
         if (!string.IsNullOrWhiteSpace(text))
         {
-            brief.Append("# ").AppendLine(heading).AppendLine().AppendLine(text.Trim()).AppendLine();
+            brief.Append("# ").Append(heading).Append("\n\n").Append(text.Trim()).Append("\n\n");
         }
     }
 }
