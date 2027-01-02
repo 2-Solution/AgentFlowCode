@@ -1,0 +1,68 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@using Microsoft.AspNetCore.Components.Routing
+@implements IDisposable
+@inject Todos Waiting
+@inject NavigationManager Navigation
+@* Everything that does not go on without a person, of all projects: on its page, and beside the page of the chosen entry (issue #128).
+   wwwroot/js/sidebar.js sees by the class "todos" that a page was opened from here. *@
+
+<div class="todos">
+    @if (Waiting.Now is not { } now) { <p class="hint" role="status">@(_failed ? L.T("The server does not answer. It is asked again.") : L.T("Loading ..."))</p> }
+    else if (Waiting.Count == 0) { <p class="todo-calm">@L.T("No TODOs.")</p> }
+    else
+    {
+        <ul>
+            @foreach (var item in now.Runs.Where(r => r.Run.State != "Failed").Take(_shown)) { @Run(item) }
+            @foreach (var broken in now.Broken)
+            {
+                var to = broken.Kind == "stage" ? $"projects/{broken.ProjectId}/stages" : "resources";
+                <li @key="broken.Id">
+                    <a href="@to" aria-current="@IsOpen(to)">
+                        <strong>@broken.Name</strong>
+                        @if (broken.Project is not null) { <span class="hint">@broken.Project</span> }
+                        <span class="task-state"><span class="badge badge-failed">@(broken.Kind == "runner" ? L.T("Not connected, a run waits for it") : L.T("Not reached"))</span>@if (broken.Since is { } since) { <span class="hint">@L.T("since {0}", When.Ago(since))</span> }</span>
+                    </a>
+                </li>
+            }
+            @foreach (var item in now.Runs.Where(r => r.Run.State == "Failed").Take(_shown - Open)) { @Run(item) }
+        </ul>
+        <MoreRows Shown="Math.Min(_shown, now.Runs.Count)" Total="now.Runs.Count" OnMore="() => _shown += MoreRows.Step" />
+    }
+</div>
+
+@code {
+    private int _shown = MoreRows.Step;
+    private bool _failed;
+
+    private int Open => Math.Min(_shown, Waiting.Now!.Runs.Count(r => r.Run.State != "Failed"));
+
+    private RenderFragment Run(DashboardRunDto item) => __builder =>
+    {
+        var to = $"tasks/{item.TaskId}?run={item.RunId}";
+        <li @key="item.RunId">
+            <a href="@to" aria-current="@IsOpen(to)"><strong>@item.Title</strong><span class="hint">@item.Project</span><TaskStateBadge Run="item.Run" /></a>
+        </li>
+    };
+
+    private string? IsOpen(string page) => Navigation.ToBaseRelativePath(Navigation.Uri) == page ? "page" : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Waiting.Changed += Show;
+        Navigation.LocationChanged += Moved;
+        if (Waiting.Now is not null) { return; }
+        try { await Waiting.ReadAsync(); }
+        catch (HttpRequestException) { _failed = true; } // The header asks again and tells this list.
+    }
+
+    private void Show() => _ = InvokeAsync(StateHasChanged);
+
+    private void Moved(object? sender, LocationChangedEventArgs e) => Show();
+
+    public void Dispose()
+    {
+        Waiting.Changed -= Show;
+        Navigation.LocationChanged -= Moved;
+    }
+}

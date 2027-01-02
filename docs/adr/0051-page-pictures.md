@@ -48,3 +48,12 @@ page like the run page would make the pages hard to tell apart.
   with more of it, then what runs, the runners and the other projects. `/dashboard` leads there.
 - The sign asks every five seconds in every open window. Therefore `GET api/needs-you` answers only from what is
   kept here; whether a stage or a connection answers is known from the look of ADR 0070.
+
+## Addition (2027-01-02, issue #128): TODOs are a list, and their pages open beside it
+
+- "Needs you" is called **TODOs** (`/todos`) and is nothing but the list: what waits, what does not answer, what
+  failed. It is decided on the page that holds it, so there is one place for each decision.
+- **The side beside a page holds the assistant or the TODOs**, and the person switches. Each has a page of its own
+  that is the same thing in full (`/` and `/todos`): an entry opens its page and the list moves to the left; when
+  the page is closed, the list is the page again.
+- Without room for both the page stands alone, as with the assistant.

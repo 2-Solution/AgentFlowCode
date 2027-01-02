@@ -18,7 +18,7 @@ for **coding**: resources, stages and models matter as far as a project needs th
    several answers, say how many are left ("1 of 3"), and only when it needs them, never
    to hand out information bit by bit.
 4. **The AI answers when it is asked.** It does not speak up by itself and keeps nothing about a person or a
-   project (ADR 0078). What does not go on without a person, the system says on the page "Needs you".
+   project (ADR 0078). What does not go on without a person, the system says on the page "TODOs".
 5. **One mould, different pictures.** Type, colours and buttons are shared, the main
    picture of a page is its own. The line drawing of the run page fits work that cannot
    be seen; it is not the style of every page (ADR 0051).

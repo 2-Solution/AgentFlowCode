@@ -8,7 +8,7 @@
 
 By ADR 0069 the AI spoke up by itself, by rules each person could change, and kept facts about people and, before,
 about projects. It needed pages, rules and a judgement of its own, and asked the inference server questions nobody
-typed. What does not go on without a person meanwhile has a page of its own, "Needs you" (issue #122), made by the
+typed. What does not go on without a person meanwhile has a page of its own, "TODOs" (issues #122, #128), made by the
 system without an AI.
 
 ## Decision
@@ -17,7 +17,7 @@ system without an AI.
 - The AI keeps no facts about people or projects. Their tables are removed with what they hold.
 - The assistant stays as in ADR 0052: it answers, looks things up and suggests changes a person agrees to. The
   conversation itself is kept as before, until the person clears it.
-- Devices, and since when something does not answer, stay (ADR 0070). "Needs you" shows it.
+- Devices, and since when something does not answer, stay (ADR 0070). "TODOs" shows it.
 
 ## Consequences
 

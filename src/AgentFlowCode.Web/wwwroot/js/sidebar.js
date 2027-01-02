@@ -4,18 +4,22 @@
 (() => {
     const KEY = 'af.sidebar.collapsed';
     const root = document.documentElement;
-    const TALK = 'af.talk.beside';
+    const TALK = 'af.talk.beside', SIDE = 'af.side';
     // talk: the talk stands beside the page. Who goes straight to a page sees the page alone;
     //       what is opened from the talk opens beside it (issue #68).
     // over: without that room it was asked for on this page and covers it.
     // wide: the menu was widened by hand although the talk needs the room.
     let collapsed = false, open = false, talk = false, over = false, wide = false, follower = null, told = null;
+    // side: what stands there, the talk or the TODOs (issue #128). Each has a page that is the same thing in full.
+    let side = 'talk';
+    const HOME = { talk: '/', todos: '/todos' };
     // path: the page that stands there; the address is ahead of it while the next one loads.
     // straight: the way to the next page was the menu. brought: the talk chose the page, and nobody touched it since.
     let path = location.pathname, straight = false, brought = false;
     try {
         collapsed = localStorage.getItem(KEY) === '1';
         talk = sessionStorage.getItem(TALK) === '1' && performance.getEntriesByType('navigation')[0]?.type === 'reload';
+        side = sessionStorage.getItem(SIDE) === 'todos' ? 'todos' : 'talk';
     } catch { /* no storage: it starts expanded */ }
 
     const set = (element, name, value) => {
@@ -25,28 +29,30 @@
     };
     // The workflow designer has three columns and needs more room than the other pages.
     const fits = (page = path) => innerWidth >= (/^\/workflows\/./.test(page) ? 1500 : 1180);
-    const shown = () => path !== '/' && (fits() ? talk : over);
+    const shown = () => path !== '/' && path !== HOME[side] && (fits() ? talk : over);
     const narrow = () => collapsed || (shown() && innerWidth < 1800 && !wide);
     const apply = () => {
         const beside = shown() && fits();
         const room = innerWidth - (innerWidth < 768 ? 0 : narrow() ? 72 : 240) - (beside ? 400 : 0);
-        for (const [name, on] of [['af-nav-collapsed', narrow()], ['af-nav-open', open], ['af-talk-open', shown()], ['af-talk-beside', beside], ['af-page-narrow', room < 1100]]) {
+        for (const [name, on] of [['af-nav-collapsed', narrow()], ['af-nav-open', open], ['af-talk-open', shown()], ['af-talk-beside', beside], ['af-side-todos', side === 'todos'], ['af-page-narrow', room < 1100]]) {
             if (root.classList.contains(name) !== on) {
                 root.classList.toggle(name, on);
             }
         }
         set(document.querySelector('[data-nav=collapse]'), 'aria-expanded', String(!narrow()));
         set(document.querySelector('[data-nav=menu]'), 'aria-expanded', String(open));
-        document.querySelectorAll('[data-nav=talk]').forEach(button => set(button, 'aria-expanded', String(shown())));
+        document.querySelectorAll('[data-nav=talk]').forEach(button => set(button, 'aria-expanded', String(shown() && side === 'talk')));
+        for (const name of ['talk', 'todos']) {
+            set(document.querySelector(`[data-nav=side-${name}]`), 'aria-pressed', String(side === name));
+        }
         tell();
     };
 
-    // The start page is the talk itself, so there the button only leads to it.
     const tell = () => {
-        const now = `${shown()} ${shown() && fits()}`;
+        const now = `${shown()} ${shown() && fits()} ${side}`;
         if (follower && !leaving && told !== now) {
             told = now;
-            follower.invokeMethodAsync('Placed', shown(), shown() && fits()).catch(() => { });
+            follower.invokeMethodAsync('Placed', shown(), shown() && fits(), side === 'talk').catch(() => { });
         }
     };
     const setTalk = value => {
@@ -57,6 +63,25 @@
         }
         apply();
     };
+    const choose = to => {
+        side = to;
+        try { sessionStorage.setItem(SIDE, side); } catch { /* lasts until the page is loaded again */ }
+    };
+    const turn = to => {
+        choose(to);
+        apply();
+        const lines = to === 'talk' && shown() && document.querySelector('.af-dock .chat-lines');
+        if (lines) {
+            follow(lines, true); // Out of sight it lost its place.
+        }
+    };
+    // Shows one of the two; on the page that is the same thing the side goes.
+    const show = to => shown() && path !== HOME[to] ? turn(to) : move(() => {
+        turn(to);
+        if (path !== HOME[to]) {
+            setTalk(true);
+        }
+    });
     const keep = value => {
         talk = value;
         try { sessionStorage.setItem(TALK, talk ? '1' : '0'); } catch { /* lasts until the page is loaded again */ }
@@ -92,7 +117,7 @@
         return more > 1 ? glide(menu, { clipPath: `inset(0 ${more}px 0 0)` }, { clipPath: 'inset(0)' }) : Promise.resolve();
     };
     // change: shows or hides the talk, or has put another page in its place already.
-    // arrives: null when the page stays, 'start' when the talk of the start page brought it, else 'page'.
+    // arrives: null when the page stays, 'start' when the talk or the TODOs brought it from their own page, else 'page'.
     const move = (change, arrives = null) => {
         if (calm()) {
             return change();
@@ -137,30 +162,33 @@
     const arrive = () => {
         apply(); // The next page came without the classes; what is measured is how it stood.
         const from = path;
-        if (location.pathname === '/') {
+        if (location.pathname === HOME[side]) {
             settle();
         } else {
             path = location.pathname;
             rest();
-            const alone = straight, here = path;
+            const alone = straight, here = path, home = from === '/' || from === '/todos';
             path = from; // What is measured first is how it stood.
             move(() => {
                 path = here;
                 over = false;
-                if (alone || from === '/') {
+                if (from === '/' && !alone) {
+                    choose('talk');
+                }
+                if (alone || home) {
                     keep(!alone);
                 }
                 apply();
-            }, from === '/' && !alone ? 'start' : 'page');
+            }, home && !alone ? 'start' : 'page');
         }
         straight = false;
     };
-    // The start page stands there. A talk that was beside the page goes to the middle and turns into it on the way.
+    // Its own page stands there. What was beside the page goes to the middle and turns into it on the way.
     const settle = async () => {
         const dock = part('.af-dock'), at = dock?.getBoundingClientRect(), page = part('.af-main');
         const mine = running;
         const show = () => {
-            path = '/';
+            path = HOME[side];
             over = false;
             apply();
         };
@@ -178,14 +206,14 @@
             await new Promise(requestAnimationFrame);
         }
         page.style.opacity = '';
-        if (mine !== running || location.pathname !== '/') {
+        if (mine !== running || location.pathname !== HOME[side]) {
             return; // Something else was asked for meanwhile.
         }
         rest();
         dock.style.cssText = `display:flex;position:fixed;top:0;bottom:0;left:${at.left}px;width:${at.width}px;z-index:1;pointer-events:none`;
         leaving = () => dock.style.cssText = '';
         const all = [widen(show)];
-        const by = middle(part('.talk').getBoundingClientRect()) - middle(at), its = running;
+        const by = middle(part('.talk, .af-main .todos').getBoundingClientRect()) - middle(at), its = running;
         all.push(
             glide(dock, { transform: 'none', opacity: 1 }, { ...moved(by), opacity: 0 }, true),
             glide(page, { ...moved(-by), opacity: 0 }, { transform: 'none', opacity: 1 }));
@@ -196,23 +224,23 @@
             }
         });
     };
-    // The page goes at once; the talk follows when the start page is there.
+    // The page goes at once; what stood beside it follows when its own page is there.
     const close = () => {
         if (!calm()) {
             rest();
             glide(part('.af-main'), { opacity: 1 }, { opacity: 0 }, true, 160);
         }
-        go('/');
+        go(shown() ? HOME[side] : '/');
     };
     const go = page => window.Blazor?.navigateTo ? window.Blazor.navigateTo(page) : location.assign(page);
     window.agentFlowTalk = {
         follow: dotnet => { follower = dotnet; told = null; tell(); },
         page: () => location.pathname,
-        show: () => { if (!shown()) { move(() => setTalk(true)); apply(); } },
+        show: () => { if (!shown() || side !== 'talk') { show('talk'); apply(); } },
         // The talk shows a page that fits what was said: from the start page, or in place of one it brought before.
         brings: page => {
             const to = '/' + page.replace(/^\//, '');
-            return to !== path && fits(to) && (path === '/' || (brought && shown()));
+            return to !== path && fits(to) && (path === '/' || (brought && shown() && side === 'talk'));
         },
         bring: page => {
             const to = '/' + page.replace(/^\//, '');
@@ -334,7 +362,10 @@
     document.addEventListener('click', event => {
         const link = event.target.closest?.('a[href]');
         if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-            straight = !!link.closest('.af-sidebar, .af-mobilebar');
+            straight = !!link.closest('.af-sidebar, .af-mobilebar, .af-todo');
+            if (link.closest('.todos')) {
+                choose('todos');
+            }
             if (link.closest('.af-page-bar')) {
                 event.preventDefault();
                 close();
@@ -355,9 +386,13 @@
             const here = document.querySelector('.talk .talk-compose textarea');
             if (here) {
                 here.focus();
+            } else if (shown() && side === 'talk') {
+                move(() => setTalk(false));
             } else {
-                move(() => setTalk(!shown()));
+                show('talk');
             }
+        } else if (action === 'side-talk' || action === 'side-todos') {
+            show(action.slice(5));
         } else if (action === 'talk-end') {
             follow(event.target.closest('.chat').querySelector('.chat-lines'), true);
         } else if (action === 'talk-close') {

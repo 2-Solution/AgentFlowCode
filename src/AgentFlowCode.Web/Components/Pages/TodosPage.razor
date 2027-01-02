@@ -1,0 +1,9 @@
+@page "/todos"
+@rendermode InteractiveServer
+@* Nothing but the list; the page of an entry opens beside it, and the list moves to the left (issue #128). *@
+
+<PageTitle>@L.T("TODOs")</PageTitle>
+<div class="ops is-wide">
+    <PageHead Title="@L.T("TODOs")" Note="@L.T("All projects")" />
+    <div class="todo-page"><TodoList /></div>
+</div>
