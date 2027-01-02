@@ -18,9 +18,11 @@ choice of the person: several people with different languages work in one instal
 - **The API speaks English.** Its English sentence is the code of a message: the pages find the pattern again and put
   the values into the sentence of the person's language (`L.Of`). So programs over REST and MCP keep one
   language, and there is no second list of error codes that has to be kept in step.
+- There are English, German, Spanish, French, Italian, Portuguese, Turkish, Indonesian, Korean, Chinese and Bengali.
+  The other scripts use the fonts of the person's system, so the program does not have to carry them.
 - The choice is kept in the cookie of ASP.NET; without one the browser decides, and last English.
 - Days, times and numbers follow the language, in English as ISO dates. Values for styles and drawings do not.
-- **Not translated:** what people or models wrote, names of products and fields, YAML, the log, and the
+- **Not translated:** what people or models wrote, names of products (also our own, the wordmark) and fields, YAML, the log, and the
   instructions to the model, which answers in the language it is spoken to.
 
 ## Consequences
