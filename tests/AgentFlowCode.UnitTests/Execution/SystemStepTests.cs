@@ -315,6 +315,8 @@ public sealed class SystemStepTests
 
     private sealed class Fake : ICodingAgents, IPullRequests
     {
+        public Task<CodeChange?> ChangeOfAsync(RunRepository repository, CancellationToken cancellationToken) => Task.FromResult<CodeChange?>(null);
+
         private int commits;
 
         public List<string> Log { get; } = [];

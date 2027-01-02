@@ -48,18 +48,18 @@
 <div class="step-palette" role="group" aria-label="@L.T("Steps to add")">
     @foreach (var group in StepCatalog.All.GroupBy(t => t.Group))
     {
-        <div class="step-palette-group">@group.Key</div>
+        <div class="step-palette-group">@L.Of(group.Key)</div>
         @foreach (var type in group)
         {
             <button type="button" draggable="true" title="@(L.T("{0} Drag it onto the canvas, or click to add it behind the chosen step.", L.Of(type.Hint)))"
                     @key="type.Key" @ondragstart="() => StartDrag(type.Key)" @ondragend="EndDrag" @onclick="() => AddStep(type.Key, Primary ?? LastBeforeDone())">
-                <StepIcon Type="@type.Key" /> <span>@type.Title</span> <ActorMark Kind="StepActors.Of(type)" IconOnly="true" />
+                <StepIcon Type="@type.Key" /> <span>@L.Of(type.Title)</span> <ActorMark Kind="StepActors.Of(type)" IconOnly="true" />
             </button>
         }
     }
     @if (Own.Newest.Count > 0)
     {
-        <div class="step-palette-group">@StepDefinition.Group</div>
+        <div class="step-palette-group">@L.Of(StepDefinition.Group)</div>
         @foreach (var own in Own.Newest)
         {
             <button type="button" draggable="true" title="@(L.T("{0} Drag it onto the canvas, or click to add it behind the chosen step.", own.Type.Description))"

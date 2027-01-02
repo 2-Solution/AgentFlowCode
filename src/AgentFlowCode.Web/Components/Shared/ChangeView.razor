@@ -1,0 +1,130 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.Execution
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject IJSRuntime Js
+@* What a run changed in the code: what the agent says about it, then the files, and a question about any line (issue #48). *@
+
+@if (_error is not null) { <div class="alert error" role="alert">@_error</div> }
+else if (!_loaded) { <p class="hint" role="status">@L.T("Loading ...")</p> }
+else if (_change is null || _change.Files.Count == 0)
+{
+    <p class="hint">@(_change is null ? L.T("There is no code to show: this run works without a repository, or its copy was removed.") : L.T("Nothing is changed yet."))</p>
+}
+else
+{
+    <div class="change">
+        <nav class="change-files" aria-label="@L.T("Changed files")">
+            <p class="change-sum"><strong>@L.N(_change.Files.Count, "{0} file", "{0} files")</strong> <span class="is-plus">+@_change.Files.Sum(f => f.AddedLines)</span> <span class="is-minus">−@_change.Files.Sum(f => f.RemovedLines)</span></p>
+            @foreach (var file in _change.Files)
+            {
+                <button type="button" class="change-file" aria-pressed="@(file == Shown ? "true" : "false")" title="@file.Path" @key="file.Path" @onclick="() => (_path, _asking) = (file.Path, null)">
+                    <i class="is-@file.State.ToLowerInvariant()" title="@StateName(file)"></i><span><bdi>@file.Path</bdi></span>@Share(file)
+                </button>
+            }
+        </nav>
+        <div class="change-main">
+            @if (_says is { } says)
+            {
+                <details class="change-says" open>
+                    <summary><ActorMark Kind="Services.RunView.RunCardKind.Agent" IconOnly="true" /> <strong>@L.T("What was done, in the words of the agent")</strong></summary>
+                    <p>@says</p>
+                </details>
+            }
+            @if (Shown is { } open)
+            {
+                <header class="change-head"><strong class="mono">@open.Path</strong><span class="hint">@StateName(open)</span>
+                    <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => ExplainAsync(open)">@L.T("Explain this file")</button></header>
+                @if (open.IsBinary) { <p class="hint">@L.T("This file is no text.")</p> }
+                <div class="change-lines" role="table" aria-label="@L.T("Changed lines of {0}", open.Path)">
+                    @foreach (var (line, at) in open.Lines.Select((l, i) => (l, i)))
+                    {
+                        @if (line.Kind == '@') { <div class="change-part" role="row" @key="at"><span role="cell">@(line.Text.Length > 0 ? line.Text : "…")</span></div> }
+                        else
+                        {
+                            <div class="change-line @(line.Kind == '+' ? "is-added" : line.Kind == '-' ? "is-removed" : null)" role="row" @key="at">
+                                <button type="button" role="cell" title="@L.T("Ask about this line")" aria-label="@L.T("Ask about line {0}", line.After ?? line.Before)" @onclick="() => Ask(at)">@(line.After ?? line.Before)</button>
+                                <code role="cell">@(line.Kind == ' ' ? "  " : line.Kind == '-' ? "− " : "+ ")@line.Text</code>
+                            </div>
+                            @if (_asking == at)
+                            {
+                                <form class="change-ask" @onsubmit="() => SayAsync(_question, line)" @key="@($"ask{at}")">
+                                    <input class="af-input" aria-label="@L.T("Your question about line {0}", line.After ?? line.Before)" placeholder="@L.T("What do you want to know about this line?")" maxlength="500" @bind="_question" @bind:event="oninput" @ref="_field" />
+                                    <button type="submit" class="btn btn-small btn-primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_question))">@L.T("Ask")</button>
+                                    <button type="button" class="btn btn-small" @onclick="() => _asking = null">@L.T("Cancel")</button>
+                                </form>
+                            }
+                        }
+                    }
+                </div>
+            }
+            @if (_problem is not null) { <p class="error-text" role="alert">@_problem</p> }
+            @if (_change.IsCut) { <p class="hint">@L.T("The change is larger than what is shown. All of it is in the branch {0}.", _change.Branch)</p> }
+        </div>
+    </div>
+}
+
+@code {
+    private CodeChange? _change;
+    private string? _path, _says, _error, _problem;
+    private string _question = string.Empty;
+    private int? _asking;
+    private bool _loaded, _busy, _focus;
+    private (Guid, int) _shown;
+    private ElementReference _field;
+
+    [Parameter, EditorRequired] public RunDto Run { get; set; } = null!;
+
+    private CodeFile? Shown => _change?.Files.FirstOrDefault(f => f.Path == _path) ?? _change?.Files.FirstOrDefault();
+
+    private static string StateName(CodeFile file) => file.State switch { CodeFile.Added => L.T("New file"), CodeFile.Deleted => L.T("Removed file"), _ => L.T("Changed") };
+
+    private RenderFragment Share(CodeFile file) => @<span class="change-count" aria-label="@L.T("{0} lines added, {1} removed", file.AddedLines, file.RemovedLines)"><b class="is-plus">+@file.AddedLines</b><b class="is-minus">−@file.RemovedLines</b></span>;
+
+    /// <summary>Read again when a step is done: only then the code can be another one.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        var now = (Run.Id, Run.Events.Count(e => e.Type is "NodeCompleted" or "RunCompleted" or "RunFailed"));
+        if (now == _shown) { return; }
+        _shown = now;
+        try
+        {
+            _change = await Api.GetChangeAsync(Run.TaskId, Run.Id);
+            if (_change is { Files.Count: > 0 })
+            {
+                // The last one who could write tells what was done; a reviewer only tells what they think of it.
+                var writers = Run.Graph.Nodes.Where(n => n.Role is "implementer" or "developer").Select(n => n.Id).ToHashSet();
+                _says = (await Api.ListRunStepsAsync(Run.TaskId, Run.Id)).LastOrDefault(s => writers.Contains(s.NodeId))?.HandOver is { Length: > 0 } text ? text : null;
+            }
+
+            (_loaded, _error) = (true, null);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { _error = L.T("The change could not be loaded; the API did not answer."); }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus) { _focus = false; await _field.FocusAsync(); }
+    }
+
+    private void Ask(int at) => (_asking, _question, _focus, _problem) = (_asking == at ? null : at, string.Empty, _asking != at, null);
+
+    private Task ExplainAsync(CodeFile file) => SayAsync(L.T("Explain in plain words what changed in {0} and why.", file.Path), null);
+
+    /// <summary>The conversation answers: it can read the change itself, so it only has to know where to look.</summary>
+    private async Task SayAsync(string question, CodeLine? line)
+    {
+        (_busy, _problem) = (true, null);
+        try
+        {
+            var place = line is null ? string.Empty : $"\n\n{Shown!.Path}:{line.After ?? line.Before}\n{line.Kind}{line.Text}";
+            await Api.SayAsync(new SayRequest(question.Trim() + place, $"/tasks/{Run.TaskId}"));
+            (_asking, _question) = (null, string.Empty);
+            await Js.InvokeVoidAsync("agentFlowTalk.show");
+        }
+        catch (WorkflowValidationException e) { _problem = string.Join(" ", e.Errors); }
+        catch (HttpRequestException) { _problem = L.T("The server does not answer. Your text is still here."); }
+        catch (JSException) { } // A tab from before an update; the answer stands in the chat.
+        finally { _busy = false; }
+    }
+}

@@ -267,7 +267,7 @@ public sealed partial class ToolRunner(IHttpClientFactory clients, IServer serve
         }
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"\?\w+=\{\w+\}$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"[?&]\w+=\{\w+\}$")]
     private static partial System.Text.RegularExpressions.Regex Unnamed();
 
     private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

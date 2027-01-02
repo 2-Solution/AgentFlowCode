@@ -24,6 +24,7 @@ public sealed class TasksController(
     IProjectStore projectStore,
     WorkflowLoader loader,
     IRunResults results,
+    ICodingAgents codingAgents,
     ILogger<TasksController> logger) : ControllerBase
 {
     /// <summary>
@@ -251,6 +252,33 @@ public sealed class TasksController(
         var steps = await persistence.ListStepsAsync(runId, cancellationToken);
         return this.Ok(steps.Select(s => new RunStepDto(
             s.Id, s.NodeId, s.Number, s.Briefing, s.Answer, Handoff.Extract(s.Answer).Summary, s.StartedAt, s.CompletedAt)).ToList());
+    }
+
+    /// <summary>What the run changed in the code; no content when it has no code, or its copy is gone.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <param name="runId">The run.</param>
+    /// <param name="brief">For who reads it with little room: only the files, or one of them as text.</param>
+    /// <param name="path">The one file.</param>
+    /// <param name="cancellationToken">Ends the request.</param>
+    [HttpGet("{taskId:guid}/runs/{runId:guid}/change")]
+    [ProducesResponseType(typeof(CodeChange), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetChange(Guid taskId, Guid runId, [FromQuery] bool brief, [FromQuery] string? path, CancellationToken cancellationToken)
+    {
+        if (await persistence.GetRunAsync(runId, cancellationToken) is not { } run || run.TaskId != taskId)
+        {
+            return this.NotFound();
+        }
+
+        if (await orchestration.RepositoryOfAsync(runId, cancellationToken) is not { } repository || await codingAgents.ChangeOfAsync(repository, cancellationToken) is not { } change)
+        {
+            return this.NoContent();
+        }
+
+        return !brief ? this.Ok(change)
+            : change.Files.FirstOrDefault(f => f.Path == path) is { } file ? this.Ok(new CodeFileTextDto(file.Path, file.State, file.ToString(20_000)))
+            : this.Ok(change.Files.Select(f => new CodeFileTextDto(f.Path, f.State, null, f.AddedLines, f.RemovedLines)));
     }
 
     /// <summary>Screenshots, reports and designs the run left (ADR 0044).</summary>

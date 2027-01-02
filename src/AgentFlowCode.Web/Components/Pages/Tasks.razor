@@ -16,7 +16,7 @@
         <input class="af-input" type="search" placeholder="@L.T("Search")" aria-label="@L.T("Search runs")" value="@_view.Search" @oninput="e => ShowAsync(_view with { Search = Value(e) })" />
         <select class="af-input" aria-label="@L.T("State")" value="@(_view.State ?? "")" @onchange="e => ShowAsync(_view with { State = Value(e) })">
             <option value="">@L.T("All states")</option>
-            @foreach (var (key, text) in RunListView.States) { <option value="@key">@text (@_list.States.GetValueOrDefault(key))</option> }
+            @foreach (var (key, text) in RunListView.States) { <option value="@key">@L.Of(text) (@_list.States.GetValueOrDefault(key))</option> }
         </select>
         @if (ProjectId is null)
         {
@@ -39,6 +39,7 @@
 else if (_list.All == 0) { <p>@L.T("Nothing has run yet.")@if (ProjectId is not null) { <text> @L.T("Start with an item of the") <a href="projects/@ProjectId/backlog">@L.T("backlog")</a>.</text> }</p> }
 else
 {
+    @if (!_view.IsFiltered) { <RunsNow ProjectId="ProjectId" Beat="_arrived" /> }
     @if (_list.Found == 0) { <p>@L.T("No run matches the filter.")</p> }
     else
     {

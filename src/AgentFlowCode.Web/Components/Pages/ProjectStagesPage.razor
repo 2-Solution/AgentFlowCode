@@ -33,6 +33,7 @@
                                 @if (stage.Kind == "Production" && !stage.Name.Contains("prod", StringComparison.OrdinalIgnoreCase)) { <span class="work-tag">@L.T("Production")</span> }
                                 <span class="stage-state @Tone(state)"><i aria-hidden="true"></i>@Health(state)</span>
                             </div>
+                            <p class="stage-place">@Place(stage)</p>
                             @if (now?.Current is { } current)
                             {
                                 <div class="stage-now">
@@ -48,6 +49,14 @@
                                 <div class="stage-now">
                                     @if (state?.Version is { } version) { <strong class="mono" title="@version">@Short(version)</strong> <span class="hint">@L.T("Released by something else")</span> }
                                     else { <span class="hint">@(stage.ReachedBy == "Address" ? L.T("Something else deploys here.") : L.T("Nothing released yet."))</span> }
+                                </div>
+                            }
+                            @if (Gap(stage) is { } gap)
+                            {
+                                <div class="stage-gap">
+                                    <span>@gap.Text</span>
+                                    @if (gap.Missing.Count > 0) { <ul>@foreach (var missing in gap.Missing) { <li>@missing</li> }</ul> }
+                                    @if (CanRelease(stage)) { <button type="button" class="btn btn-small" @onclick="() => Open(stage, gap.Commit)">@L.T("Bring it here")</button> }
                                 </div>
                             }
                             @foreach (var coming in now?.Coming ?? [])
@@ -104,6 +113,46 @@
     private string? _from;
     private DateTimeOffset _looked;
 
+    private Dictionary<Guid, string> _places = [];
+
+    private sealed record StageGap(string Text, string Commit, IReadOnlyList<string> Missing);
+
+    /// <summary>What is on the stage before and not here yet, and what it still needs to get here.</summary>
+    private StageGap? Gap(StageDto stage)
+    {
+        var at = _data!.Stages.ToList().IndexOf(stage);
+        if (at < 1 || _data.Stages[at - 1] is not { } before || NowOf(before) is not { Current: { } newest } there || NowOf(stage)?.Current is { } here && (IsSame(here.Commit, newest.Commit) || here.At > newest.At))
+        {
+            return null;
+        }
+
+        List<string> missing = [];
+        if (stage.NeedsPreviousStage && !there.Passed) { missing.Add(L.T("{0} has to be verified first", before.Name)); }
+        if (stage.NeedsApproval)
+        {
+            var names = _data.Approvers.Where(p => stage.ApproverIds.Contains(p.Id)).Select(p => p.Name).ToList();
+            missing.Add(names.Count == 0 ? L.T("A person has to say yes") : L.T("{0} has to say yes", string.Join(L.T(" or "), names)));
+        }
+
+        return new StageGap(L.T("On {0}, not here yet: {1}", before.Name, newest.TaskTitle), newest.Commit, missing);
+    }
+
+    /// <summary>The resource the stage runs on.</summary>
+    private string Place(StageDto stage) =>
+        _places.GetValueOrDefault(stage.DeviceId ?? Guid.Empty) ?? _places.GetValueOrDefault(stage.ConnectionId ?? Guid.Empty)
+        ?? stage.ReachedBy switch { "Pipeline" => L.T("Pipeline of the code host"), "Ssh" => L.T("A server by SSH"), "Docker" => "Docker", "Kubernetes" => "Kubernetes", _ => stage.Address ?? L.T("No address") };
+
+    private async Task ReadPlacesAsync()
+    {
+        try
+        {
+            var places = ((await Api.ListConnectionsAsync())?.Connections ?? []).ToDictionary(c => c.Id, c => c.Name);
+            foreach (var device in await Api.ListDevicesAsync()) { places[device.Id] = device.Name; }
+            _places = places;
+        }
+        catch (HttpRequestException) { } // Then only the way to it is named.
+    }
+
     protected override TimeSpan? Rhythm => TimeSpan.FromSeconds(4);
 
     protected override async Task LoadAsync()
@@ -111,6 +160,7 @@
         (_data, _states, _only, _take, _open, _looked) = (null, [], default, MoreRows.Step, null, default);
         await ReadAsync(CancellationToken.None);
         Later(() => LookAsync(CancellationToken.None));
+        Later(ReadPlacesAsync);
     }
 
     protected override async Task FollowAsync(CancellationToken cancellationToken)
@@ -148,7 +198,7 @@
 
     private static string Tone(StageStateDto? state) => state?.IsHealthy switch { true => "is-ok", false => "is-bad", _ => "" };
 
-    private static string Health(StageStateDto? state) => state switch { null => L.T("Asking ..."), { IsHealthy: true } => "Healthy", { IsHealthy: false } => L.T("Does not answer"), _ => L.T("Not watched") };
+    private static string Health(StageStateDto? state) => state switch { null => L.T("Asking ..."), { IsHealthy: true } => L.T("Healthy"), { IsHealthy: false } => L.T("Does not answer"), _ => L.T("Not watched") };
 
     private static bool IsSame(string version, string commit) => Application.Stages.StageRules.IsVersion(version, commit);
 

@@ -208,6 +208,7 @@
     window.agentFlowTalk = {
         follow: dotnet => { follower = dotnet; told = null; tell(); },
         page: () => location.pathname,
+        show: () => { if (!shown()) { move(() => setTalk(true)); apply(); } },
         // The talk shows a page that fits what was said: from the start page, or in place of one it brought before.
         brings: page => {
             const to = '/' + page.replace(/^\//, '');

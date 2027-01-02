@@ -97,7 +97,7 @@ else
         {
             <div class="dash-pair">
                 @if (one.ToDo + one.InProgress + one.Done > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/backlog">@L.T("Progress")</a></h2>@Progress(one)</section> }
-                @if (one.Stages.Count > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/stages">@L.T("Stages")</a></h2><div class="dash-stages">@foreach (var stage in one.Stages) { @Stage(one, stage) }</div></section> }
+                @if (one.Stages.Count > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/stages">@L.T("Stages")</a></h2><div class="dash-stages is-way">@foreach (var (stage, before) in one.Stages.Select((s, i) => (s, i > 0 ? one.Stages[i - 1] : null))) { @if (before is not null) { <span class="way-gap @(Waits(before, stage) ? "is-open" : "")" title="@(Waits(before, stage) ? L.T("{0} has something newer", before.Name) : L.T("Nothing newer on {0}", before.Name))">@(Waits(before, stage) ? L.T("not here yet") : "")</span> } @Stage(one, stage) }</div></section> }
             </div>
         }
         @if (_data.Days.Any(d => d.Finished + d.Failed > 0))
@@ -246,6 +246,8 @@ else
             <span class="dash-track" aria-hidden="true"><i class="is-done" style="flex-grow: @project.Done"></i><i class="is-doing" style="flex-grow: @project.InProgress"></i><i style="flex-grow: @project.ToDo"></i></span>
             <span>@L.T("{0} done, {1} in progress, {2} to do", project.Done, project.InProgress, project.ToDo)</span>
         </a>;
+
+    private static bool Waits(DashboardStageDto before, DashboardStageDto stage) => before.Commit is not null && before.Commit != stage.Commit && !(stage.At > before.At);
 
     private RenderFragment Stage(DashboardProjectDto project, DashboardStageDto stage) => __builder =>
     {

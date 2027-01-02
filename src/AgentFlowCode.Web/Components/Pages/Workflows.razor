@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
+@using AgentFlowCode.Web.Services.RunView
 @using System.Text.RegularExpressions
 @inject ApiClient Api
 @inject NavigationManager Navigation
@@ -34,41 +35,31 @@
     </SidePanel>
 }
 
-<div class="card">
-    <div class="section-label">@L.T("Catalog")</div>
-    @if (_workflows.Count == 0)
+@if (!_loaded) { <p class="hint" role="status">@L.T("Loading ...")</p> }
+else if (_workflows.Count == 0) { <p>@L.T("No workflows yet. Create the first one.")</p> }
+<div class="flows">
+    @foreach (var workflow in _workflows)
     {
-        <p>@L.T("No workflows yet. Create the first one.")</p>
-    }
-    else
-    {
-        <table class="af-table">
-            <thead>
-            <tr>
-                <th>@L.T("Name")</th>
-                <th>@L.T("Title")</th>
-                <th>@L.T("Version")</th>
-                <th>@L.T("Nodes")</th>
-                <th>@L.T("Updated")</th>
-                <th></th>
-            </tr>
-            </thead>
-            <tbody>
-            @foreach (var workflow in _workflows)
+        <article class="flow-row" @key="workflow.Id">
+            <header>
+                <h2><a href="workflows/@workflow.Id">@(workflow.Title ?? workflow.Name)</a></h2>
+                @if (workflow.IsForBacklog) { <span class="work-tag">@L.T("For a whole backlog")</span> }
+                <span class="hint" title="@workflow.UpdatedAt.ToLocalTime().ToString("g")">@L.T("Version {0}, changed {1}", workflow.Version, When.Ago(workflow.UpdatedAt))</span>
+            </header>
+            @if (workflow.Description.Length > 0) { <p>@workflow.Description</p> }
+            @if (_steps.GetValueOrDefault(workflow.Id) is { Count: > 0 } steps)
             {
-                <tr>
-                    <td><a href="workflows/@workflow.Id">@workflow.Name</a></td>
-                    <td>@(workflow.Title ?? "-")</td>
-                    <td>@workflow.Version</td>
-                    <td>@_nodeCounts.GetValueOrDefault(workflow.Id, 0)</td>
-                    <td>@workflow.UpdatedAt.ToLocalTime().ToString("g")</td>
-                    <td><a href="workflows/@workflow.Id">@L.T("Open")</a></td>
-                </tr>
+                <ol class="flow-steps" aria-label="@L.T("Steps")">
+                    @foreach (var step in steps)
+                    {
+                        <li class="@(step.IsTogether ? "is-together" : null)" @key="step.Id" title="@(step.Back.Count > 0 ? L.T("Can send the work back to {0}", string.Join(", ", step.Back)) : StepActors.Meaning(step.Kind))"><ActorMark Kind="step.Kind" IconOnly="true" />@step.Title@if (step.Back.Count > 0) { <span class="flow-back" aria-label="@L.T("Can send the work back")">↺</span> }</li>
+                    }
+                </ol>
             }
-            </tbody>
-        </table>
+        </article>
     }
 </div>
+@if (_workflows.Count > 0) { <ActorLegend /> }
 </div>
 
 @code {
@@ -93,7 +84,8 @@
         """;
 
     private List<WorkflowSummaryDto> _workflows = [];
-    private Dictionary<Guid, int> _nodeCounts = [];
+    private readonly Dictionary<Guid, IReadOnlyList<StepRow>> _steps = [];
+    private bool _loaded;
     private string _name = string.Empty, _yaml = string.Empty, _start = Empty;
     private List<string> _errors = [];
     private bool _creating, _formOpen;
@@ -106,11 +98,11 @@
     private async Task LoadAsync()
     {
         _workflows = [.. await Api.ListWorkflowsAsync()];
-        _nodeCounts = [];
-        foreach (var workflow in _workflows)
+        _loaded = true;
+        StateHasChanged();
+        foreach (var detail in await Task.WhenAll(_workflows.Select(w => Api.GetWorkflowAsync(w.Id))))
         {
-            var detail = await Api.GetWorkflowAsync(workflow.Id);
-            _nodeCounts[workflow.Id] = detail?.Graph?.Nodes?.Count ?? 0;
+            if (detail?.Graph is { } graph) { _steps[detail.Id] = StepRows.Of(graph); }
         }
     }
 
@@ -152,6 +144,6 @@
     {
         var id = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
         yaml = new Regex("^id:.*$", RegexOptions.Multiline).Replace(yaml, "id: " + (id.Length == 0 ? "workflow" : id), 1);
-        return new Regex("^title:.*$", RegexOptions.Multiline).Replace(yaml, _ => L.T("title: '{0}'", name.Replace("'", "''")), 1);
+        return new Regex("^title:.*$", RegexOptions.Multiline).Replace(yaml, _ => "title: '" + name.Replace("'", "''") + "'", 1);
     }
 }

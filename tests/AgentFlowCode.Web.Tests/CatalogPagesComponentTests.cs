@@ -34,8 +34,8 @@ public sealed class CatalogPagesComponentTests : IDisposable
 
         var cut = context.Render<Workflows>();
 
-        cut.FindAll("table.af-table tbody tr").Count.ShouldBe(1);
-        cut.Markup.ShouldContain("Catalog test");
+        cut.Find(".flow-row h2 a").TextContent.ShouldBe("Catalog Test");
+        cut.Find(".flow-row p").TextContent.ShouldBe("desc");
         cut.Markup.ShouldContain("1.0");
     }
 

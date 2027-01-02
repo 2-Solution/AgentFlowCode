@@ -290,6 +290,14 @@ public sealed class ApiClient
     public async Task<IReadOnlyList<Application.Execution.RunResultFile>> ListResultsAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<Application.Execution.RunResultFile>>($"api/tasks/{taskId}/runs/{runId}/results", cancellationToken) ?? [];
 
+    /// <summary>What a run changed in the code; null when there is nothing to show.</summary>
+    public async Task<Application.Execution.CodeChange?> GetChangeAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.GetAsync($"api/tasks/{taskId}/runs/{runId}/change", cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<Application.Execution.CodeChange>(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<AgentSignInDto>> ListAgentsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<AgentSignInDto>>("api/agents", cancellationToken) ?? [];
 

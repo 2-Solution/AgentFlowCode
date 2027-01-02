@@ -47,6 +47,7 @@ else
                     <div class="ops-switch" role="group" aria-label="@L.T("View")">
                         <button type="button" aria-pressed="@Pressed(Chart)" @onclick="() => ShowAsync(Chart)">@L.T("Chart")</button>
                         <button type="button" aria-pressed="@Pressed(Table)" @onclick="() => ShowAsync(Table)">@L.T("Table")</button>
+                        @if (_task?.ProjectId is not null) { <button type="button" aria-pressed="@Pressed(Change)" @onclick="() => ShowAsync(Change)">@L.T("Code")</button> }
                         @if (_task?.BacklogId is not null)
                         {
                             <button type="button" aria-pressed="@Pressed(Items)" @onclick="() => ShowAsync(Items)">@L.T("Items")</button>
@@ -118,6 +119,7 @@ else
                                           OnAnswer="AnswerOnCardAsync" OnWrite="Write" />
                             </div>
                         }
+                        else if (_view == Change) { <div class="task-scroll"><ChangeView Run="_run" /></div> }
                         else if (_view == Items)
                         {
                             <div class="task-scroll"><BacklogProgress TaskId="TaskId" IsLive="!IsOver" /></div>
@@ -304,6 +306,7 @@ else
     private const string Chart = "chart";
     private const string Table = "table";
     private const string Items = "items";
+    private const string Change = "change";
     private const string Step = "step"; // Where the panel has no room beside the others.
 
     /// <summary>Null until the browser has said what was chosen last.</summary>

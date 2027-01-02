@@ -110,6 +110,8 @@ public static class AppTools
         Read("list_stages", "See the stages", "Where a project is deployed to, and what was deployed.", "api/projects/{projectId}/stages", Project),
         Read("list_tasks", "See the tasks", "All tasks with the state of their latest run.", "api/tasks"),
         Read("get_task", "See a task", "The latest run of a task: steps, state, open questions.", "api/tasks/{taskId}/runs/latest", TaskId),
+        Read("get_change", "See a code change", "What a run changed in the code: with a path the lines of this file, else the files.", "api/tasks/{taskId}/runs/{runId}/change?brief=true&path={path}", TaskId, Run,
+            new ToolArgument("path", "string", "Path of the file; left out, the list of files.", true)),
         Read("list_workflows", "See the workflows", "All workflows.", "api/workflows"),
         Read("get_workflow", "See a workflow", "A workflow with its YAML and its revision.", "api/workflows/{workflowId}", Workflow),
         new("check_workflow", "Check a workflow", "Checks the YAML of a workflow without saving it. Do this before you save one.", "POST", "api/workflows/validate", [Yaml], false),

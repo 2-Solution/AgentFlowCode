@@ -1,0 +1,125 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application
+@using AgentFlowCode.Web.Services
+@using AgentFlowCode.Web.Services.RunView
+@inject ApiClient Api
+@* What waits for the person, to be answered right here, and what works at the moment (issue #48). The list below it keeps everything. *@
+
+@if (_waiting.Count > 0)
+{
+    <section class="now" aria-labelledby="now-waits">
+        <h2 id="now-waits">@L.T("Waits for you")</h2>
+        @foreach (var (item, run) in _waiting)
+        {
+            var question = run.Questions.FirstOrDefault(q => q.Answer is null);
+            var step = run.Graph.Nodes.FirstOrDefault(n => n.Id == question?.NodeId)?.Title;
+            <article class="now-card is-waiting" @key="item.RunId">
+                <header><a href="tasks/@item.TaskId?run=@item.RunId">@item.Title</a><span class="hint">@(ProjectId is null && item.Project is not null ? $"{item.Project} · " : "")@step@(question is null ? "" : " · " + When.Ago(question.AskedAt))</span></header>
+                @if (question is not null)
+                {
+                    <p class="now-question">@question.Prompt</p>
+                    <div class="now-answers">
+                        @if (run.Graph.TriggerKind != Application.WorkflowModeling.WorkflowSpec.OnBacklog)
+                        {
+                            @foreach (var choice in question.Choices)
+                            {
+                                <button type="button" class="btn @(choice == (question.RecommendedChoice ?? question.Choices[0]) ? "btn-primary" : "")" disabled="@(_sending is not null)" @onclick="() => AnswerAsync(item, question, choice)">
+                                    <span>@choice</span>@if (choice == question.RecommendedChoice) { <small>@L.T("Agent's pick")</small> }
+                                </button>
+                            }
+                        }
+                        <a class="now-more" href="tasks/@item.TaskId?run=@item.RunId">@(run.Graph.TriggerKind == Application.WorkflowModeling.WorkflowSpec.OnBacklog ? L.T("Look at the plan and decide") : question.AcceptsFreeText ? L.T("Answer in your own words") : L.T("Look at it first"))</a>
+                    </div>
+                }
+                @if (_problem is { } problem && problem.Run == item.RunId) { <p class="error-text" role="alert">@problem.Text</p> }
+            </article>
+        }
+        @if (_more > 0) { <p class="hint">@L.N(_more, "{0} more waits for you; it is in the list.", "{0} more wait for you; they are in the list.")</p> }
+    </section>
+}
+@if (_running.Count > 0)
+{
+    <section class="now" aria-labelledby="now-works">
+        <h2 id="now-works">@L.T("At work")</h2>
+        @foreach (var (item, run) in _running)
+        {
+            <a class="now-card" href="tasks/@item.TaskId?run=@item.RunId" @key="item.RunId">
+                <header><strong>@item.Title</strong><span class="hint">@(ProjectId is null && item.Project is not null ? $"{item.Project} · " : "")@When.Ago(item.StartedAt)</span></header>
+                <span class="now-steps">
+                    @foreach (var node in run.Graph.Nodes)
+                    {
+                        <span class="now-step is-@node.State.ToLowerInvariant()" @key="node.Id"><i aria-hidden="true"></i>@node.Title</span>
+                    }
+                </span>
+            </a>
+        }
+    </section>
+}
+
+@code {
+    private const int Shown = 3;
+    private List<(RunListItemDto Item, RunDto Run)> _waiting = [], _running = [];
+    private readonly Dictionary<Guid, (TaskRunDto State, RunDto Run)> _known = [];
+    private (Guid Run, string Text)? _problem;
+    private Guid? _sending;
+    private int _more, _read = -1;
+    private Guid? _project;
+
+    [Parameter] public Guid? ProjectId { get; set; }
+
+    /// <summary>Counts up whenever the page has read its list again.</summary>
+    [Parameter] public int Beat { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if ((_read, _project) == (Beat, ProjectId)) { return; }
+        (_read, _project) = (Beat, ProjectId);
+        await ReadAsync();
+    }
+
+    private async Task ReadAsync()
+    {
+        try
+        {
+            var lists = await Task.WhenAll(new[] { "WaitingForUser", "Paused", "Running" }.Select(s => Api.ListRunsAsync(ProjectId, new RunListView(State: s), Shown)));
+            var (waiting, running) = (await RunsAsync([.. lists[0]?.Runs ?? [], .. lists[1]?.Runs ?? []]), await RunsAsync(lists[2]?.Runs ?? []));
+            (_waiting, _running) = (waiting, running);
+            _more = Math.Max(0, (lists[0]?.Found ?? 0) + (lists[1]?.Found ?? 0) - waiting.Count);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { } // The list below says when the server is away.
+    }
+
+    private async Task<List<(RunListItemDto, RunDto)>> RunsAsync(IEnumerable<RunListItemDto> items)
+    {
+        var found = new List<(RunListItemDto, RunDto)>();
+        foreach (var item in items.Take(Shown))
+        {
+            // Only a run that moved on is read again.
+            if (!_known.TryGetValue(item.RunId, out var known) || known.State != item.Run)
+            {
+                if (await Api.GetRunAsync(item.TaskId, item.RunId) is not { } run) { continue; }
+                _known[item.RunId] = known = (item.Run, run);
+            }
+
+            found.Add((item, known.Run));
+        }
+
+        return found;
+    }
+
+    private async Task AnswerAsync(RunListItemDto item, QuestionDto question, string choice)
+    {
+        (_sending, _problem) = (question.Id, null);
+        try
+        {
+            _problem = await Api.AnswerQuestionAsync(item.TaskId, item.RunId, question.Id, choice) is null ? (item.RunId, L.T("The run is no longer active; reload the page.")) : null;
+            _known.Remove(item.RunId);
+            await ReadAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _problem = (item.RunId, e is HttpRequestException { StatusCode: not null } ? L.T("The answer was not accepted; reload the page.") : L.T("The answer could not be sent; the API did not answer."));
+        }
+        finally { _sending = null; }
+    }
+}

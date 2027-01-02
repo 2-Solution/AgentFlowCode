@@ -17,7 +17,10 @@ public static class StepActors
     };
 
     /// <summary>The CSS class that gives a card its form.</summary>
-    public static string Css(RunCardKind kind) => "by-" + Word(kind).ToLowerInvariant();
+    public static string Css(RunCardKind kind) => "by-" + Key(kind);
+
+    /// <summary>The same in every language, for class names.</summary>
+    public static string Key(RunCardKind kind) => kind switch { RunCardKind.System => "system", RunCardKind.Approval => "person", _ => "agent" };
 
     public static RunCardKind Of(string role, string agentName, bool asks)
     {

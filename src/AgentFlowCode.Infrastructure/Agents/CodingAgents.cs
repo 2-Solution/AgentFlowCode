@@ -536,6 +536,20 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
     public async Task<string> ChangesAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
         (await GitAsync(worktree, null, cancellationToken, "diff", "--stat", worktree.BaseCommit)).TrimEnd();
 
+    public async Task<CodeChange?> ChangeOfAsync(RunRepository repository, CancellationToken cancellationToken)
+    {
+        // Looking must not make one: that is the work of the run.
+        if (this.WhyUnavailable(null) is not null || !Directory.Exists(Path.Combine(this.options.WorktreeRoot, repository.RunId.ToString("N")[..12])))
+        {
+            return null;
+        }
+
+        var worktree = await this.OpenWorktreeAsync(repository, cancellationToken);
+        // The repository may name programs for its own diffs; none of them is started here.
+        return CodeChange.Parse(worktree.Branch, worktree.BaseCommit, await GitAsync(
+            worktree, null, cancellationToken, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", worktree.BaseCommit));
+    }
+
     private static async Task<string> CommonDirectoryAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
         Path.GetFullPath((await GitAsync(worktree, null, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim());
 

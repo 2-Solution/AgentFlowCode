@@ -209,7 +209,7 @@ else
         return system with
         {
             Stage = stage,
-            Start = starts ? system.Start ?? L.T("npm start") : null,
+            Start = starts ? system.Start ?? "npm start" : null,
             Address = starts ? system.Address ?? "http://127.0.0.1:3000" : null,
         };
     }
@@ -219,33 +219,95 @@ else
         <input id="@id" class="af-input" type="number" min="0" value="@value" @onchange="e => set(int.TryParse((string?)e.Value, out var n) ? n : value)" />
     </div>;
 
-    private RenderFragment NodeFields(WorkflowNodeSpec node) => @<div @key="node">
-        <div class="section-label">@L.T("Node: {0}", node.Id)</div>
-        <div class="wf-fields">
-            <div>
-                <label class="af-label" for="node-id">@L.T("Node id")</label>
-                <input id="node-id" class="af-input" @bind="node.Id" @bind:after="() => _canvasSelectedNode = node.Id" />
-                <label class="af-label" for="node-title">@L.T("Title")</label>
-                <input id="node-title" class="af-input" @bind="node.Title" />
-                @FlowFields(node)
-                @if (node.System is null && node.Branches is null && !node.IsDecision)
-                {
-                    <label class="af-label" for="node-agent">@L.T("Agent name")</label>
-                    <input id="node-agent" class="af-input" @bind="node.AgentName" />
-                }
-            </div>
-            @if (node.System is { Uses: not null })
+    /// <summary>One part of the picture of a step: a question, its answer in words, and behind it the fields (issue #48).</summary>
+    private static RenderFragment Part(string key, string question, string answer, RenderFragment? fields) => @<text>
+        @if (fields is null) { <div class="step-part is-plain" data-part="@key"><b>@question</b><span>@answer</span></div> }
+        else { <details class="step-part" data-part="@key"><summary><b>@question</b><span>@answer</span></summary><div class="step-part-fields">@fields</div></details> }
+    </text>;
+
+    private RenderFragment NodeFields(WorkflowNodeSpec node) => @<div @key="node" class="step-form">
+        <label class="af-label" for="node-title">@L.T("Title")</label>
+        <input id="node-title" class="af-input" @bind="node.Title" />
+        <div class="step-picture">
+            @Part("in", L.T("Goes in"), GoesIn(node), null)
+            @Part("who", L.T("Who works"), WhoWorks(node), node.IsDecision || node.Branches is not null ? null : WhoFields(node))
+            @Part("may", L.T("What it may do"), WhatItMay(node), node.IsDecision || node.Branches is not null ? null : MayFields(node))
+            @if (node.System is null && node.Branches is null && !node.IsDecision) { @Part("ask", L.T("Asks a person"), Asks(node), AskFields(node)) }
+            @Part("out", L.T("Comes out"), ComesOut(node), FlowFields(node))
+            @Part("fail", L.T("If it fails"), IfItFails(node), CanFail(node) ? FailFields(node) : null)
+        </div>
+        <details class="step-rest"><summary>@L.T("Names and server")</summary>
+            <label class="af-label" for="node-id">@L.T("Node id")</label>
+            <input id="node-id" class="af-input" @bind="node.Id" @bind:after="() => _canvasSelectedNode = node.Id" />
+            @if (node.System is null && node.Branches is null && !node.IsDecision)
             {
-                <OwnStepFields Node="node" Workflow="_spec!" OnChanged="OnCanvasChanged" />
-                <div>
-                    @Needs(node)
-                    @StepChoice(node, "system-failure", L.T("On failure go to"), node.System.OnFailure, L.T("(the run fails)"), to => node.System = node.System with { OnFailure = to }, earlier: true)
-                    @Number("system-loops", L.T("Rounds at most"), node.System.MaxLoops, n => node.System = node.System with { MaxLoops = Math.Max(1, n) })
-                </div>
+                <label class="af-label" for="node-agent">@L.T("Agent name")</label>
+                <input id="node-agent" class="af-input" @bind="node.AgentName" />
+                <label class="af-label" for="node-inference">@L.T("Inference server (overrides the default)")</label>
+                <input id="node-inference" class="af-input" @bind="node.Inference"
+                    placeholder="@L.T("(workflow or registry default)")" />
             }
-            else if (node.System is { } system)
-            {
-            <div>
+        </details>
+    </div>;
+
+    private StepRow? RowOf(WorkflowNodeSpec node) => StepRows.Of(_spec!).FirstOrDefault(r => r.Id == node.Id);
+
+    private string GoesIn(WorkflowNodeSpec node) => RowOf(node)?.Before is { Count: > 0 } before
+        ? L.T("The ticket, and what {0} handed on", string.Join(", ", before))
+        : _spec!.TriggerKind == WorkflowSpec.OnBacklog ? L.T("The backlog with its tickets") : L.T("The ticket");
+
+    private string WhoWorks(WorkflowNodeSpec node)
+    {
+        if (node.IsDecision) { return L.T("The system: it chooses the way"); }
+        if (node.Branches is not null) { return L.T("The steps inside, at the same time"); }
+        if (_own.Of(node.System) is { } made) { return made.Type.IsAgent ? $"{made.Type.Title} · {RunCardMapper.HarnessName(node.System!.Harness ?? string.Empty)}" : made.Type.Title; }
+        if (node.System is { } system) { return L.T("The system: {0}", L.Of(StepCatalog.All.FirstOrDefault(t => t.Key == system.Operation)?.Title ?? system.Operation)); }
+        var harness = RunCardMapper.HarnessName(node.Harness);
+        return StepActors.Of(node) == RunCardKind.Approval ? L.T("A person") : node.Parallel > 1 ? L.T("{0}, {1} at the same time", harness, node.Parallel) : harness;
+    }
+
+    private string WhatItMay(WorkflowNodeSpec node)
+    {
+        List<string> may = [];
+        if (node.System is { } system)
+        {
+            may.AddRange(system.Commands.Count > 0 ? [L.T("Run {0}", string.Join(", ", system.Commands))] : [L.T("Only this one action")]);
+        }
+        else if (StepActors.Of(node) == RunCardKind.Agent)
+        {
+            var tools = ToolsOf(node);
+            may.Add(L.T("Read the code"));
+            if (tools.Contains(AgentTool.Write)) { may.Add(L.T("change files")); }
+            if (tools.Contains(AgentTool.Shell)) { may.Add(L.T("run commands")); }
+            if (tools.Contains(AgentTool.Tickets)) { may.Add(L.T("read tickets")); }
+            if (tools.Contains(AgentTool.Comment)) { may.Add(L.T("comment on tickets")); }
+            may.AddRange(tools.Select(AgentTool.ServerOf).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+        else { may.Add(L.T("Decide")); }
+
+        if (node.Flow.Needs.Count > 0) { may.Add(L.T("on a runner with {0}", string.Join(", ", node.Flow.Needs))); }
+        return string.Join(", ", may);
+    }
+
+    private static string Asks(WorkflowNodeSpec node) => node.Question is not { } q ? L.T("No") : q.AgentChoices ? L.T("Only if something is unclear") : q.Prompt.Length > 0 ? q.Prompt : L.T("Yes");
+
+    private string ComesOut(WorkflowNodeSpec node) => RowOf(node)?.Next is { Count: > 0 } next ? L.T("Goes on to {0}", string.Join(", ", next)) : L.T("The run is done");
+
+    private static bool CanFail(WorkflowNodeSpec node) => node.System is { } system ? system.Operation != SystemOperation.Notify : node is { Branches: null, Question: null, IsDecision: false };
+
+    private string IfItFails(WorkflowNodeSpec node)
+    {
+        string TitleOf(string id) => id == StepFlow.End ? L.T("the end") : _spec!.Nodes.FirstOrDefault(n => n.Id == id)?.Title ?? id;
+        return node.System is { Operation: SystemOperation.Notify } ? L.T("The run goes on")
+            : node.System is { OnFailure: { } back } system ? L.T("Back to {0}, {1} times at most", TitleOf(back), system.MaxLoops)
+            : node.Flow.OnFailure is { } other ? L.T("Goes on with {0}", TitleOf(other))
+            : L.T("The run stops; you can repeat this step");
+    }
+
+    private RenderFragment WhoFields(WorkflowNodeSpec node) => @<div>
+        @if (node.System is { Uses: not null }) { <OwnStepFields Node="node" Workflow="_spec!" OnChanged="OnCanvasChanged" /> }
+        else if (node.System is { } system)
+        {
                 <label class="af-label" for="system-run">@L.T("System step")</label>
                 <select id="system-run" class="af-input" value="@system.Operation" @onchange="e => node.System = WithOperation(system, (string)e.Value!)">
                     <option value="@SystemOperation.Checks">@L.T("Run checks in the worktree")</option>
@@ -324,19 +386,10 @@ else
                     <label class="af-label" for="system-commands">@L.T("Commands (one per line)")</label>
                     <textarea id="system-commands" class="af-input mono" rows="4" value="@string.Join('\n', system.Commands)"
                         @onchange="e => node.System = system with { Commands = Lines(e.Value) }"></textarea>
-                    @Needs(node)
                 }
-                @if (system.Operation != SystemOperation.Notify)
-                {
-                @StepChoice(node, "system-failure", L.T("On failure go to"), system.OnFailure, L.T("(the run fails)"), to => node.System = system with { OnFailure = to }, earlier: true)
-                <label class="af-label" for="system-loops">@L.T("Rounds at most")</label>
-                <input id="system-loops" class="af-input" type="number" min="1" value="@system.MaxLoops" @onchange="e => node.System = system with { MaxLoops = int.TryParse((string?)e.Value, out var n) && n > 0 ? n : 3 }" />
-                }
-            </div>
-            }
-            else if (node.Branches is null && !node.IsDecision)
-            {
-            <div>
+        }
+        else
+        {
                 <label class="af-label" for="node-role">@L.T("Role")</label>
                 <input id="node-role" class="af-input" @bind="node.Role" />
                 <label class="af-label" for="node-harness">@L.T("Harness")</label>
@@ -349,9 +402,6 @@ else
                     <option>gemini</option>
                     <option>opencode</option>
                 </select>
-                <label class="af-label" for="node-inference">@L.T("Inference server (overrides the default)")</label>
-                <input id="node-inference" class="af-input" @bind="node.Inference"
-                    placeholder="@L.T("(workflow or registry default)")" />
                 <label class="af-label" for="node-instructions">@L.T("Duties of the agent (empty: those of its role)")</label>
                 <textarea id="node-instructions" class="af-input" rows="5" value="@node.Instructions" @onchange="e => node.Instructions = Text(e)"></textarea>
                 @if (string.Equals(node.Role, StepCatalog.Implementer, StringComparison.OrdinalIgnoreCase))
@@ -359,7 +409,12 @@ else
                     @Number("node-parallel", L.T("Implementers at the same time"), node.Parallel, n => node.Parallel = Math.Clamp(n, 1, AgentFlowCode.Application.Execution.WorkPackages.MaxParallel))
                     <p class="hint">@L.T("More than one: the orchestrator splits the work, each implementer does one package in its own copy.")</p>
                 }
-                <div class="af-label">@L.T("Tools of the agent")</div>
+        }
+    </div>;
+
+    private RenderFragment MayFields(WorkflowNodeSpec node) => @<div>
+        @if (node.System is null)
+        {
                 @foreach (var tool in new[] { AgentTool.Write, AgentTool.Shell })
                 {
                     <label class="af-check">
@@ -381,18 +436,33 @@ else
                         </select>
                     }
                 }
-            </div>
-            }
-        </div>
+            <label class="af-label" for="flow-timeout">@L.T("Time limit in minutes")</label>
+            <input id="flow-timeout" class="af-input" type="number" min="1" value="@node.Flow.TimeoutMinutes" placeholder="@L.T("(none)")"
+                @onchange="e => node.Flow = node.Flow with { TimeoutMinutes = int.TryParse((string?)e.Value, out var m) && m > 0 ? m : null }" />
+        }
+        @Needs(node)
+    </div>;
 
-        @if (node.System is null && node.Branches is null && !node.IsDecision)
+    private RenderFragment FailFields(WorkflowNodeSpec node) => @<div>
+        @if (node.System is { } system)
         {
-        <div style="margin-top: var(--space-4);">
+            @StepChoice(node, "system-failure", L.T("On failure go to"), system.OnFailure, L.T("(the run fails)"), to => node.System = node.System! with { OnFailure = to }, earlier: true)
+            @Number("system-loops", L.T("Rounds at most"), system.MaxLoops, n => node.System = node.System! with { MaxLoops = Math.Max(1, n) })
+            @if (system.OnFailure is not null)
+            {
+                @StepChoice(node, "flow-giveup", L.T("When the rounds are used up, go on with"), node.Flow.OnGiveUp, L.T("(the run fails)"), to => node.Flow = node.Flow with { OnGiveUp = to })
+            }
+        }
+        else
+        {
+            @StepChoice(node, "flow-failure", L.T("If this step fails, go on with"), node.Flow.OnFailure, L.T("(the run fails)"), to => node.Flow = node.Flow with { OnFailure = to })
+        }
+    </div>;
+
+    private RenderFragment AskFields(WorkflowNodeSpec node) => @<div>
             <label class="af-check">
                 <input type="checkbox" @bind="_hasQuestion" /> @L.T("This node asks a question (human-in-the-loop)")
             </label>
-        </div>
-        }
         @if (_hasQuestion && node.System is null)
         {
             var question = node.Question ??= new QuestionNodeSpec(
@@ -480,7 +550,7 @@ else
                         <option value="@DecisionSubject.Result">@L.T("Result of an own step is")</option>
                     </select>
                     <input class="af-input" aria-label="@L.T("Value")" value="@way.Is" placeholder="@(way.When == DecisionSubject.Result ? "step.result=value" : null)" list="@(way.When == DecisionSubject.Result ? "own-results" : null)" @onchange="e => Set(way with { Is = Text(e) ?? string.Empty })" />
-                    @StepChoice(node, $"case-{index}", L.T("Go on with"), way.To, "(choose)", to => Set(way with { To = to ?? string.Empty }))
+                    @StepChoice(node, $"case-{index}", L.T("Go on with"), way.To, L.T("(choose)"), to => Set(way with { To = to ?? string.Empty }))
                     <button type="button" class="btn btn-small" @onclick="() => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases.Where((_, n) => n != index)] }">@L.T("Remove this way")</button>
                 </div>
             }
@@ -490,18 +560,6 @@ else
             <button type="button" class="btn btn-small" @onclick="() => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases, new FlowCase(DecisionSubject.Label, string.Empty, StepFlow.End)] }">@L.T("Add a way")</button>
         }
         @StepChoice(node, "flow-next", node.IsDecision ? L.T("Otherwise go on with") : L.T("Then go on with"), node.Flow.Next, L.T("Next step of the list"), to => node.Flow = node.Flow with { Next = to })
-        @if (node.System is { OnFailure: not null })
-        {
-            @StepChoice(node, "flow-giveup", L.T("When the rounds are used up, go on with"), node.Flow.OnGiveUp, L.T("(the run fails)"), to => node.Flow = node.Flow with { OnGiveUp = to })
-        }
-        @if (node is { System: null, Branches: null, Question: null, IsDecision: false })
-        {
-            @StepChoice(node, "flow-failure", L.T("If this step fails, go on with"), node.Flow.OnFailure, L.T("(the run fails)"), to => node.Flow = node.Flow with { OnFailure = to })
-            <label class="af-label" for="flow-timeout">@L.T("Time limit in minutes")</label>
-            <input id="flow-timeout" class="af-input" type="number" min="1" value="@node.Flow.TimeoutMinutes" placeholder="@L.T("(none)")"
-                @onchange="e => node.Flow = node.Flow with { TimeoutMinutes = int.TryParse((string?)e.Value, out var m) && m > 0 ? m : null }" />
-            @Needs(node)
-        }
     </div>;
 
     private void RemoveEdge(WorkflowEdgeSpec edge)
