@@ -3,16 +3,16 @@
 @inherits PanelForm
 @* Which tools of a tool server agents may get (ADR 0067). A tool nobody accepted is offered to nobody. *@
 <section class="tool-choice">
-    <h3>Tools for agents</h3>
+    <h3>@L.T("Tools for agents")</h3>
     @if (_offered is null)
     {
-        <p>@(Accepted == 0 ? "No tool is accepted yet, so no agent can use this server." : $"{Connection.ReadTools!.Count} that read, {Connection.ChangeTools!.Count} that change something.") A workflow says which step may use them.</p>
-        @if (MayChange) { <div class="side-actions"><button type="button" class="btn btn-small" disabled="@_asking" @onclick="LoadAsync">@(_asking ? "Asking the server ..." : "Choose tools")</button></div> }
+        <p>@L.T("{0} A workflow says which step may use them.", (Accepted == 0 ? L.T("No tool is accepted yet, so no agent can use this server.") : L.T("{0} that read, {1} that change something.", Connection.ReadTools!.Count, Connection.ChangeTools!.Count)))</p>
+        @if (MayChange) { <div class="side-actions"><button type="button" class="btn btn-small" disabled="@_asking" @onclick="LoadAsync">@(_asking ? L.T("Asking the server ...") : L.T("Choose tools"))</button></div> }
     }
     else
     {
         <table class="tool-table">
-            <thead><tr><th>Tool</th><th>Agents may</th></tr></thead>
+            <thead><tr><th>@L.T("Tool")</th><th>@L.T("Agents may")</th></tr></thead>
             <tbody>
                 @foreach (var tool in _offered)
                 {
@@ -20,18 +20,18 @@
                         <td><span class="mono">@tool.Name</span><span class="hint">@Short(tool.Description)</span></td>
                         <td>
                             <select class="af-input" aria-label="@tool.Name" value="@_chosen.GetValueOrDefault(tool.Name, "")" @onchange="e => _chosen[tool.Name] = (string)e.Value!">
-                                <option value="">not use it</option>
-                                <option value="read">use it, it only reads</option>
-                                <option value="change">use it to change things</option>
+                                <option value="">@L.T("not use it")</option>
+                                <option value="read">@L.T("use it, it only reads")</option>
+                                <option value="change">@L.T("use it to change things")</option>
                             </select>
-                            @if (tool.Changes && _chosen.GetValueOrDefault(tool.Name) == "read") { <span class="hint">The server does not say that it only reads.</span> }
+                            @if (tool.Changes && _chosen.GetValueOrDefault(tool.Name) == "read") { <span class="hint">@L.T("The server does not say that it only reads.")</span> }
                         </td>
                     </tr>
                 }
             </tbody>
         </table>
-        @if (_offered.Count == 0) { <p>The server offers no tools.</p> }
-        <div class="side-actions"><button type="button" class="btn btn-small btn-primary" disabled="@Busy" @onclick="SaveAsync">Save tools</button><button type="button" class="btn btn-small" @onclick="() => _offered = null">Cancel</button></div>
+        @if (_offered.Count == 0) { <p>@L.T("The server offers no tools.")</p> }
+        <div class="side-actions"><button type="button" class="btn btn-small btn-primary" disabled="@Busy" @onclick="SaveAsync">@L.T("Save tools")</button><button type="button" class="btn btn-small" @onclick="() => _offered = null">@L.T("Cancel")</button></div>
     }
     <FormErrors Errors="@(_problems.Count > 0 ? _problems : Errors)" />
 </section>
@@ -59,7 +59,7 @@
             _offered = await Api.ListOfferedToolsAsync(Connection.Id);
         }
         catch (WorkflowValidationException e) { _problems = [.. e.Errors]; }
-        catch (HttpRequestException) { _problems = ["The server could not be asked."]; }
+        catch (HttpRequestException) { _problems = [L.T("The server could not be asked.")]; }
         finally { _asking = false; }
     }
 

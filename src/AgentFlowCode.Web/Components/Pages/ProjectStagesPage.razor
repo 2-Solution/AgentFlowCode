@@ -5,20 +5,20 @@
 @using AgentFlowCode.Web.Services
 @* What runs on the stages of a project, what comes next and what was there before (issue #81). They are set up in the settings. *@
 
-<ProjectFrame Title="Stages" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+<ProjectFrame Title="@L.T("Stages")" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
     <Actions>
         @if (_data?.Stages.Count > 1)
         {
-            <select class="af-input" aria-label="Releases of" @bind="_only" @bind:after="ChooseAsync">
-                <option value="@Guid.Empty">Releases of all stages</option>
+            <select class="af-input" aria-label="@L.T("Releases of")" @bind="_only" @bind:after="ChooseAsync">
+                <option value="@Guid.Empty">@L.T("Releases of all stages")</option>
                 @foreach (var stage in _data.Stages) { <option value="@stage.Id">@stage.Name</option> }
             </select>
         }
-        @if (_data?.Stages.Any(CanRelease) == true) { <button type="button" class="btn btn-small btn-primary page-sub-end" @onclick="() => Open(_data.Stages.First(CanRelease), null)">New release</button> }
+        @if (_data?.Stages.Any(CanRelease) == true) { <button type="button" class="btn btn-small btn-primary page-sub-end" @onclick="() => Open(_data.Stages.First(CanRelease), null)">@L.T("New release")</button> }
     </Actions>
     <ChildContent>
-        @if (_data is null) { <p class="hint" role="status">Loading ...</p> }
-        else if (_data.Stages.Count == 0) { <p>No stage yet. <a href="projects/@Id/settings/stages">Set one up</a> to see here what runs there.</p> }
+        @if (_data is null) { <p class="hint" role="status">@L.T("Loading ...")</p> }
+        else if (_data.Stages.Count == 0) { <p>@L.T("No stage yet.") <a href="projects/@Id/settings/stages">@L.T("Set one up")</a> @L.T("to see here what runs there.")</p> }
         else
         {
             <LiveArea Arrived="Arrived">
@@ -30,7 +30,7 @@
                         <li class="stage" @key="stage.Id" data-live="@stage.Id" data-mark="@($"{now?.Current?.Commit} {now?.Current?.At.Ticks} {state?.IsHealthy} {state?.Version} {string.Join(',', now?.Coming.Select(c => c.RunId + c.State + c.IsDeploying) ?? [])}")">
                             <div class="stage-head">
                                 <h2>@stage.Name</h2>
-                                @if (stage.Kind == "Production" && !stage.Name.Contains("prod", StringComparison.OrdinalIgnoreCase)) { <span class="work-tag">Production</span> }
+                                @if (stage.Kind == "Production" && !stage.Name.Contains("prod", StringComparison.OrdinalIgnoreCase)) { <span class="work-tag">@L.T("Production")</span> }
                                 <span class="stage-state @Tone(state)"><i aria-hidden="true"></i>@Health(state)</span>
                             </div>
                             @if (now?.Current is { } current)
@@ -38,34 +38,34 @@
                                 <div class="stage-now">
                                     <strong class="mono" title="@current.Commit">@Short(current.Commit)</strong>
                                     <a href="tasks/@current.TaskId?run=@current.RunId">@current.TaskTitle</a>
-                                    <span class="hint">@When.Ago(current.At)@(current.ApprovedBy is { } person ? $", approved by {person}" : "")</span>
-                                    @if (state?.Version is { } other && !IsSame(other, current.Commit)) { <span class="badge badge-waiting">Answers with @Short(other)</span> }
-                                    else if (!now.Passed) { <span class="hint">Not verified</span> }
+                                    <span class="hint">@When.Ago(current.At)@(current.ApprovedBy is { } person ? L.T(", approved by {0}", person) : "")</span>
+                                    @if (state?.Version is { } other && !IsSame(other, current.Commit)) { <span class="badge badge-waiting">@L.T("Answers with {0}", Short(other))</span> }
+                                    else if (!now.Passed) { <span class="hint">@L.T("Not verified")</span> }
                                 </div>
                             }
                             else
                             {
                                 <div class="stage-now">
-                                    @if (state?.Version is { } version) { <strong class="mono" title="@version">@Short(version)</strong> <span class="hint">Released by something else</span> }
-                                    else { <span class="hint">@(stage.ReachedBy == "Address" ? "Something else deploys here." : "Nothing released yet.")</span> }
+                                    @if (state?.Version is { } version) { <strong class="mono" title="@version">@Short(version)</strong> <span class="hint">@L.T("Released by something else")</span> }
+                                    else { <span class="hint">@(stage.ReachedBy == "Address" ? L.T("Something else deploys here.") : L.T("Nothing released yet."))</span> }
                                 </div>
                             }
                             @foreach (var coming in now?.Coming ?? [])
                             {
                                 <a class="stage-coming work-run @(coming.State is "WaitingForUser" ? "is-waitingforuser" : coming.IsDeploying ? "is-running" : "")" href="tasks/@coming.TaskId?run=@coming.RunId" @key="coming.RunId" title="@coming.Title">
-                                    <i aria-hidden="true"></i><span>@(coming.State == "WaitingForUser" ? "Waits for you: " : coming.IsDeploying ? "Arriving: " : "On its way: ")@coming.Title</span>
+                                    <i aria-hidden="true"></i><span>@(coming.State == "WaitingForUser" ? L.T("Waits for you: ") : coming.IsDeploying ? L.T("Arriving: ") : L.T("On its way: "))@coming.Title</span>
                                 </a>
                             }
                             <div class="stage-foot">
-                                @if (CanRelease(stage)) { <button type="button" class="btn btn-small" @onclick="() => Open(stage, null)">Release</button> }
-                                @if (stage.Address is not null) { <a href="@stage.Address" target="_blank" rel="noopener">Open</a> }
+                                @if (CanRelease(stage)) { <button type="button" class="btn btn-small" @onclick="() => Open(stage, null)">@L.T("Release")</button> }
+                                @if (stage.Address is not null) { <a href="@stage.Address" target="_blank" rel="noopener">@L.T("Open")</a> }
                             </div>
                         </li>
                     }
                 </ol>
             </LiveArea>
-            <h2>Releases</h2>
-            @if (_data.Records.Count == 0) { <p class="hint">@(_only == default ? "None yet. A workflow releases with the step \"Release to a stage\", and you can start one here." : "None on this stage yet.")</p> }
+            <h2>@L.T("Releases")</h2>
+            @if (_data.Records.Count == 0) { <p class="hint">@(_only == default ? L.T("None yet. A workflow releases with the step \"Release to a stage\", and you can start one here.") : L.T("None on this stage yet."))</p> }
             <LiveArea Arrived="Arrived" Class="work-list">
                 @foreach (var record in _data.Records)
                 {
@@ -74,13 +74,13 @@
                     <div class="work-row" @key="@($"{record.RunId}{record.StageId}{record.At.Ticks}")" data-live="@($"{record.RunId}{record.StageId}{record.At.Ticks}")" data-mark="@isCurrent">
                         <div class="work-main">
                             <a class="work-name" href="tasks/@record.TaskId?run=@record.RunId">@record.TaskTitle</a>
-                            <span class="work-sub"><span class="mono" title="@record.Commit">@Short(record.Commit)</span><span>@(record.Action == "Rollback" ? $"Brought back on {stage.Name}" : $"To {stage.Name}")</span>
-                                @if (record.ApprovedBy is not null) { <span>Approved by @record.ApprovedBy</span> }</span>
+                            <span class="work-sub"><span class="mono" title="@record.Commit">@Short(record.Commit)</span><span>@(record.Action == "Rollback" ? L.T("Brought back on {0}", stage.Name) : L.T("To {0}", stage.Name))</span>
+                                @if (record.ApprovedBy is not null) { <span>@L.T("Approved by {0}", record.ApprovedBy)</span> }</span>
                         </div>
                         <div class="work-side">
-                            @if (!record.Succeeded) { <span class="badge badge-failed" title="@record.Details">Failed</span> }
-                            else if (isCurrent) { <span class="badge badge-completed">Runs there now</span> }
-                            else if (CanRelease(stage)) { <button type="button" class="btn btn-small" @onclick="() => Open(stage, record.Commit)">Release again</button> }
+                            @if (!record.Succeeded) { <span class="badge badge-failed" title="@record.Details">@L.T("Failed")</span> }
+                            else if (isCurrent) { <span class="badge badge-completed">@L.T("Runs there now")</span> }
+                            else if (CanRelease(stage)) { <button type="button" class="btn btn-small" @onclick="() => Open(stage, record.Commit)">@L.T("Release again")</button> }
                         </div>
                         <div class="work-who"><time datetime="@record.At.ToString("O")" title="@record.At.ToLocalTime().ToString("g")">@When.Ago(record.At)</time></div>
                     </div>
@@ -148,7 +148,7 @@
 
     private static string Tone(StageStateDto? state) => state?.IsHealthy switch { true => "is-ok", false => "is-bad", _ => "" };
 
-    private static string Health(StageStateDto? state) => state switch { null => "Asking ...", { IsHealthy: true } => "Healthy", { IsHealthy: false } => "Does not answer", _ => "Not watched" };
+    private static string Health(StageStateDto? state) => state switch { null => L.T("Asking ..."), { IsHealthy: true } => "Healthy", { IsHealthy: false } => L.T("Does not answer"), _ => L.T("Not watched") };
 
     private static bool IsSame(string version, string commit) => Application.Stages.StageRules.IsVersion(version, commit);
 

@@ -5,44 +5,44 @@
 @inject NavigationManager Navigation
 @* The menu: what is worked with, in the chosen project, and set apart what is set up (issue #60).
    The settings have a menu of their own in its place (issue #71). Rendered statically like its layout. The project is the one of the address, else the last one. *@
-<nav class="af-nav" aria-label="Main navigation">
+<nav class="af-nav" aria-label="@L.T("Main navigation")">
     @if (_settings)
     {
-        @Entry(_project is null ? "" : $"projects/{_project.Id}", _project is null ? "Back" : $"Back to {_project.Name}", "M15 9H4M8 4.500L3.500 9 8 13.500", true)
-        <h2 class="af-nav-head"><span class="af-nav-label">Configuration</span></h2>
-        @Entry("projects", "Projects", "M2.500 5V14.500h13V6H8.500L7 4H2.500z", true)
+        @Entry(_project is null ? "" : $"projects/{_project.Id}", _project is null ? L.T("Back") : L.T("Back to {0}", _project.Name), "M15 9H4M8 4.500L3.500 9 8 13.500", true)
+        <h2 class="af-nav-head"><span class="af-nav-label">@L.T("Configuration")</span></h2>
+        @Entry("projects", L.T("Projects"), "M2.500 5V14.500h13V6H8.500L7 4H2.500z", true)
         @if (_project is { } current)
         {
             <h2 class="af-nav-head"><span class="af-nav-label">@current.Name</span></h2>
-            @Entry($"projects/{current.Id}/settings", "Project settings", "M3 5h7M13.500 5H15M3 13h1.500M8 13h7M11.800 3.300v3.400M6.200 11.300v3.400", true)
-            @Entry($"projects/{current.Id}/settings/repositories", "Connected repositories", "M5 5.500v7M5 5.500a1.500 1.500 0 1 0-.01 0M5 15.500a1.500 1.500 0 1 0-.01 0M13 7.500a1.500 1.500 0 1 0-.01 0M13 7.500c0 3-8 1.500-8 5")
-            @Entry($"projects/{current.Id}/settings/backlogs", "Connected backlogs", "M6.500 4.500H15M6.500 9H15M6.500 13.500H15M3 4.500h.5M3 9h.5M3 13.500h.5")
-            @Entry($"projects/{current.Id}/settings/recurring", "Recurring work", "M14.500 7A6 6 0 1 0 15 10M15 3.500V7h-3.500M9 6v3.200l2 1.300")
-            @Entry($"projects/{current.Id}/settings/facts", "Known facts", "M6.500 12.500c0-1.800-2-2.500-2-5a4.500 4.500 0 0 1 9 0c0 2.500-2 3.200-2 5zM7 15.500h4")
-            @Entry($"projects/{current.Id}/settings/stages", "Stages", "M3 12.500h3.500V9H10V5.500h5M12.500 3l2.500 2.500-2.500 2.500")
+            @Entry($"projects/{current.Id}/settings", L.T("Project settings"), "M3 5h7M13.500 5H15M3 13h1.500M8 13h7M11.800 3.300v3.400M6.200 11.300v3.400", true)
+            @Entry($"projects/{current.Id}/settings/repositories", L.T("Connected repositories"), "M5 5.500v7M5 5.500a1.500 1.500 0 1 0-.01 0M5 15.500a1.500 1.500 0 1 0-.01 0M13 7.500a1.500 1.500 0 1 0-.01 0M13 7.500c0 3-8 1.500-8 5")
+            @Entry($"projects/{current.Id}/settings/backlogs", L.T("Connected backlogs"), "M6.500 4.500H15M6.500 9H15M6.500 13.500H15M3 4.500h.5M3 9h.5M3 13.500h.5")
+            @Entry($"projects/{current.Id}/settings/recurring", L.T("Recurring work"), "M14.500 7A6 6 0 1 0 15 10M15 3.500V7h-3.500M9 6v3.200l2 1.300")
+            @Entry($"projects/{current.Id}/settings/facts", L.T("Known facts"), "M6.500 12.500c0-1.800-2-2.500-2-5a4.500 4.500 0 0 1 9 0c0 2.500-2 3.200-2 5zM7 15.500h4")
+            @Entry($"projects/{current.Id}/settings/stages", L.T("Stages"), "M3 12.500h3.500V9H10V5.500h5M12.500 3l2.500 2.500-2.500 2.500")
         }
-        <h2 class="af-nav-head"><span class="af-nav-label">For all projects</span></h2>
-        @Entry("workflows", "Workflows", "M4.5 3a2 2 0 1 0 .01 0M4.5 11a2 2 0 1 0 .01 0M13.5 6.600a2.400 2.400 0 1 0 .01 0M6.300 6.100l5.200 2M6.300 11.900l5.200-2")
-        @Entry("processes", "Processes", "M2.500 6h4v6h-4zM11.500 6h4v6h-4zM6.500 9h1.200M10.300 9h1.200M9 7.700L10.300 9 9 10.300 7.700 9z")
-        @Entry("resources", "Resources", "M3 3h7.500v7H3zM4 13h5M6.500 10v3M12.500 6h4v8.500h-4z")
-        @Entry("stage-types", "Stage types", "M3 4h12M3 9h12M3 14h12M6 2.500v3M11 7.500v3M8 12.500v3")
-        @Entry("step-types", "Step types", "M3 3.500h12v11H3zM5.800 7l2.300 2-2.300 2M9.800 11.200h2.700")
+        <h2 class="af-nav-head"><span class="af-nav-label">@L.T("For all projects")</span></h2>
+        @Entry("workflows", L.T("Workflows"), "M4.5 3a2 2 0 1 0 .01 0M4.5 11a2 2 0 1 0 .01 0M13.5 6.600a2.400 2.400 0 1 0 .01 0M6.300 6.100l5.200 2M6.300 11.900l5.200-2")
+        @Entry("processes", L.T("Processes"), "M2.500 6h4v6h-4zM11.500 6h4v6h-4zM6.500 9h1.200M10.300 9h1.200M9 7.700L10.300 9 9 10.300 7.700 9z")
+        @Entry("resources", L.T("Resources"), "M3 3h7.500v7H3zM4 13h5M6.500 10v3M12.500 6h4v8.500h-4z")
+        @Entry("stage-types", L.T("Stage types"), "M3 4h12M3 9h12M3 14h12M6 2.500v3M11 7.500v3M8 12.500v3")
+        @Entry("step-types", L.T("Step types"), "M3 3.500h12v11H3zM5.800 7l2.300 2-2.300 2M9.800 11.200h2.700")
         @Entry("ai", "AI", "M5.500 6h7a2 2 0 0 1 2 2v4.500a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 3v3M7 10v.5M11 10v.5M1.500 9.500v2M16.500 9.500v2")
     }
     else
     {
-        @if (_projects.Count > 0) { @Entry("dashboard", "Dashboard", "M3.300 13.500a6.500 6.500 0 1 1 11.400 0M9 11l3-3.500") }
+        @if (_projects.Count > 0) { @Entry("dashboard", L.T("Dashboard"), "M3.300 13.500a6.500 6.500 0 1 1 11.400 0M9 11l3-3.500") }
         @if (_project is { } project)
         {
-            @Entry($"projects/{project.Id}", "Overview", "M3 3h5v6H3zM10 3h5v3.5h-5zM10 8.500h5v6.500h-5zM3 11h5v4H3z", true)
-            @Entry($"projects/{project.Id}/backlog", "Backlog", "M6.500 4.500H15M6.500 9H15M6.500 13.500H15M3 4.500h.5M3 9h.5M3 13.500h.5")
-            @Entry($"projects/{project.Id}/process", "Process", "M2.500 6h4v6h-4zM11.500 6h4v6h-4zM6.500 9h1.200M10.300 9h1.200M9 7.700L10.300 9 9 10.300 7.700 9z")
-            @Entry($"projects/{project.Id}/repositories", "Repositories", "M5 5.500v7M5 5.500a1.500 1.500 0 1 0-.01 0M5 15.500a1.500 1.500 0 1 0-.01 0M13 7.500a1.500 1.500 0 1 0-.01 0M13 7.500c0 3-8 1.500-8 5")
-            @Entry($"projects/{project.Id}/pull-requests", "Pull requests", "M5 6.500v5M5 3.500a1.500 1.500 0 1 0 .01 0M5 11.500a1.500 1.500 0 1 0 .01 0M13 11.500a1.500 1.500 0 1 0 .01 0M13 11.500V7.500a2 2 0 0 0-2-2H8.500M10.300 3.500l-2 2 2 2")
-            @Entry($"projects/{project.Id}/stages", "Stages", "M3 12.500h3.500V9H10V5.500h5M12.500 3l2.500 2.500-2.500 2.500")
-            @Entry($"projects/{project.Id}/runs", "Runs", "M6 3.500l8 5.500-8 5.500z")
+            @Entry($"projects/{project.Id}", L.T("Overview"), "M3 3h5v6H3zM10 3h5v3.5h-5zM10 8.500h5v6.500h-5zM3 11h5v4H3z", true)
+            @Entry($"projects/{project.Id}/backlog", L.T("Backlog"), "M6.500 4.500H15M6.500 9H15M6.500 13.500H15M3 4.500h.5M3 9h.5M3 13.500h.5")
+            @Entry($"projects/{project.Id}/process", L.T("Process"), "M2.500 6h4v6h-4zM11.500 6h4v6h-4zM6.500 9h1.200M10.300 9h1.200M9 7.700L10.300 9 9 10.300 7.700 9z")
+            @Entry($"projects/{project.Id}/repositories", L.T("Repositories"), "M5 5.500v7M5 5.500a1.500 1.500 0 1 0-.01 0M5 15.500a1.500 1.500 0 1 0-.01 0M13 7.500a1.500 1.500 0 1 0-.01 0M13 7.500c0 3-8 1.500-8 5")
+            @Entry($"projects/{project.Id}/pull-requests", L.T("Pull requests"), "M5 6.500v5M5 3.500a1.500 1.500 0 1 0 .01 0M5 11.500a1.500 1.500 0 1 0 .01 0M13 11.500a1.500 1.500 0 1 0 .01 0M13 11.500V7.500a2 2 0 0 0-2-2H8.500M10.300 3.500l-2 2 2 2")
+            @Entry($"projects/{project.Id}/stages", L.T("Stages"), "M3 12.500h3.500V9H10V5.500h5M12.500 3l2.500 2.500-2.500 2.500")
+            @Entry($"projects/{project.Id}/runs", L.T("Runs"), "M6 3.500l8 5.500-8 5.500z")
         }
-        else if (_loaded) { @Entry("projects", "Create a project", "M9 4v10M4 9h10") }
+        else if (_loaded) { @Entry("projects", L.T("Create a project"), "M9 4v10M4 9h10") }
     }
 </nav>
 @Foot(Configuration)
@@ -51,10 +51,10 @@
     @* The choice stands in the header, on every page (issue #109); MainLayout says where. *@
     <SectionContent SectionName="project">
         <details class="af-project">
-            <summary title="Choose the project, now @chosen.Name"><span class="af-project-mark" aria-hidden="true">@char.ToUpperInvariant(chosen.Name.Trim().Append('?').First())</span><span class="af-project-name">@chosen.Name</span><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M5 7.500l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
-            <nav class="af-projects" aria-label="Projects">
+            <summary title="@L.T("Choose the project, now {0}", chosen.Name)"><span class="af-project-mark" aria-hidden="true">@char.ToUpperInvariant(chosen.Name.Trim().Append('?').First())</span><span class="af-project-name">@chosen.Name</span><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M5 7.500l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
+            <nav class="af-projects" aria-label="@L.T("Projects")">
                 @foreach (var other in _projects) { <a href="@($"projects/{other.Id}{_section}")" aria-current="@(other.Id == chosen.Id ? "true" : null)">@other.Name</a> }
-                <a class="af-projects-all" href="tasks">Runs of all projects</a>
+                <a class="af-projects-all" href="tasks">@L.T("Runs of all projects")</a>
             </nav>
         </details>
     </SectionContent>
@@ -65,10 +65,10 @@
     [Parameter, EditorRequired] public RenderFragment<RenderFragment> Foot { get; set; } = null!;
 
     private RenderFragment Configuration =>
-        @<nav class="af-nav" aria-label="Configuration">
-            <a href="@(_project is null ? "projects" : $"projects/{_project.Id}/settings")" class="@(_settings ? "active" : null)" title="Configuration">
+        @<nav class="af-nav" aria-label="@L.T("Configuration")">
+            <a href="@(_project is null ? "projects" : $"projects/{_project.Id}/settings")" class="@(_settings ? "active" : null)" title="@L.T("Configuration")">
                 <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false"><path d="M7.8 3.8L7.9 1.8L10.1 1.8L10.2 3.8L11.8 4.5L13.3 3.1L14.9 4.7L13.5 6.2L14.2 7.8L16.2 7.9L16.2 10.1L14.2 10.2L13.5 11.8L14.9 13.3L13.3 14.9L11.8 13.5L10.2 14.2L10.1 16.2L7.9 16.2L7.8 14.2L6.2 13.5L4.7 14.9L3.1 13.3L4.5 11.8L3.8 10.2L1.8 10.1L1.8 7.9L3.8 7.8L4.5 6.2L3.1 4.7L4.7 3.1L6.2 4.5zM9 6.7a2.3 2.3 0 1 0 .01 0" /></svg>
-                <span class="af-nav-label">Configuration</span>
+                <span class="af-nav-label">@L.T("Configuration")</span>
             </a>
         </nav>;
 

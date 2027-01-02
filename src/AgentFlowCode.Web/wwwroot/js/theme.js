@@ -19,3 +19,11 @@
     new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-scheme'] }); // The next page comes without them.
     apply();
 })();
+
+// The language (issue #84): the server writes the page in it, so the page is loaded again.
+document.addEventListener('change', event => {
+    const choice = event.target.closest?.('[data-language]');
+    if (!choice) { return; }
+    document.cookie = `.AspNetCore.Culture=${encodeURIComponent(`c=${choice.value}|uic=${choice.value}`)};path=/;max-age=31536000;samesite=lax`;
+    location.reload();
+});

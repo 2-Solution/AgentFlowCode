@@ -71,8 +71,8 @@ public static class NodeStateVisuals
     /// <summary>Short badge label ("waitingforuser" → "Waiting").</summary>
     public static string Label(string state) => state switch
     {
-        WaitingForUser => "Waiting",
-        Paused => "Paused",
+        WaitingForUser => L.T("Waiting"),
+        Paused => L.T("Paused"),
         _ when state.Length > 0 => char.ToUpperInvariant(state[0]) + state[1..],
         _ => Pending,
     };

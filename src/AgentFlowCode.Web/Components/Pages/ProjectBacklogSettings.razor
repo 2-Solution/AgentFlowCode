@@ -5,15 +5,15 @@
 @using AgentFlowCode.Web.Services
 @* Where the work comes from. What is in a backlog is seen and done on the page "Backlog". *@
 
-<ProjectFrame Title="Connected backlogs" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
-    <Actions><button type="button" class="btn btn-primary" @onclick="() => (_adding, _edit) = (true, null)">New backlog</button></Actions>
+<ProjectFrame Title="@L.T("Connected backlogs")" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions><button type="button" class="btn btn-primary" @onclick="() => (_adding, _edit) = (true, null)">@L.T("New backlog")</button></Actions>
     <ChildContent>
         <div class="card">
-            @if (Project!.Backlogs.Count == 0) { <p>No backlog yet. Add one of its own, or connect the tracker the team uses.</p> }
+            @if (Project!.Backlogs.Count == 0) { <p>@L.T("No backlog yet. Add one of its own, or connect the tracker the team uses.")</p> }
             else
             {
                 <table class="af-table">
-                    <thead><tr><th>Name</th><th>Kind</th><th>Key</th><th>Connection</th><th>State</th><th></th></tr></thead>
+                    <thead><tr><th>@L.T("Name")</th><th>@L.T("Kind")</th><th>@L.T("Key")</th><th>@L.T("Connection")</th><th>@L.T("State")</th><th></th></tr></thead>
                     <tbody>
                     @foreach (var backlog in Project.Backlogs)
                     {
@@ -24,8 +24,8 @@
                             <td>@if (_connections.FirstOrDefault(c => c.Id == backlog.ConnectionId) is { } connection) { <a href="resources?show=connection:@connection.Id">@connection.Name</a> } else { <text>-</text> }</td>
                             <td><ConnectionDot State="@_states.GetValueOrDefault(backlog.Id)" /></td>
                             <td class="row-actions">
-                                <button type="button" class="btn btn-small" @onclick="() => (_adding, _edit) = (false, backlog)">Edit</button>
-                                <button type="button" class="btn btn-small" @onclick="() => DeleteAsync(backlog)">Delete</button>
+                                <button type="button" class="btn btn-small" @onclick="() => (_adding, _edit) = (false, backlog)">@L.T("Edit")</button>
+                                <button type="button" class="btn btn-small" @onclick="() => DeleteAsync(backlog)">@L.T("Delete")</button>
                             </td>
                         </tr>
                     }

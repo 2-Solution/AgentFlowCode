@@ -3,35 +3,35 @@
 @implements IDisposable
 @inject ApiClient Api
 @* What matters now: first what a person has to do, then what runs, then how it stands (issue #87). Without a project, of all of them. *@
-@if (_data is null) { <p class="hint" role="status">@(_failed ? "The server does not answer. It is asked again." : "Loading ...")</p> }
+@if (_data is null) { <p class="hint" role="status">@(_failed ? L.T("The server does not answer. It is asked again.") : L.T("Loading ..."))</p> }
 else
 {
     <LiveArea Arrived="_arrived">
         @if (_data.NeedsYou.Count + Broken.Count > 0)
         {
             <section class="dash-part">
-                <h2>Needs you <span class="hint">@(_data.NeedsYou.Count + Broken.Count)</span></h2>
+                <h2>@L.T("Needs you") <span class="hint">@(_data.NeedsYou.Count + Broken.Count)</span></h2>
                 @foreach (var (key, text, hint, link) in Broken)
                 {
                     <a class="dash-row" href="@link" @key="key" data-live="@key"><strong>@text</strong><span class="badge badge-failed">@hint</span></a>
                 }
                 @foreach (var run in _data.NeedsYou.Take(_all ? int.MaxValue : Few)) { @Row(run) }
-                @if (!_all && _data.NeedsYou.Count > Few) { <button type="button" class="btn btn-small" @onclick="() => _all = true">Show all @_data.NeedsYou.Count</button> }
+                @if (!_all && _data.NeedsYou.Count > Few) { <button type="button" class="btn btn-small" @onclick="() => _all = true">@L.T("Show all {0}", _data.NeedsYou.Count)</button> }
             </section>
         }
-        else { <p class="dash-calm">Nothing waits for you.</p> }
+        else { <p class="dash-calm">@L.T("Nothing waits for you.")</p> }
         @if (_data.Running.Count > 0)
         {
-            <section class="dash-part"><h2>Running <span class="hint">@_data.Running.Count</span></h2>@foreach (var run in _data.Running.Take(20)) { @Row(run) }</section>
+            <section class="dash-part"><h2>@L.T("Running") <span class="hint">@_data.Running.Count</span></h2>@foreach (var run in _data.Running.Take(20)) { @Row(run) }</section>
         }
         @if (_data.Runners.Count == 0)
         {
-            <section class="dash-part"><h2><a href="resources">Runners</a></h2><p class="hint">None yet. Agents and checks need one: <a href="resources">add a runner</a>.</p></section>
+            <section class="dash-part"><h2><a href="resources">@L.T("Runners")</a></h2><p class="hint">@L.T("None yet. Agents and checks need one:") <a href="resources">@L.T("add a runner")</a>.</p></section>
         }
         @if (_data.Runners.Count > 0)
         {
             <section class="dash-part">
-                <h2><a href="resources">Runners</a> <span class="hint">@_data.Runners.Count(r => r.Work.Count + r.Elsewhere > 0) of @_data.Runners.Count at work</span></h2>
+                <h2><a href="resources">@L.T("Runners")</a> <span class="hint">@L.T("{0} of {1} at work", _data.Runners.Count(r => r.Work.Count + r.Elsewhere > 0), _data.Runners.Count)</span></h2>
                 <div class="dash-runners">
                     @foreach (var runner in _data.Runners)
                     {
@@ -45,7 +45,7 @@ else
                                     <span class="hint">@string.Join(" · ", new[] { step.Workflow, step.Run.Run.Step, When.Ago(step.Since) }.Where(t => !string.IsNullOrEmpty(t)))</span>
                                 </a>
                             }
-                            @if (runner.Elsewhere > 0) { <span class="hint">@runner.Elsewhere @(runner.Elsewhere == 1 ? "step" : "steps") of other projects</span> }
+                            @if (runner.Elsewhere > 0) { <span class="hint">@L.N(runner.Elsewhere, "{0} step of other projects", "{0} steps of other projects")</span> }
                             @if (!busy || runner.State != "Ready") { <span class="hint">@Idle(runner)</span> }
                         </article>
                     }
@@ -53,7 +53,7 @@ else
                 @foreach (var step in _data.Waiting)
                 {
                     <a class="dash-row" href="tasks/@step.Run.TaskId?run=@step.Run.RunId" @key="@($"wait-{step.Run.RunId}")" data-live="@($"wait-{step.Run.RunId}")">
-                        <strong>@step.Run.Title</strong><span class="hint">waits: @step.Reason</span><span class="hint">@When.Ago(step.Since)</span>
+                        <strong>@step.Run.Title</strong><span class="hint">@L.T("waits: {0}", step.Reason)</span><span class="hint">@When.Ago(step.Since)</span>
                     </a>
                 }
             </section>
@@ -61,7 +61,7 @@ else
         @if (_pulls.Count > 0)
         {
             <section class="dash-part">
-                <h2><a href="projects/@ProjectId/pull-requests">Open pull requests</a> <span class="hint">@_pulls.Count</span></h2>
+                <h2><a href="projects/@ProjectId/pull-requests">@L.T("Open pull requests")</a> <span class="hint">@_pulls.Count</span></h2>
                 @foreach (var (repository, pull) in _pulls.Take(Few))
                 {
                     <a class="dash-row" href="@pull.Url" target="_blank" rel="noopener" @key="@($"{repository} {pull.Id}")" data-live="@($"pull-{repository}-{pull.Id}")" data-mark="@Standing(pull).Text">
@@ -74,18 +74,18 @@ else
         @if (ProjectId is null && _data.Projects.Count > 0)
         {
             <section class="dash-part">
-                <h2>Projects</h2>
+                <h2>@L.T("Projects")</h2>
                 @foreach (var project in _data.Projects.Take(_projects))
                 {
                     <div class="dash-project" @key="project.Id" data-live="@project.Id" data-mark="@($"{project.NeedsYou} {project.Running} {project.InProgress} {project.Done} {string.Join(' ', project.Stages.Select(s => s.Commit))}")">
                         <a class="dash-name" href="projects/@project.Id">@project.Name</a>
                         <div class="dash-work">
                             @if (project.ToDo + project.InProgress + project.Done > 0) { @Progress(project) }
-                            else { <span class="hint">No tickets yet</span> }
+                            else { <span class="hint">@L.T("No tickets yet")</span> }
                         </div>
                         <div class="dash-facts">
-                            @if (project.NeedsYou > 0) { <a href="projects/@project.Id/runs">@project.NeedsYou @(project.NeedsYou == 1 ? "needs you" : "need you")</a> }
-                            @if (project.Running > 0) { <a href="projects/@project.Id/runs">@project.Running running</a> }
+                            @if (project.NeedsYou > 0) { <a href="projects/@project.Id/runs">@L.N(project.NeedsYou, "{0} needs you", "{0} need you")</a> }
+                            @if (project.Running > 0) { <a href="projects/@project.Id/runs">@L.T("{0} running", project.Running)</a> }
                         </div>
                         <div class="dash-stages">@foreach (var stage in project.Stages) { @Stage(project, stage) }</div>
                     </div>
@@ -96,16 +96,16 @@ else
         else if (_data.Projects is [{ } one])
         {
             <div class="dash-pair">
-                @if (one.ToDo + one.InProgress + one.Done > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/backlog">Progress</a></h2>@Progress(one)</section> }
-                @if (one.Stages.Count > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/stages">Stages</a></h2><div class="dash-stages">@foreach (var stage in one.Stages) { @Stage(one, stage) }</div></section> }
+                @if (one.ToDo + one.InProgress + one.Done > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/backlog">@L.T("Progress")</a></h2>@Progress(one)</section> }
+                @if (one.Stages.Count > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/stages">@L.T("Stages")</a></h2><div class="dash-stages">@foreach (var stage in one.Stages) { @Stage(one, stage) }</div></section> }
             </div>
         }
         @if (_data.Days.Any(d => d.Finished + d.Failed > 0))
         {
             <section class="dash-part">
-                <h2><a href="@Runs">Finished runs</a> <span class="hint">last @_data.Days.Count days</span></h2>
-                <div class="dash-legend"><span class="is-finished">@_data.Days.Sum(d => d.Finished) finished</span><span class="is-failed">@_data.Days.Sum(d => d.Failed) failed</span></div>
-                <div class="dash-days" role="table" aria-label="Runs that ended, by day">
+                <h2><a href="@Runs">@L.T("Finished runs")</a> <span class="hint">@L.T("last {0} days", _data.Days.Count)</span></h2>
+                <div class="dash-legend"><span class="is-finished">@L.T("{0} finished", _data.Days.Sum(d => d.Finished))</span><span class="is-failed">@L.T("{0} failed", _data.Days.Sum(d => d.Failed))</span></div>
+                <div class="dash-days" role="table" aria-label="@L.T("Runs that ended, by day")">
                     @{ var most = Math.Max(1, _data.Days.Max(d => d.Finished + d.Failed)); }
                     @foreach (var day in _data.Days)
                     {
@@ -115,7 +115,7 @@ else
                                 @if (day.Finished > 0) { <i class="is-finished" style="height: @Share(day.Finished, most)"></i> }
                             </div>
                             <span class="dash-date" role="rowheader">@day.Day.Day.</span>
-                            <span class="dash-tip" role="cell"><b>@day.Day.ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture)</b> @day.Finished finished, @day.Failed failed</span>
+                            <span class="dash-tip" role="cell"><b>@day.Day.ToString("ddd d MMM", System.Globalization.CultureInfo.CurrentCulture)</b> @L.T("{0} finished, {1} failed", day.Finished, day.Failed)</span>
                         </div>
                     }
                 </div>
@@ -123,9 +123,9 @@ else
         }
         @if (_data.Done.Count > 0)
         {
-            <section class="dash-part"><h2>Done lately</h2>@foreach (var run in _data.Done) { @Row(run) }</section>
+            <section class="dash-part"><h2>@L.T("Done lately")</h2>@foreach (var run in _data.Done) { @Row(run) }</section>
         }
-        @if (ProjectId is null && _data.Projects.Count == 0) { <p>No project yet. <a href="projects">Create the first one</a>.</p> }
+        @if (ProjectId is null && _data.Projects.Count == 0) { <p>@L.T("No project yet.") <a href="projects">@L.T("Create the first one")</a>.</p> }
     </LiveArea>
 }
 
@@ -149,9 +149,9 @@ else
     private IReadOnlyList<(string Key, string Text, string Hint, string Link)> Broken =>
     [
         .. _data!.Projects.SelectMany(p => p.Stages.Where(s => _states.GetValueOrDefault(s.Id)?.IsHealthy == false)
-            .Select(s => ($"stage-{s.Id}", ProjectId is null ? $"{s.Name} of {p.Name}" : s.Name, "Does not answer", $"projects/{p.Id}/stages"))),
-        .. _data.Runners.Where(r => r.IsMissed).Select(r => ($"missed-{r.Id}", r.Name, "Not connected, a run waits for it", "resources")),
-        .. _connections.Where(c => c.State?.IsHealthy == false).Select(c => ($"connection-{c.Connection.Id}", c.Connection.Name, "Not reached", "resources")),
+            .Select(s => ($"stage-{s.Id}", ProjectId is null ? L.T("{0} of {1}", s.Name, p.Name) : s.Name, L.T("Does not answer"), $"projects/{p.Id}/stages"))),
+        .. _data.Runners.Where(r => r.IsMissed).Select(r => ($"missed-{r.Id}", r.Name, L.T("Not connected, a run waits for it"), "resources")),
+        .. _connections.Where(c => c.State?.IsHealthy == false).Select(c => ($"connection-{c.Connection.Id}", c.Connection.Name, L.T("Not reached"), "resources")),
     ];
 
     protected override Task OnInitializedAsync() => ReadAsync();
@@ -216,22 +216,22 @@ else
     /// <summary>What holds a pull request up, else how far it is.</summary>
     private static (string Text, string Css) Standing(PullRequestDto pull) => pull switch
     {
-        { HasConflicts: true } => ("Conflicts", "badge-failed"),
-        { Checks: "Failed" } => ("Checks failed", "badge-failed"),
-        { Review: "ChangesRequested" } => ("Changes requested", "badge-waiting"),
-        { IsDraft: true } => ("Draft", "badge-pending"),
-        { Checks: "Pending" } => ("Checks run", "badge-running"),
-        { Review: "Approved" } => ("Approved", "badge-completed"),
-        { Review: "Waiting" } => ("Waits for review", "badge-waiting"),
+        { HasConflicts: true } => (L.T("Conflicts"), "badge-failed"),
+        { Checks: "Failed" } => (L.T("Checks failed"), "badge-failed"),
+        { Review: "ChangesRequested" } => (L.T("Changes requested"), "badge-waiting"),
+        { IsDraft: true } => (L.T("Draft"), "badge-pending"),
+        { Checks: "Pending" } => (L.T("Checks run"), "badge-running"),
+        { Review: "Approved" } => (L.T("Approved"), "badge-completed"),
+        { Review: "Waiting" } => (L.T("Waits for review"), "badge-waiting"),
         _ => (string.Empty, string.Empty),
     };
 
     private static string Idle(DashboardRunnerDto runner) => runner.State switch
     {
-        "Gone" => runner.Since is { } seen ? $"Not connected, last seen {When.Ago(seen)}" : "Not connected",
-        "Paused" => "Paused",
-        "Off" => "Does no work here",
-        _ => runner.Since is { } since ? $"Free, last step {When.Ago(since)}" : "Free",
+        "Gone" => runner.Since is { } seen ? L.T("Not connected, last seen {0}", When.Ago(seen)) : L.T("Not connected"),
+        "Paused" => L.T("Paused"),
+        "Off" => L.T("Does no work here"),
+        _ => runner.Since is { } since ? L.T("Free, last step {0}", When.Ago(since)) : L.T("Free"),
     };
 
     private static string Share(int part, int most) => FormattableString.Invariant($"{100.0 * part / most:0.#}%");
@@ -244,12 +244,12 @@ else
     private static RenderFragment Progress(DashboardProjectDto project) =>
         @<a class="dash-progress" href="projects/@project.Id/backlog">
             <span class="dash-track" aria-hidden="true"><i class="is-done" style="flex-grow: @project.Done"></i><i class="is-doing" style="flex-grow: @project.InProgress"></i><i style="flex-grow: @project.ToDo"></i></span>
-            <span>@project.Done done, @project.InProgress in progress, @project.ToDo to do</span>
+            <span>@L.T("{0} done, {1} in progress, {2} to do", project.Done, project.InProgress, project.ToDo)</span>
         </a>;
 
     private RenderFragment Stage(DashboardProjectDto project, DashboardStageDto stage) => __builder =>
     {
         var tone = _states.GetValueOrDefault(stage.Id)?.IsHealthy switch { true => "is-ok", false => "is-bad", _ => "" };
-        <a class="stage-state @tone" href="projects/@project.Id/stages" title="@(stage.Title is null ? "Nothing released yet" : $"{stage.Title}, {When.Ago(stage.At!.Value)}")"><i aria-hidden="true"></i>@stage.Name @if (stage.Commit is { } commit) { <span class="mono">@commit[..Math.Min(7, commit.Length)]</span> }</a>
+        <a class="stage-state @tone" href="projects/@project.Id/stages" title="@(stage.Title is null ? L.T("Nothing released yet") : $"{stage.Title}, {When.Ago(stage.At!.Value)}")"><i aria-hidden="true"></i>@stage.Name @if (stage.Commit is { } commit) { <span class="mono">@commit[..Math.Min(7, commit.Length)]</span> }</a>
     };
 }

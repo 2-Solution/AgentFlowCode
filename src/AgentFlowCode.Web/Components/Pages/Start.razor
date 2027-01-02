@@ -6,7 +6,7 @@
 @inject NavigationManager Navigation
 @implements IDisposable
 
-<PageTitle>AgentFlowCode</PageTitle>
+<PageTitle>@L.T("AgentFlowCode")</PageTitle>
 @* Without a talk the input stands below the greeting; sidebar.js lets it glide down with the first letter. *@
 <div class="talk @(_talking switch { null => "is-unknown", true => "is-talking", _ => "is-fresh" })">
     <h1>@Greeting</h1>
@@ -16,44 +16,44 @@
         @if (_waiting.Count > 0)
         {
             var (task, run, question) = _waiting[Math.Min(_at, _waiting.Count - 1)];
-            <section class="talk-turn" aria-label="Waiting for you">
-                <p class="talk-says">@(_waiting.Count == 1 ? "One thing needs you before the work goes on." : $"{_waiting.Count} things need you before the work goes on.")</p>
+            <section class="talk-turn" aria-label="@L.T("Waiting for you")">
+                <p class="talk-says">@(_waiting.Count == 1 ? L.T("One thing needs you before the work goes on.") : L.T("{0} things need you before the work goes on.", _waiting.Count))</p>
                 <div class="talk-card talk-question" @key="question.Id">
                     @if (_waiting.Count > 1)
                     {
                         <div class="talk-steps">
-                            <span>@(Math.Min(_at, _waiting.Count - 1) + 1) of @_waiting.Count</span>
-                            <button type="button" class="btn btn-small" disabled="@(_at == 0)" @onclick="() => Go(-1)">Back</button>
-                            <button type="button" class="btn btn-small" disabled="@(_at >= _waiting.Count - 1)" @onclick="() => Go(1)">Later, next one</button>
+                            <span>@L.T("{0} of {1}", Math.Min(_at, _waiting.Count - 1) + 1, _waiting.Count)</span>
+                            <button type="button" class="btn btn-small" disabled="@(_at == 0)" @onclick="() => Go(-1)">@L.T("Back")</button>
+                            <button type="button" class="btn btn-small" disabled="@(_at >= _waiting.Count - 1)" @onclick="() => Go(1)">@L.T("Later, next one")</button>
                         </div>
                     }
-                    <div class="hint"><a href="tasks/@task.Id">@task.Title</a>@(task.ProjectName is null ? "" : $" in {task.ProjectName}"), asked by @(run.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId)?.Title ?? question.NodeId)</div>
+                    <div class="hint"><a href="tasks/@task.Id">@task.Title</a>@L.T("{0}, asked by {1}", (task.ProjectName is null ? "" : L.T(" in {0}", task.ProjectName)), (run.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId)?.Title ?? question.NodeId))</div>
                     <h2>@question.Prompt</h2>
                     @foreach (var choice in question.Choices)
                     {
                         <button type="button" class="talk-choice" disabled="@_sending" @onclick="() => AnswerAsync(task, run, question, choice, null)">
                             <strong>@choice</strong>
-                            @if (choice == question.RecommendedChoice) { <span class="badge badge-accent">Recommended</span> }
+                            @if (choice == question.RecommendedChoice) { <span class="badge badge-accent">@L.T("Recommended")</span> }
                             @if (question.ChoiceDetails?.GetValueOrDefault(choice) is { } detail) { <span class="hint">@detail</span> }
                         </button>
                     }
                     @if (question.AcceptsFreeText)
                     {
                         <div class="talk-own">
-                            <input class="af-input" aria-label="Your own answer" placeholder="Your own answer" maxlength="4000" @bind="_answer" @bind:event="oninput" />
-                            <button type="button" class="btn" disabled="@(_sending || string.IsNullOrWhiteSpace(_answer))" @onclick="() => AnswerAsync(task, run, question, null, _answer.Trim())">Send</button>
+                            <input class="af-input" aria-label="@L.T("Your own answer")" placeholder="@L.T("Your own answer")" maxlength="4000" @bind="_answer" @bind:event="oninput" />
+                            <button type="button" class="btn" disabled="@(_sending || string.IsNullOrWhiteSpace(_answer))" @onclick="() => AnswerAsync(task, run, question, null, _answer.Trim())">@L.T("Send")</button>
                         </div>
                     }
                     @if (_answerError is not null) { <div class="validation-errors" role="alert">@_answerError</div> }
-                    <a href="tasks/@task.Id">Look at the work first</a>
+                    <a href="tasks/@task.Id">@L.T("Look at the work first")</a>
                 </div>
             </section>
         }
 
         @if (_running.Count > 0)
         {
-            <section class="talk-turn" aria-label="Running">
-                <p class="talk-says">@(_running.Count == 1 ? "This is being worked on right now." : $"{_running.Count} tasks are being worked on right now.")</p>
+            <section class="talk-turn" aria-label="@L.T("Running")">
+                <p class="talk-says">@(_running.Count == 1 ? L.T("This is being worked on right now.") : L.T("{0} tasks are being worked on right now.", _running.Count))</p>
                 @foreach (var (task, run) in _running)
                 {
                     <a class="talk-card talk-run" href="tasks/@task.Id" @key="task.Id">
@@ -69,28 +69,28 @@
 
         @if (_ended.Count > 0 && _talking != true)
         {
-            <section class="talk-turn" aria-label="Finished">
-                <p class="talk-says">@(_waiting.Count + _running.Count == 0 ? "Nothing is running. This came out last." : "This came out last.")</p>
+            <section class="talk-turn" aria-label="@L.T("Finished")">
+                <p class="talk-says">@(_waiting.Count + _running.Count == 0 ? L.T("Nothing is running. This came out last.") : L.T("This came out last."))</p>
                 <ul class="talk-list">
                     @foreach (var task in _ended)
                     {
                         <li @key="task.Id"><a href="tasks/@task.Id">@task.Title</a><TaskStateBadge Run="task.Run" /></li>
                     }
                 </ul>
-                <a href="tasks">All runs</a>
+                <a href="tasks">@L.T("All runs")</a>
             </section>
         }
         else if (_waiting.Count + _running.Count == 0)
         {
             <section class="talk-turn">
-                <p class="talk-says">@(_projects.Count == 0 ? "Let us begin with a project: it says where your code is." : "Nothing has been built yet. Say what you would like to have.")</p>
-                @if (_projects.Count == 0) { <a class="btn btn-primary" href="projects">Create a project</a> }
+                <p class="talk-says">@(_projects.Count == 0 ? L.T("Let us begin with a project: it says where your code is.") : L.T("Nothing has been built yet. Say what you would like to have."))</p>
+                @if (_projects.Count == 0) { <a class="btn btn-primary" href="projects">@L.T("Create a project")</a> }
             </section>
         }
     }
     else
     {
-        <p class="hint" role="status">@(_failed ? "The server does not answer. I keep trying." : "One moment ...")</p>
+        <p class="hint" role="status">@(_failed ? L.T("The server does not answer. I keep trying.") : L.T("One moment ..."))</p>
     }
 
     <Conversation OnStartPage="true" Projects="_projects" Start="StartAsync" Talking="talking => _talking = talking" />
@@ -111,7 +111,7 @@
     private bool _sending;
     private bool? _talking;
 
-    private string Greeting => _name is null ? "What shall we build?" : $"What shall we build, {_name}?";
+    private string Greeting => _name is null ? L.T("What shall we build?") : L.T("What shall we build, {0}?", _name);
 
     protected override async Task OnInitializedAsync()
     {
@@ -194,7 +194,7 @@
         {
             if (await Api.AnswerQuestionAsync(task.Id, run.Id, question.Id, choice, text) is null)
             {
-                _answerError = "Somebody answered this already.";
+                _answerError = L.T("Somebody answered this already.");
             }
 
             _answer = string.Empty;
@@ -202,7 +202,7 @@
         }
         catch (HttpRequestException)
         {
-            _answerError = "The answer did not arrive. Try it again.";
+            _answerError = L.T("The answer did not arrive. Try it again.");
         }
         finally
         {
@@ -217,7 +217,7 @@
         {
             if ((await Api.GetProjectAsync(projectId))?.Backlogs.FirstOrDefault(b => b.SourceType == "Local") is not { } backlog)
             {
-                return "The tickets of this project live elsewhere. Choose one of them under Tasks.";
+                return L.T("The tickets of this project live elsewhere. Choose one of them under Tasks.");
             }
 
             var title = wish.Split('\n')[0].Trim();
@@ -246,7 +246,7 @@
         }
         catch (HttpRequestException)
         {
-            return "The server does not answer. Your text is still here.";
+            return L.T("The server does not answer. Your text is still here.");
         }
     }
 

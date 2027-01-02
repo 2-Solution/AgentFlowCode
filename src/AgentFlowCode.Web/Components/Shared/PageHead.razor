@@ -4,7 +4,7 @@
     @Beside
     @if (!string.IsNullOrWhiteSpace(Note)) { <p title="@Note">@Note</p> }
 </header>
-@if (ChildContent is not null) { <div class="page-sub" role="group" aria-label="On this page">@ChildContent</div> }
+@if (ChildContent is not null) { <div class="page-sub" role="group" aria-label="@L.T("On this page")">@ChildContent</div> }
 <HintBar />
 
 @code {

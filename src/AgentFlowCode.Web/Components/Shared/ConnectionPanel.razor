@@ -2,27 +2,27 @@
 @using AgentFlowCode.Web.Services
 @inherits PanelForm
 @* One code host, tracker or server (ADR 0055): who uses it, who takes care, and the form on request. *@
-<SidePanel Title="@(Connection is null ? $"Connect {KindName(Kind)}" : _form ? $"Edit {Connection.Name}" : Connection.Name)" OnClose="OnClose">
+<SidePanel Title="@(Connection is null ? L.T("Connect {0}", KindName(Kind)) : _form ? L.T("Edit {0}", Connection.Name) : Connection.Name)" OnClose="OnClose">
     <Mark><span class="net-mark is-@Surroundings.KindOf(Kind).ToString().ToLowerInvariant()"><NetIcon Kind="Surroundings.KindOf(Kind)" /></span></Mark>
     <ChildContent>
         @if (_form)
         {
             <form @onsubmit="SaveAsync">
-                <label for="connection-name">Name</label>
+                <label for="connection-name">@L.T("Name")</label>
                 <input id="connection-name" class="af-input" @bind="_name" />
                 @if (MayAccess)
                 {
                     <label for="connection-address">@AddressLabel</label>
                     <input id="connection-address" class="af-input mono" @bind="_address" @bind:event="oninput" placeholder="@AddressForm" />
-                    <label for="connection-credential">@(IsServer ? "Key" : "Token")</label>
+                    <label for="connection-credential">@(IsServer ? L.T("Key") : L.T("Token"))</label>
                     <select id="connection-credential" class="af-input" @bind="_credential">
-                        <option value="none">None</option>
-                        @if (!IsServer) { <option value="token">Enter it here, stored encrypted</option> }
-                        @if (IsAdministrator || _credential == "variable") { <option value="variable">From a variable of the server</option> }
+                        <option value="none">@L.T("None")</option>
+                        @if (!IsServer) { <option value="token">@L.T("Enter it here, stored encrypted")</option> }
+                        @if (IsAdministrator || _credential == "variable") { <option value="variable">@L.T("From a variable of the server")</option> }
                     </select>
                     @if (_credential == "token")
                     {
-                        <label for="connection-token">@(Connection?.Credential == "token" ? "New token (empty keeps the stored one)" : "Token")</label>
+                        <label for="connection-token">@(Connection?.Credential == "token" ? L.T("New token (empty keeps the stored one)") : L.T("Token"))</label>
                         @if (IsSshKey)
                         {
                             <textarea id="connection-token" class="af-input mono" rows="5" autocomplete="off" spellcheck="false" @bind="_token" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
@@ -31,46 +31,46 @@
                         {
                             <input id="connection-token" class="af-input mono" type="password" autocomplete="off" @bind="_token" />
                         }
-                        <p class="hint">@TokenHint It is never shown again.</p>
+                        <p class="hint">@L.T("{0} It is never shown again.", TokenHint)</p>
                     }
                     else if (_credential == "variable")
                     {
-                        <label for="connection-variable">Name of the variable <span class="hint">(not the @(IsServer ? "key" : "token"))</span></label>
+                        <label for="connection-variable">@L.T("Name of the variable") <span class="hint">@L.T("(not the {0})", (IsServer ? L.T("key") : L.T("token")))</span></label>
                         <input id="connection-variable" class="af-input mono" @bind="_variable" readonly="@(!IsAdministrator)" />
-                        @if (IsServer) { <p class="hint">Set in the service "stages", which runs the commands.</p> }
+                        @if (IsServer) { <p class="hint">@L.T("Set in the service \"stages\", which runs the commands.")</p> }
                     }
                 }
                 @if (MayUse)
                 {
                     <fieldset>
-                        <legend>Who may use it</legend>
-                        <label class="side-check"><input type="radio" name="scope" checked="@_all" @onchange="() => _all = true" /> All projects, also later ones</label>
-                        <label class="side-check"><input type="radio" name="scope" checked="@(!_all)" @onchange="() => _all = false" /> Only these projects</label>
+                        <legend>@L.T("Who may use it")</legend>
+                        <label class="side-check"><input type="radio" name="scope" checked="@_all" @onchange="() => _all = true" /> @L.T("All projects, also later ones")</label>
+                        <label class="side-check"><input type="radio" name="scope" checked="@(!_all)" @onchange="() => _all = false" /> @L.T("Only these projects")</label>
                         @if (!_all)
                         {
                             <div class="scope-list">@foreach (var project in Projects) { <label class="side-check"><input type="checkbox" checked="@_projects.Contains(project.Id)" @onchange="e => { _projects.Remove(project.Id); if ((bool)e.Value!) { _projects.Add(project.Id); } }" /> @project.Name</label> }</div>
                         }
                     </fieldset>
                 }
-                @if (Affected is { Length: > 0 }) { <p class="hint">The change reaches @Affected.</p> }
+                @if (Affected is { Length: > 0 }) { <p class="hint">@L.T("The change reaches {0}.", Affected)</p> }
                 <FormErrors Errors="Errors" />
-                <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@Busy">@(Busy ? "Saving ..." : "Save")</button><button type="button" class="btn" @onclick="CancelAsync">Cancel</button></div>
+                <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@Busy">@(Busy ? L.T("Saving ...") : L.T("Save"))</button><button type="button" class="btn" @onclick="CancelAsync">@L.T("Cancel")</button></div>
             </form>
         }
         else
         {
-            <p class="net-state"><span class="led is-@(State?.IsHealthy switch { true => "good", false => "bad", _ => "unknown" })"></span>@(State?.Details ?? "Not checked")</p>
+            <p class="net-state"><span class="led is-@(State?.IsHealthy switch { true => "good", false => "bad", _ => "unknown" })"></span>@(State?.Details ?? L.T("Not checked"))</p>
             <dl>
-                <dt>Kind</dt><dd>@KindName(Kind)</dd>
-                <dt>Address</dt><dd class="mono">@(Connection!.Address ?? "the public service")</dd>
-                <dt>@(IsServer ? "Key" : "Token")</dt><dd>@(Connection.Credential switch { "token" => "stored encrypted", "variable" => $"variable {Connection.CredentialVariable}", _ => "none" })</dd>
-                <dt>For</dt><dd>@Surroundings.ScopeOf(Connection)</dd>
+                <dt>@L.T("Kind")</dt><dd>@KindName(Kind)</dd>
+                <dt>@L.T("Address")</dt><dd class="mono">@(Connection!.Address ?? L.T("the public service"))</dd>
+                <dt>@(IsServer ? L.T("Key") : L.T("Token"))</dt><dd>@(Connection.Credential switch { "token" => L.T("stored encrypted"), "variable" => L.T("variable {0}", Connection.CredentialVariable), _ => "none" })</dd>
+                <dt>@L.T("For")</dt><dd>@Surroundings.ScopeOf(Connection)</dd>
             </dl>
             @if (Connection.MayChangeAccess || Connection.MayChangeUse)
             {
                 <div class="side-actions">
-                    <button type="button" class="btn btn-small" @onclick="Edit">Edit</button>
-                    @if (IsAdministrator && Connection.Uses.Count == 0) { <button type="button" class="btn btn-small" @onclick="DeleteAsync">@(_deleting ? "Really delete?" : "Delete")</button> }
+                    <button type="button" class="btn btn-small" @onclick="Edit">@L.T("Edit")</button>
+                    @if (IsAdministrator && Connection.Uses.Count == 0) { <button type="button" class="btn btn-small" @onclick="DeleteAsync">@(_deleting ? L.T("Really delete?") : L.T("Delete"))</button> }
                 </div>
             }
             <FormErrors Errors="Errors" />
@@ -111,12 +111,12 @@
 
     private string AddressLabel => Kind switch
     {
-        "Ssh" => "Server",
-        "Docker" => "Docker host",
-        "Kubernetes" => "Context, or context/namespace",
+        "Ssh" => L.T("Server"),
+        "Docker" => L.T("Docker host"),
+        "Kubernetes" => L.T("Context, or context/namespace"),
         "Jira" or "Gitea" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" or "Git" or "Mcp" => "URL",
-        "Webhook" => "URL to report changes to (empty: none)",
-        _ => "URL (empty: the public service)",
+        "Webhook" => L.T("URL to report changes to (empty: none)"),
+        _ => L.T("URL (empty: the public service)"),
     };
 
     private string AddressForm => Kind switch
@@ -142,20 +142,20 @@
 
     private string TokenHint => Kind switch
     {
-        "GitHub" => "A fine-grained token with Contents, Issues and Pull requests.",
-        "GitLab" => "A token with the scope api.",
-        "AzureDevOps" => "A personal access token with Code and Work Items.",
-        "Bitbucket" => "Cloud: an API token for repositories, pull requests and pipelines. Own server: an HTTP access token.",
-        "Gitea" => "An access token that may write issues and repositories.",
-        "Linear" => "A personal API key that may read and write.",
-        "YouTrack" => "A permanent token with the scope YouTrack.",
-        "OpenProject" or "Redmine" => "The API key from the page My account.",
-        "ServiceNow" => "An API key, or user:password of an account for this purpose.",
-        "Git" when IsSshKey => "A private key without a passphrase, for this purpose alone.",
-        "Git" => "A token, or user:password.",
-        "Mcp" => "The token this server expects. Agents never see it.",
-        "Webhook" => "Think up a long one and enter it in both systems.",
-        _ => "Cloud: mail:token. Own server: a personal access token.",
+        "GitHub" => L.T("A fine-grained token with Contents, Issues and Pull requests."),
+        "GitLab" => L.T("A token with the scope api."),
+        "AzureDevOps" => L.T("A personal access token with Code and Work Items."),
+        "Bitbucket" => L.T("Cloud: an API token for repositories, pull requests and pipelines. Own server: an HTTP access token."),
+        "Gitea" => L.T("An access token that may write issues and repositories."),
+        "Linear" => L.T("A personal API key that may read and write."),
+        "YouTrack" => L.T("A permanent token with the scope YouTrack."),
+        "OpenProject" or "Redmine" => L.T("The API key from the page My account."),
+        "ServiceNow" => L.T("An API key, or user:password of an account for this purpose."),
+        "Git" when IsSshKey => L.T("A private key without a passphrase, for this purpose alone."),
+        "Git" => L.T("A token, or user:password."),
+        "Mcp" => L.T("The token this server expects. Agents never see it."),
+        "Webhook" => L.T("Think up a long one and enter it in both systems."),
+        _ => L.T("Cloud: mail:token. Own server: a personal access token."),
     };
 
     protected override void OnInitialized()

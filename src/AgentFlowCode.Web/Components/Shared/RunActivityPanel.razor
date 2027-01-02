@@ -1,18 +1,18 @@
 @using AgentFlowCode.Api.Contracts
 @* The panel beside the run canvas: what the shown step is doing, in the
    words, numbers and pictures of AgentFlow's activity panel. *@
-<section class="act" aria-label="Agent activity">
+<section class="act" aria-label="@L.T("Agent activity")">
     <header class="act-head">
         <HarnessLogo Kind="Card.Kind" Harness="@Card.Harness" Title="@Card.Subtitle" />
         <div class="titles">
             <div class="trow">
                 <span class="dtitle">@Card.Title</span>
-                <span class="dchips"><span class="mono" title="Agent">@Card.AgentName</span></span>
+                <span class="dchips"><span class="mono" title="@L.T("Agent")">@Card.AgentName</span></span>
             </div>
             <span class="dsub">@Card.Subtitle</span>
         </div>
-        <label class="follow" title="Show whichever step is running">
-            <input type="checkbox" checked="@Follow" @onchange="e => FollowChanged.InvokeAsync(e.Value is true)" /> Follow
+        <label class="follow" title="@L.T("Show whichever step is running")">
+            <input type="checkbox" checked="@Follow" @onchange="e => FollowChanged.InvokeAsync(e.Value is true)" /> @L.T("Follow")
         </label>
     </header>
 
@@ -29,22 +29,22 @@
     </div>
 
     <div class="vitals">
-        <div class="vit" title="Agents do not report their context yet">
-            <span class="k">Context</span><span class="v">–</span>
+        <div class="vit" title="@L.T("Agents do not report their context yet")">
+            <span class="k">@L.T("Context")</span><span class="v">–</span>
             <span class="ctxm inline"><em style="left:70%"></em><em style="left:90%"></em></span>
         </div>
-        <div class="vit" title="Agents do not report their cost yet"><span class="k">Spend</span><span class="v">–</span><span class="s">not reported</span></div>
+        <div class="vit" title="@L.T("Agents do not report their cost yet")"><span class="k">@L.T("Spend")</span><span class="v">–</span><span class="s">@L.T("not reported")</span></div>
         <div class="vit">
-            <span class="k">Steps</span><span class="v">@_entries.Count(e => e.Station == RunActivity.Model)</span>
-            <span class="s">@RunActivity.Calls(_entries.Count)@if (_failed > 0) { <text> · <b>@_failed failed</b></text> }</span>
+            <span class="k">@L.T("Steps")</span><span class="v">@_entries.Count(e => e.Station == RunActivity.Model)</span>
+            <span class="s">@RunActivity.Calls(_entries.Count)@if (_failed > 0) { <text> · <b>@L.T("{0} failed", _failed)</b></text> }</span>
         </div>
     </div>
 
     <div class="cap">
-        <span>Activity</span>
-        <div class="seg" role="group" aria-label="Activity view">
-            <button type="button" aria-pressed="@(_tape ? "false" : "true")" @onclick="() => _tape = false">Map</button>
-            <button type="button" aria-pressed="@(_tape ? "true" : "false")" @onclick="() => _tape = true">Tape</button>
+        <span>@L.T("Activity")</span>
+        <div class="seg" role="group" aria-label="@L.T("Activity view")">
+            <button type="button" aria-pressed="@(_tape ? "false" : "true")" @onclick="() => _tape = false">@L.T("Map")</button>
+            <button type="button" aria-pressed="@(_tape ? "true" : "false")" @onclick="() => _tape = true">@L.T("Tape")</button>
         </div>
     </div>
     <div class="viz">
@@ -58,23 +58,23 @@
         }
     </div>
 
-    <div class="cap"><span>Run so far</span><span class="sub">every call by kind</span></div>
+    <div class="cap"><span>@L.T("Run so far")</span><span class="sub">@L.T("every call by kind")</span></div>
     <div class="viz"><RunActivityTape Entries="_entries" /></div>
 
-    <div class="cap"><span>Latest calls</span></div>
-    <ul class="feed" aria-label="Latest calls">
+    <div class="cap"><span>@L.T("Latest calls")</span></div>
+    <ul class="feed" aria-label="@L.T("Latest calls")">
         @foreach (var entry in _entries.Reverse().Take(6))
         {
             <li class="@(entry.EndedAt is null ? "run" : entry.Failed ? "err" : "ok")">
                 <span>@(entry.EndedAt is null ? "●" : entry.Failed ? "✕" : "·")</span>
                 <span>@RunActivity.StationOf(entry.Station).Name</span>
                 <span class="lb" title="@entry.Label">@entry.Label</span>
-                <span class="tk">@(entry.EndedAt is { } end ? (end > entry.StartedAt ? RunActivity.Took(end - entry.StartedAt) : "") : entry.Station == RunActivity.You ? "waiting" : "running")</span>
+                <span class="tk">@(entry.EndedAt is { } end ? (end > entry.StartedAt ? RunActivity.Took(end - entry.StartedAt) : "") : entry.Station == RunActivity.You ? L.T("waiting") : L.T("running"))</span>
             </li>
         }
         @if (_entries.Count == 0)
         {
-            <li class="empty">No calls yet.</li>
+            <li class="empty">@L.T("No calls yet.")</li>
         }
     </ul>
 </section>

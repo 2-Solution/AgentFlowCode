@@ -5,12 +5,12 @@
 @inject ApiClient Api
 @* Who may sign in, for administrators (ADR 0040, issue #110). Forms open on request. *@
 
-<PageTitle>Users</PageTitle>
+<PageTitle>@L.T("Users")</PageTitle>
 <div class="ops account">
-    <PageHead Title="Users" Note="Who may sign in">
-        @if (_users is not null) { <button class="btn btn-primary page-sub-end" type="button" @onclick="@(() => Open("new"))">Add user</button> }
+    <PageHead Title="@L.T("Users")" Note="@L.T("Who may sign in")">
+        @if (_users is not null) { <button class="btn btn-primary page-sub-end" type="button" @onclick="@(() => Open("new"))">@L.T("Add user")</button> }
     </PageHead>
-    @if (_me is { IsAdmin: false }) { <p class="hint">Administrators manage the users.</p> }
+    @if (_me is { IsAdmin: false }) { <p class="hint">@L.T("Administrators manage the users.")</p> }
     @if (_error is not null && _open is null) { <p class="error-text" role="alert">@_error</p> }
     @if (_done is not null) { <p class="hint" role="status">@_done</p> }
 
@@ -22,7 +22,7 @@
                 <button type="button" class="person @(user.IsDisabled ? "is-off" : null)" @key="user.Id" disabled="@(user.Id == _me?.Id)" @onclick="() => Open(user.Id.ToString())">
                     @Face(user.DisplayName)
                     <strong>@user.DisplayName</strong>
-                    <span class="hint">@(user.Id == _me?.Id ? "You" : user.IsDisabled ? "Disabled" : user.IsLocked ? "Locked for a while" : user.IsAdmin ? "Administrator" : "Member")</span>
+                    <span class="hint">@(user.Id == _me?.Id ? L.T("You") : user.IsDisabled ? L.T("Disabled") : user.IsLocked ? L.T("Locked for a while") : user.IsAdmin ? L.T("Administrator") : L.T("Member"))</span>
                 </button>
             }
         </div>
@@ -31,17 +31,17 @@
 
 @if (_open == "new")
 {
-    <SidePanel Title="New user" OnClose="Close" @key="_open">
+    <SidePanel Title="@L.T("New user")" OnClose="Close" @key="_open">
         <form @onsubmit="CreateAsync">
-            <label for="new-display">Name</label>
+            <label for="new-display">@L.T("Name")</label>
             <input id="new-display" class="af-input" @bind="_newDisplay" />
-            <label for="new-user">User name</label>
+            <label for="new-user">@L.T("User name")</label>
             <input id="new-user" class="af-input" autocomplete="off" @bind="_newUser" />
-            <label for="new-password">First password <span class="hint">(at least 12 characters)</span></label>
+            <label for="new-password">@L.T("First password") <span class="hint">@L.T("(at least 12 characters)")</span></label>
             <input id="new-password" class="af-input" type="password" autocomplete="new-password" @bind="_newPassword" />
-            <label class="side-check"><input type="checkbox" @bind="_newAdmin" /> Administrator</label>
+            <label class="side-check"><input type="checkbox" @bind="_newAdmin" /> @L.T("Administrator")</label>
             @Problem
-            <div class="side-actions"><button class="btn btn-primary" type="submit">Create user</button></div>
+            <div class="side-actions"><button class="btn btn-primary" type="submit">@L.T("Create user")</button></div>
         </form>
     </SidePanel>
 }
@@ -51,19 +51,19 @@ else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
         <Mark>@Face(user.DisplayName)</Mark>
         <ChildContent>
             <dl>
-                <dt>User name</dt><dd class="mono">@user.UserName</dd>
-                <dt>From</dt><dd>@SourceName(user.Source)</dd>
-                <dt>Role</dt><dd>@(user.IsAdmin ? "Administrator" : "Member")</dd>
-                <dt>Step types</dt><dd>@(user.IsAdmin || user.MayWriteSteps ? "may make them" : "only uses them")</dd>
-                <dt>Two-factor sign-in</dt><dd>@(user.HasTwoFactor ? "on" : user.Source == "local" ? "off" : "where the account comes from")</dd>
-                <dt>Last sign-in</dt><dd>@(user.LastSignInAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</dd>
+                <dt>@L.T("User name")</dt><dd class="mono">@user.UserName</dd>
+                <dt>@L.T("From")</dt><dd>@SourceName(user.Source)</dd>
+                <dt>@L.T("Role")</dt><dd>@(user.IsAdmin ? L.T("Administrator") : L.T("Member"))</dd>
+                <dt>@L.T("Step types")</dt><dd>@(user.IsAdmin || user.MayWriteSteps ? L.T("may make them") : L.T("only uses them"))</dd>
+                <dt>@L.T("Two-factor sign-in")</dt><dd>@(user.HasTwoFactor ? L.T("on") : user.Source == "local" ? L.T("off") : L.T("where the account comes from"))</dd>
+                <dt>@L.T("Last sign-in")</dt><dd>@(user.LastSignInAt?.ToLocalTime().ToString("g") ?? L.T("never"))</dd>
             </dl>
             @if (_resetting)
             {
                 <form @onsubmit="() => ResetAsync(user)">
-                    <label for="reset">New password <span class="hint">(at least 12 characters)</span></label>
+                    <label for="reset">@L.T("New password") <span class="hint">@L.T("(at least 12 characters)")</span></label>
                     <input id="reset" class="af-input" type="password" autocomplete="new-password" @bind="_resetPassword" />
-                    <div class="side-actions"><button class="btn btn-primary" type="submit">Set password</button><button class="btn" type="button" @onclick="() => _resetting = false">Cancel</button></div>
+                    <div class="side-actions"><button class="btn btn-primary" type="submit">@L.T("Set password")</button><button class="btn" type="button" @onclick="() => _resetting = false">@L.T("Cancel")</button></div>
                 </form>
             }
             else
@@ -71,12 +71,12 @@ else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
                 <div class="side-actions">
                     @if (user.Source == "local")
                     {
-                        <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsAdmin: !user.IsAdmin))">@(user.IsAdmin ? "Make member" : "Make administrator")</button>
-                        <button class="btn btn-small" type="button" @onclick="() => _resetting = true">Set password</button>
+                        <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsAdmin: !user.IsAdmin))">@(user.IsAdmin ? L.T("Make member") : L.T("Make administrator"))</button>
+                        <button class="btn btn-small" type="button" @onclick="() => _resetting = true">@L.T("Set password")</button>
                     }
-                    @if (!user.IsAdmin) { <button class="btn btn-small" type="button" title="A step type runs programs on the runners" @onclick="() => UpdateAsync(user, new UpdateUserRequest(MayWriteSteps: !user.MayWriteSteps))">@(user.MayWriteSteps ? "No longer let make step types" : "Let make step types")</button> }
-                    @if (user.HasTwoFactor) { <button class="btn btn-small" type="button" title="For somebody who lost the device" @onclick="() => UpdateAsync(user, new UpdateUserRequest(WithoutTwoFactor: true))">Turn two-factor sign-in off</button> }
-                    <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsDisabled: !user.IsDisabled))">@(user.IsDisabled ? "Enable" : "Disable")</button>
+                    @if (!user.IsAdmin) { <button class="btn btn-small" type="button" title="@L.T("A step type runs programs on the runners")" @onclick="() => UpdateAsync(user, new UpdateUserRequest(MayWriteSteps: !user.MayWriteSteps))">@(user.MayWriteSteps ? L.T("No longer let make step types") : L.T("Let make step types"))</button> }
+                    @if (user.HasTwoFactor) { <button class="btn btn-small" type="button" title="@L.T("For somebody who lost the device")" @onclick="() => UpdateAsync(user, new UpdateUserRequest(WithoutTwoFactor: true))">@L.T("Turn two-factor sign-in off")</button> }
+                    <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsDisabled: !user.IsDisabled))">@(user.IsDisabled ? L.T("Enable") : L.T("Disable"))</button>
                 </div>
             }
             @Problem
@@ -127,14 +127,14 @@ else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
         await Api.UpdateUserAsync(user.Id, new UpdateUserRequest(NewPassword: _resetPassword));
         Close();
         await LoadAsync();
-    }, "The password is set; the user is signed out everywhere.");
+    }, L.T("The password is set; the user is signed out everywhere."));
 
     private Task CreateAsync() => TryAsync(async () =>
     {
         await Api.CreateUserAsync(new CreateUserRequest(_newUser, _newDisplay, _newPassword, _newAdmin));
         Close();
         await LoadAsync();
-    }, "The user is created.");
+    }, L.T("The user is created."));
 
     private async Task TryAsync(Func<Task> action, string? done)
     {
@@ -150,9 +150,9 @@ else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _error = "The API did not answer.";
+            _error = L.T("The API did not answer.");
         }
     }
 
-    public static string SourceName(string source) => source switch { "ldap" => "company directory", "oidc" => "company account", _ => "own user" };
+    public static string SourceName(string source) => source switch { "ldap" => L.T("company directory"), "oidc" => L.T("company account"), _ => L.T("own user") };
 }

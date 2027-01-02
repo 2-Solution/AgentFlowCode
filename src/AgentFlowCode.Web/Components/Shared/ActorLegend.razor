@@ -1,4 +1,4 @@
 @using AgentFlowCode.Web.Services.RunView
-<div class="actor-legend" role="group" aria-label="Who does a step">
+<div class="actor-legend" role="group" aria-label="@L.T("Who does a step")">
     @foreach (var kind in StepActors.All) { <span class="actor-key @StepActors.Css(kind)"><ActorMark Kind="kind" /></span> }
 </div>

@@ -7,13 +7,13 @@ public static class StepActors
 {
     public static readonly IReadOnlyList<RunCardKind> All = [RunCardKind.Agent, RunCardKind.System, RunCardKind.Approval];
 
-    public static string Word(RunCardKind kind) => kind switch { RunCardKind.System => "System", RunCardKind.Approval => "Person", _ => "Agent" };
+    public static string Word(RunCardKind kind) => kind switch { RunCardKind.System => L.T("System"), RunCardKind.Approval => L.T("Person"), _ => L.T("Agent") };
 
     public static string Meaning(RunCardKind kind) => kind switch
     {
-        RunCardKind.System => "Fixed rules, no model: the same input gives the same result.",
-        RunCardKind.Approval => "A person decides; the run waits.",
-        _ => "A model works on it; the result can differ from run to run.",
+        RunCardKind.System => L.T("Fixed rules, no model: the same input gives the same result."),
+        RunCardKind.Approval => L.T("A person decides; the run waits."),
+        _ => L.T("A model works on it; the result can differ from run to run."),
     };
 
     /// <summary>The CSS class that gives a card its form.</summary>

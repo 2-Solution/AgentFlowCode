@@ -3,7 +3,7 @@
 <PageTitle>@(Project is null ? Title : $"{Title} - {Project.Name}")</PageTitle>
 @if (Project is null)
 {
-    <p class="hint" role="status">@(NotFound ? "There is no such project." : "Loading ...") @if (NotFound) { <a href="projects">All projects</a> }</p>
+    <p class="hint" role="status">@(NotFound ? L.T("There is no such project.") : L.T("Loading ...")) @if (NotFound) { <a href="projects">@L.T("All projects")</a> }</p>
 }
 else
 {

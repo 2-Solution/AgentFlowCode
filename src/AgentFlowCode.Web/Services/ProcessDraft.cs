@@ -102,7 +102,7 @@ public sealed class ProcessDraft
             number++;
         }
 
-        this.States.Insert(Math.Max(0, this.States.Count - 1), new State { Id = $"state-{number}", Title = "New state" }); // The end stays at the end.
+        this.States.Insert(Math.Max(0, this.States.Count - 1), new State { Id = $"state-{number}", Title = L.T("New state") }); // The end stays at the end.
     }
 
     public void Remove(State state)

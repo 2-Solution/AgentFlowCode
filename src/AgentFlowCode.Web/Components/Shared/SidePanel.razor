@@ -1,6 +1,6 @@
 @* Details and forms open beside the page, and only when somebody asks for them. *@
 <aside class="side" role="dialog" aria-label="@Title" @onkeydown="OnKeyAsync">
-    <header>@Mark<h2>@Title</h2><button type="button" class="side-close" aria-label="Close" @ref="_close" @onclick="OnClose"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg></button></header>
+    <header>@Mark<h2>@Title</h2><button type="button" class="side-close" aria-label="@L.T("Close")" @ref="_close" @onclick="OnClose"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg></button></header>
     <div class="side-body">@ChildContent</div>
 </aside>
 

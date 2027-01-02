@@ -24,8 +24,8 @@ public sealed record AiFound(
 /// <summary>Which work goes to which agent or model (ADR 0053). Read from the workflows, stored nowhere.</summary>
 public static class AiRouting
 {
-    public const string Conversation = "Chat";
-    public const string Home = "Your network";
+    public static string Conversation => L.T("Chat");
+    public static string Home => L.T("Your network");
     private const string Stub = "stub";
 
     public static (IReadOnlyList<Executor> Executors, IReadOnlyList<WorkFlow> Flows) Of(
@@ -36,7 +36,7 @@ public static class AiRouting
         var flows = new List<WorkFlow>();
         if (fallback is not null)
         {
-            flows.Add(new WorkFlow(Conversation, null, "model:" + fallback, ["Answers and suggestions"]));
+            flows.Add(new WorkFlow(Conversation, null, "model:" + fallback, [L.T("Answers and suggestions")]));
         }
 
         foreach (var (id, title, spec) in workflows)
@@ -50,12 +50,12 @@ public static class AiRouting
             .. agents.Where(a => a.IsSetUp || flows.Any(f => f.Executor == "agent:" + a.Harness)).Select(Of)];
         if (flows.Any(f => f.Executor == Stub))
         {
-            executors.Add(new Executor(Stub, "Stub", "no model, fixed answers", false, NodeState.Unknown, "for trials", null, true));
+            executors.Add(new Executor(Stub, "Stub", L.T("no model, fixed answers"), false, NodeState.Unknown, L.T("for trials"), null, true));
         }
 
         // A workflow may name something nobody set up: that is worth seeing.
         executors.AddRange(flows.Select(f => f.Executor).Distinct().Where(k => executors.All(e => e.Key != k)).ToList()
-            .Select(k => new Executor(k, k[(k.IndexOf(':', StringComparison.Ordinal) + 1)..], "not configured", false, NodeState.Bad, "missing", null, true)));
+            .Select(k => new Executor(k, k[(k.IndexOf(':', StringComparison.Ordinal) + 1)..], L.T("not configured"), false, NodeState.Bad, "missing", null, true)));
         return ([.. executors.OrderBy(e => e.Key == Stub).ThenByDescending(e => flows.Where(f => f.Executor == e.Key).Sum(f => f.Steps.Count)).ThenBy(e => e.State != NodeState.Good)], flows);
     }
 
@@ -65,7 +65,7 @@ public static class AiRouting
         var isLocal = Surroundings.IsInNetwork(host);
         return new Executor("model:" + model.Name, model.Name, model.DefaultModel, false,
             live is null ? NodeState.Unknown : live.Problem is null && !IsMissing(model, live) ? NodeState.Good : NodeState.Bad,
-            live is null ? "not checked" : !live.IsReachable ? "down" : live.Problem is not null ? "error" : IsMissing(model, live) ? "model missing" : $"{live.Milliseconds} ms",
+            live is null ? L.T("not checked") : !live.IsReachable ? L.T("down") : live.Problem is not null ? L.T("error") : IsMissing(model, live) ? L.T("model missing") : L.T("{0} ms", live.Milliseconds),
             isLocal ? Home : host, isLocal, null, model, live);
     }
 
@@ -73,9 +73,9 @@ public static class AiRouting
     {
         var host = agent.EndpointUrl is { } url ? Surroundings.HostOf(url) ?? url : Surroundings.ProviderHost(agent);
         var isLocal = agent.EndpointUrl is null ? agent.SignedInBy == "own server" : Surroundings.IsInNetwork(host);
-        return new Executor("agent:" + agent.Harness, Surroundings.AgentName(agent.Harness), agent.Model ?? (agent.SignedInBy == "subscription" ? "account" : agent.SignedInBy) ?? "no model access", true,
+        return new Executor("agent:" + agent.Harness, Surroundings.AgentName(agent.Harness), agent.Model ?? (agent.SignedInBy == "subscription" ? L.T("account") : agent.SignedInBy) ?? L.T("no model access"), true,
             agent.Problem is not null ? NodeState.Bad : agent.SignedInBy is not null ? NodeState.Good : NodeState.Unknown,
-            agent.Problem is not null ? "off" : agent.SignedInBy is not null ? "ready" : "no access", isLocal ? Home : host, isLocal, agent);
+            agent.Problem is not null ? L.T("off") : agent.SignedInBy is not null ? L.T("ready") : L.T("no access"), isLocal ? Home : host, isLocal, agent);
     }
 
     /// <summary>The endpoint answers, but does not know the model it should use.</summary>
@@ -86,5 +86,5 @@ public static class AiRouting
 
     private static string KeyOf(WorkflowNodeSpec node, string? endpoint) =>
         CodingHarness.IsKnown(node.Harness) ? "agent:" + node.Harness.ToLowerInvariant()
-        : node.Harness == "inference" ? "model:" + (node.Inference ?? endpoint ?? "default inference server") : Stub;
+        : node.Harness == "inference" ? "model:" + (node.Inference ?? endpoint ?? L.T("default inference server")) : Stub;
 }

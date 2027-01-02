@@ -6,10 +6,10 @@
 @using AgentFlowCode.Web.Services
 @* Which work runs on which agent or model (ADR 0053). *@
 
-<PageTitle>AI</PageTitle>
+<PageTitle>@L.T("AI")</PageTitle>
 <div class="ops">
-    <PageHead Title="AI" Note="Which work runs on what, and where its data goes.">
-            <button type="button" class="btn btn-primary page-sub-end" @onclick="@(() => _open = Add)">Add</button>
+    <PageHead Title="@L.T("AI")" Note="@L.T("Which work runs on what, and where its data goes.")">
+            <button type="button" class="btn btn-primary page-sub-end" @onclick="@(() => _open = Add)">@L.T("Add")</button>
         </PageHead>
 
     <AiFlow @ref="_flow" Chosen="@_open" ChosenChanged="e => _open = e.Key" Found="Keep" />
@@ -17,18 +17,18 @@
 
 @if (_open == Add)
 {
-    <SidePanel Title="Add" OnClose="Close" @key="Add">
-        <h3>Coding agents</h3>
+    <SidePanel Title="@L.T("Add")" OnClose="Close" @key="Add">
+        <h3>@L.T("Coding agents")</h3>
         <div class="picks">
             @foreach (var agent in _found.Agents.Where(a => !a.IsSetUp))
             {
                 <button type="button" class="pick" @key="agent.Harness" @onclick="@(() => _open = "agent:" + agent.Harness)"><HarnessLogo Harness="@agent.Harness" /><strong>@Surroundings.AgentName(agent.Harness)</strong></button>
             }
-            @if (_found.Agents.Count > 0 && _found.Agents.All(a => a.IsSetUp)) { <p class="hint">All of them are set up.</p> }
+            @if (_found.Agents.Count > 0 && _found.Agents.All(a => a.IsSetUp)) { <p class="hint">@L.T("All of them are set up.")</p> }
         </div>
-        <h3>Models</h3>
-        <div class="picks"><button type="button" class="pick" @onclick="() => _open = New"><HarnessLogo Harness="inference" /><strong>Inference server</strong></button></div>
-        <p class="hint">Other agents over ACP (Agent Client Protocol) cannot be connected yet.</p>
+        <h3>@L.T("Models")</h3>
+        <div class="picks"><button type="button" class="pick" @onclick="() => _open = New"><HarnessLogo Harness="inference" /><strong>@L.T("Inference server")</strong></button></div>
+        <p class="hint">@L.T("Other agents over ACP (Agent Client Protocol) cannot be connected yet.")</p>
     </SidePanel>
 }
 else if (_open == New)
@@ -46,7 +46,7 @@ else if (_open is not null && _found.Models.FirstOrDefault(m => "model:" + m.Nam
 else if (_open is not null && _found.Executors.FirstOrDefault(e => e.Key == _open) is { } other)
 {
     <SidePanel Title="@other.Name" OnClose="Close" @key="_open">
-        <p>@(other.Key == "stub" ? "These steps run without a model and give fixed answers. Choose an agent or a model for them in the workflow." : "A workflow names it, but it is not set up here.")</p>
+        <p>@(other.Key == "stub" ? L.T("These steps run without a model and give fixed answers. Choose an agent or a model for them in the workflow.") : L.T("A workflow names it, but it is not set up here."))</p>
         @Uses
     </SidePanel>
 }
@@ -66,7 +66,7 @@ else if (_open is not null && _found.Executors.FirstOrDefault(e => e.Key == _ope
         var flows = _found.Flows.Where(f => f.Executor == _open).ToList();
         if (flows.Count > 0)
         {
-            <h3>Used by</h3>
+            <h3>@L.T("Used by")</h3>
             <ul class="side-uses">
                 @foreach (var flow in flows) { <li>@if (flow.Href is null) { <strong>@flow.Source</strong> } else { <a href="@flow.Href">@flow.Source</a> }<span class="hint">@string.Join(", ", flow.Steps.Distinct())</span></li> }
             </ul>

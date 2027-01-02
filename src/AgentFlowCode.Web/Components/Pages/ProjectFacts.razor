@@ -3,9 +3,9 @@
 @inherits ProjectPage
 @using AgentFlowCode.Web.Services
 @* What everybody in the project and the AI know (ADR 0069). *@
-<ProjectFrame Title="Known facts" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+<ProjectFrame Title="@L.T("Known facts")" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
     <ChildContent>
-        <p class="hint">What the AI should know about this project. It suggests what is missing when it learns something; nothing gets in without a yes. Never passwords or keys.</p>
-        <FactList ProjectId="Id" Nothing="Nothing is recorded yet." @key="Id" />
+        <p class="hint">@L.T("What the AI should know about this project. It suggests what is missing when it learns something; nothing gets in without a yes. Never passwords or keys.")</p>
+        <FactList ProjectId="Id" Nothing="@L.T("Nothing is recorded yet.")" @key="Id" />
     </ChildContent>
 </ProjectFrame>

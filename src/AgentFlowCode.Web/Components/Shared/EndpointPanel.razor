@@ -2,34 +2,34 @@
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 @* One inference server: whether it answers, what it speaks, who uses it; the form on request. *@
-<SidePanel Title="@(_form ? Model is null ? "New inference server" : $"Edit {Model.Name}" : Model!.Name)" OnClose="OnClose">
+<SidePanel Title="@(_form ? Model is null ? L.T("New inference server") : L.T("Edit {0}", Model.Name) : Model!.Name)" OnClose="OnClose">
     <Mark><HarnessLogo Harness="inference" /></Mark>
     <ChildContent>
         @if (Model is null && !_mayChange)
         {
-            <p class="hint">An administrator adds inference servers.</p>
+            <p class="hint">@L.T("An administrator adds inference servers.")</p>
         }
         else if (_form)
         {
             <form @onsubmit="SaveAsync">
-                <label for="is-baseurl">Base URL</label>
+                <label for="is-baseurl">@L.T("Base URL")</label>
                 <input id="is-baseurl" class="af-input mono" @bind="_baseUrl" placeholder="http://host:8080/v1" />
-                <label for="is-model">Default model</label>
+                <label for="is-model">@L.T("Default model")</label>
                 <input id="is-model" class="af-input mono" @bind="_model" placeholder="qwen3:32b" list="is-served" />
                 <datalist id="is-served">@foreach (var model in Live?.Models ?? []) { <option value="@model"></option> }</datalist>
-                <label for="is-name">Name in workflows</label>
-                <input id="is-name" class="af-input" @bind="_name" placeholder="local" />
-                <label for="is-envvar">Variable with the API key <span class="hint">(its name, not the key)</span></label>
-                <input id="is-envvar" class="af-input mono" @bind="_keyVariable" placeholder="none" />
-                <label class="side-check"><input type="checkbox" @bind="_isDefault" /> Default, also for the conversation</label>
+                <label for="is-name">@L.T("Name in workflows")</label>
+                <input id="is-name" class="af-input" @bind="_name" placeholder="@L.T("local")" />
+                <label for="is-envvar">@L.T("Variable with the API key") <span class="hint">@L.T("(its name, not the key)")</span></label>
+                <input id="is-envvar" class="af-input mono" @bind="_keyVariable" placeholder="@L.T("none")" />
+                <label class="side-check"><input type="checkbox" @bind="_isDefault" /> @L.T("Default, also for the conversation")</label>
                 @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
-                <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_busy">@(_busy ? "Saving ..." : "Save")</button><button type="button" class="btn" @onclick="CancelAsync">Cancel</button></div>
+                <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_busy">@(_busy ? L.T("Saving ...") : L.T("Save"))</button><button type="button" class="btn" @onclick="CancelAsync">@L.T("Cancel")</button></div>
             </form>
         }
         else
         {
-            <p class="net-state"><span class="led is-@(Live is null ? "unknown" : Live.Problem is null ? "good" : "bad")"></span>@(Live is null ? "Checking ..." : Live.Problem ?? $"Answers in {Live.Milliseconds} ms")</p>
-            <h3>Interfaces</h3>
+            <p class="net-state"><span class="led is-@(Live is null ? "unknown" : Live.Problem is null ? "good" : "bad")"></span>@(Live is null ? L.T("Checking ...") : Live.Problem ?? L.T("Answers in {0} ms", Live.Milliseconds))</p>
+            <h3>@L.T("Interfaces")</h3>
             <ul class="wire-list">
                 @foreach (var wire in WireFormats.All)
                 {
@@ -37,20 +37,20 @@
                     <li class="@(offers == true ? "is-offered" : offers == false ? "is-missing" : null)" @key="wire.Key">
                         <span class="mono">@wire.Path</span>
                         <span class="wire-who">@foreach (var agent in wire.Agents) { <HarnessLogo Harness="@agent" Title="@Surroundings.AgentName(agent)" /> }</span>
-                        <span class="wire-state">@(offers == true ? "offered" : offers == false ? "not offered" : "unknown")</span>
+                        <span class="wire-state">@(offers == true ? L.T("offered") : offers == false ? L.T("not offered") : L.T("unknown"))</span>
                     </li>
                 }
             </ul>
-            <p class="hint">An agent works with this server when its interface is offered.</p>
+            <p class="hint">@L.T("An agent works with this server when its interface is offered.")</p>
             <dl>
-                <dt>Base URL</dt><dd class="mono">@Model!.BaseUrl</dd>
-                <dt>Default model</dt><dd class="mono">@Model.DefaultModel @(Live is not null && AiRouting.IsMissing(Model, Live) ? "(not served)" : "")</dd>
-                @if (Model.ApiKeyEnvVar is not null) { <dt>Key from</dt><dd class="mono">@Model.ApiKeyEnvVar</dd> }
+                <dt>@L.T("Base URL")</dt><dd class="mono">@Model!.BaseUrl</dd>
+                <dt>@L.T("Default model")</dt><dd class="mono">@Model.DefaultModel @(Live is not null && AiRouting.IsMissing(Model, Live) ? L.T("(not served)") : "")</dd>
+                @if (Model.ApiKeyEnvVar is not null) { <dt>@L.T("Key from")</dt><dd class="mono">@Model.ApiKeyEnvVar</dd> }
             </dl>
-            @if (Live is { Models.Count: > 1 }) { <details><summary>@Live.Models.Count models served</summary><p class="side-chips">@foreach (var model in Live.Models) { <span class="mono">@model</span> }</p></details> }
+            @if (Live is { Models.Count: > 1 }) { <details><summary>@L.T("{0} models served", Live.Models.Count)</summary><p class="side-chips">@foreach (var model in Live.Models) { <span class="mono">@model</span> }</p></details> }
             @ChildContent
-            @if (_mayChange) {<div class="side-actions"><button type="button" class="btn btn-small" @onclick="Edit">Edit</button><button type="button" class="btn btn-small" @onclick="DeleteAsync">@(_deleting ? "Really delete?" : "Delete")</button></div>}
-            else { <p class="hint">An administrator changes it.</p> }
+            @if (_mayChange) {<div class="side-actions"><button type="button" class="btn btn-small" @onclick="Edit">@L.T("Edit")</button><button type="button" class="btn btn-small" @onclick="DeleteAsync">@(_deleting ? L.T("Really delete?") : L.T("Delete"))</button></div>}
+            else { <p class="hint">@L.T("An administrator changes it.")</p> }
             @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
         }
     </ChildContent>
@@ -121,7 +121,7 @@
         }
         catch (HttpRequestException)
         {
-            _error = "The server does not answer.";
+            _error = L.T("The server does not answer.");
         }
         finally
         {

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using System.IO;
 using AgentFlowCode.Web.Services;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Localization;
 using Serilog;
 
 /// <summary>
@@ -60,6 +61,13 @@ public sealed class Startup(IConfiguration configuration)
             app.UseDeveloperExceptionPage();
         }
 
+        // The choice of the person, else the browser's (ADR 0073); the pages keep it while they are open.
+        app.UseRequestLocalization(options =>
+        {
+            options.SupportedCultures = options.SupportedUICultures = [.. L.Languages];
+            options.DefaultRequestCulture = new RequestCulture(L.Languages[0]);
+            options.RequestCultureProviders = [new CookieRequestCultureProvider(), new AcceptLanguageHeaderRequestCultureProvider()];
+        });
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();

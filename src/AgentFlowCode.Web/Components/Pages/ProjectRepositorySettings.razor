@@ -4,15 +4,15 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 
-<ProjectFrame Title="Connected repositories" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
-    <Actions><button type="button" class="btn btn-primary" @onclick="() => (_adding, _edit) = (true, null)">New repository</button></Actions>
+<ProjectFrame Title="@L.T("Connected repositories")" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions><button type="button" class="btn btn-primary" @onclick="() => (_adding, _edit) = (true, null)">@L.T("New repository")</button></Actions>
     <ChildContent>
         <div class="card">
-            @if (Project!.Repositories.Count == 0) { <p>No repository yet. Add the first one: agents get a copy of it for their work.</p> }
+            @if (Project!.Repositories.Count == 0) { <p>@L.T("No repository yet. Add the first one: agents get a copy of it for their work.")</p> }
             else
             {
                 <table class="af-table">
-                    <thead><tr><th>Name</th><th>Kind</th><th>Location</th><th>Branch</th><th>Connection</th><th>State</th><th></th></tr></thead>
+                    <thead><tr><th>@L.T("Name")</th><th>@L.T("Kind")</th><th>@L.T("Location")</th><th>@L.T("Branch")</th><th>@L.T("Connection")</th><th>@L.T("State")</th><th></th></tr></thead>
                     <tbody>
                     @foreach (var repository in Project.Repositories)
                     {
@@ -20,13 +20,13 @@
                             <td>@repository.Name</td>
                             <td>@PanelForm.KindName(repository.SourceType)</td>
                             <td class="mono">@repository.Location</td>
-                            <td class="mono">@(repository.DefaultBranch ?? "default")</td>
+                            <td class="mono">@(repository.DefaultBranch ?? L.T("default"))</td>
                             <td>@if (_connections.FirstOrDefault(c => c.Id == repository.ConnectionId) is { } connection) { <a href="resources?show=connection:@connection.Id">@connection.Name</a> } else { <text>-</text> }</td>
                             <td><ConnectionDot State="@_states.GetValueOrDefault(repository.Id)?.State" /></td>
                             <td class="row-actions">
-                                <button type="button" class="btn btn-small" disabled="@_reading" title="Reads skills, guidelines and pipelines of the repository and suggests a workflow that fits" @onclick="() => PreviewAsync(repository)">Suggest a workflow</button>
-                                <button type="button" class="btn btn-small" @onclick="() => _edit = repository">Edit</button>
-                                <button type="button" class="btn btn-small" @onclick="() => DeleteAsync(repository)">Delete</button>
+                                <button type="button" class="btn btn-small" disabled="@_reading" title="@L.T("Reads skills, guidelines and pipelines of the repository and suggests a workflow that fits")" @onclick="() => PreviewAsync(repository)">@L.T("Suggest a workflow")</button>
+                                <button type="button" class="btn btn-small" @onclick="() => _edit = repository">@L.T("Edit")</button>
+                                <button type="button" class="btn btn-small" @onclick="() => DeleteAsync(repository)">@L.T("Delete")</button>
                             </td>
                         </tr>
                     }
@@ -34,7 +34,7 @@
                 </table>
             }
         </div>
-        @if (_reading) { <p class="hint" role="status">Reading the repository ...</p> }
+        @if (_reading) { <p class="hint" role="status">@L.T("Reading the repository ...")</p> }
         @if (_preview is { } preview)
         {
             <WorkflowPreviewDialog Preview="preview" WorkflowName="@_name" WorkflowNameChanged="name => _name = name" Busy="_busy" Adopt="AdoptAsync" Export="ExportAsync" CancelCallback="() => _preview = null" />
@@ -87,7 +87,7 @@
             if (await Api.PreviewRepositoryWorkflowAsync(Id, repository.Id) is { } draft)
             {
                 _preview = draft;
-                _name = draft.HasDraft ? draft.Draft.Title.Replace("Derived workflow: ", string.Empty) + " workflow" : string.Empty;
+                _name = draft.HasDraft ? L.T("{0} workflow", draft.Draft.Title.Replace("Derived workflow: ", string.Empty)) : string.Empty;
             }
         });
         _reading = false;
@@ -101,7 +101,7 @@
             if (await Api.AdoptWorkflowAsync(Id, Save()) is { } adopted)
             {
                 (Project, _preview) = (adopted.Project, null);
-                Notice = "The workflow is saved and used for this project.";
+                Notice = L.T("The workflow is saved and used for this project.");
             }
         });
         _busy = false;
@@ -114,7 +114,7 @@
         {
             var backlog = Project!.Backlogs.FirstOrDefault(b => b.SourceType == "Local") ?? throw new WorkflowValidationException(["The project has no backlog of its own to put the ticket into."]);
             var ticket = await Api.ExportWorkflowTaskAsync(Id, backlog.Id, new ExportWorkflowTaskRequest(Save().Name, Save().Yaml));
-            Notice = $"\"{ticket?.Title}\" is in {backlog.Name} now.";
+            Notice = L.T("\"{0}\" is in {1} now.", ticket?.Title, backlog.Name);
         });
         _busy = false;
     }

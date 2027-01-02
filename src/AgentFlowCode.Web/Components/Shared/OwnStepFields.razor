@@ -5,19 +5,19 @@
 <div class="own-step">
     @if (Made is not { } made)
     {
-        <p class="validation-errors">There is no step type "@Node.System!.Uses" any more.</p>
+        <p class="validation-errors">@L.T("There is no step type \"{0}\" any more.", Node.System!.Uses)</p>
     }
     else
     {
-        <p class="own-step-type"><StepIcon Step="made.Type" /> <a href="step-types/@made.Type.Id">@made.Type.Title</a> <span class="hint">version @made.Version</span></p>
+        <p class="own-step-type"><StepIcon Step="made.Type" /> <a href="step-types/@made.Type.Id">@made.Type.Title</a> <span class="hint">@L.T("version {0}", made.Version)</span></p>
         @if (made.Type.Description.Length > 0) { <p class="hint">@made.Type.Description</p> }
         @if (Newer is { } newer)
         {
-            <p class="own-step-newer">There is version @newer.Version. <button type="button" class="btn btn-small" @onclick="() => ChangeAsync(Node.System! with { Uses = new StepUse(newer.Type.Id, newer.Version).ToString(), With = Kept(newer.Type) })">Use it</button></p>
+            <p class="own-step-newer">@L.T("There is version {0}.", newer.Version) <button type="button" class="btn btn-small" @onclick="() => ChangeAsync(Node.System! with { Uses = new StepUse(newer.Type.Id, newer.Version).ToString(), With = Kept(newer.Type) })">@L.T("Use it")</button></p>
         }
         @if (made.Type.IsAgent)
         {
-            <label class="af-label" for="own-harness">Agent</label>
+            <label class="af-label" for="own-harness">@L.T("Agent")</label>
             <select id="own-harness" class="af-input" value="@Node.System!.Harness" @onchange="e => SetHarnessAsync((string)e.Value!)">
                 @foreach (var harness in AgentFlowCode.Application.Execution.CodingHarness.All) { <option value="@harness">@RunCardMapper.HarnessName(harness)</option> }
             </select>
@@ -26,11 +26,11 @@
         {
             var id = "own-" + input.Name;
             var value = With.GetValueOrDefault(input.Name);
-            <label class="af-label" for="@id">@input.Label@(input.IsRequired && input.Default is null ? " (needed)" : "")</label>
+            <label class="af-label" for="@id">@input.Label@(input.IsRequired && input.Default is null ? L.T(" (needed)") : "")</label>
             @if (input.Type is StepValue.Choice or StepValue.YesNo)
             {
                 <select id="@id" class="af-input" value="@(value ?? "")" @onchange="e => SetAsync(input.Name, (string?)e.Value)">
-                    <option value="">@(input.Default is { } usual ? $"{Word(input, usual)} (usual)" : "(choose)")</option>
+                    <option value="">@(input.Default is { } usual ? L.T("{0} (usual)", Word(input, usual)) : L.T("(choose)"))</option>
                     @foreach (var choice in input.Type == StepValue.YesNo ? ["true", "false"] : input.Choices) { <option value="@choice">@Word(input, choice)</option> }
                     @if (value is not null && StepReference.IsIn(value)) { <option value="@value">@value</option> }
                 </select>
@@ -44,9 +44,9 @@
         <datalist id="own-step-results">@foreach (var name in Earlier) { <option value="@($"${{{name}}}")"></option> }</datalist>
         @if (made.Type.Results.Count > 0)
         {
-            <div class="af-label">Results</div>
-            <p class="hint">Later steps take them as a value, a decision can look at them.</p>
-            <ul class="own-step-results">@foreach (var result in made.Type.Results) { <li><code>@Node.Id.@result.Name</code> <span class="hint">@(result.Type == StepValue.YesNo ? "yes or no" : result.Type)</span></li> }</ul>
+            <div class="af-label">@L.T("Results")</div>
+            <p class="hint">@L.T("Later steps take them as a value, a decision can look at them.")</p>
+            <ul class="own-step-results">@foreach (var result in made.Type.Results) { <li><code>@Node.Id.@result.Name</code> <span class="hint">@(result.Type == StepValue.YesNo ? L.T("yes or no") : result.Type)</span></li> }</ul>
         }
     }
 </div>
@@ -69,7 +69,7 @@
     /// <summary>Results of the own steps before this one.</summary>
     private IEnumerable<string> Earlier => Workflow.Nodes.TakeWhile(n => n.Id != Node.Id).SelectMany(n => Own.Of(n.System)?.Type.Results.Select(r => $"{n.Id}.{r.Name}") ?? []);
 
-    private static string Word(StepInput input, string value) => input.Type == StepValue.YesNo ? StepValue.Read(StepValue.YesNo, value) == "true" ? "Yes" : "No" : value;
+    private static string Word(StepInput input, string value) => input.Type == StepValue.YesNo ? StepValue.Read(StepValue.YesNo, value) == "true" ? L.T("Yes") : L.T("No") : value;
 
     private Dictionary<string, string> Kept(StepDefinition type) => With.Where(w => type.Inputs.Any(i => i.Name == w.Key)).ToDictionary(w => w.Key, w => w.Value);
 

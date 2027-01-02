@@ -88,7 +88,7 @@ public static class RunCardMapper
     }
 
     private static string Asks(GraphNodeDto node) =>
-        node.AsksOnlyIfNeeded ? "asks if unclear" : node.IsFreeTextQuestion ? "asks free text" : "asks you";
+        node.AsksOnlyIfNeeded ? L.T("asks if unclear") : node.IsFreeTextQuestion ? L.T("asks free text") : L.T("asks you");
 
     /// <summary>The unanswered question of a node, if any.</summary>
     public static QuestionDto? OpenQuestion(string nodeId, IReadOnlyList<QuestionDto>? questions) =>
@@ -107,15 +107,15 @@ public static class RunCardMapper
     /// <summary>The harness name a person reads.</summary>
     public static string HarnessName(string harness) => harness.Trim().ToLowerInvariant() switch
     {
-        "" or "-" => "No harness",
-        "stub" => "Stub agent",
+        "" or "-" => L.T("No harness"),
+        "stub" => L.T("Stub agent"),
         "claude" => "Claude Code",
         "codex" => "Codex",
-        "copilot" => "GitHub Copilot",
+        "copilot" => L.T("GitHub Copilot"),
         "gemini" => "Gemini CLI",
         "opencode" => "OpenCode",
-        "inference" => "Inference server",
-        "system" => "System",
+        "inference" => L.T("Inference server"),
+        "system" => L.T("System"),
         var other => other,
     };
 

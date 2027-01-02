@@ -34,7 +34,7 @@ public abstract class PanelForm : ComponentBase
         }
         catch (HttpRequestException e)
         {
-            this.Errors = [e.StatusCode == System.Net.HttpStatusCode.Forbidden ? "You may not change this." : "The server does not answer."];
+            this.Errors = [e.StatusCode == System.Net.HttpStatusCode.Forbidden ? L.T("You may not change this.") : L.T("The server does not answer.")];
         }
         finally
         {
@@ -65,14 +65,14 @@ public abstract class PanelForm : ComponentBase
         "openproject" => "OpenProject",
         "redmine" => "Redmine",
         "servicenow" => "ServiceNow",
-        "webhook" => "Other system",
-        "mcp" => "Tool server (MCP)",
-        "ssh" => "Server by SSH",
-        "docker" => "Docker host",
+        "webhook" => L.T("Other system"),
+        "mcp" => L.T("Tool server (MCP)"),
+        "ssh" => L.T("Server by SSH"),
+        "docker" => L.T("Docker host"),
         "kubernetes" => "Kubernetes",
-        "git" => "Other Git repository",
-        "localgit" => "Git on this server",
-        "local" => "Kept in AgentFlowCode",
+        "git" => L.T("Other Git repository"),
+        "localgit" => L.T("Git on this server"),
+        "local" => L.T("Kept in AgentFlowCode"),
         _ => kind,
     };
 }

@@ -12,7 +12,7 @@
    table, in which each step shows what happened in it (issue #93). One thing is
    seen at a time and fills the window; the page itself does not scroll. *@
 
-<PageTitle>@(_run is null ? "Workflow run" : _task is null ? _run.Graph.Title : $"{_run.Graph.Title} · {_task.Title}")</PageTitle>
+<PageTitle>@(_run is null ? L.T("Workflow run") : _task is null ? _run.Graph.Title : $"{_run.Graph.Title} · {_task.Title}")</PageTitle>
 
 @if (_run is null)
 {
@@ -22,11 +22,11 @@
     }
     else if (_notFound)
     {
-        <p>No run found for this task yet. <a href="tasks">All runs</a></p>
+        <p>@L.T("No run found for this task yet.") <a href="tasks">@L.T("All runs")</a></p>
     }
     else
     {
-        <p>Loading run...</p>
+        <p>@L.T("Loading run...")</p>
     }
 }
 else
@@ -39,42 +39,40 @@ else
 
     <div class="run-page af-look">
         <div class="task-fold">
-            <PageHead Title="@_run.Graph.Title" Note="Workflow run">
+            <PageHead Title="@_run.Graph.Title" Note="@L.T("Workflow run")">
                 <Beside>
                         <span class="status-pill @PillTone"><i class="pulse-dot"></i>@Phase(cards)</span>
                 </Beside>
                 <ChildContent>
-                    <div class="ops-switch" role="group" aria-label="View">
-                        <button type="button" aria-pressed="@Pressed(Chart)" @onclick="() => ShowAsync(Chart)">Chart</button>
-                        <button type="button" aria-pressed="@Pressed(Table)" @onclick="() => ShowAsync(Table)">Table</button>
+                    <div class="ops-switch" role="group" aria-label="@L.T("View")">
+                        <button type="button" aria-pressed="@Pressed(Chart)" @onclick="() => ShowAsync(Chart)">@L.T("Chart")</button>
+                        <button type="button" aria-pressed="@Pressed(Table)" @onclick="() => ShowAsync(Table)">@L.T("Table")</button>
                         @if (_task?.BacklogId is not null)
                         {
-                            <button type="button" aria-pressed="@Pressed(Items)" @onclick="() => ShowAsync(Items)">Items</button>
+                            <button type="button" aria-pressed="@Pressed(Items)" @onclick="() => ShowAsync(Items)">@L.T("Items")</button>
                         }
-                        <button type="button" class="only-narrow" aria-pressed="@Pressed(Step)" @onclick="() => ShowAsync(Step)">Step</button>
+                        <button type="button" class="only-narrow" aria-pressed="@Pressed(Step)" @onclick="() => ShowAsync(Step)">@L.T("Step")</button>
                     </div>
                     <span class="task-head__meta muted">
                         @if (_task is { ProjectId: { } project, BacklogItemId: { } item }) { <a class="task-head__ticket" href="@($"projects/{project}/backlog/{item}")">@_task.Title</a> }
                         else { <span class="task-head__ticket">@_task?.Title</span> }
-                        @(_task is null ? "" : " · ")<span class="mono branch">run @_run.Id.ToString()[..8]</span>@(_task?.StartedBy is { } by ? $" · started by: {AgentFlowCode.Application.WorkflowModeling.EventKinds.Find(by)?.Title ?? by}" : "")
-                        · iteration @(cards.Max(c => c.Iteration) + 1)
-                        · <ElapsedTime Since="_run.StartedAt" Until="@(IsOver ? _run.CompletedAt ?? _run.StartedAt : null)" />
+                        @(_task is null ? "" : " · ")<span class="mono branch">@L.T("run {0}", _run.Id.ToString()[..8])</span>@L.T("{0} · iteration {1} ·", (_task?.StartedBy is { } by ? L.T(" · started by: {0}", AgentFlowCode.Application.WorkflowModeling.EventKinds.Find(by)?.Title ?? by) : ""), cards.Max(c => c.Iteration) + 1) <ElapsedTime Since="_run.StartedAt" Until="@(IsOver ? _run.CompletedAt ?? _run.StartedAt : null)" />
                     </span>
                     <div class="task-head__actions page-sub-end">
                     <button type="button" class="@(_detailsOpen ? "active" : "")" aria-pressed="@(_detailsOpen ? "true" : "false")" @onclick="() => _detailsOpen = !_detailsOpen">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4" /><path d="M15 4v16" /></svg>
-                        Details
+                        @L.T("Details")
                     </button>
                     @if (approval is not null)
                     {
-                        <button type="button" class="primary" @onclick="() => ShowDetails(approval.Id)">Review @approval.Title</button>
+                        <button type="button" class="primary" @onclick="() => ShowDetails(approval.Id)">@L.T("Review {0}", approval.Title)</button>
                     }
                     @if (_run.State == "Failed")
                     {
                         <button type="button" class="primary" @onclick="ResumeAsync" disabled="@_starting"
-                                title="Repeats the failed step; finished steps are kept">Repeat failed step</button>
+                                title="@L.T("Repeats the failed step; finished steps are kept")">@L.T("Repeat failed step")</button>
                     }
-                    <button type="button" class="@(_run.State == "Completed" ? "primary" : "")" @onclick="StartNewRunAsync" disabled="@_starting">Start new run</button>
+                    <button type="button" class="@(_run.State == "Completed" ? "primary" : "")" @onclick="StartNewRunAsync" disabled="@_starting">@L.T("Start new run")</button>
                 </div>
                 </ChildContent>
             </PageHead>
@@ -85,7 +83,7 @@ else
             }
             @if (_isOffline)
             {
-                <div class="alert warn" role="status">Live updates are not available. Reload the page to see the latest state.</div>
+                <div class="alert warn" role="status">@L.T("Live updates are not available. Reload the page to see the latest state.")</div>
             }
             @if (_run.ErrorMessage is not null)
             {
@@ -129,7 +127,7 @@ else
                 }
                 <aside class="side">
                     <div class="split-handle" @ref="_split" role="separator" aria-orientation="vertical" tabindex="0"
-                         aria-label="Resize the activity panel" aria-valuemin="380" aria-valuemax="640"></div>
+                         aria-label="@L.T("Resize the activity panel")" aria-valuemin="380" aria-valuemax="640"></div>
                     <div class="panel">
                         @if (shown is not null)
                         {
@@ -234,7 +232,7 @@ else
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _layoutError = "The card positions could not be saved.";
+            _layoutError = L.T("The card positions could not be saved.");
         }
     }
 
@@ -294,9 +292,9 @@ else
         var live = RunCanvasGraph.Focus(cards).Select(id => cards.First(c => c.Id == id).Title).ToList();
         return _run!.State switch
         {
-            "Running" when live.Count > 1 => $"{live.Count} steps running",
-            "Running" => $"{live.FirstOrDefault()} running",
-            "WaitingForUser" or "Paused" => $"{live.FirstOrDefault()} waiting for you",
+            "Running" when live.Count > 1 => L.T("{0} steps running", live.Count),
+            "Running" => L.T("{0} running", live.FirstOrDefault()),
+            "WaitingForUser" or "Paused" => L.T("{0} waiting for you", live.FirstOrDefault()),
             var state => state,
         };
     }
@@ -393,7 +391,7 @@ else
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _loadError = "The run could not be loaded; the API did not answer.";
+            _loadError = L.T("The run could not be loaded; the API did not answer.");
         }
     }
 
@@ -438,15 +436,15 @@ else
                 TaskId, _run.Id, question.Id, choice: isChoice ? answer : null, answer: isChoice ? null : answer);
             if (answered is null)
             {
-                _answerError = "The run is no longer active; reload the page.";
+                _answerError = L.T("The run is no longer active; reload the page.");
                 return;
             }
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
             _answerError = e is HttpRequestException { StatusCode: not null }
-                ? "The answer was not accepted; reload the page."
-                : "The answer could not be sent; the API did not answer.";
+                ? L.T("The answer was not accepted; reload the page.")
+                : L.T("The answer could not be sent; the API did not answer.");
             return;
         }
 
@@ -464,7 +462,7 @@ else
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _answerError = "The run could not go on; the API did not answer.";
+            _answerError = L.T("The run could not go on; the API did not answer.");
         }
         finally
         {
@@ -490,7 +488,7 @@ else
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _loadError = "The run could not be started; the API did not answer.";
+            _loadError = L.T("The run could not be started; the API did not answer.");
         }
         finally
         {

@@ -8,52 +8,52 @@
 @inject NavigationManager Navigation
 @implements IDisposable
 
-<PageTitle>Runs</PageTitle>
+<PageTitle>@L.T("Runs")</PageTitle>
 <div class="ops is-wide">
-<PageHead Title="Runs" Note="@(ProjectId is null ? "All projects" : null)">
+<PageHead Title="@L.T("Runs")" Note="@(ProjectId is null ? L.T("All projects") : null)">
     @if (_list?.All > 0)
     {
-        <input class="af-input" type="search" placeholder="Search" aria-label="Search runs" value="@_view.Search" @oninput="e => ShowAsync(_view with { Search = Value(e) })" />
-        <select class="af-input" aria-label="State" value="@(_view.State ?? "")" @onchange="e => ShowAsync(_view with { State = Value(e) })">
-            <option value="">All states</option>
+        <input class="af-input" type="search" placeholder="@L.T("Search")" aria-label="@L.T("Search runs")" value="@_view.Search" @oninput="e => ShowAsync(_view with { Search = Value(e) })" />
+        <select class="af-input" aria-label="@L.T("State")" value="@(_view.State ?? "")" @onchange="e => ShowAsync(_view with { State = Value(e) })">
+            <option value="">@L.T("All states")</option>
             @foreach (var (key, text) in RunListView.States) { <option value="@key">@text (@_list.States.GetValueOrDefault(key))</option> }
         </select>
         @if (ProjectId is null)
         {
-            <select class="af-input" aria-label="Project of the runs" value="@(_view.Project ?? "")" @onchange="e => ShowAsync(_view with { Project = Value(e) })">
-                <option value="">All projects</option>
+            <select class="af-input" aria-label="@L.T("Project of the runs")" value="@(_view.Project ?? "")" @onchange="e => ShowAsync(_view with { Project = Value(e) })">
+                <option value="">@L.T("All projects")</option>
                 @foreach (var name in Names(_list.Projects, _view.Project)) { <option value="@name">@name</option> }
             </select>
         }
-        <select class="af-input" aria-label="Workflow of the runs" value="@(_view.Workflow ?? "")" @onchange="e => ShowAsync(_view with { Workflow = Value(e) })">
-            <option value="">All workflows</option>
+        <select class="af-input" aria-label="@L.T("Workflow of the runs")" value="@(_view.Workflow ?? "")" @onchange="e => ShowAsync(_view with { Workflow = Value(e) })">
+            <option value="">@L.T("All workflows")</option>
             @foreach (var name in Names(_list.Workflows, _view.Workflow)) { <option value="@name">@name</option> }
         </select>
-        @if (_view.IsFiltered) { <button type="button" class="btn btn-small" @onclick="() => ShowAsync(new RunListView(Sort: _view.Sort, Descending: _view.Descending))">Clear</button> }
-        <span class="hint" role="status">@_list.Found of @_list.All</span>
+        @if (_view.IsFiltered) { <button type="button" class="btn btn-small" @onclick="() => ShowAsync(new RunListView(Sort: _view.Sort, Descending: _view.Descending))">@L.T("Clear")</button> }
+        <span class="hint" role="status">@L.T("{0} of {1}", _list.Found, _list.All)</span>
     }
-    <button type="button" class="btn btn-primary page-sub-end" @onclick="OpenFormAsync">New run</button>
+    <button type="button" class="btn btn-primary page-sub-end" @onclick="OpenFormAsync">@L.T("New run")</button>
 </PageHead>
 
-@if (_list is null) { <p class="hint" role="status">Reading the runs ...</p> }
-else if (_list.All == 0) { <p>Nothing has run yet.@if (ProjectId is not null) { <text> Start with an item of the <a href="projects/@ProjectId/backlog">backlog</a>.</text> }</p> }
+@if (_list is null) { <p class="hint" role="status">@L.T("Reading the runs ...")</p> }
+else if (_list.All == 0) { <p>@L.T("Nothing has run yet.")@if (ProjectId is not null) { <text> @L.T("Start with an item of the") <a href="projects/@ProjectId/backlog">@L.T("backlog")</a>.</text> }</p> }
 else
 {
-    @if (_list.Found == 0) { <p>No run matches the filter.</p> }
+    @if (_list.Found == 0) { <p>@L.T("No run matches the filter.")</p> }
     else
     {
         <LiveArea Arrived="_arrived" Class="@($"runs{(ProjectId is null ? " has-project" : "")}")">
             <div class="runs-head">
                 @foreach (var (column, text) in Columns.Where(c => ProjectId is null || c.Column != "project"))
                 {
-                    <button type="button" class="sort" title="Sort by @text.ToLowerInvariant()" @onclick="() => ShowAsync(_view.SortBy(column))">@text<span aria-hidden="true">@(_view.Sort != column ? "" : _view.Descending ? " ↓" : " ↑")</span>@if (_view.Sort == column) { <span class="sr-only">@(_view.Descending ? "descending" : "ascending")</span> }</button>
+                    <button type="button" class="sort" title="@L.T("Sort by {0}", text.ToLowerInvariant())" @onclick="() => ShowAsync(_view.SortBy(column))">@text<span aria-hidden="true">@(_view.Sort != column ? "" : _view.Descending ? " ↓" : " ↑")</span>@if (_view.Sort == column) { <span class="sr-only">@(_view.Descending ? L.T("descending") : L.T("ascending"))</span> }</button>
                 }
             </div>
             @foreach (var run in _list.Runs)
             {
                 <div class="runs-row" @key="run.RunId" data-live="@run.RunId" data-mark="@($"{run.Run.State} {run.Run.Step}")">
                     <span><TaskStateBadge Run="run.Run" /></span>
-                    <span><a href="tasks/@run.TaskId?run=@run.RunId">@run.Title</a> @if (run.Item is not null) { <span class="hint mono">@run.Item</span> } @if (run.Of > 1) { <span class="work-tag">Run @run.Number of @run.Of</span> }</span>
+                    <span><a href="tasks/@run.TaskId?run=@run.RunId">@run.Title</a> @if (run.Item is not null) { <span class="hint mono">@run.Item</span> } @if (run.Of > 1) { <span class="work-tag">@L.T("Run {0} of {1}", run.Number, run.Of)</span> }</span>
                     @if (ProjectId is null) { <span>@run.Project</span> }
                     <span>@run.Workflow</span>
                     <time datetime="@run.StartedAt.ToString("O")" title="@run.StartedAt.ToLocalTime().ToString("g")">@When.Ago(run.StartedAt)</time>
@@ -67,20 +67,20 @@ else
 
 @if (_formOpen)
 {
-    <SidePanel Title="New run" OnClose="() => _formOpen = false">
+    <SidePanel Title="@L.T("New run")" OnClose="() => _formOpen = false">
         <form @onsubmit="CreateAsync">
-            <label for="task-project">Project</label>
+            <label for="task-project">@L.T("Project")</label>
             <select id="task-project" class="af-input" @bind="_selectedProjectId" @bind:after="OnProjectChanged">
-                <option value="@Guid.Empty">(select a project)</option>
+                <option value="@Guid.Empty">@L.T("(select a project)")</option>
                 @foreach (var project in _projects)
                 {
                     <option value="@project.Id">@project.Name</option>
                 }
             </select>
 
-            <label for="task-backlog">Backlog</label>
+            <label for="task-backlog">@L.T("Backlog")</label>
             <select id="task-backlog" class="af-input" @bind="_selectedBacklogId" @bind:after="OnBacklogChanged">
-                <option value="@Guid.Empty">(select a backlog)</option>
+                <option value="@Guid.Empty">@L.T("(select a backlog)")</option>
                 @foreach (var backlog in _backlogs)
                 {
                     <option value="@backlog.Id">@backlog.Name (@backlog.SourceType)</option>
@@ -89,13 +89,13 @@ else
 
             @if (_backlogState is not null && !_backlogState.Connected)
             {
-                <div class="validation-errors">Backlog source "@_backlogState.State": not connected yet. Create the task without a backlog item or pick a local backlog.</div>
+                <div class="validation-errors">@L.T("Backlog source \"{0}\": not connected yet. Create the task without a backlog item or pick a local backlog.", _backlogState.State)</div>
             }
             else if (_backlogItems.Count > 0)
             {
-                <label for="task-backlog-item">Backlog item</label>
+                <label for="task-backlog-item">@L.T("Backlog item")</label>
                 <select id="task-backlog-item" class="af-input" @bind="_selectedBacklogItemId" @bind:after="OnBacklogItemChanged">
-                    <option value="@Guid.Empty">(select a backlog item)</option>
+                    <option value="@Guid.Empty">@L.T("(select a backlog item)")</option>
                     @foreach (var item in _backlogItems)
                     {
                         <option value="@item.Id">@(item.ExternalId is null ? item.Title : $"{item.ExternalId} {item.Title}")</option>
@@ -105,7 +105,7 @@ else
                 {
                     @if (_resolution.WorkflowCatalogId is { } workflowId)
                     {
-                        <div class="hint">Runs workflow <span class="mono">@(_resolution.WorkflowTitle ?? _resolution.WorkflowName ?? workflowId.ToString())</span> (item type "@_resolutionWorkflowType", ADR 0013).</div>
+                        <div class="hint">@L.T("Runs workflow") <span class="mono">@(_resolution.WorkflowTitle ?? _resolution.WorkflowName ?? workflowId.ToString())</span> @L.T("(item type \"{0}\", ADR 0013).", _resolutionWorkflowType)</div>
                     }
                     else if (_resolution.Error is { } error)
                     {
@@ -115,15 +115,15 @@ else
             }
             else if (_selectedBacklogId != default)
             {
-                <div class="hint">No backlog items yet: add one in the <a href="projects/@_selectedProjectId/backlog">backlog</a>.</div>
+                <div class="hint">@L.T("No backlog items yet: add one in the") <a href="projects/@_selectedProjectId/backlog">@L.T("backlog")</a>.</div>
             }
 
-            <label for="task-title">Title</label>
-            <input id="task-title" class="af-input" @bind="_title" placeholder="Feature X implementation" />
-            <label for="task-description">Description</label>
-            <textarea id="task-description" class="af-input" rows="7" @bind="_description" placeholder="What should the flow accomplish?"></textarea>
-            <label for="task-branch">Start from branch</label>
-            <input id="task-branch" class="af-input mono" @bind="_branch" placeholder="the default branch" />
+            <label for="task-title">@L.T("Title")</label>
+            <input id="task-title" class="af-input" @bind="_title" placeholder="@L.T("Feature X implementation")" />
+            <label for="task-description">@L.T("Description")</label>
+            <textarea id="task-description" class="af-input" rows="7" @bind="_description" placeholder="@L.T("What should the flow accomplish?")"></textarea>
+            <label for="task-branch">@L.T("Start from branch")</label>
+            <input id="task-branch" class="af-input mono" @bind="_branch" placeholder="@L.T("the default branch")" />
             @if (_errors.Count > 0)
             {
                 <div class="validation-errors">
@@ -135,7 +135,7 @@ else
             }
             <div class="side-actions">
                 <button type="submit" class="btn btn-primary" disabled="@_creating">
-                    @(_creating ? "Creating..." : "Start the run")
+                    @(_creating ? L.T("Creating...") : L.T("Start the run"))
                 </button>
             </div>
         </form>
@@ -144,7 +144,7 @@ else
 
 @code {
     private const int Most = 500; // The server gives no more at once; the filter finds the rest.
-    private static readonly (string Column, string Text)[] Columns = [("state", "State"), ("title", "Title"), ("project", "Project"), ("workflow", "Workflow"), ("started", "Started")];
+    private static (string Column, string Text)[] Columns => [("state", L.T("State")), ("title", L.T("Title")), ("project", L.T("Project")), ("workflow", L.T("Workflow")), ("started", L.T("Started"))];
 
     private RunListView _view = new();
     private RunListDto? _list;
@@ -311,7 +311,7 @@ else
             catch (HttpRequestException)
             {
                 _selectedBacklogId = default;
-                _errors.Add("The backlog could not be read. Choose it again.");
+                _errors.Add(L.T("The backlog could not be read. Choose it again."));
             }
         }
     }
@@ -333,17 +333,17 @@ else
         _errors.Clear();
         if (_selectedProjectId == default)
         {
-            _errors.Add("Select a project.");
+            _errors.Add(L.T("Select a project."));
         }
 
         if (_selectedBacklogId == default)
         {
-            _errors.Add("Select a backlog.");
+            _errors.Add(L.T("Select a backlog."));
         }
 
         if (_selectedBacklogItemId == default)
         {
-            _errors.Add("Select a backlog item — the workflow is derived from it (ADR 0013).");
+            _errors.Add(L.T("Select a backlog item — the workflow is derived from it (ADR 0013)."));
         }
 
         if (_errors.Count > 0)

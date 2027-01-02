@@ -3,15 +3,15 @@
    questions and their answers, and the complete event log. *@
 <div class="details-overlay" @onkeydown="OnKey">
     <div class="details-backdrop" @onclick="OnClose"></div>
-    <aside class="details-drawer" role="dialog" aria-label="Details">
+    <aside class="details-drawer" role="dialog" aria-label="@L.T("Details")">
         <div class="panel-title">
-            <h3>Details</h3>
-            <button type="button" class="sm" @ref="_close" @onclick="OnClose">Close</button>
+            <h3>@L.T("Details")</h3>
+            <button type="button" class="sm" @ref="_close" @onclick="OnClose">@L.T("Close")</button>
         </div>
         <div class="tabs">
             @foreach (var tab in Tabs)
             {
-                <button type="button" class="@(tab == _tab ? "active" : "")" @onclick="() => _tab = tab">@tab</button>
+                <button type="button" class="@(tab == _tab ? "active" : "")" @onclick="() => _tab = tab">@L.Of(tab)</button>
             }
         </div>
         <div class="details-body">
@@ -27,20 +27,20 @@
                         <div class="alert error">@Card.Error</div>
                     }
                     <dl class="kv">
-                        <dt>Kind</dt><dd>@Card.Subtitle</dd>
-                        <dt>Agent</dt><dd class="mono">@Card.AgentName</dd>
-                        <dt>Iteration</dt><dd>@(Card.Iteration + 1)</dd>
-                        <dt>Started</dt><dd>@(Card.StartedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "not started")</dd>
-                        <dt>Finished</dt><dd>@(Card.EndedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "—")</dd>
+                        <dt>@L.T("Kind")</dt><dd>@Card.Subtitle</dd>
+                        <dt>@L.T("Agent")</dt><dd class="mono">@Card.AgentName</dd>
+                        <dt>@L.T("Iteration")</dt><dd>@(Card.Iteration + 1)</dd>
+                        <dt>@L.T("Started")</dt><dd>@(Card.StartedAt?.ToLocalTime().ToString("HH:mm:ss") ?? L.T("not started"))</dd>
+                        <dt>@L.T("Finished")</dt><dd>@(Card.EndedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "—")</dd>
                     </dl>
                     @if (Card.Message is not null)
                     {
-                        <h4>Output</h4>
+                        <h4>@L.T("Output")</h4>
                         <pre>@Card.Message</pre>
                     }
                     @if (!string.IsNullOrWhiteSpace(Description))
                     {
-                        <h4>Requirement</h4>
+                        <h4>@L.T("Requirement")</h4>
                         <pre>@Description</pre>
                     }
                     break;
@@ -59,12 +59,12 @@
                         <div class="details-question">
                             <span class="muted">@Run.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId)?.Title</span>
                             <strong>@question.Prompt</strong>
-                            <span>@(question.Answer ?? "Not answered yet")@(question.AutoAnswered ? " (by default)" : question.AnsweredBy is null ? "" : $" ({question.AnsweredBy})")</span>
+                            <span>@(question.Answer ?? L.T("Not answered yet"))@(question.AutoAnswered ? L.T(" (by default)") : question.AnsweredBy is null ? "" : $" ({question.AnsweredBy})")</span>
                         </div>
                     }
                     @if (Run.Questions.Count == 0)
                     {
-                        <p class="muted">No questions in this run yet.</p>
+                        <p class="muted">@L.T("No questions in this run yet.")</p>
                     }
                     break;
                 case "Events":
@@ -85,7 +85,7 @@
 </div>
 
 @code {
-    private static readonly string[] Tabs = ["Step", "Results", "Context", "Tools", "Questions", "Events"];
+    private static readonly string[] Tabs = ["Step", "Results", "Context", "Tools", "Questions", L.T("Events")];
 
     [Parameter, EditorRequired] public RunDto Run { get; set; } = null!;
 

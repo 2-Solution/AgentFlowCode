@@ -10,18 +10,18 @@
 }
 else if (_files is null)
 {
-    <p class="muted">Loading…</p>
+    <p class="muted">@L.T("Loading…")</p>
 }
 else if (_files.Count == 0)
 {
-    <p class="muted">This run has left no files. Design steps do, and tests that write to $RESULTS_DIR.</p>
+    <p class="muted">@L.T("This run has left no files. Design steps do, and tests that write to $RESULTS_DIR.")</p>
 }
 else
 {
     @foreach (var group in _files.GroupBy(f => (f.NodeId, f.Number)).Reverse())
     {
         <section class="context-step" @key="group.Key">
-            <h4>@(Run.Graph.Nodes.FirstOrDefault(n => n.Id == group.Key.NodeId)?.Title ?? group.Key.NodeId) @(group.Key.Number > 1 ? $"(round {group.Key.Number})" : "")</h4>
+            <h4>@(Run.Graph.Nodes.FirstOrDefault(n => n.Id == group.Key.NodeId)?.Title ?? group.Key.NodeId) @(group.Key.Number > 1 ? L.T("(round {0})", group.Key.Number) : "")</h4>
             <ul class="result-files">
                 @foreach (var file in group)
                 {
@@ -32,7 +32,7 @@ else
                                 <img src="@Address(file)" alt="" loading="lazy" />
                             }
                             @string.Join('/', file.Path.Split('/').Skip(2))</a>
-                        <span class="muted">@(file.Size < 1000 ? $"{file.Size} B" : $"{file.Size / 1000} kB")</span>
+                        <span class="muted">@(file.Size < 1000 ? $"{file.Size} B" : L.T("{0} kB", file.Size / 1000))</span>
                     </li>
                 }
             </ul>
@@ -63,7 +63,7 @@ else
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _error = "The results could not be loaded; the API did not answer.";
+            _error = L.T("The results could not be loaded; the API did not answer.");
         }
     }
 

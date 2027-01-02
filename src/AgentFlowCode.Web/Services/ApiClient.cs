@@ -843,7 +843,7 @@ public sealed class ApiClient
         if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
         {
             var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>(cancellationToken);
-            return problem?.Errors.FirstOrDefault() ?? "The run cannot go on.";
+            return problem?.Errors.Select(L.Of).FirstOrDefault() ?? L.T("The run cannot go on.");
         }
 
         response.EnsureSuccessStatusCode();
@@ -885,7 +885,7 @@ public sealed class ApiClient
         if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
         {
             var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>();
-            throw new WorkflowValidationException(problem?.Errors ?? ["The request was rejected."]);
+            throw new WorkflowValidationException(problem?.Errors.Select(L.Of).ToList() ?? [L.T("The request was rejected.")]);
         }
     }
 }

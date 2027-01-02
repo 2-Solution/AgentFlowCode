@@ -7,7 +7,7 @@
 @* What the AI says by itself (ADR 0069): small things only where they are, important ones on the dashboard as well, a risk on every page. *@
 @if (Here.Count > 0)
 {
-    <section class="hints @(IsOver ? "is-over" : null)" aria-label="Hints of the AI">
+    <section class="hints @(IsOver ? "is-over" : null)" aria-label="@L.T("Hints of the AI")">
         @foreach (var hint in Here)
         {
             <article class="hint-card is-@hint.Weight.ToLowerInvariant()" @key="hint.Id" role="@(hint.Weight == "Risk" ? "alert" : null)">
@@ -23,23 +23,23 @@
                     @if (_about == hint.Id && _because is not null)
                     {
                         <form class="hint-because" @onsubmit="() => SayNoAsync(hint)">
-                            <input class="af-input" aria-label="Why not" placeholder="Why not?" maxlength="1000" @bind="_because" @bind:event="oninput" />
-                            <button type="submit" class="btn btn-small" disabled="@(_busy || string.IsNullOrWhiteSpace(_because))">Say it in the chat</button>
+                            <input class="af-input" aria-label="@L.T("Why not")" placeholder="@L.T("Why not?")" maxlength="1000" @bind="_because" @bind:event="oninput" />
+                            <button type="submit" class="btn btn-small" disabled="@(_busy || string.IsNullOrWhiteSpace(_because))">@L.T("Say it in the chat")</button>
                         </form>
                     }
                     <div class="hint-actions">
-                        <button type="button" class="btn btn-small btn-primary" disabled="@_busy" @onclick="() => DecideAsync(hint, true)">@(hint.Title is null ? "Understood" : hint.State == "Running" ? "Working ..." : "Yes, do it")</button>
-                        <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => DecideAsync(hint, false)">No</button>
-                        <button type="button" class="btn btn-small" disabled="@_busy" @onclick="@(() => (_about, _because, _error) = (hint.Id, string.Empty, null))">No, because ...</button>
-                        @if (!IsOn(hint.Page)) { <a href="@hint.Page.TrimStart('/')">Go there</a> }
-                        <a class="hint-rule" href="account/help" title="@hint.Rule">Your rule</a>
+                        <button type="button" class="btn btn-small btn-primary" disabled="@_busy" @onclick="() => DecideAsync(hint, true)">@(hint.Title is null ? L.T("Understood") : hint.State == "Running" ? L.T("Working ...") : L.T("Yes, do it"))</button>
+                        <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => DecideAsync(hint, false)">@L.T("No")</button>
+                        <button type="button" class="btn btn-small" disabled="@_busy" @onclick="@(() => (_about, _because, _error) = (hint.Id, string.Empty, null))">@L.T("No, because ...")</button>
+                        @if (!IsOn(hint.Page)) { <a href="@hint.Page.TrimStart('/')">@L.T("Go there")</a> }
+                        <a class="hint-rule" href="account/help" title="@hint.Rule">@L.T("Your rule")</a>
                     </div>
                 </div>
             </article>
         }
     </section>
 }
-@if (_said) { <p class="hints hint" role="status">Said in the chat. The answer comes <a href="">there</a>.</p> }
+@if (_said) { <p class="hints hint" role="status">@L.T("Said in the chat. The answer comes") <a href="">@L.T("there")</a>.</p> }
 
 @code {
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(30);
@@ -109,7 +109,7 @@
             _hints = [.. _hints.Where(h => h.Id != hint.Id)];
         }
         catch (WorkflowValidationException e) { _error = e.Message; }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { _error = "The server did not answer."; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { _error = L.T("The server did not answer."); }
         finally { (_busy, _secret) = (false, string.Empty); }
     }
 
@@ -120,12 +120,12 @@
         _busy = true;
         try
         {
-            await Api.SayAsync(new SayRequest($"You said by yourself: \"{hint.Text}\" Your rule for it was: \"{hint.Rule}\" My answer is no, because {because}", _path));
+            await Api.SayAsync(new SayRequest(L.T("You said by yourself: \"{0}\" Your rule for it was: \"{1}\" My answer is no, because {2}", hint.Text, hint.Rule, because), _path));
             await DecideAsync(hint, false);
             _said = true;
         }
         catch (WorkflowValidationException e) { _error = e.Message; }
-        catch (HttpRequestException) { _error = "The server did not answer."; }
+        catch (HttpRequestException) { _error = L.T("The server did not answer."); }
         finally { _busy = false; }
     }
 

@@ -5,10 +5,10 @@
 @* Who changed a workflow, when and what; any state can come back (ADR 0041). *@
 
 <div class="wf-body wf-body-history">
-    <div class="wf-panel" role="group" aria-label="Revisions">
+    <div class="wf-panel" role="group" aria-label="@L.T("Revisions")">
         @if (_revisions is null)
         {
-            <p>Loading…</p>
+            <p>@L.T("Loading…")</p>
         }
         else
         {
@@ -16,11 +16,11 @@
             {
                 <button class="history-entry @(revision.Number == _selected?.Number ? "is-active" : "")" @key="revision.Number"
                         aria-pressed="@(revision.Number == _selected?.Number ? "true" : "false")" @onclick="() => SelectAsync(revision)">
-                    <strong>Revision @revision.Number@(revision.Number == _revisions[0].Number ? " (current)" : "")</strong>
-                    <span>@(revision.ChangedBy ?? "System") · @revision.ChangedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                    <strong>@L.T("Revision {0}", revision.Number)@(revision.Number == _revisions[0].Number ? L.T(" (current)") : "")</strong>
+                    <span>@(revision.ChangedBy ?? L.T("System")) · @revision.ChangedAt.ToLocalTime().ToString("g")</span>
                     @if (revision.RestoredFrom is { } from)
                     {
-                        <span>Brought back revision @from</span>
+                        <span>@L.T("Brought back revision {0}", from)</span>
                     }
                 </button>
             }
@@ -34,18 +34,18 @@
         @if (_selected is not null && _lines is not null)
         {
             <div class="history-head">
-                <span>@(_before is null ? "The first known state" : _lines.All(l => l.Kind == ' ') ? "The steps are the same as before" : $"Changes since revision {_before.Number}")</span>
+                <span>@(_before is null ? L.T("The first known state") : _lines.All(l => l.Kind == ' ') ? L.T("The steps are the same as before") : L.T("Changes since revision {0}", _before.Number))</span>
                 @if (_selected.Number != _revisions![0].Number)
                 {
                     <button class="btn btn-small btn-primary" @onclick="RestoreAsync" disabled="@(_busy || HasUnsavedChanges)"
-                            title="@(HasUnsavedChanges ? "Save your changes first" : "Makes this state the current one; nothing of the history is lost")">Restore revision @_selected.Number</button>
+                            title="@(HasUnsavedChanges ? L.T("Save your changes first") : L.T("Makes this state the current one; nothing of the history is lost"))">@L.T("Restore revision {0}", _selected.Number)</button>
                 }
             </div>
             @if (_before is not null && (_before.Name, _before.Description, _before.Version) != (_selected.Name, _selected.Description, _selected.Version))
             {
                 <p class="hint">@_before.Name, v@(_before.Version) → @_selected.Name, v@_selected.Version @(_before.Description != _selected.Description ? $"— {_selected.Description}" : "")</p>
             }
-            <pre class="history-diff" tabindex="0" aria-label="Changes">@foreach (var line in _lines)
+            <pre class="history-diff" tabindex="0" aria-label="@L.T("Changes")">@foreach (var line in _lines)
 {<span class="@(line.Kind == '+' ? "is-added" : line.Kind == '-' ? "is-removed" : "")">@line.Kind @line.Text
 </span>}</pre>
         }
@@ -120,7 +120,7 @@
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _error = "The API did not answer.";
+            _error = L.T("The API did not answer.");
         }
         finally
         {

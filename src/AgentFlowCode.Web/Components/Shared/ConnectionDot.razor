@@ -28,12 +28,12 @@
     /// <summary>Text next to the dot; status is never color-only.</summary>
     public string StateText => CheckedState switch
     {
-        "connected" => "connected",
-        "misconfigured" or "unreachable" => CheckedState,
-        "no_branch" => "branch missing",
+        "connected" => L.T("connected"),
+        "misconfigured" or "unreachable" => L.Of(CheckedState),
+        "no_branch" => L.T("branch missing"),
         { } other when other.StartsWith("http_", StringComparison.Ordinal) => other,
-        _ => "not checked",
+        _ => L.T("not checked"),
     };
 
-    private string Title => $"Connection state: {StateText}";
+    private string Title => L.T("Connection state: {0}", StateText);
 }

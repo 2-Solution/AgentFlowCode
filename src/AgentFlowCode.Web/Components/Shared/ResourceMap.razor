@@ -9,11 +9,11 @@
 
 @if (_failed)
 {
-    <div class="validation-errors" role="alert">The API does not answer.</div>
+    <div class="validation-errors" role="alert">@L.T("The API does not answer.")</div>
 }
 else if (!_loaded)
 {
-    <p class="hint" role="status">Reading the configuration ...</p>
+    <p class="hint" role="status">@L.T("Reading the configuration ...")</p>
 }
 else
 {
@@ -21,7 +21,7 @@ else
         {
             <div class="ops-panel net-list">
                 <table class="af-table">
-                    <thead><tr><th>Name</th><th>Used by</th><th>Address</th><th>From</th><th>Link</th><th>State</th></tr></thead>
+                    <thead><tr><th>@L.T("Name")</th><th>@L.T("Used by")</th><th>@L.T("Address")</th><th>@L.T("From")</th><th>@L.T("Link")</th><th>@L.T("State")</th></tr></thead>
                     <tbody>
                         @foreach (var node in All)
                         {
@@ -33,7 +33,7 @@ else
                         }
                         @foreach (var part in Parts)
                         {
-                            <tr @key="part.Key"><td><button type="button" class="net-pick" @onclick="() => Choose(part.Key)"><span class="net-mark"><NetIcon /></span> @part.Name</button></td><td>All projects</td><td class="mono">@part.Service</td><td>AgentFlowCode</td><td>built in</td><td><span class="net-state"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span>@part.Text</span></td></tr>
+                            <tr @key="part.Key"><td><button type="button" class="net-pick" @onclick="() => Choose(part.Key)"><span class="net-mark"><NetIcon /></span> @part.Name</button></td><td>@L.T("All projects")</td><td class="mono">@part.Service</td><td>@L.T("AgentFlowCode")</td><td>@L.T("built in")</td><td><span class="net-state"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span>@part.Text</span></td></tr>
                         }
                         @foreach (var item in ProjectItems)
                         {
@@ -55,29 +55,29 @@ else
 
                 @if (_viewer is not null) { @Box(_viewer, 0, 17, WebY - NodeHeight / 2) <span class="net-link" style="left:17.4%;top:@(WebY - 11)px">@_viewer.Link</span> }
 
-                <section class="net-host @(_chosen == HostKey ? "is-chosen" : null)" style="top:@(HostTop)px" aria-label="AgentFlowCode">
-                    <button type="button" class="net-host-head" aria-pressed="@(_chosen == HostKey ? "true" : "false")" @onclick="() => Choose(HostKey)"><NetIcon /><strong>AgentFlowCode</strong></button>
+                <section class="net-host @(_chosen == HostKey ? "is-chosen" : null)" style="top:@(HostTop)px" aria-label="@L.T("AgentFlowCode")">
+                    <button type="button" class="net-host-head" aria-pressed="@(_chosen == HostKey ? "true" : "false")" @onclick="() => Choose(HostKey)"><NetIcon /><strong>@L.T("AgentFlowCode")</strong></button>
                     @foreach (var part in Parts)
                     {
                         <button type="button" class="net-service" aria-pressed="@(_chosen == part.Key ? "true" : "false")" @key="part.Key" @onclick="() => Choose(part.Key)"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span><strong>@part.Name</strong><span class="hint">@part.Text</span></button>
                     }
                     @if (HostRows.Count > 0)
                     {
-                        <h2>Kept on this server</h2>
+                        <h2>@L.T("Kept on this server")</h2>
                         @foreach (var row in HostRows) { @Line(row, null) }
                     }
                 </section>
 
                 @foreach (var (isPrivate, top, height) in _zones)
                 {
-                    <section class="net-zone @(isPrivate ? "is-private" : "is-public")" style="top:@(top)px;height:@(height)px" @key="isPrivate"><h2>@(isPrivate ? "Private network" : "Internet")</h2></section>
+                    <section class="net-zone @(isPrivate ? "is-private" : "is-public")" style="top:@(top)px;height:@(height)px" @key="isPrivate"><h2>@(isPrivate ? L.T("Private network") : L.T("Internet"))</h2></section>
                 @foreach (var node in _nodes.Where(n => n.InNetwork == isPrivate))
                 {
                     @Box(node, 67, 33, _tops[node.Key])
                     @foreach (var (row, i) in _rows[node.Key].Select((r, i) => (r, i))) { @Line(row, _tops[node.Key] + NodeHeight + i * RowHeight) }
                 }
                 }
-                @if (_nodes.Count == 0) { <p class="net-none hint">@(Scope.Length > 0 ? "Nothing here with this choice." : "Nothing connected yet. Add a code host, a server or an inference server.")</p> }
+                @if (_nodes.Count == 0) { <p class="net-none hint">@(Scope.Length > 0 ? L.T("Nothing here with this choice.") : L.T("Nothing connected yet. Add a code host, a server or an inference server."))</p> }
             </div></div>
         }
 
@@ -96,39 +96,39 @@ else
         }
         else if (!Compact && _adding)
         {
-            <SidePanel Title="Add a resource" OnClose="() => _adding = false" @key="AddKey">
+            <SidePanel Title="@L.T("Add a resource")" OnClose="() => _adding = false" @key="AddKey">
                 @if (_mayConnect)
                 {
-                    <h3>To share between projects</h3>
+                    <h3>@L.T("To share between projects")</h3>
                     @foreach (var group in Kinds.GroupBy(Surroundings.KindOf))
                     {
-                    <h4 class="picks-head">@(group.Key switch { NodeKind.CodeHost => "Code", NodeKind.Tracker => "Tickets", NodeKind.ToolServer => "Tools for agents", _ => "Servers and models" })</h4>
+                    <h4 class="picks-head">@(group.Key switch { NodeKind.CodeHost => L.T("Code"), NodeKind.Tracker => L.T("Tickets"), NodeKind.ToolServer => L.T("Tools for agents"), _ => L.T("Servers and models") })</h4>
                     <div class="picks">
                         @foreach (var kind in group) { <button type="button" class="pick" @key="kind" @onclick="() => OpenForm(new ConnectionForm(kind))"><span class="net-mark is-@Surroundings.KindOf(kind).ToString().ToLowerInvariant()"><NetIcon Kind="Surroundings.KindOf(kind)" /></span>@PanelForm.KindName(kind)</button> }
-                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new ModelForm(null))"><span class="net-mark is-model"><NetIcon Kind="NodeKind.Model" /></span>Inference server</button> }
-                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new RunnerForm())"><span class="net-mark"><NetIcon /></span>Runner</button> }
-                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new DeviceForm())"><span class="net-mark is-device"><NetIcon Kind="NodeKind.Device" /></span>Device</button> }
+                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new ModelForm(null))"><span class="net-mark is-model"><NetIcon Kind="NodeKind.Model" /></span>@L.T(L.T("Inference server"))</button> }
+                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new RunnerForm())"><span class="net-mark"><NetIcon /></span>@L.T("Runner")</button> }
+                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new DeviceForm())"><span class="net-mark is-device"><NetIcon Kind="NodeKind.Device" /></span>@L.T("Device")</button> }
                     </div>
                     }
-                    <p class="hint">You choose whether all, some or just one project may use it.</p>
+                    <p class="hint">@L.T("You choose whether all, some or just one project may use it.")</p>
                 }
                 else
                 {
-                    <p class="hint">An administrator connects code hosts, trackers and servers. Ask one of them: @string.Join(", ", _duties?.People.Where(p => _duties.Administrators.Contains(p.Id)).Select(p => p.Name) ?? []).</p>
+                    <p class="hint">@L.T("An administrator connects code hosts, trackers and servers. Ask one of them: {0}.", (string.Join(", ", _duties?.People.Where(p => _duties.Administrators.Contains(p.Id)).Select(p => p.Name) ?? [])))</p>
                 }
-                <h3>For one project</h3>
+                <h3>@L.T("For one project")</h3>
                 @if (_setups.Count == 0)
                 {
-                    <p class="hint">There is no project yet. <a href="projects">Create one</a></p>
+                    <p class="hint">@L.T("There is no project yet.") <a href="projects">@L.T("Create one")</a></p>
                 }
                 else
                 {
-                    <label for="add-project">Project</label>
+                    <label for="add-project">@L.T("Project")</label>
                     <select id="add-project" class="af-input" @bind="_addTo">@foreach (var project in ProjectNames) { <option value="@project.Id">@project.Name</option> }</select>
                     <div class="picks">
-                        <button type="button" class="pick" @onclick="() => OpenForm(new RepositoryForm(AddTo, null))"><span class="net-mark is-codehost"><NetIcon Kind="NodeKind.CodeHost" /></span>Repository</button>
-                        <button type="button" class="pick" @onclick="() => OpenForm(new BacklogForm(AddTo, null))"><span class="net-mark is-tracker"><NetIcon Kind="NodeKind.Tracker" /></span>Backlog</button>
-                        @if (_mayConnect) { <button type="button" class="pick" @onclick="() => OpenForm(new StageForm(AddTo, null))"><span class="net-mark is-stage"><NetIcon Kind="NodeKind.Stage" /></span>Stage</button> }
+                        <button type="button" class="pick" @onclick="() => OpenForm(new RepositoryForm(AddTo, null))"><span class="net-mark is-codehost"><NetIcon Kind="NodeKind.CodeHost" /></span>@L.T("Repository")</button>
+                        <button type="button" class="pick" @onclick="() => OpenForm(new BacklogForm(AddTo, null))"><span class="net-mark is-tracker"><NetIcon Kind="NodeKind.Tracker" /></span>@L.T("Backlog")</button>
+                        @if (_mayConnect) { <button type="button" class="pick" @onclick="() => OpenForm(new StageForm(AddTo, null))"><span class="net-mark is-stage"><NetIcon Kind="NodeKind.Stage" /></span>@L.T("Stage")</button> }
                     </div>
                 }
             </SidePanel>
@@ -142,7 +142,7 @@ else
             if (_connections.FirstOrDefault(c => chosen.Key == $"connection:{c.Id}") is { } connection)
             {
                 <ConnectionPanel Connection="connection" Kind="@connection.Kind" State="StateOf(chosen, connection)" Projects="ProjectNames" IsAdministrator="_mayConnect" OnClose="() => _chosen = null" OnChanged="LoadAsync" @key="chosen.Key">
-                    @Items("Used by", ItemsOf(connection))
+                    @Items(L.T("Used by"), ItemsOf(connection))
                     @if (!_contents.TryGetValue(connection.Id, out var content) || content is not { IsListed: false })
                     {
                         <ReachableList Content="content" Projects="MayUse(connection)" UsedBy="p => UsersOf(connection, p)" OnUse="x => Use(connection, x.Place, x.Project)" />
@@ -158,11 +158,11 @@ else
                         <p>@State(chosen)</p>
                         @if (chosen.Problem is not null) { <div class="validation-errors">@chosen.Problem</div> }
                         <dl>
-                            <dt>Connection</dt><dd class="mono">@(chosen.Kind == NodeKind.Browser ? "client" : chosen.From) → @(chosen.Kind == NodeKind.Browser ? "web" : chosen.Address) (@chosen.Link)</dd>
-                            @if (chosen.Kind != NodeKind.Browser) { <dt>For</dt><dd>@chosen.Scope</dd> }
+                            <dt>@L.T("Connection")</dt><dd class="mono">@(chosen.Kind == NodeKind.Browser ? "client" : chosen.From) → @(chosen.Kind == NodeKind.Browser ? "web" : chosen.Address) (@chosen.Link)</dd>
+                            @if (chosen.Kind != NodeKind.Browser) { <dt>@L.T("For")</dt><dd>@chosen.Scope</dd> }
                             @foreach (var (name, value) in chosen.Facts) { <dt>@name</dt><dd class="mono">@value</dd> }
                         </dl>
-                        @Items("Set up here", ItemsOf(chosen))
+                        @Items(L.T("Set up here"), ItemsOf(chosen))
                         @foreach (var item in ItemsOf(chosen)) { <Duties @key="item.Id" Data="_duties" ResourceId="item.Id" Name="@item.Name" Titled="ItemsOf(chosen).Count > 1" Now="@(chosen.State == NodeState.Bad ? "Outage" : null)" OnChanged="LoadAsync" /> }
                         @if (chosen is { Kind: NodeKind.AgentProvider, Manage: { } manage }) { <div class="side-actions"><a class="btn btn-small" href="@manage.Href">@manage.Text</a></div> }
                     </ChildContent>
@@ -178,18 +178,18 @@ else
             <SidePanel Title="@part.Name" OnClose="() => _chosen = null" @key="part.Key">
                 <p class="net-state"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span>@part.Text</p>
                 <p>@part.About</p>
-                <dl><dt>Runs as</dt><dd class="mono">@part.Service</dd><dt>Place</dt><dd>Built in, on this server</dd><dt>Version</dt><dd class="mono">@AppVersion.Value</dd></dl>
+                <dl><dt>@L.T("Runs as")</dt><dd class="mono">@part.Service</dd><dt>@L.T("Place")</dt><dd>@L.T("Built in, on this server")</dd><dt>@L.T("Version")</dt><dd class="mono">@AppVersion.Value</dd></dl>
             </SidePanel>
         }
         else if (!Compact && _chosen == HostKey)
         {
-            <SidePanel Title="AgentFlowCode" OnClose="() => _chosen = null" @key="HostKey">
+            <SidePanel Title="@L.T("AgentFlowCode")" OnClose="() => _chosen = null" @key="HostKey">
                 <dl>
-                    <dt>UI</dt><dd class="mono">@Navigation.BaseUri</dd>
-                    <dt>Version</dt><dd class="mono">@AppVersion.Value</dd>
+                    <dt>@L.T("UI")</dt><dd class="mono">@Navigation.BaseUri</dd>
+                    <dt>@L.T("Version")</dt><dd class="mono">@AppVersion.Value</dd>
                 </dl>
-                @Items("Without a connection", LocalItems)
-                @Links("Projects", [.. _setups.Select(s => (s.Project.Name, $"projects/{s.Project.Id}"))])
+                @Items(L.T("Without a connection"), LocalItems)
+                @Links(L.T("Projects"), [.. _setups.Select(s => (s.Project.Name, $"projects/{s.Project.Id}"))])
             </SidePanel>
         }
 }
@@ -292,9 +292,9 @@ else
     /// <summary>Everything of the projects, each with its form.</summary>
     private IEnumerable<(Item Item, Guid? Connection, Guid Project)> AllItems => _setups.SelectMany(s => new IEnumerable<(Item, Guid?, Guid)>[]
     {
-        s.Project.Repositories.Select(r => (new Item(r.Id, "Code", r.Name, s.Project.Name, r.Location, new RepositoryForm(s.Project, r)) { Hint = r.Location.Length == 0 ? "no address yet" : null }, r.ConnectionId, s.Project.Id)),
-        s.Project.Backlogs.Select(b => (new Item(b.Id, "Tickets", b.Name, s.Project.Name, b.ProjectKey ?? "kept here", new BacklogForm(s.Project, b)), b.ConnectionId, s.Project.Id)),
-        s.Stages.Select(x => (new Item(x.Id, "Stage", x.Name, s.Project.Name, x.Address ?? x.Target ?? string.Empty, new StageForm(s.Project, x)), x.ConnectionId, s.Project.Id)),
+        s.Project.Repositories.Select(r => (new Item(r.Id, L.T("Code"), r.Name, s.Project.Name, r.Location, new RepositoryForm(s.Project, r)) { Hint = r.Location.Length == 0 ? L.T("no address yet") : null }, r.ConnectionId, s.Project.Id)),
+        s.Project.Backlogs.Select(b => (new Item(b.Id, L.T("Tickets"), b.Name, s.Project.Name, b.ProjectKey ?? L.T("kept here"), new BacklogForm(s.Project, b)), b.ConnectionId, s.Project.Id)),
+        s.Stages.Select(x => (new Item(x.Id, L.T("Stage"), x.Name, s.Project.Name, x.Address ?? x.Target ?? string.Empty, new StageForm(s.Project, x)), x.ConnectionId, s.Project.Id)),
     }.SelectMany(x => x));
 
     /// <summary>Repositories and backlogs that reach nothing outside.</summary>
@@ -317,16 +317,16 @@ else
         var used = AllItems.Where(x => x.Connection == connection.Id && (Scope is "" or "all" || Scope == x.Project.ToString())).Select(x => x.Item).ToList();
         List<Row> rows = [.. used.Select(i => new Row(i.Key, i.Form is StageForm ? i.Name : ShortOf(i.Place), i.Project, i.Icon, true, () => Edit(i, node)))];
         var free = _contents.GetValueOrDefault(connection.Id)?.Places.Where(p => UsersOf(connection, p).Count == 0).ToList() ?? [];
-        rows.AddRange(free.Take(MaxFree).Select(p => new Row($"place:{connection.Id}:{p.Name}:{p.Address}", p.Name, p.IsReadOnly ? "read only" : "free to use", p.Address is null ? NodeKind.Tracker : NodeKind.CodeHost, false, () => Choose(node.Key))));
+        rows.AddRange(free.Take(MaxFree).Select(p => new Row($"place:{connection.Id}:{p.Name}:{p.Address}", p.Name, p.IsReadOnly ? L.T("read only") : L.T("free to use"), p.Address is null ? NodeKind.Tracker : NodeKind.CodeHost, false, () => Choose(node.Key))));
         if (_contents.GetValueOrDefault(connection.Id)?.Problem is not null)
         {
-            rows.Add(connection.Credential == "none" ? new Row($"more:{connection.Id}", "No account", "add a token", node.Kind, false, () => Choose(node.Key))
-                : new Row($"more:{connection.Id}", "Cannot be listed", "see why", node.Kind, false, () => Choose(node.Key)));
+            rows.Add(connection.Credential == "none" ? new Row($"more:{connection.Id}", L.T("No account"), L.T("add a token"), node.Kind, false, () => Choose(node.Key))
+                : new Row($"more:{connection.Id}", L.T("Cannot be listed"), L.T("see why"), node.Kind, false, () => Choose(node.Key)));
         }
 
         if (free.Count > MaxFree)
         {
-            rows.Add(new Row($"more:{connection.Id}", $"{free.Count - MaxFree} more", "show all", node.Kind, false, () => Choose(node.Key)));
+            rows.Add(new Row($"more:{connection.Id}", L.T("{0} more", free.Count - MaxFree), L.T("show all"), node.Kind, false, () => Choose(node.Key)));
         }
 
         return rows;
@@ -374,7 +374,7 @@ else
     };
 
     private StageStateDto? StateOf(NetNode node, ConnectionDto connection) => _connectionStates.GetValueOrDefault(connection.Id) is { IsHealthy: not null } own ? own
-        : node.State == NodeState.Unknown ? _connectionStates.GetValueOrDefault(connection.Id) : new StageStateDto(node.State == NodeState.Good, null, node.Problem ?? "Its stages answer.");
+        : node.State == NodeState.Unknown ? _connectionStates.GetValueOrDefault(connection.Id) : new StageStateDto(node.State == NodeState.Good, null, node.Problem ?? L.T("Its stages answer."));
 
     private List<Part> Parts
     {
@@ -383,11 +383,11 @@ else
             var off = _agents.Count > 0 && _agents.All(a => a.Problem is not null);
             return
             [
-                new("part:web", "UI", "web", NodeState.Good, "pages", "The pages in the browser. They know only the control."),
-                new("part:api", "Control", "api", NodeState.Good, "runs, tickets, code hosts", "Walks through the workflows, asks people and talks to trackers and code hosts. Only it holds the tokens and the database."),
-                new("part:distributor", "Distributor", "api", NodeState.Good, (_runners.Count + (_hasBuiltIn ? 1 : 0)) is 1 ? "1 runner" : $"{_runners.Count + (_hasBuiltIn ? 1 : 0)} runners", "Chooses the runner of a step: one that is connected, has what the step needs and the least to do. A run stays where it began."),
-                .. _hasBuiltIn ? [new Part("part:agents", "Runner", "agents", _agents.Count == 0 ? NodeState.Unknown : off ? NodeState.Bad : NodeState.Good, off ? "not available" : "agents, checks", "Runs the coding agents and the commands of checks, in a container of its own without tokens and with a list of allowed hosts.")] : Array.Empty<Part>(),
-                new("part:stages", "Stage runner", "stages", NodeState.Unknown, "deploys", "Runs the commands that bring software to a stage. Only it holds the keys of the servers, and no agent runs here."),
+                new("part:web", "UI", "web", NodeState.Good, L.T("pages"), L.T("The pages in the browser. They know only the control.")),
+                new("part:api", L.T("Control"), "api", NodeState.Good, L.T("runs, tickets, code hosts"), L.T("Walks through the workflows, asks people and talks to trackers and code hosts. Only it holds the tokens and the database.")),
+                new("part:distributor", L.T("Distributor"), "api", NodeState.Good, L.N(_runners.Count + (_hasBuiltIn ? 1 : 0), "{0} runner", "{0} runners"), L.T("Chooses the runner of a step: one that is connected, has what the step needs and the least to do. A run stays where it began.")),
+                .. _hasBuiltIn ? [new Part("part:agents", L.T("Runner"), "agents", _agents.Count == 0 ? NodeState.Unknown : off ? NodeState.Bad : NodeState.Good, off ? L.T("not available") : L.T("agents, checks"), L.T("Runs the coding agents and the commands of checks, in a container of its own without tokens and with a list of allowed hosts."))] : Array.Empty<Part>(),
+                new("part:stages", L.T("Stage runner"), "stages", NodeState.Unknown, L.T("deploys"), L.T("Runs the commands that bring software to a stage. Only it holds the keys of the servers, and no agent runs here.")),
                 .. _runners.Select(r => new Part($"runner:{r.Id}", r.Name, "runner", r.IsPaused ? NodeState.Unknown : r.IsConnected ? NodeState.Good : NodeState.Bad, RunnerPanel.StateOf(r), string.Empty)),
             ];
         }
@@ -416,7 +416,7 @@ else
             <span class="net-name">@node.Name</span>
             @State(node)
             <span class="net-address mono">@(node.Kind == NodeKind.Browser ? node.Address : $"{(AccountOf(node) is { } account ? $"{account} at" : node.Link.Split(' ')[0])} {node.Address.Split("://")[^1]}")</span>
-            @if (node.Kind != NodeKind.Browser) { <span class="net-scope @(node.Projects is null ? "is-all" : null)" title="Used by: @node.Scope">@(node.Projects is { Count: > 1 } several ? $"{several.Count} projects" : node.Scope)</span> }
+            @if (node.Kind != NodeKind.Browser) { <span class="net-scope @(node.Projects is null ? "is-all" : null)" title="@L.T("Used by: {0}", node.Scope)">@(node.Projects is { Count: > 1 } several ? L.T("{0} projects", several.Count) : node.Scope)</span> }
         </button>;
 
     private string? AccountOf(NetNode node) => _connections.FirstOrDefault(c => node.Key == $"connection:{c.Id}") is { } connection ? _contents.GetValueOrDefault(connection.Id)?.Account : null;
@@ -435,7 +435,7 @@ else
         if (items.Count > 0)
         {
             <h3>@title</h3>
-            <ul class="net-items">@foreach (var item in items) { <li @key="item.Id"><span><strong>@item.Name</strong> <span class="hint">@(item.Project.Length > 0 ? $"{item.What} of {item.Project}" : item.What)</span>@if (item.Place.Length > 0) { <br /><span class="mono hint">@item.Place</span> }</span>@if (item.Form is not StageForm || _mayConnect) { <button type="button" class="btn btn-small" aria-label="Edit @item.Name" @onclick="() => _form = item.Form">Edit</button> }</li> }</ul>
+            <ul class="net-items">@foreach (var item in items) { <li @key="item.Id"><span><strong>@item.Name</strong> <span class="hint">@(item.Project.Length > 0 ? L.T("{0} of {1}", item.What, item.Project) : item.What)</span>@if (item.Place.Length > 0) { <br /><span class="mono hint">@item.Place</span> }</span>@if (item.Form is not StageForm || _mayConnect) { <button type="button" class="btn btn-small" aria-label="@L.T("Edit {0}", item.Name)" @onclick="() => _form = item.Form">@L.T("Edit")</button> }</li> }</ul>
         }
     };
 

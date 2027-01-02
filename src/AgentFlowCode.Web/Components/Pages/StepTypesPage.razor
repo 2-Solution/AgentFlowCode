@@ -6,16 +6,16 @@
 @using AgentFlowCode.Web.Services.RunView
 @inject ApiClient Api
 @* The step types people made (ADR 0066). *@
-<PageTitle>Step types</PageTitle>
+<PageTitle>@L.T("Step types")</PageTitle>
 <div class="ops is-wide">
-    <PageHead Title="Step types" Note="Your own steps for workflows">
-        @if (_data?.MayChange == true) { <a class="btn btn-primary page-sub-end" href="step-types/new">New step type</a> }
+    <PageHead Title="@L.T("Step types")" Note="@L.T("Your own steps for workflows")">
+        @if (_data?.MayChange == true) { <a class="btn btn-primary page-sub-end" href="step-types/new">@L.T("New step type")</a> }
     </PageHead>
-    @if (_failed) { <p class="validation-errors">The step types could not be loaded.</p> }
-    else if (_data is null) { <p class="hint" role="status">Loading ...</p> }
+    @if (_failed) { <p class="validation-errors">@L.T("The step types could not be loaded.")</p> }
+    else if (_data is null) { <p class="hint" role="status">@L.T("Loading ...")</p> }
     else if (_data.Types.Count == 0)
     {
-        <p class="hint">@(_data.MayChange ? "There are none yet. A new one appears in the designer, in the group “Own”." : "There are none yet. An administrator can let you make some.")</p>
+        <p class="hint">@(_data.MayChange ? L.T("There are none yet. A new one appears in the designer, in the group “Own”.") : L.T("There are none yet. An administrator can let you make some."))</p>
     }
     else
     {
@@ -26,7 +26,7 @@
                     <span class="step-type-icon"><StepIcon Step="step" Size="22" /></span>
                     <strong>@step.Title</strong>
                     <span class="hint">@step.Description</span>
-                    <span class="step-type-foot"><ActorMark Kind="@(step.IsAgent ? RunCardKind.Agent : RunCardKind.System)" />@if (step.AsksModel) { <span>asks a model</span> }<span>version @type.Versions[0].Number</span><span>@Used(type)</span></span>
+                    <span class="step-type-foot"><ActorMark Kind="@(step.IsAgent ? RunCardKind.Agent : RunCardKind.System)" />@if (step.AsksModel) { <span>@L.T("asks a model")</span> }<span>@L.T("version {0}", type.Versions[0].Number)</span><span>@Used(type)</span></span>
                 </a>
             }
         </div>
@@ -38,7 +38,7 @@
     private List<(StepTypeDto, StepDefinition)> _types = [];
     private bool _failed;
 
-    private static string Used(StepTypeDto type) => type.UsedBy.Select(u => u.WorkflowId).Distinct().Count() switch { 0 => "not used", 1 => "in 1 workflow", var n => $"in {n} workflows" };
+    private static string Used(StepTypeDto type) => type.UsedBy.Select(u => u.WorkflowId).Distinct().Count() switch { 0 => L.T("not used"), 1 => L.T("in 1 workflow"), var n => L.T("in {0} workflows", n) };
 
     protected override async Task OnInitializedAsync()
     {
@@ -54,6 +54,6 @@
     private static StepDefinition Read(StepTypeDto type)
     {
         try { return StepDefinition.Parse(type.Versions[0].Yaml); }
-        catch (WorkflowParseException) { return new StepDefinition { Id = type.Key, Title = type.Key, Description = "This file cannot be read.", Script = "" }; }
+        catch (WorkflowParseException) { return new StepDefinition { Id = type.Key, Title = type.Key, Description = L.T("This file cannot be read."), Script = "" }; }
     }
 }

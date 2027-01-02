@@ -2,22 +2,22 @@
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 @* A new item of an own backlog, or the text of one that is there. *@
-<SidePanel Title="@(Item is null ? "New item" : "Edit item")" OnClose="OnClose">
+<SidePanel Title="@(Item is null ? L.T("New item") : L.T("Edit item"))" OnClose="OnClose">
     <form @onsubmit="SaveAsync">
-        <label for="item-title">Title</label>
+        <label for="item-title">@L.T("Title")</label>
         <input id="item-title" class="af-input" maxlength="300" @bind="_title" />
-        <label for="item-description">Description</label>
-        <textarea id="item-description" class="af-input" rows="9" maxlength="4000" @bind="_description" placeholder="What should change, and how do you see that it is done?"></textarea>
-        <label for="item-type">Type</label>
+        <label for="item-description">@L.T("Description")</label>
+        <textarea id="item-description" class="af-input" rows="9" maxlength="4000" @bind="_description" placeholder="@L.T("What should change, and how do you see that it is done?")"></textarea>
+        <label for="item-type">@L.T("Type")</label>
         <input id="item-type" class="af-input" list="item-types" maxlength="100" @bind="_type" placeholder="Story" />
         <datalist id="item-types">@foreach (var type in Types) { <option value="@type"></option> }</datalist>
-        <label for="item-parent">Part of</label>
+        <label for="item-parent">@L.T("Part of")</label>
         <select id="item-parent" class="af-input" @bind="_parent">
-            <option value="@Guid.Empty">Nothing larger</option>
+            <option value="@Guid.Empty">@L.T("Nothing larger")</option>
             @foreach (var other in Items.Where(i => i.Id != Item?.Id && (i.State is "Open" or "InProgress" || i.Id == _parent))) { <option value="@other.Id">@other.Title</option> }
         </select>
         @if (_errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in _errors) { <div>@error</div> }</div> }
-        <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_busy">@(Item is null ? "Add item" : "Save")</button></div>
+        <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_busy">@(Item is null ? L.T("Add item") : L.T("Save"))</button></div>
     </form>
 </SidePanel>
 
@@ -59,7 +59,7 @@
             await OnSaved.InvokeAsync();
         }
         catch (WorkflowValidationException e) { _errors = [.. e.Errors]; }
-        catch (HttpRequestException) { _errors = ["The server did not do it. Try again; if it stays so, look into its log."]; }
+        catch (HttpRequestException) { _errors = [L.T("The server did not do it. Try again; if it stays so, look into its log.")]; }
         _busy = false;
     }
 }

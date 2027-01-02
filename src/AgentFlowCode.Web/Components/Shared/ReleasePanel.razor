@@ -2,37 +2,37 @@
 @using AgentFlowCode.Web.Services
 @inherits PanelForm
 @* Starts a release to a stage; it runs as a run like all work (issue #81). *@
-<SidePanel Title="New release" OnClose="OnClose">
+<SidePanel Title="@L.T("New release")" OnClose="OnClose">
     <div class="wf-fields">
         <div>
-            <label class="af-label" for="release-stage">To the stage</label>
+            <label class="af-label" for="release-stage">@L.T("To the stage")</label>
             <select id="release-stage" class="af-input" @bind="_to">
                 @foreach (var stage in Stages.Stages.Where(s => s.ReachedBy != "Address")) { <option value="@stage.Id">@stage.Name</option> }
             </select>
-            <label class="af-label" for="release-from">What to release</label>
+            <label class="af-label" for="release-from">@L.T("What to release")</label>
             <select id="release-from" class="af-input" @bind="_what">
-                @if (From is not null) { <option value="@From">The release @Short(From) from before</option> }
-                @foreach (var other in Passed) { <option value="@other.Current!.Commit">What runs on @Stages.Stages.First(s => s.Id == other.StageId).Name: @Short(other.Current.Commit) @other.Current.TaskTitle</option> }
-                @if (_branches is null) { <option value="">The current state of the repository</option> }
-                @foreach (var branch in _branches ?? []) { <option value="@branch.Name">Branch @branch.Name: @Short(branch.Commit) @branch.Subject</option> }
+                @if (From is not null) { <option value="@From">@L.T("The release {0} from before", Short(From))</option> }
+                @foreach (var other in Passed) { <option value="@other.Current!.Commit">@L.T("What runs on {0}: {1} {2}", Stages.Stages.First(s => s.Id == other.StageId).Name, Short(other.Current.Commit), other.Current.TaskTitle)</option> }
+                @if (_branches is null) { <option value="">@L.T("The current state of the repository")</option> }
+                @foreach (var branch in _branches ?? []) { <option value="@branch.Name">@L.T("Branch {0}: {1} {2}", branch.Name, Short(branch.Commit), branch.Subject)</option> }
             </select>
-            @if (Project.Repositories.Count > 1 && Repository is not null) { <div class="hint">From the repository @Repository.Name.</div> }
+            @if (Project.Repositories.Count > 1 && Repository is not null) { <div class="hint">@L.T("From the repository {0}.", Repository.Name)</div> }
         </div>
         <div>
             @if (Target is { } to)
             {
                 <ul class="release-rules">
-                    @if (to.NeedsPreviousStage && Stages.Stages.Where(s => s.Order < to.Order).MaxBy(s => s.Order) is { } before) { <li>It must have passed @before.Name.</li> }
-                    @if (to.NeedsApproval) { <li>@(to.ApproverIds.Count == 0 ? "A person" : string.Join(" or ", to.ApproverIds.Select(id => Stages.Approvers.FirstOrDefault(a => a.Id == id)?.Name ?? "a removed user"))) approves it in the run.</li> }
-                    <li>It runs as a run, which you can follow.</li>
+                    @if (to.NeedsPreviousStage && Stages.Stages.Where(s => s.Order < to.Order).MaxBy(s => s.Order) is { } before) { <li>@L.T("It must have passed {0}.", before.Name)</li> }
+                    @if (to.NeedsApproval) { <li>@L.T("{0} approves it in the run.", (to.ApproverIds.Count == 0 ? L.T("A person") : string.Join(L.T(" or "), to.ApproverIds.Select(id => Stages.Approvers.FirstOrDefault(a => a.Id == id)?.Name ?? L.T("a removed user")))))</li> }
+                    <li>@L.T("It runs as a run, which you can follow.")</li>
                 </ul>
             }
         </div>
     </div>
     <FormErrors Errors="Errors" />
     <div class="side-actions">
-        <button type="button" class="btn btn-primary" @onclick="StartAsync" disabled="@Busy">@(Busy ? "Starting ..." : "Start release")</button>
-        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+        <button type="button" class="btn btn-primary" @onclick="StartAsync" disabled="@Busy">@(Busy ? L.T("Starting ...") : L.T("Start release"))</button>
+        <button type="button" class="btn" @onclick="OnClose">@L.T("Cancel")</button>
     </div>
 </SidePanel>
 

@@ -3,8 +3,8 @@
 @using AgentFlowCode.Web.Services.RunView
 @* A run as a table (issue #93): one row for each step, and in the row what happened in it. Steps at work are open by themselves. *@
 <LiveArea Class="step-table is-run" Arrived="Run.Events.Count">
-    <table aria-label="Steps of the run">
-        <thead><tr><th scope="col">Step</th><th scope="col">State</th><th scope="col">Activity</th><th scope="col" class="when">Started</th><th scope="col" class="took">Took</th><th scope="col" class="round">Round</th></tr></thead>
+    <table aria-label="@L.T("Steps of the run")">
+        <thead><tr><th scope="col">@L.T("Step")</th><th scope="col">@L.T("State")</th><th scope="col">@L.T("Activity")</th><th scope="col" class="when">@L.T("Started")</th><th scope="col" class="took">@L.T("Took")</th><th scope="col" class="round">@L.T("Round")</th></tr></thead>
         @foreach (var row in StepRows.Of(Run.Graph))
         {
             var card = Cards.First(c => c.Id == row.Id);
@@ -16,10 +16,10 @@
                     data-live="@row.Id" data-mark="@($"{card.State} {rounds.Count}")" @onclick="() => OnSelect.InvokeAsync(row.Id)">
                     <td>
                         <span class="step-first">
-                            <button type="button" class="step-open" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Activity of {row.Title}")" disabled="@(events.Count == 0)"
+                            <button type="button" class="step-open" aria-expanded="@(open ? "true" : "false")" aria-label="@(L.T("Activity of {0}", row.Title))" disabled="@(events.Count == 0)"
                                     @onclick="() => _open[row.Id] = !open" @onclick:stopPropagation="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.500l4.500 4.500l-4.500 4.500" /></svg></button>
                             <span><button type="button" class="step-name" aria-pressed="@(row.Id == SelectedId ? "true" : "false")">@row.Title</button>
-                            <small><ActorMark Kind="row.Kind" />@if (row.Kind == RunCardKind.Agent) { <text> · @card.Subtitle</text> }@if (row.IsTogether) { <span class="sr-only">, at the same time as others</span> }</small></span>
+                            <small><ActorMark Kind="row.Kind" />@if (row.Kind == RunCardKind.Agent) { <text> · @card.Subtitle</text> }@if (row.IsTogether) { <span class="sr-only">@L.T(", at the same time as others")</span> }</small></span>
                         </span>
                     </td>
                     <td><span class="badge @card.State">@(RunCardState.IsWaiting(card.State) ? "WAITING" : card.Badge)</span></td>
@@ -31,7 +31,7 @@
                                 {
                                     <button type="button" class="sm @(choice == card.Choices[0] ? "success" : "")" disabled="@_busy" @onclick="() => AnswerAsync(row.Id, choice)">@(char.ToUpperInvariant(choice[0]) + choice[1..])</button>
                                 }
-                                @if (card.AcceptsFeedback) { <button type="button" class="sm" disabled="@_busy" @onclick="() => OnWrite.InvokeAsync(row.Id)">Request changes…</button> }
+                                @if (card.AcceptsFeedback) { <button type="button" class="sm" disabled="@_busy" @onclick="() => OnWrite.InvokeAsync(row.Id)">@L.T("Request changes…")</button> }
                             </div>
                         }
                     </td>
@@ -52,7 +52,7 @@
                             {
                                 var from = i == 0 ? DateTimeOffset.MinValue : rounds[i];
                                 var until = i == rounds.Count - 1 ? DateTimeOffset.MaxValue : rounds[i + 1];
-                                <h4>Round @(i + 1)</h4>
+                                <h4>@L.T("Round {0}", i + 1)</h4>
                                 @Activity([.. events.Where(e => e.Timestamp >= from && e.Timestamp < until)])
                             }
                         }
@@ -62,7 +62,7 @@
         }
         @if (EventsOf(null) is { Count: > 0 } own)
         {
-            <tbody><tr class="step-activity"><td colspan="6"><h4>The run itself</h4>@Activity(own)</td></tr></tbody>
+            <tbody><tr class="step-activity"><td colspan="6"><h4>@L.T("The run itself")</h4>@Activity(own)</td></tr></tbody>
         }
     </table>
 </LiveArea>
@@ -91,9 +91,9 @@
     private string What(StepRow row, RunCard card) => card switch
     {
         { Error: { } error } => error,
-        _ when RunCardState.IsWaiting(card.State) => RunCardMapper.OpenQuestion(row.Id, Run.Questions)?.Prompt ?? "Waits for your answer",
+        _ when RunCardState.IsWaiting(card.State) => RunCardMapper.OpenQuestion(row.Id, Run.Questions)?.Prompt ?? L.T("Waits for your answer"),
         { State: RunCardState.Pending } => row.Before.Select(id => Cards.FirstOrDefault(c => c.Id == id)).OfType<RunCard>().Where(c => c.State != RunCardState.Completed).Select(c => c.Title).ToList() is { Count: > 0 } open && Run.State is not ("Completed" or "Failed")
-            ? $"Waits for {string.Join(" and ", open)}" : "Not started",
+            ? L.T("Waits for {0}", string.Join(" and ", open)) : L.T("Not started"),
         { State: RunCardState.Completed, Message: { Length: > 0 } result } => result,
         _ => EventsOf(row.Id).FirstOrDefault()?.Message ?? "",
     };

@@ -6,17 +6,17 @@
 @* Which work goes to which agent or model, and where its data goes (ADR 0053).
    On the page AI, and in the talk as a live part. *@
 
-@if (_failed) { <div class="validation-errors" role="alert">The API does not answer.</div> }
-else if (!_loaded) { <p class="hint" role="status">Reading workflows and inference servers ...</p> }
+@if (_failed) { <div class="validation-errors" role="alert">@L.T("The API does not answer.")</div> }
+else if (!_loaded) { <p class="hint" role="status">@L.T("Reading workflows and inference servers ...")</p> }
 else
 {
     <div class="flow-map">
-        <div class="flow-heads" aria-hidden="true"><span>Work</span><span>Runs on</span><span>Data to</span></div>
-        <div class="flow-plane" style="height:@(_height)px">
+        <div class="flow-heads" aria-hidden="true"><span>@L.T("Work")</span><span>@L.T("Runs on")</span><span>@L.T("Data to")</span></div>
+        <div class="flow-plane" style="height:@(N(_height))px">
             <svg viewBox="0 0 1000 @_height" preserveAspectRatio="none" aria-hidden="true">
                 @foreach (var band in _bands)
                 {
-                    <path class="flow-band @band.Look @(band.Executor == Chosen || (Chosen is null && !band.IsIdle) ? "is-lit" : null)" d="@band.Path" stroke-width="@band.Width" @key="(band.From, band.Executor, band.IsOut)"><title>@band.Title</title></path>
+                    <path class="flow-band @band.Look @(band.Executor == Chosen || (Chosen is null && !band.IsIdle) ? "is-lit" : null)" d="@band.Path" stroke-width="@N(band.Width)" @key="(band.From, band.Executor, band.IsOut)"><title>@band.Title</title></path>
                 }
                 @foreach (var band in _bands.Where(b => !b.IsIdle && (Chosen is null || b.Executor == Chosen)))
                 {
@@ -25,11 +25,11 @@ else
             </svg>
             @foreach (var (source, top, height, count, href) in _sources)
             {
-                <a class="flow-node flow-source" style="top:@(top)px;height:@(height)px" href="@(href ?? "/")" @key="(source, href)"><strong>@source</strong><span>@(count == 0 ? "" : count == 1 ? "1 step" : $"{count} steps")</span></a>
+                <a class="flow-node flow-source" style="top:@(N(top))px;height:@(N(height))px" href="@(href ?? "/")" @key="(source, href)"><strong>@source</strong><span>@(count == 0 ? "" : L.N(count, "{0} step", "{0} steps"))</span></a>
             }
             @foreach (var (executor, top, height, count) in _boxes)
             {
-                <button type="button" class="flow-node flow-exec is-@executor.State.ToString().ToLowerInvariant() @Look(executor) @(count == 0 ? "is-idle" : null)" style="top:@(top)px;height:@(height)px"
+                <button type="button" class="flow-node flow-exec is-@executor.State.ToString().ToLowerInvariant() @Look(executor) @(count == 0 ? "is-idle" : null)" style="top:@(N(top))px;height:@(N(height))px"
                         aria-pressed="@(executor.Key == Chosen ? "true" : "false")" @key="executor.Key" @onclick="() => ChooseAsync(executor)">
                     <HarnessLogo Harness="@(executor.IsAgent ? executor.Key[6..] : executor.Model is null ? null : "inference")" />
                     <strong>@executor.Name</strong>
@@ -39,7 +39,7 @@ else
             }
             @foreach (var (place, top, height, isLocal) in _places)
             {
-                <div class="flow-node flow-place @(isLocal ? "is-local" : "is-provider")" style="top:@(top)px;height:@(height)px" @key="(place, isLocal)"><strong>@place</strong><span>@(isLocal ? "private address" : "provider sees it")</span></div>
+                <div class="flow-node flow-place @(isLocal ? "is-local" : "is-provider")" style="top:@(N(top))px;height:@(N(height))px" @key="(place, isLocal)"><strong>@place</strong><span>@(isLocal ? L.T("private address") : L.T("provider sees it"))</span></div>
             }
         </div>
     </div>
@@ -177,6 +177,8 @@ else
             y += place.Height + Gap;
         }
     }
+
+    private static string N(double value) => FormattableString.Invariant($"{value:0.##}");
 
     private static string Curve(double x1, double y1, double x2, double y2) =>
         FormattableString.Invariant($"M{x1} {y1:0.#}C{(x1 + x2) / 2} {y1:0.#} {(x1 + x2) / 2} {y2:0.#} {x2} {y2 + 0.01:0.##}");

@@ -9,15 +9,15 @@
 }
 else if (_steps is null)
 {
-    <p class="muted">Loading…</p>
+    <p class="muted">@L.T("Loading…")</p>
 }
 else if (_steps.Count == 0)
 {
-    <p class="muted">No step has finished yet. Runs from before this view have no context.</p>
+    <p class="muted">@L.T("No step has finished yet. Runs from before this view have no context.")</p>
 }
 else
 {
-    <p class="muted">Every step starts with a fresh agent. It knows only the briefing shown here.@(Run.WorkflowRevision > 0 ? $" This run uses revision {Run.WorkflowRevision} of the workflow." : "")</p>
+    <p class="muted">@L.T("Every step starts with a fresh agent. It knows only the briefing shown here.{0}", (Run.WorkflowRevision > 0 ? L.T(" This run uses revision {0} of the workflow.", Run.WorkflowRevision) : ""))</p>
     @foreach (var step in _steps)
     {
         <details class="context-step" @key="step.Id" open="@(step.Id == _steps[^1].Id)">
@@ -25,18 +25,18 @@ else
                 <strong>@(Titles.GetValueOrDefault(step.NodeId) ?? step.NodeId)</strong>
                 @if (step.Number > 1)
                 {
-                    <span class="muted">round @step.Number</span>
+                    <span class="muted">@L.T("round {0}", step.Number)</span>
                 }
                 <time class="muted" datetime="@step.CompletedAt.ToString("O")">@step.CompletedAt.ToLocalTime().ToString("HH:mm:ss")</time>
             </summary>
-            <h4>Handed on</h4>
+            <h4>@L.T("Handed on")</h4>
             <pre>@step.HandOver</pre>
             <details>
-                <summary>Was given (@Size(step.Briefing))</summary>
+                <summary>@L.T("Was given ({0})", Size(step.Briefing))</summary>
                 <pre>@step.Briefing</pre>
             </details>
             <details>
-                <summary>Whole answer (@Size(step.Answer))</summary>
+                <summary>@L.T("Whole answer ({0})", Size(step.Answer))</summary>
                 <pre>@step.Answer</pre>
             </details>
         </details>
@@ -68,9 +68,9 @@ else
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _error = "The context could not be loaded; the API did not answer.";
+            _error = L.T("The context could not be loaded; the API did not answer.");
         }
     }
 
-    private static string Size(string text) => text.Length < 1000 ? $"{text.Length} characters" : $"{text.Length / 1000.0:0.#} thousand characters";
+    private static string Size(string text) => text.Length < 1000 ? L.T("{0} characters", text.Length) : L.T("{0:0.#} thousand characters", text.Length / 1000.0);
 }

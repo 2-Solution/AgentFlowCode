@@ -2,24 +2,24 @@
 @using AgentFlowCode.Web.Services
 @inherits PanelForm
 @* A repository of a project, on its page and among the resources (ADR 0058). *@
-<SidePanel Title="@(Repository is null ? "New repository" : $"Edit {Repository.Name}")" OnClose="OnClose">
-    <label class="af-label" for="repo-type">Source</label>
+<SidePanel Title="@(Repository is null ? L.T("New repository") : L.T("Edit {0}", Repository.Name))" OnClose="OnClose">
+    <label class="af-label" for="repo-type">@L.T("Source")</label>
     <select id="repo-type" class="af-input" @bind="_source" @bind:after="() => _connection = Guid.Empty">
         @foreach (var source in new[] { "github", "gitlab", "azureDevOps", "bitbucket", "gitea", "git" }) { <option value="@source">@KindName(source)</option> }
     </select>
-    <label class="af-label" for="repo-location">Address</label>
+    <label class="af-label" for="repo-location">@L.T("Address")</label>
     <input id="repo-location" class="af-input mono" @bind="_location" @bind:event="oninput" @bind:after="NameIt" placeholder="@AddressForm" />
-    @if (_source == "git") { <div class="hint">By https or ssh. An administrator may also name a repository on this server, by its path below the directory for repositories.</div> }
+    @if (_source == "git") { <div class="hint">@L.T("By https or ssh. An administrator may also name a repository on this server, by its path below the directory for repositories.")</div> }
     @if (!IsPath) { <ConnectionSelect Id="repo-connection" ProjectId="ProjectId" Kind="@_source" @bind-Value="_connection" @key="_source" /> }
-    <div class="hint">@(_source == "git" ? "There are no pull requests here: reviewers compare the branches, and the system merges them." : "Pull requests need a connection with a token that may write.")</div>
-    <label class="af-label" for="repo-name">Name</label>
+    <div class="hint">@(_source == "git" ? L.T("There are no pull requests here: reviewers compare the branches, and the system merges them.") : L.T("Pull requests need a connection with a token that may write."))</div>
+    <label class="af-label" for="repo-name">@L.T("Name")</label>
     <input id="repo-name" class="af-input" @bind="_name" @bind:after="() => _named = true" />
-    <label class="af-label" for="repo-branch">Default branch</label>
-    <input id="repo-branch" class="af-input mono" @bind="_branch" placeholder="the one of the repository" />
+    <label class="af-label" for="repo-branch">@L.T("Default branch")</label>
+    <input id="repo-branch" class="af-input mono" @bind="_branch" placeholder="@L.T("the one of the repository")" />
     <FormErrors Errors="Errors" />
     <div class="side-actions">
-        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? "Saving..." : Repository is null ? "Add repository" : "Save repository")</button>
-        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? L.T("Saving...") : Repository is null ? L.T("Add repository") : L.T("Save repository"))</button>
+        <button type="button" class="btn" @onclick="OnClose">@L.T("Cancel")</button>
     </div>
 </SidePanel>
 

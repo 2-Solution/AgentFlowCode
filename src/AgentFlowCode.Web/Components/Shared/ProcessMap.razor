@@ -60,20 +60,20 @@
 
     private int TopOf(ProcessState state) => Top + (_lanes.IndexOf(state.By) * Row) + 36;
 
-    private static string LaneName(ProcessWorker by) => by switch { ProcessWorker.Person => "People", ProcessWorker.Workflow => "Workflows", _ => "Waiting and finished" };
+    private static string LaneName(ProcessWorker by) => by switch { ProcessWorker.Person => L.T("People"), ProcessWorker.Workflow => L.T("Workflows"), _ => L.T("Waiting and finished") };
 
     private static string Short(string text, int most) => text.Length <= most ? text : text[..(most - 1)] + "…";
 
     private static string N(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 
-    private string? Under(ProcessState state) => Counts is { } counts ? $"{counts.GetValueOrDefault(state.Id)}{(state.Limit is { } limit ? $" of {limit}" : "")}" : state.Limit is { } most ? $"at most {most}" : null;
+    private string? Under(ProcessState state) => Counts is { } counts ? $"{counts.GetValueOrDefault(state.Id)}{(state.Limit is { } limit ? L.T(" of {0}", limit) : "")}" : state.Limit is { } most ? L.T("at most {0}", most) : null;
 
     private static string Explain(ProcessState state) =>
         state.Title + state.By switch
         {
-            ProcessWorker.Person => "\nA person works here.",
-            ProcessWorker.Workflow => "\n" + (state.Workflows.Count == 0 ? "The usual workflow of the ticket runs." : string.Join("\n", state.Workflows.Select(w => $"{(w.Key == "*" ? "Other tickets" : w.Key)}: workflow {w.Value}"))),
-            _ => "\nNobody works here.",
+            ProcessWorker.Person => "\n" + L.T("A person works here."),
+            ProcessWorker.Workflow => "\n" + (state.Workflows.Count == 0 ? L.T("The usual workflow of the ticket runs.") : string.Join("\n", state.Workflows.Select(w => L.T("{0}: workflow {1}", (w.Key == "*" ? L.T("Other tickets") : w.Key), w.Value)))),
+            _ => "\n" + L.T("Nobody works here."),
         };
 
     protected override void OnParametersSet()

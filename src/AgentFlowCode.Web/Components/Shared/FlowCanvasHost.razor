@@ -82,7 +82,7 @@
 
     /// <summary>Accessible label of the focusable surface.</summary>
     [Parameter] public string AriaLabel { get; set; } =
-        "Workflow run. Plus and minus zoom, arrow keys pan, 0 shows the whole workflow, F focuses the active node.";
+        L.T("Workflow run. Plus and minus zoom, arrow keys pan, 0 shows the whole workflow, F focuses the active node.");
 
     private const double KeyboardPan = 60;
     private const int FramingMs = 300;
@@ -515,7 +515,7 @@
         catch (Exception e)
         {
             // The graph stays usable with the fallback viewport.
-            Logger.LogWarning(e, "The canvas script did not load; wheel zoom and measured sizes are off.");
+            Logger.LogWarning(e, L.T("The canvas script did not load; wheel zoom and measured sizes are off."));
         }
     }
 

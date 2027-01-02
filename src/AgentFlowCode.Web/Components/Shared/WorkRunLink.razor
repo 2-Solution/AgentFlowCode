@@ -10,6 +10,6 @@
 
     private string Text => Run!.State switch
     {
-        "Running" or "Pending" => "Run at work", "WaitingForUser" => "Run waits for you", "Paused" => "Run paused", "Failed" => "Run failed", _ => "Run",
+        "Running" or "Pending" => L.T("Run at work"), "WaitingForUser" => L.T("Run waits for you"), "Paused" => L.T("Run paused"), "Failed" => L.T("Run failed"), _ => L.T("Run"),
     };
 }

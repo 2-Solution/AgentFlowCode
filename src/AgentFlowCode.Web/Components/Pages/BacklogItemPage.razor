@@ -6,84 +6,84 @@
 @inject NavigationManager Navigation
 @* One item with everything about it: text, parts, links, plan, run and history (issue #74). *@
 
-<ProjectFrame Title="@(_item?.Title ?? "Item")" Note="@Note" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+<ProjectFrame Title="@(_item?.Title ?? L.T("Item"))" Note="@Note" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
     <Actions>
         @if (_item is not null)
         {
-            <a class="btn" href="@Back">Back to the backlog</a>
-            @if (_item.Url is { } url) { <a class="btn" href="@url" target="_blank" rel="noopener">Open in @PanelForm.KindName(_backlog!.SourceType)</a> }
-            @if (IsOwn) { <button type="button" class="btn" @onclick="() => _form = Form.Edit">Edit</button> }
+            <a class="btn" href="@Back">@L.T("Back to the backlog")</a>
+            @if (_item.Url is { } url) { <a class="btn" href="@url" target="_blank" rel="noopener">@L.T("Open in {0}", PanelForm.KindName(_backlog!.SourceType))</a> }
+            @if (IsOwn) { <button type="button" class="btn" @onclick="() => _form = Form.Edit">@L.T("Edit")</button> }
         }
     </Actions>
     <ChildContent>
         @if (_item is not { } item)
         {
-            <p class="hint" role="status">@(_looked ? "This item is no longer there." : "Reading the item ...") <a href="@Back">Back to the backlog</a></p>
+            <p class="hint" role="status">@(_looked ? L.T("This item is no longer there.") : L.T("Reading the item ...")) <a href="@Back">@L.T("Back to the backlog")</a></p>
         }
         else
         {
             <div class="over">
                 <section class="over-main">
-                    @if (string.IsNullOrWhiteSpace(item.Description)) { <p class="hint">No description.</p> } else { <div class="item-text">@item.Description</div> }
+                    @if (string.IsNullOrWhiteSpace(item.Description)) { <p class="hint">@L.T("No description.")</p> } else { <div class="item-text">@item.Description</div> }
 
                     @if (Parts.Count > 0 || IsOwn)
                     {
-                        <h2>Parts @if (Parts.Count > 0) { <span class="hint">@Parts.Count(p => BacklogView.LaneOf(p) == "Done") of @Parts.Count done</span> }</h2>
+                        <h2>@L.T("Parts") @if (Parts.Count > 0) { <span class="hint">@L.T("{0} of {1} done", Parts.Count(p => BacklogView.LaneOf(p) == "Done"), Parts.Count)</span> }</h2>
                         <LiveArea Arrived="Arrived">@foreach (var part in Parts) { @Line(part) }</LiveArea>
-                        @if (IsOwn) { <button type="button" class="btn btn-small" @onclick="() => _form = Form.Part">Add a part</button> }
+                        @if (IsOwn) { <button type="button" class="btn btn-small" @onclick="() => _form = Form.Part">@L.T("Add a part")</button> }
                     }
-                    @Links("Part of", item.ParentId is { } parent ? [parent] : [])
-                    @Links("Waits for", item.DependsOn ?? [])
-                    @Links("Waited for by", [.. _items.Where(i => i.DependsOn?.Contains(item.Id) == true).Select(i => i.Id)])
-                    @Links("Linked", item.Related ?? [])
+                    @Links(L.T("Part of"), item.ParentId is { } parent ? [parent] : [])
+                    @Links(L.T("Waits for"), item.DependsOn ?? [])
+                    @Links(L.T("Waited for by"), [.. _items.Where(i => i.DependsOn?.Contains(item.Id) == true).Select(i => i.Id)])
+                    @Links(L.T("Linked"), item.Related ?? [])
 
                     @if (Changes.Count > 0)
                     {
-                        <h2>What changed</h2>
+                        <h2>@L.T("What changed")</h2>
                         @foreach (var change in Changes.Take(_shown))
                         {
                             <div class="over-line"><span><strong>@change.What</strong> @(change.Before is null ? "" : $"{change.Before} → ")@(change.After ?? "nothing") @if (change.Problem is not null) { <span class="error-text">@change.Problem</span> }</span>
-                                <span class="hint">@(change.IsRun ? $"step {change.By}" : change.By), <time datetime="@change.At.ToString("O")" title="@change.At.ToLocalTime().ToString("g")">@When.Ago(change.At)</time></span></div>
+                                <span class="hint">@(change.IsRun ? L.T("step {0}", change.By) : change.By), <time datetime="@change.At.ToString("O")" title="@change.At.ToLocalTime().ToString("g")">@When.Ago(change.At)</time></span></div>
                         }
                         <MoreRows Shown="Math.Min(_shown, Changes.Count)" Total="Changes.Count" OnMore="() => _shown += MoreRows.Step" />
                     }
                 </section>
                 <aside class="over-side">
-                    <h2>State</h2>
+                    <h2>@L.T("State")</h2>
                     @if (_process is { } process)
                     {
-                        <p><strong>@BacklogView.PhaseOf(process, item).Title</strong> @if (item.PhaseSince is { } since) { <span class="hint">since @When.Ago(since)</span> }</p>
+                        <p><strong>@BacklogView.PhaseOf(process, item).Title</strong> @if (item.PhaseSince is { } since) { <span class="hint">@L.T("since {0}", When.Ago(since))</span> }</p>
                         @if (item.PhaseNote is { } note) { <p class="phase-note">@note</p> }
                         @foreach (var move in _moves)
                         {
-                            <div class="phase-move"><button type="button" class="btn btn-small" disabled="@(_busy || move.Missing.Count > 0)" @onclick="() => ActAsync(() => Api.MoveItemAsync(Id, _backlog!.Id, item.Id, move.To))">Move to @move.Title</button>
+                            <div class="phase-move"><button type="button" class="btn btn-small" disabled="@(_busy || move.Missing.Count > 0)" @onclick="() => ActAsync(() => Api.MoveItemAsync(Id, _backlog!.Id, item.Id, move.To))">@L.T("Move to {0}", move.Title)</button>
                                 @foreach (var missing in move.Missing) { <span class="hint">@missing</span> }</div>
                         }
-                        <a href="projects/@Id/process?view=plan">See the process</a>
+                        <a href="projects/@Id/process?view=plan">@L.T("See the process")</a>
                     }
                     else
                     {
-                    <select class="af-input" aria-label="State" value="@(item.State == "Closed" ? "Closed" : BacklogView.LaneOf(item))" disabled="@_busy" @onchange="@(e => ActAsync(() => Api.SetItemStateAsync(Id, _backlog!.Id, item.Id, (string)e.Value!)))">
-                        <option value="Open">To do</option><option value="InProgress">In progress</option><option value="Done">Done</option><option value="Closed">Closed</option>
+                    <select class="af-input" aria-label="@L.T("State")" value="@(item.State == "Closed" ? L.T("Closed") : BacklogView.LaneOf(item))" disabled="@_busy" @onchange="@(e => ActAsync(() => Api.SetItemStateAsync(Id, _backlog!.Id, item.Id, (string)e.Value!)))">
+                        <option value="Open">@L.T("To do")</option><option value="InProgress">@L.T("In progress")</option><option value="Done">@L.T("Done")</option><option value="Closed">@L.T("Closed")</option>
                     </select>
                     }
-                    <h2>Run</h2>
+                    <h2>@L.T("Run")</h2>
                     @if (item.Run is not null)
                     {
-                        <LiveArea Arrived="Arrived"><div class="item-run" data-live="run" data-mark="@($"{item.Run.State} {item.Run.Step}")"><TaskStateBadge Run="item.Run" /> <a href="tasks/@item.TaskId">Open the run</a></div></LiveArea>
+                        <LiveArea Arrived="Arrived"><div class="item-run" data-live="run" data-mark="@($"{item.Run.State} {item.Run.Step}")"><TaskStateBadge Run="item.Run" /> <a href="tasks/@item.TaskId">@L.T("Open the run")</a></div></LiveArea>
                     }
-                    else if (item.WorkedBy == "Person") { <p class="hint">A person does this one.</p> }
-                    else if (BacklogView.LaneOf(item) == "Done") { <p class="hint">It never ran.</p> }
-                    else if (_process is not null) { <p class="hint">Its process starts it.</p> }
+                    else if (item.WorkedBy == "Person") { <p class="hint">@L.T("A person does this one.")</p> }
+                    else if (BacklogView.LaneOf(item) == "Done") { <p class="hint">@L.T("It never ran.")</p> }
+                    else if (_process is not null) { <p class="hint">@L.T("Its process starts it.")</p> }
                     else
                     {
-                        @if (item.TaskId is not null) { <label for="item-branch">Start from branch</label><input id="item-branch" class="af-input mono" placeholder="the default branch" @bind="_branch" /> }
-                        <div class="side-actions"><button type="button" class="btn btn-primary" disabled="@_busy" @onclick="StartAsync">Start the run</button></div>
+                        @if (item.TaskId is not null) { <label for="item-branch">@L.T("Start from branch")</label><input id="item-branch" class="af-input mono" placeholder="@L.T("the default branch")" @bind="_branch" /> }
+                        <div class="side-actions"><button type="button" class="btn btn-primary" disabled="@_busy" @onclick="StartAsync">@L.T("Start the run")</button></div>
                     }
-                    <h2>Plan</h2>
+                    <h2>@L.T("Plan")</h2>
                     <BacklogItemPlan ProjectId="Id" BacklogId="_backlog!.Id" Item="item" Workflows="[.. _workflows.Where(w => !w.IsForBacklog && (w.ProjectId is null || w.ProjectId == Id))]" OnChanged="ReadAsync" />
-                    @if (item.Labels?.Count > 0) { <h2>Labels</h2> <div class="side-chips">@foreach (var label in item.Labels) { <span>@label</span> }</div> }
-                    @if (IsOwn && item.TaskId is null) { <h2>Remove</h2> <button type="button" class="btn btn-small" disabled="@_busy" @onclick="DeleteAsync">Delete this item</button> }
+                    @if (item.Labels?.Count > 0) { <h2>@L.T("Labels")</h2> <div class="side-chips">@foreach (var label in item.Labels) { <span>@label</span> }</div> }
+                    @if (IsOwn && item.TaskId is null) { <h2>@L.T("Remove")</h2> <button type="button" class="btn btn-small" disabled="@_busy" @onclick="DeleteAsync">@L.T("Delete this item")</button> }
                 </aside>
             </div>
             @if (_form != Form.None)
@@ -118,7 +118,7 @@
 
     private bool IsOwn => _backlog?.SourceType == "Local";
 
-    private string Note => _item is null ? Project?.Name ?? string.Empty : $"{_item.ItemTypeName} {BacklogView.KeyOf(_item)} in {_backlog!.Name}";
+    private string Note => _item is null ? Project?.Name ?? string.Empty : L.T("{0} {1} in {2}", _item.ItemTypeName, BacklogView.KeyOf(_item), _backlog!.Name);
 
     private string Back => $"projects/{Id}/backlog?{(ViewName is null ? "" : $"view={Uri.EscapeDataString(ViewName)}&")}{(Project?.Backlogs.Count > 1 && _backlog is not null ? $"backlog={_backlog.Id}" : "")}".TrimEnd('?', '&');
 

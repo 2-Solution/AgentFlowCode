@@ -2,7 +2,7 @@
 @* The steps of a workflow without a run as a table (issue #93): who does a step, what comes next and where it can go back to. *@
 <div class="step-table">
     <table>
-        <thead><tr><th scope="col">Step</th><th scope="col">Done by</th><th scope="col">Next</th><th scope="col">Back to</th>@if (RowEnd is not null) { <th><span class="sr-only">Change</span></th> }</tr></thead>
+        <thead><tr><th scope="col">@L.T("Step")</th><th scope="col">@L.T("Done by")</th><th scope="col">@L.T("Next")</th><th scope="col">@L.T("Back to")</th>@if (RowEnd is not null) { <th><span class="sr-only">@L.T("Change")</span></th> }</tr></thead>
         <tbody>
         @foreach (var row in Rows)
         {
@@ -17,10 +17,10 @@
                     {
                         <span class="step-name">@row.Title</span>
                     }
-                    @if (row.IsTogether) { <span class="sr-only">, at the same time as others</span> }
+                    @if (row.IsTogether) { <span class="sr-only">@L.T(", at the same time as others")</span> }
                     <small class="mono">@row.Id</small>
                 </td>
-                <td><ActorMark Kind="row.Kind" />@if (row.Kind == RunCardKind.Agent) { <small>@(row.Harness == "parallel" ? "Several at the same time" : RunCardMapper.HarnessName(row.Harness))</small> }</td>
+                <td><ActorMark Kind="row.Kind" />@if (row.Kind == RunCardKind.Agent) { <small>@(row.Harness == "parallel" ? L.T("Several at the same time") : RunCardMapper.HarnessName(row.Harness))</small> }</td>
                 <td>@(row.Next.Count == 0 ? "–" : string.Join(", ", row.Next))</td>
                 <td>@(row.Back.Count == 0 ? "–" : string.Join(", ", row.Back))</td>
                 @if (RowEnd is not null) { <td class="step-end" @onclick:stopPropagation="true">@RowEnd(row)</td> }

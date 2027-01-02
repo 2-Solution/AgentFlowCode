@@ -4,7 +4,7 @@
 @* Overview of the whole graph, bottom right; a press or drag moves the view there. *@
 @if (_box is { } box)
 {
-    <svg class="wf-minimap" width="@Width" height="@Height" role="img" aria-label="Workflow overview"
+    <svg class="wf-minimap" width="@Width" height="@Height" role="img" aria-label="@L.T("Workflow overview")"
          viewBox="@($"{F(box.X)} {F(box.Y)} {F(box.W)} {F(box.H)}")"
          @onpointerdown="Move" @onpointermove="Drag">
         @foreach (var node in Diagram.Nodes.OfType<RunNodeModel>())

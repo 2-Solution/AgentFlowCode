@@ -62,10 +62,10 @@
         <rect class="am-body" x="@N(Cx - Half)" y="@N(Cy - Half)" width="@N(2 * Half)" height="@N(2 * Half)" rx="22" />
         @if (Card.State == RunCardState.Pending)
         {
-            @Text("am-ctx", Cx, Cy - Half + 17, "middle", 8.5, "not started")
+            @Text("am-ctx", Cx, Cy - Half + 17, "middle", 8.5, L.T("not started"))
         }
         @Text("am-core" + (Card.State == RunCardState.Pending ? "" : " on"), Cx, Cy + 5, "middle", NameSize, HullName)
-        @Text(Waiting ? "am-sub wait" : "am-sub", Cx, Cy + 20, "middle", Waiting ? 9 : 8.5, Waiting ? "waiting for you" : Card.Harness)
+        @Text(Waiting ? L.T("am-sub wait") : "am-sub", Cx, Cy + 20, "middle", Waiting ? 9 : 8.5, Waiting ? L.T("waiting for you") : Card.Harness)
         @if (Card.State == RunCardState.Completed)
         {
             <path class="am-check" d="@Invariant($"M{Cx - 5} {Cy + 32}l3.5 3.5l6.5 -7")" />
@@ -111,7 +111,7 @@
 
     private string Summary => $"{Card.Title}: " + (_docks.Any(d => d.Count > 0)
         ? string.Join(", ", _docks.Where(d => d.Count > 0).Select(d => $"{d.Station.Name} {RunActivity.Calls(d.Count)}"))
-        : "no calls yet");
+        : L.T("no calls yet"));
 
     protected override void OnParametersSet() => _docks = [.. RunActivity.Stations.Select(Place)];
 

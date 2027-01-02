@@ -426,3 +426,7 @@ html.af-page-narrow .dash-project { grid-template-columns: minmax(0, 1fr) minmax
 .agent-login { display: grid; gap: 10px; margin: 10px 0; } .agent-login p { margin: 0; } .agent-login > .btn { justify-self: start; }
 .login-says { max-height: 260px; margin: 0; padding: 12px 14px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-hosts { margin-top: 28px; } .agent-hosts summary { cursor: pointer; color: var(--text-muted); }
+
+/* The language (issue #84) */
+.language { width: auto; min-width: 180px; max-width: 100%; }
+.sign-in-language { margin-top: 20px; } .sign-in-language .language { min-width: 0; border-color: transparent; background-color: transparent; color: var(--text-muted); font-size: 13px; }

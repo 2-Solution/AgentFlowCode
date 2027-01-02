@@ -8,13 +8,13 @@
         <li @key="fact.Id">
             @if (_edit == fact.Id)
             {
-                <form class="fact-form" @onsubmit="SaveAsync"><input class="af-input" aria-label="Fact" maxlength="500" @bind="_text" /><button type="submit" class="btn btn-small btn-primary" disabled="@_busy">Save</button><button type="button" class="btn btn-small" @onclick="Close">Cancel</button></form>
+                <form class="fact-form" @onsubmit="SaveAsync"><input class="af-input" aria-label="@L.T("Fact")" maxlength="500" @bind="_text" /><button type="submit" class="btn btn-small btn-primary" disabled="@_busy">@L.T("Save")</button><button type="button" class="btn btn-small" @onclick="Close">@L.T("Cancel")</button></form>
             }
             else
             {
                 <div><p>@fact.Text</p><p class="hint">@fact.Source · @(fact.SavedBy is null ? "" : fact.SavedBy + ", ")@When.Ago(fact.SavedAt)</p></div>
-                <button type="button" class="btn btn-small" @onclick="@(() => (_edit, _text, _error) = (fact.Id, fact.Text, null))">Change</button>
-                <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => TryAsync(() => Api.DeleteFactAsync(fact.Id))">Remove</button>
+                <button type="button" class="btn btn-small" @onclick="@(() => (_edit, _text, _error) = (fact.Id, fact.Text, null))">@L.T("Change")</button>
+                <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => TryAsync(() => Api.DeleteFactAsync(fact.Id))">@L.T("Remove")</button>
             }
         </li>
     }
@@ -22,9 +22,9 @@
 @if (_loaded && _facts.Count == 0) { <p class="hint">@Nothing</p> }
 @if (_edit == Guid.Empty)
 {
-    <form class="fact-form" @onsubmit="SaveAsync"><input class="af-input" aria-label="New fact" placeholder="One short sentence" maxlength="500" @bind="_text" /><button type="submit" class="btn btn-small btn-primary" disabled="@_busy">Add</button><button type="button" class="btn btn-small" @onclick="Close">Cancel</button></form>
+    <form class="fact-form" @onsubmit="SaveAsync"><input class="af-input" aria-label="@L.T("New fact")" placeholder="@L.T("One short sentence")" maxlength="500" @bind="_text" /><button type="submit" class="btn btn-small btn-primary" disabled="@_busy">@L.T("Add")</button><button type="button" class="btn btn-small" @onclick="Close">@L.T("Cancel")</button></form>
 }
-else { <button type="button" class="btn btn-small" @onclick="@(() => (_edit, _text, _error) = (Guid.Empty, string.Empty, null))">Add a fact</button> }
+else { <button type="button" class="btn btn-small" @onclick="@(() => (_edit, _text, _error) = (Guid.Empty, string.Empty, null))">@L.T("Add a fact")</button> }
 @if (_error is not null) { <p class="error-text" role="alert">@_error</p> }
 
 @code {
@@ -44,7 +44,7 @@ else { <button type="button" class="btn btn-small" @onclick="@(() => (_edit, _te
     private async Task LoadAsync()
     {
         try { (_facts, _loaded) = (await Api.ListFactsAsync(ProjectId), true); }
-        catch (HttpRequestException) { _error = "The server does not answer."; }
+        catch (HttpRequestException) { _error = L.T("The server does not answer."); }
     }
 
     private void Close() => (_edit, _error) = (null, null);
@@ -61,7 +61,7 @@ else { <button type="button" class="btn btn-small" @onclick="@(() => (_edit, _te
             await LoadAsync();
         }
         catch (WorkflowValidationException e) { _error = e.Message; }
-        catch (HttpRequestException) { _error = "The server did not answer."; }
+        catch (HttpRequestException) { _error = L.T("The server did not answer."); }
         finally { _busy = false; }
     }
 }

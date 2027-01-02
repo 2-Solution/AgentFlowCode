@@ -6,50 +6,50 @@
 @inject ApiClient Api
 @inject NavigationManager Navigation
 
-<PageTitle>Workflows</PageTitle>
+<PageTitle>@L.T("Workflows")</PageTitle>
 <div class="ops is-wide">
-<PageHead Title="Workflows" Note="How work is done, step by step. A project chooses which one its tickets use."><button type="button" class="btn btn-primary page-sub-end" @onclick="Open">New workflow</button></PageHead>
+<PageHead Title="@L.T("Workflows")" Note="@L.T("How work is done, step by step. A project chooses which one its tickets use.")"><button type="button" class="btn btn-primary page-sub-end" @onclick="Open">@L.T("New workflow")</button></PageHead>
 
 @if (_formOpen)
 {
-    <SidePanel Title="New workflow" OnClose="() => _formOpen = false">
+    <SidePanel Title="@L.T("New workflow")" OnClose="() => _formOpen = false">
         <form @onsubmit="CreateAsync">
-            <label for="wf-name">Name</label>
-            <input id="wf-name" class="af-input" @bind="_name" placeholder="Bug fixes" />
-            <label for="wf-start">Start with</label>
+            <label for="wf-name">@L.T("Name")</label>
+            <input id="wf-name" class="af-input" @bind="_name" placeholder="@L.T("Bug fixes")" />
+            <label for="wf-start">@L.T("Start with")</label>
             <select id="wf-start" class="af-input" @bind="_start">
-                @foreach (var workflow in _workflows) { <option value="@workflow.Id">A copy of @(workflow.Title ?? workflow.Name)</option> }
-                <option value="@Empty">A single step</option>
-                <option value="@Import">YAML I already have</option>
+                @foreach (var workflow in _workflows) { <option value="@workflow.Id">@L.T("A copy of {0}", (workflow.Title ?? workflow.Name))</option> }
+                <option value="@Empty">@L.T("A single step")</option>
+                <option value="@Import">@L.T("YAML I already have")</option>
             </select>
             @if (_start == Import)
             {
-                <label for="wf-yaml">YAML</label>
+                <label for="wf-yaml">@L.T("YAML")</label>
                 <textarea id="wf-yaml" class="af-input mono" rows="14" @bind="_yaml"></textarea>
             }
-            else { <p class="hint">It opens in the designer, where steps are added and changed.</p> }
+            else { <p class="hint">@L.T("It opens in the designer, where steps are added and changed.")</p> }
             @if (_errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in _errors) { <div>@error</div> }</div> }
-            <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_creating">@(_creating ? "Creating..." : "Create and open")</button></div>
+            <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_creating">@(_creating ? L.T("Creating...") : L.T("Create and open"))</button></div>
         </form>
     </SidePanel>
 }
 
 <div class="card">
-    <div class="section-label">Catalog</div>
+    <div class="section-label">@L.T("Catalog")</div>
     @if (_workflows.Count == 0)
     {
-        <p>No workflows yet. Create the first one.</p>
+        <p>@L.T("No workflows yet. Create the first one.")</p>
     }
     else
     {
         <table class="af-table">
             <thead>
             <tr>
-                <th>Name</th>
-                <th>Title</th>
-                <th>Version</th>
-                <th>Nodes</th>
-                <th>Updated</th>
+                <th>@L.T("Name")</th>
+                <th>@L.T("Title")</th>
+                <th>@L.T("Version")</th>
+                <th>@L.T("Nodes")</th>
+                <th>@L.T("Updated")</th>
                 <th></th>
             </tr>
             </thead>
@@ -61,8 +61,8 @@
                     <td>@(workflow.Title ?? "-")</td>
                     <td>@workflow.Version</td>
                     <td>@_nodeCounts.GetValueOrDefault(workflow.Id, 0)</td>
-                    <td>@workflow.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
-                    <td><a href="workflows/@workflow.Id">Open</a></td>
+                    <td>@workflow.UpdatedAt.ToLocalTime().ToString("g")</td>
+                    <td><a href="workflows/@workflow.Id">@L.T("Open")</a></td>
                 </tr>
             }
             </tbody>
@@ -125,7 +125,7 @@
         var name = _name.Trim();
         if (name.Length == 0)
         {
-            _errors = ["Give it a name."];
+            _errors = [L.T("Give it a name.")];
             return;
         }
 
@@ -151,7 +151,7 @@
     private static string Named(string yaml, string name)
     {
         var id = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
-        yaml = new Regex("^id:.*$", RegexOptions.Multiline).Replace(yaml, $"id: {(id.Length == 0 ? "workflow" : id)}", 1);
-        return new Regex("^title:.*$", RegexOptions.Multiline).Replace(yaml, _ => $"title: '{name.Replace("'", "''")}'", 1);
+        yaml = new Regex("^id:.*$", RegexOptions.Multiline).Replace(yaml, "id: " + (id.Length == 0 ? "workflow" : id), 1);
+        return new Regex("^title:.*$", RegexOptions.Multiline).Replace(yaml, _ => L.T("title: '{0}'", name.Replace("'", "''")), 1);
     }
 }

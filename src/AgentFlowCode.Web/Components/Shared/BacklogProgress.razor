@@ -6,11 +6,11 @@
 
 @if (_items is { Count: > 0 })
 {
-    <section class="panel activity" aria-label="Items of this run">
-        <h2>Items</h2>
+    <section class="panel activity" aria-label="@L.T("Items of this run")">
+        <h2>@L.T("Items")</h2>
         @foreach (var wave in _items.GroupBy(i => i.Item.Wave))
         {
-            <h4>@(wave.Key is null ? "Not planned yet" : $"Wave {wave.Key}")</h4>
+            <h4>@(wave.Key is null ? L.T("Not planned yet") : L.T("Wave {0}", wave.Key))</h4>
             <table class="af-table">
                 <tbody>
                 @foreach (var (item, state) in wave.Select(i => (i.Item, i.RunState)))
@@ -18,7 +18,7 @@
                     <tr @key="item.Id">
                         <td class="mono">@item.ExternalId</td>
                         <td>@if (item.TaskId is { } task) { <a href="/tasks/@task">@item.Title</a> } else { @item.Title }</td>
-                        <td>@(item.WorkedBy == "Person" ? item.AssignedTo is null ? "A person" : $"A person: {item.AssignedTo}" : "Agents")</td>
+                        <td>@(item.WorkedBy == "Person" ? item.AssignedTo is null ? L.T("A person") : L.T("A person: {0}", item.AssignedTo) : L.T("Agents"))</td>
                         <td><span class="badge @Tone(item, state)">@Text(item, state)</span></td>
                     </tr>
                 }
@@ -30,7 +30,7 @@
 
 else if (_items is not null)
 {
-    <p class="muted">This run has no items yet. They are here once they are planned.</p>
+    <p class="muted">@L.T("This run has no items yet. They are here once they are planned.")</p>
 }
 
 @code {
@@ -78,13 +78,13 @@ else if (_items is not null)
         while (isLive && !stop.IsCancellationRequested);
     }
 
-    public static string Text(BacklogItemDto item, string? run) => item.State is "Done" or "Closed" ? "Done" : run switch
+    public static string Text(BacklogItemDto item, string? run) => item.State is "Done" or "Closed" ? L.T("Done") : run switch
     {
-        "Running" => "Running",
-        "WaitingForUser" or "Paused" => "Waits for an answer",
-        "Completed" => "Done",
-        "Failed" => "Failed",
-        _ => item.WorkedBy == "Person" ? "Waits for a person" : "Not started",
+        "Running" => L.T("Running"),
+        "WaitingForUser" or "Paused" => L.T("Waits for an answer"),
+        "Completed" => L.T("Done"),
+        "Failed" => L.T("Failed"),
+        _ => item.WorkedBy == "Person" ? L.T("Waits for a person") : L.T("Not started"),
     };
 
     private static string Tone(BacklogItemDto item, string? run) => Text(item, run) switch

@@ -6,12 +6,11 @@
    maintaining the workflow in the repository (no repo writes). *@
 @using AgentFlowCode.Api.Contracts
 <div class="card">
-    <div class="section-label">Derived workflow preview</div>
+    <div class="section-label">@L.T("Derived workflow preview")</div>
     @if (!Preview.HasDraft)
     {
         <div class="validation-ok">
-            No recognizable material in this repository: no agent skills, guidelines or
-            parseable pipeline definitions were found. Nothing was proposed.
+            @L.T("No recognizable material in this repository: no agent skills, guidelines or parseable pipeline definitions were found. Nothing was proposed.")
         </div>
     }
     else
@@ -22,23 +21,23 @@
         }
         @if (Preview.Graph is { } graph)
         {
-            <div class="ops-switch" role="group" aria-label="View">
-                <button type="button" aria-pressed="@(_isTable ? "false" : "true")" @onclick="() => _isTable = false">Chart</button>
-                <button type="button" aria-pressed="@(_isTable ? "true" : "false")" @onclick="() => _isTable = true">Table</button>
+            <div class="ops-switch" role="group" aria-label="@L.T("View")">
+                <button type="button" aria-pressed="@(_isTable ? "false" : "true")" @onclick="() => _isTable = false">@L.T("Chart")</button>
+                <button type="button" aria-pressed="@(_isTable ? "true" : "false")" @onclick="() => _isTable = true">@L.T("Table")</button>
             </div>
             if (_isTable) { <StepTable Rows="AgentFlowCode.Web.Services.RunView.StepRows.Of(graph)" /> } else { <RunGraph Graph="graph" /> }
         }
     }
 
-    <div class="section-label" style="margin-top: var(--space-3);">Derivation report</div>
+    <div class="section-label" style="margin-top: var(--space-3);">@L.T("Derivation report")</div>
     <table class="af-table">
         <thead>
         <tr>
-            <th>Repository file</th>
-            <th>Signal</th>
-            <th>Strength</th>
-            <th>Proposed action</th>
-            <th>Note</th>
+            <th>@L.T("Repository file")</th>
+            <th>@L.T("Signal")</th>
+            <th>@L.T("Strength")</th>
+            <th>@L.T("Proposed action")</th>
+            <th>@L.T("Note")</th>
         </tr>
         </thead>
         <tbody>
@@ -57,17 +56,17 @@
 
     <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3); flex-wrap: wrap;">
         <div>
-            <label class="af-label" for="preview-workflow-name">Workflow name</label>
+            <label class="af-label" for="preview-workflow-name">@L.T("Workflow name")</label>
             <input id="preview-workflow-name" class="af-input" value="@WorkflowName"
                 @oninput="OnNameInput" />
         </div>
         <button class="btn btn-primary" @onclick="AdoptAsync" disabled="@(Busy || !Preview.HasDraft)">
-            @(Busy ? "Working..." : "Adopt as project workflow")
+            @(Busy ? L.T("Working...") : L.T("Adopt as project workflow"))
         </button>
         <button class="btn" @onclick="ExportAsync" disabled="@(Busy || !Preview.HasDraft)">
-            Export as backlog task
+            @L.T("Export as backlog task")
         </button>
-        <button class="btn" @onclick="() => CancelCallback.InvokeAsync()" disabled="Busy">Close</button>
+        <button class="btn" @onclick="() => CancelCallback.InvokeAsync()" disabled="Busy">@L.T("Close")</button>
     </div>
 </div>
 

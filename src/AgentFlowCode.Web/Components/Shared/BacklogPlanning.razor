@@ -7,16 +7,16 @@
 <div class="plan-bar">
     @if (Workflows.Count == 0)
     {
-        <span class="hint">No workflow for a whole backlog yet: create one that works on "A backlog" in the workflow designer.</span>
+        <span class="hint">@L.T("No workflow for a whole backlog yet: create one that works on \"A backlog\" in the workflow designer.")</span>
     }
     else
     {
-        <select class="af-input" aria-label="Workflow for this backlog" @bind="_workflow">
+        <select class="af-input" aria-label="@L.T("Workflow for this backlog")" @bind="_workflow">
             @foreach (var workflow in Workflows) { <option value="@workflow.Id">@workflow.Name</option> }
         </select>
-        <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="StartAsync">Plan this backlog</button>
+        <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="StartAsync">@L.T("Plan this backlog")</button>
     }
-    <button type="button" class="btn" aria-expanded="@(_changes is null ? "false" : "true")" @onclick="ToggleAsync">What changed</button>
+    <button type="button" class="btn" aria-expanded="@(_changes is null ? "false" : "true")" @onclick="ToggleAsync">@L.T("What changed")</button>
 </div>
 @if (_error is not null)
 {
@@ -24,12 +24,12 @@
 }
 @if (_changes is { Count: 0 })
 {
-    <div class="hint">Nothing was changed yet.</div>
+    <div class="hint">@L.T("Nothing was changed yet.")</div>
 }
 else if (_changes is not null)
 {
     <table class="af-table">
-        <thead><tr><th>When</th><th>Item</th><th>What</th><th>Before</th><th>After</th><th>By</th><th></th></tr></thead>
+        <thead><tr><th>@L.T("When")</th><th>@L.T("Item")</th><th>@L.T("What")</th><th>@L.T("Before")</th><th>@L.T("After")</th><th>@L.T("By")</th><th></th></tr></thead>
         <tbody>
         @foreach (var change in _changes)
         {
@@ -39,7 +39,7 @@ else if (_changes is not null)
                 <td>@change.What</td>
                 <td>@(change.Before ?? "-")</td>
                 <td>@(change.After ?? "-")</td>
-                <td>@(change.IsRun ? $"step {change.By}" : change.By)</td>
+                <td>@(change.IsRun ? L.T("step {0}", change.By) : change.By)</td>
                 <td>@if (change.Problem is not null) { <span class="error-text">@change.Problem</span> }</td>
             </tr>
         }
