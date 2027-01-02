@@ -29,6 +29,7 @@ public static class BacklogRules
         [StepCatalog.Triage] = [BacklogAct.Plan],
         [StepCatalog.ApplyPlan] = [BacklogAct.Plan],
         [StepCatalog.UpdateTicket] = [BacklogAct.State, BacklogAct.Comment],
+        [AgentTool.Comment] = [BacklogAct.Comment], // A step with this tool (ADR 0067).
     };
 
     /// <summary>Why it is refused, or null.</summary>

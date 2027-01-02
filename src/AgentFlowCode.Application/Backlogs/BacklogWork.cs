@@ -3,6 +3,7 @@ namespace AgentFlowCode.Application.Backlogs;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Domain;
@@ -30,6 +31,18 @@ public sealed class BacklogWork(
 
     /// <summary>The repositories its tickets are about.</summary>
     public IReadOnlyList<Guid> RepositoryIds { get; } = [.. backlog.Repositories.Select(r => r.Id)];
+
+    /// <summary>The tools for its ticket; null for a run without one.</summary>
+    public async Task<IStepTools?> ToolsAsync(string stepId, bool mayRead, bool mayComment, CancellationToken cancellationToken) =>
+        (mayRead || mayComment) && items.Count == 1 && await services.Items.GetAsync(items.First(), cancellationToken) is { } item
+            ? new TicketTools(backlog, item, services, new BacklogActor(AgentTool.Comment, stepId, runId, items), mayRead, mayComment) : null;
+
+    /// <summary>Why a step with these tools cannot do its work here, or null.</summary>
+    public string? WhyNoTools(bool mayRead, bool mayComment) =>
+        mayComment && backlog.SourceType != BacklogSourceType.Local && !backlog.SourceType.Can(TrackerAbility.WriteComment) ? $"{backlog.SourceType} takes no comments"
+        : mayComment && backlog is { WritesBack: false, SourceType: not BacklogSourceType.Local } ? $"writing to the tracker is switched off for the backlog '{backlog.Name}'"
+        : mayRead && !backlog.SourceType.Can(TrackerAbility.ReadTicket) ? $"tickets of {backlog.SourceType} cannot be read"
+        : null;
 
     /// <summary>Keeps the proposal in the answer of a triage.</summary>
     public async Task ProposeAsync(string answer, CancellationToken cancellationToken)

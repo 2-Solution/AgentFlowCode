@@ -17,6 +17,13 @@ public sealed record AgentRequest(string Worktree, string GitDirectory, string? 
 
     /// <summary>NAMES of variables an own step asks for (ADR 0066).</summary>
     public IReadOnlyList<string> Keys { get; init; } = [];
+
+    /// <summary>Answers the tools of the step (ADR 0067); stays in this process.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ToolAnswer? Tools { get; init; }
+
+    /// <summary>Set for another process: it asks with this for the answers.</summary>
+    public Guid? ToolsId { get; init; }
 }
 
 /// <summary>The access a person chose (ADR 0053); null leaves it to the settings of the server.</summary>
@@ -173,33 +180,39 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
 
         if (request.Keys.Count == 0)
         {
-            return await this.StartAsync(request, cancellationToken);
+            await using var gateway = request.Tools is null || request.Harness is null ? null : ToolGateway.Start(request.Tools);
+            return await this.StartAsync(request, gateway, cancellationToken);
         }
 
         // Checked where the variables are: whatever asks, it gets none that is not meant for steps.
         var values = request.Keys.Select(k => StepDefinition.KeyName.IsMatch(k) && request.Harness is null && Environment.GetEnvironmentVariable(k) is { Length: > 0 } value
             ? value : throw new InvalidOperationException($"the variable {k} is not set where the step runs.")).ToList();
-        var result = await this.StartAsync(request, cancellationToken);
+        var result = await this.StartAsync(request, null, cancellationToken);
         string Hide(string text) => values.Aggregate(text, (t, v) => t.Replace(v, "***", StringComparison.Ordinal));
         return result with { Output = Hide(result.Output), Error = Hide(result.Error) };
     }
 
-    private async Task<ProcessResult> StartAsync(AgentRequest request, CancellationToken cancellationToken)
+    private async Task<ProcessResult> StartAsync(AgentRequest request, ToolGateway? gateway, CancellationToken cancellationToken)
     {
-
         var harness = request.Harness is null ? null : With(options.Harnesses[request.Harness], request.Connection);
         var command = harness is null
             ? new HarnessCommand(["-c", request.Text], null, output => output)
             : HarnessCommand.For(
                 new CodingStep(request.Harness!, new RunWorktree(request.Worktree, string.Empty, string.Empty, string.Empty), request.Text, request.MayWrite, request.MayUseShell),
                 harness.Model, contained: !options.UseBubblewrap, harness.Arguments,
-                string.IsNullOrWhiteSpace(harness.BaseUrl) ? null : new OwnServer(harness.BaseUrl, harness.BaseUrlKeyVariable));
+                string.IsNullOrWhiteSpace(harness.BaseUrl) ? null : new OwnServer(harness.BaseUrl, harness.BaseUrlKeyVariable), gateway?.Url);
         var program = harness?.Command ?? "/bin/sh";
         string[] environment = [.. BasicEnvironment, .. request.Keys, .. harness?.PassEnvironment ?? [],
             .. string.IsNullOrWhiteSpace(harness?.BaseUrl) || string.IsNullOrWhiteSpace(harness.BaseUrlKeyVariable) ? Array.Empty<string>() : [harness.BaseUrlKeyVariable]];
         var secrets = command.Secrets.ToDictionary(
             s => s.Key, s => s.Value is { Length: > 0 } source && Environment.GetEnvironmentVariable(source) is { Length: > 0 } value ? value : "none");
         var settings = new Dictionary<string, string>(command.Environment.Concat(secrets));
+        if (gateway is not null)
+        {
+            settings[ToolGateway.KeyVariable] = gateway.Key;
+            settings["NO_PROXY"] = settings["no_proxy"] = string.Join(',', new[] { Environment.GetEnvironmentVariable("NO_PROXY"), "localhost,127.0.0.1" }.Where(v => !string.IsNullOrEmpty(v)));
+        }
+
         var home = Path.Combine(options.HomeRoot, request.Harness?.ToLowerInvariant() ?? "checks");
 
         if (OperatingSystem.IsWindows())

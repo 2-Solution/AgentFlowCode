@@ -211,8 +211,9 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
         var state = await CodeParcel.SnapshotAsync(git, request.Worktree, cancellationToken);
         var commit = (await CodingAgents.GitAsync(request.Worktree, cancellationToken, $"--git-dir={git}", "rev-parse", "HEAD")).Trim();
         var order = new Order(request.GitDirectory, state, CloudEvent.Of("/distributor", RunnerProtocol.StepRequested, Guid.NewGuid(), new StepOrder(
-            run, commit, state, Path.TrimEndingDirectorySeparator(request.Worktree), request.Harness, request.Text, request.MayWrite, request.MayUseShell, request.Connection, request.Keys)))
+            run, commit, state, Path.TrimEndingDirectorySeparator(request.Worktree), request.Harness, request.Text, request.MayWrite, request.MayUseShell, request.Connection, request.Keys, request.Tools is not null)))
         {
+            Tools = request.Tools,
             OnGiven = () => this.work[id] = new StepAtWork(run, session.Runner.Id, DateTimeOffset.UtcNow, null, request.Needs),
         };
         try
@@ -377,6 +378,10 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
         return true;
     }
 
+    /// <summary>An agent of this step asks its tools. False when this runner does not have that step, or the step has none.</summary>
+    public async Task<(bool Found, System.Text.Json.Nodes.JsonNode? Answer)> AskToolsAsync(Guid runner, Guid step, System.Text.Json.Nodes.JsonNode message, CancellationToken cancellationToken) =>
+        this.OrderOf(runner, step) is { Tools: { } tools, Given: true } ? (true, await tools(message, cancellationToken)) : (false, null);
+
     public bool Finish(Guid runner, Guid step, StepOutcome outcome) => this.OrderOf(runner, step)?.Outcome.TrySetResult(outcome) == true;
 
     /// <summary>It was removed or paused, or has another name.</summary>
@@ -420,6 +425,8 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
         public bool Given { get; set; }
 
         public Action? OnGiven { get; init; }
+
+        public ToolAnswer? Tools { get; init; }
 
         /// <summary>The runner has named it itself.</summary>
         public bool Arrived { get; set; }

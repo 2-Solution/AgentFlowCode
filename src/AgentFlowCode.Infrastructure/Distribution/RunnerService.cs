@@ -241,7 +241,7 @@ public sealed class RunnerService(RunnerOptions options, CodingAgentOptions agen
         await this.FetchAsync(id, order, tree, repository, git, cancellationToken);
 
         var result = await processes.RunAsync(
-            new AgentRequest(tree, repository, order.Harness, order.Text.Replace(order.Place, tree.Replace('\\', '/'), StringComparison.Ordinal), order.MayWrite, order.MayUseShell, order.Connection) { Keys = order.Keys ?? [] }, cancellationToken);
+            new AgentRequest(tree, repository, order.Harness, order.Text.Replace(order.Place, tree.Replace('\\', '/'), StringComparison.Ordinal), order.MayWrite, order.MayUseShell, order.Connection) { Keys = order.Keys ?? [], Tools = order.HasTools ? this.ToolsOf(id) : null }, cancellationToken);
         string? state = null;
         if (order.MayWrite)
         {
@@ -258,6 +258,14 @@ public sealed class RunnerService(RunnerOptions options, CodingAgentOptions agen
 
         return new StepOutcome(result.ExitCode, result.Output, result.Error, state, null);
     }
+
+    /// <summary>The answers come from the control, so its tokens stay there.</summary>
+    private ToolAnswer ToolsOf(Guid step) => async (message, cancellationToken) =>
+    {
+        using var answer = await http.PostAsJsonAsync($"api/runner/steps/{step}/tools", message, RunnerProtocol.Json, cancellationToken);
+        return answer.EnsureSuccessStatusCode().StatusCode == HttpStatusCode.NoContent ? null
+            : await answer.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>(RunnerProtocol.Json, cancellationToken);
+    };
 
     private static Task<string> TreeAsync(string repository, string commit, CancellationToken cancellationToken) =>
         CodingAgents.GitAsync(repository, cancellationToken, "rev-parse", "--verify", commit + "^{tree}");

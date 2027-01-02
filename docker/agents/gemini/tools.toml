@@ -1,0 +1,6 @@
+# A step that has tools of its workflow (ADR 0067).
+[[rule]]
+mcpName = "agentflow"
+toolName = "*"
+decision = "allow"
+priority = 900

@@ -23,7 +23,7 @@ internal static class OpenCodeCommand
     private static readonly string[] Reading = ["read", "glob", "grep", "list", "todowrite"];
     private static readonly JsonDocumentOptions Relaxed = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
-    public static HarnessCommand For(CodingStep step, string? model, IReadOnlyList<string>? extra, OwnServer? server)
+    public static HarnessCommand For(CodingStep step, string? model, IReadOnlyList<string>? extra, OwnServer? server, string? tools = null)
     {
         var name = server is null ? model?.Trim() : $"{Own}/{model?.Trim()}";
         return new(
@@ -33,7 +33,7 @@ internal static class OpenCodeCommand
         {
             Environment = new Dictionary<string, string>
             {
-                ["OPENCODE_CONFIG_CONTENT"] = Settings(step, name ?? string.Empty, server).ToJsonString(),
+                ["OPENCODE_CONFIG_CONTENT"] = Settings(step, name ?? string.Empty, server, tools).ToJsonString(),
                 // Settings of the repository could start programs; AGENTS.md is named below.
                 ["OPENCODE_DISABLE_PROJECT_CONFIG"] = "1",
                 ["OPENCODE_DISABLE_MODELS_FETCH"] = "1",
@@ -83,7 +83,7 @@ internal static class OpenCodeCommand
         }
     }
 
-    private static JsonObject Settings(CodingStep step, string model, OwnServer? server)
+    private static JsonObject Settings(CodingStep step, string model, OwnServer? server, string? tools)
     {
         var provider = model.Split('/')[0];
         var settings = new JsonObject
@@ -94,10 +94,22 @@ internal static class OpenCodeCommand
             ["disabled_providers"] = provider == "opencode" ? [] : new JsonArray("opencode"),
             ["small_model"] = model,
             ["instructions"] = new JsonArray(Path.Combine(step.Worktree.Path, "AGENTS.md"), Path.Combine(step.Worktree.Path, "CLAUDE.md")),
-            ["permission"] = Permissions(step),
+            ["permission"] = Permissions(step, tools),
             // Settings of an agent go before the general ones.
-            ["agent"] = new JsonObject { ["build"] = new JsonObject { ["permission"] = Permissions(step) } },
+            ["agent"] = new JsonObject { ["build"] = new JsonObject { ["permission"] = Permissions(step, tools) } },
         };
+        if (tools is not null)
+        {
+            settings["mcp"] = new JsonObject
+            {
+                [ToolDialog.ServerName] = new JsonObject
+                {
+                    ["type"] = "remote", ["url"] = tools, ["enabled"] = true, ["oauth"] = false,
+                    ["headers"] = new JsonObject { ["Authorization"] = $"Bearer {{env:{ToolGateway.KeyVariable}}}" },
+                },
+            };
+        }
+
         if (server is not null)
         {
             var options = new JsonObject { ["baseURL"] = server.BaseUrl.Trim() };
@@ -120,12 +132,17 @@ internal static class OpenCodeCommand
         return settings;
     }
 
-    private static JsonObject Permissions(CodingStep step)
+    private static JsonObject Permissions(CodingStep step, string? tools)
     {
         var permissions = new JsonObject { ["*"] = "deny" }; // The last match counts.
         foreach (var tool in Reading)
         {
             permissions[tool] = "allow";
+        }
+
+        if (tools is not null)
+        {
+            permissions[ToolDialog.ServerName + "_*"] = "allow";
         }
 
         permissions["edit"] = step.MayWrite ? "allow" : "deny";

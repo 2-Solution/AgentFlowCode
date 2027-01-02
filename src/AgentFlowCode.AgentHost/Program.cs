@@ -77,6 +77,12 @@ app.MapPost("/probe", async (AgentQuestion question, CancellationToken cancellat
 
 app.MapGet("/sign-ins", (CancellationToken cancellationToken) => processes.SignInsAsync(cancellationToken));
 
+// What the agent of a step asks its tools; the control fetches it and brings the answer.
+var relay = new ToolRelay();
+app.MapGet("/tools/{step:guid}", async (Guid step, CancellationToken cancellationToken) =>
+    await relay.NextAsync(step, TimeSpan.FromSeconds(25), cancellationToken) is { } message ? Results.Ok(message) : Results.NoContent());
+app.MapPost("/tools/{step:guid}/{message:guid}", (Guid step, Guid message, ToolReply reply) => relay.Answer(step, message, reply.Body));
+
 app.MapPost("/run", async (AgentRequest request, CancellationToken cancellationToken) =>
 {
     // One directory right below the root, whatever the caller sends.
@@ -87,7 +93,13 @@ app.MapPost("/run", async (AgentRequest request, CancellationToken cancellationT
 
     try
     {
-        return Results.Ok(await processes.RunAsync(request, cancellationToken));
+        if (request.ToolsId is not { } id)
+        {
+            return Results.Ok(await processes.RunAsync(request, cancellationToken));
+        }
+
+        using var _ = relay.Open(id, out var answer);
+        return Results.Ok(await processes.RunAsync(request with { Tools = answer }, cancellationToken));
     }
     catch (InvalidOperationException e)
     {

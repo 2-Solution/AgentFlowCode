@@ -30,6 +30,14 @@ public static partial class BacklogLinks
         return links;
     }
 
+    /// <summary>The tickets of the same project that a text names; "OPS-3" in a ticket of SHOP is not one of them.</summary>
+    public static IReadOnlyList<string> NamedIn(string? text, string own)
+    {
+        static string Project(string key) => key.Contains('#') ? "#" : key[..Math.Max(key.LastIndexOf('-'), 0)];
+        return [.. Key().Matches(text ?? string.Empty).Select(m => m.Value).Where(k => Project(k).Equals(Project(own), StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(50)];
+    }
+
     /// <summary>An item cannot be a part of itself, also not around a few corners.</summary>
     public static bool MayBePartOf(Guid item, Guid parent, IReadOnlyList<BacklogItem> items)
     {
