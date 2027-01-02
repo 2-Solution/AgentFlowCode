@@ -285,6 +285,26 @@ public sealed class ApiClient
     public async Task<IReadOnlyList<string>> ListNotificationChannelsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<string>>("api/notification-channels", cancellationToken) ?? [];
 
+    public async Task<IReadOnlyList<RunnerDto>> ListRunnersAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<RunnerDto>>("api/runners", cancellationToken) ?? [];
+
+    public async Task<RunnerCodeDto> CreateRunnerCodeAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsync("api/runners/codes", null, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<RunnerCodeDto>(cancellationToken))!;
+    }
+
+    public async Task SaveRunnerAsync(Guid id, SaveRunnerRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/runners/{id}", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task DeleteRunnerAsync(Guid id, CancellationToken cancellationToken = default) =>
+        (await http.DeleteAsync($"api/runners/{id}", cancellationToken)).EnsureSuccessStatusCode();
+
     public async Task<ConnectionsResponse?> ListConnectionsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<ConnectionsResponse>("api/connections", cancellationToken);
 

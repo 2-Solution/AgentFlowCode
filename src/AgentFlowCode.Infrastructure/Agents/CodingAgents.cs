@@ -305,7 +305,7 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
         {
             result = await this.processes.RunAsync(
                 new AgentRequest(step.Worktree.Path, await CommonDirectoryAsync(step.Worktree, cancellationToken), step.Harness, step.Prompt, step.MayWrite, step.MayUseShell,
-                    await this.ConnectionAsync(step.Harness, cancellationToken)),
+                    await this.ConnectionAsync(step.Harness, cancellationToken)) { Needs = step.Worktree.Needs },
                 timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -348,7 +348,7 @@ public sealed class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<C
             {
                 // The commands run code an agent wrote, so they get no more than it.
                 var (code, output, error) = await this.processes.RunAsync(
-                    new AgentRequest(worktree.Path, await CommonDirectoryAsync(worktree, cancellationToken), null, command, MayWrite: true, MayUseShell: true),
+                    new AgentRequest(worktree.Path, await CommonDirectoryAsync(worktree, cancellationToken), null, command, MayWrite: true, MayUseShell: true) { Needs = worktree.Needs },
                     timeout.Token);
                 if (code != 0)
                 {

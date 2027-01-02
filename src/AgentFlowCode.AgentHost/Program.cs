@@ -50,9 +50,8 @@ if (builder.Configuration.GetSection(RunnerOptions.SectionName).Get<RunnerOption
     var alone = Host.CreateApplicationBuilder(args);
     alone.Services.AddSystemd();
     alone.Services.AddWindowsService(o => o.ServiceName = "AgentFlowCode Runner");
-    // No proxy of the agents: it would have to let them reach the control, too.
     alone.Services.AddHostedService(p => new RunnerService(
-        runner, options, new LocalAgentProcesses(options), new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }), p.GetRequiredService<ILogger<RunnerService>>()));
+        runner, options, new LocalAgentProcesses(options), new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }), p.GetRequiredService<ILogger<RunnerService>>()));
     await alone.Build().RunAsync();
     return;
 }

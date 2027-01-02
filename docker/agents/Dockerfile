@@ -10,7 +10,7 @@ FROM node:24-trixie-slim AS node
 
 # The SDK, not only the runtime: check steps build and test projects. Add the
 # tools your repositories need here.
-FROM mcr.microsoft.com/dotnet/sdk:10.0
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS agents
 ARG CLAUDE_VERSION=2.1.358
 ARG CODEX_VERSION=0.180.0
 ARG COPILOT_VERSION=1.0.129
@@ -22,7 +22,7 @@ COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
     && apt-get update \
-    && apt-get install -y --no-install-recommends git make python3 python3-venv ripgrep \
+    && apt-get install -y --no-install-recommends acl git make python3 python3-venv ripgrep \
     && rm -rf /var/lib/apt/lists/* \
     && npm install -g --no-fund --no-audit \
         @anthropic-ai/claude-code@${CLAUDE_VERSION} @openai/codex@${CODEX_VERSION} @github/copilot@${COPILOT_VERSION} \
@@ -85,3 +85,14 @@ ENV CodingAgents__Enabled=true \
     DOTNET_EnableDiagnostics=0 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DISABLE_AUTOUPDATER=1
 # Root only to change into the users above; compose takes every other right away.
 ENTRYPOINT ["/bin/sh", "-c", "agent-homes; umask 002 && exec dotnet /app/AgentFlowCode.AgentHost.dll"]
+
+# A runner on a machine of its own (ADR 0060). It keeps the code itself, so the
+# directories belong to it; the agents still get in by the group of their run only.
+FROM agents AS runner
+RUN mkdir -p /work/repos /var/lib/agentflow-runner \
+    && chown 0:1700 /work/trees && chmod 2711 /work/trees \
+    && chown 0:0 /work/repos /var/lib/agentflow-runner && chmod 711 /work/repos && chmod 700 /var/lib/agentflow-runner
+ENV CodingAgents__CloneRoot=/work/repos Runner__StateDirectory=/var/lib/agentflow-runner
+
+# Without a target: the runner next to the control.
+FROM agents

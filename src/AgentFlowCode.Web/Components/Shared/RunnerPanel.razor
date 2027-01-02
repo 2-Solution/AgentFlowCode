@@ -1,0 +1,158 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@using Microsoft.Extensions.Configuration
+@inherits PanelForm
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject IConfiguration Configuration
+@* A runner on a machine of its own (ADR 0060): what it is, or how to get one. *@
+<SidePanel Title="@(Runner?.Name ?? "New runner")" OnClose="OnClose">
+    @if (Runner is null)
+    {
+        <p>A runner does the steps of agents and checks on another machine. It opens the connection itself, so nothing has to reach that machine.</p>
+        <div class="wf-fields"><div>
+            <label class="af-label" for="runner-control">Address of this server, as the other machine reaches it</label>
+            <input id="runner-control" class="af-input mono" @bind="_control" @bind:event="oninput" />
+            <label class="af-label" for="runner-system">Runs on</label>
+            <select id="runner-system" class="af-input" @bind="_system">
+                <option value="linux">Linux, in Docker</option>
+                <option value="linux-service">Linux, as a service</option>
+                <option value="windows">Windows, in Docker</option>
+                <option value="windows-service">Windows, as a service</option>
+            </select>
+        </div></div>
+        @if (_system == "windows-service") { <p class="hint">For builds that need Windows. Steps run there without a sandbox, with the rights of the account of the service: take a machine that is only for this.</p> }
+        @if (_code is null)
+        {
+            <FormErrors Errors="Errors" />
+            <div class="side-actions"><button type="button" class="btn btn-primary" @onclick="GetCodeAsync" disabled="@Busy">Show the command</button></div>
+        }
+        else
+        {
+            <h3>@(_system.StartsWith('w') ? "In PowerShell, as an administrator" : "In a shell")</h3>
+            <CopyText Text="@Command" @key="Command" />
+            <p class="hint">The code works once, until @_code.ExpiresAt.LocalDateTime.ToString("HH:mm").</p>
+            <p class="net-state" role="status"><span class="led is-unknown"></span>Waiting for the runner ...</p>
+        }
+    }
+    else
+    {
+        <p class="net-state"><span class="led is-@(Runner.IsPaused ? "unknown" : Runner.IsConnected ? "good" : "bad")"></span>@StateOf(Runner)</p>
+        <dl>
+            <dt>System</dt><dd>@Runner.System</dd>
+            <dt>Agents</dt><dd>@(Runner.Agents.Count > 0 ? string.Join(", ", Runner.Agents) : Runner.IsConnected ? "none signed in" : "unknown")</dd>
+            <dt>Version</dt><dd class="mono">@Runner.Version</dd>
+            <dt>Last seen</dt><dd>@(Runner.LastSeenAt?.LocalDateTime.ToString("g") ?? "never")</dd>
+        </dl>
+        @if (MayChange)
+        {
+            <div class="wf-fields"><div>
+                <label class="af-label" for="runner-name">Name</label>
+                <input id="runner-name" class="af-input" @bind="_name" />
+                <label class="af-label" for="runner-labels">Labels</label>
+                <input id="runner-labels" class="af-input" @bind="_labels" placeholder="gpu, office" />
+                <div class="hint">A step that needs a label runs only where it is set. "@Runner.System" is always there.</div>
+                <label class="af-check"><input type="checkbox" @bind="_isPaused" /> Paused: gets no new steps</label>
+            </div></div>
+            <FormErrors Errors="Errors" />
+            <div class="side-actions">
+                <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="SaveAsync">@(Busy ? "Saving..." : "Save")</button>
+                @if (_removing)
+                {
+                    <button type="button" class="btn btn-danger" disabled="@Busy" @onclick="() => TryAsync(() => Api.DeleteRunnerAsync(Runner.Id))">Really remove it</button>
+                    <button type="button" class="btn" @onclick="() => _removing = false">Keep it</button>
+                }
+                else { <button type="button" class="btn" @onclick="() => _removing = true">Remove</button> }
+            </div>
+            @if (_removing) { <p class="hint">Its steps start again on another runner. The program on the machine stays and is no longer let in.</p> }
+        }
+    }
+</SidePanel>
+
+@code {
+    private const string Source = "https://raw.githubusercontent.com/2-Solution/AgentFlowCode/main/install/";
+    private readonly CancellationTokenSource _gone = new();
+    private RunnerCodeDto? _code;
+    private string _control = string.Empty, _system = "linux", _name = string.Empty, _labels = string.Empty;
+    private bool _isPaused, _removing;
+
+    /// <summary>Null shows how to get a new one.</summary>
+    [Parameter] public RunnerDto? Runner { get; set; }
+
+    [Parameter] public bool MayChange { get; set; }
+
+    /// <summary>A new one reported.</summary>
+    [Parameter] public EventCallback<Guid> OnArrived { get; set; }
+
+    public static string StateOf(RunnerDto runner) =>
+        runner.IsPaused ? "paused" : !runner.IsConnected ? "not connected" : runner.Steps == 0 ? "ready" : $"{runner.Steps} of {runner.Slots} steps";
+
+    private string Command
+    {
+        get
+        {
+            // Goes into a shell: nothing but the characters of an address.
+            var control = new string([.. _control.Trim().TrimEnd('/').Where(c => char.IsAsciiLetterOrDigit(c) || c is ':' or '/' or '.' or '-' or '_' or '[' or ']')]);
+            var service = _system.EndsWith("-service", StringComparison.Ordinal);
+            return _system.StartsWith('w')
+                ? $"& ([scriptblock]::Create((irm {Source}install.ps1))) runner -Control {control} -Code {_code!.Code}{(service ? " -Service" : "")}"
+                : $"curl -fsSL {Source}install.sh | sudo sh -s -- runner --control {control} --code {_code!.Code}{(service ? " --service" : "")}";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        _control = Configuration["Api:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : $"http://{new Uri(Navigation.BaseUri).Host}:5100";
+        if (Runner is not null) { (_name, _labels, _isPaused) = (Runner.Name, string.Join(", ", Runner.Labels.Where(l => l != Runner.System)), Runner.IsPaused); }
+    }
+
+    private Task SaveAsync() => TryAsync(() => Api.SaveRunnerAsync(Runner!.Id, new SaveRunnerRequest(
+        _name, [.. _labels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)], _isPaused)));
+
+    private async Task GetCodeAsync()
+    {
+        HashSet<Guid> known = [];
+        await TryAsync(async () =>
+        {
+            known = [.. (await Api.ListRunnersAsync()).Select(r => r.Id)];
+            _code = await Api.CreateRunnerCodeAsync();
+        });
+        if (_code is not null) { _ = WaitAsync(known); }
+    }
+
+    private async Task WaitAsync(HashSet<Guid> known)
+    {
+        try
+        {
+            while (_code!.ExpiresAt > DateTimeOffset.UtcNow)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3), _gone.Token);
+                try
+                {
+                    if ((await Api.ListRunnersAsync(_gone.Token)).FirstOrDefault(r => !known.Contains(r.Id)) is { } found)
+                    {
+                        await InvokeAsync(() => OnArrived.InvokeAsync(found.Id));
+                        return;
+                    }
+                }
+                catch (HttpRequestException)
+                {
+                    // Asked again.
+                }
+            }
+
+            _code = null; // The button gives another one.
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+            // The panel was closed.
+        }
+    }
+
+    public void Dispose()
+    {
+        _gone.Cancel();
+        _gone.Dispose();
+    }
+}

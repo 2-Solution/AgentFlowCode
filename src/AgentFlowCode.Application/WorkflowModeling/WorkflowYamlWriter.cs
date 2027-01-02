@@ -128,6 +128,7 @@ public static class WorkflowYamlWriter
         public int? MaxLoops { get; set; }
         public string? OnGiveUp { get; set; }
         public int? TimeoutMinutes { get; set; }
+        public List<string>? Needs { get; set; }
         public string? Next { get; set; }
         public List<CaseDto>? Cases { get; set; }
         public string? Else { get; set; }
@@ -237,6 +238,7 @@ public static class WorkflowYamlWriter
                 OnFailure = system.OnFailure,
                 MaxLoops = system.OnFailure is null ? null : system.MaxLoops,
                 OnGiveUp = node.Flow.OnGiveUp,
+                Needs = node.Flow.Needs.Count == 0 ? null : [.. node.Flow.Needs],
                 Next = node.Flow.Next,
             };
         }
@@ -248,6 +250,7 @@ public static class WorkflowYamlWriter
             Next = node.Flow.Next,
             OnFailure = node.Flow.OnFailure,
             TimeoutMinutes = node.Flow.TimeoutMinutes,
+            Needs = node.Flow.Needs.Count == 0 ? null : [.. node.Flow.Needs],
             Agent = new AgentDto
             {
                 Name = node.AgentName,

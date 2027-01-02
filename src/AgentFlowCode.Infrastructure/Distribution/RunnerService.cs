@@ -241,7 +241,7 @@ public sealed class RunnerService(RunnerOptions options, CodingAgentOptions agen
         await this.FetchAsync(id, order, tree, repository, git, cancellationToken);
 
         var result = await processes.RunAsync(
-            new AgentRequest(tree, repository, order.Harness, order.Text, order.MayWrite, order.MayUseShell, order.Connection), cancellationToken);
+            new AgentRequest(tree, repository, order.Harness, order.Text.Replace(order.Place, tree.Replace('\\', '/'), StringComparison.Ordinal), order.MayWrite, order.MayUseShell, order.Connection), cancellationToken);
         string? state = null;
         if (order.MayWrite)
         {

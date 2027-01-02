@@ -90,6 +90,7 @@ else
                 case StageForm f: <StagePanel ProjectId="f.Project.Id" Stage="f.Stage" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case ModelForm f: <EndpointPanel Model="f.Model" Live="@(f.Model is null ? null : _modelStates.GetValueOrDefault(f.Model.Id))" IsFirst="_systems.Count == 0" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case ConnectionForm f: <ConnectionPanel Kind="@f.Kind" Projects="ProjectNames" IsAdministrator="_mayConnect" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
+                case RunnerForm: <RunnerPanel MayChange="_mayConnect" OnClose="Back" OnArrived="ArrivedAsync" @key="_form" />; break;
             }
         }
         else if (!Compact && _adding)
@@ -104,6 +105,7 @@ else
                     <div class="picks">
                         @foreach (var kind in group) { <button type="button" class="pick" @key="kind" @onclick="() => OpenForm(new ConnectionForm(kind))"><span class="net-mark is-@Surroundings.KindOf(kind).ToString().ToLowerInvariant()"><NetIcon Kind="Surroundings.KindOf(kind)" /></span>@PanelForm.KindName(kind)</button> }
                         @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new ModelForm(null))"><span class="net-mark is-model"><NetIcon Kind="NodeKind.Model" /></span>Inference server</button> }
+                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new RunnerForm())"><span class="net-mark"><NetIcon /></span>Runner</button> }
                     </div>
                     }
                     <p class="hint">You choose whether all, some or just one project may use it.</p>
@@ -161,6 +163,10 @@ else
                 </SidePanel>
             }
         }
+        else if (!Compact && _runners.FirstOrDefault(r => $"runner:{r.Id}" == _chosen) is { } runner)
+        {
+            <RunnerPanel Runner="runner" MayChange="_mayConnect" OnClose="() => _chosen = null" OnChanged="LoadAsync" @key="runner" />
+        }
         else if (!Compact && Parts.Find(p => p.Key == _chosen) is { Key: not null } part)
         {
             <SidePanel Title="@part.Name" OnClose="() => _chosen = null" @key="part.Key">
@@ -206,6 +212,8 @@ else
 
     private sealed record ConnectionForm(string Kind);
 
+    private sealed record RunnerForm;
+
     /// <summary>Something that is kept up here, with its form.</summary>
     private sealed record Item(Guid Id, string What, string Name, string Project, string Place, object Form)
     {
@@ -234,6 +242,7 @@ else
     private Guid _addTo;
     private ResponsibilitiesResponse? _duties;
     private IReadOnlyList<ConnectionDto> _connections = [];
+    private IReadOnlyList<RunnerDto> _runners = [];
     private IReadOnlyList<InferenceSystemDto> _systems = [];
     private IReadOnlyList<WorkflowSummaryDto> _workflows = [];
     private readonly Dictionary<Guid, StageStateDto?> _connectionStates = [], _stageStates = [];
@@ -366,9 +375,10 @@ else
             [
                 new("part:web", "UI", "web", NodeState.Good, "pages", "The pages in the browser. They know only the control."),
                 new("part:api", "Control", "api", NodeState.Good, "runs, tickets, code hosts", "Walks through the workflows, asks people and talks to trackers and code hosts. Only it holds the tokens and the database."),
-                new("part:distributor", "Distributor", "api", NodeState.Good, "2 runners", "Chooses the runner of a step. Today that is always the built-in one; runners on other machines follow."),
+                new("part:distributor", "Distributor", "api", NodeState.Good, _runners.Count == 0 ? "1 runner" : $"{_runners.Count + 1} runners", "Chooses the runner of a step: one that is connected, has what the step needs and the least to do. A run stays where it began."),
                 new("part:agents", "Runner", "agents", _agents.Count == 0 ? NodeState.Unknown : off ? NodeState.Bad : NodeState.Good, off ? "not available" : "agents, checks", "Runs the coding agents and the commands of checks, in a container of its own without tokens and with a list of allowed hosts."),
                 new("part:stages", "Stage runner", "stages", NodeState.Unknown, "deploys", "Runs the commands that bring software to a stage. Only it holds the keys of the servers, and no agent runs here."),
+                .. _runners.Select(r => new Part($"runner:{r.Id}", r.Name, "runner", r.IsPaused ? NodeState.Unknown : r.IsConnected ? NodeState.Good : NodeState.Bad, RunnerPanel.StateOf(r), string.Empty)),
             ];
         }
     }
@@ -446,6 +456,12 @@ else
 
     private void Back() => _form = null;
 
+    private Task ArrivedAsync(Guid runner)
+    {
+        (_form, _chosen) = (null, $"runner:{runner}");
+        return LoadAsync();
+    }
+
     private Task SavedAsync()
     {
         _form = null;
@@ -508,12 +524,14 @@ else
             var agents = QuietAsync<IReadOnlyList<AgentSignInDto>>(async () => await Api.ListAgentsAsync());
             var connections = Api.ListConnectionsAsync();
             var duties = Api.ListResponsibilitiesAsync();
+            var runners = QuietAsync<IReadOnlyList<RunnerDto>>(async () => await Api.ListRunnersAsync());
             var workflows = QuietAsync<IReadOnlyList<WorkflowSummaryDto>>(async () => await Api.ListWorkflowsAsync());
             var projects = await Task.WhenAll((await Api.ListProjectsAsync()).Select(async p =>
                 (Project: await Api.GetProjectAsync(p.Id), Stages: (await Api.GetStagesAsync(p.Id))?.Stages ?? [])));
             _setups = [.. projects.Where(p => p.Project is not null).Select(p => new ProjectSetup(p.Project!, p.Stages))];
             (_agents, _systems, _duties, _workflows) = (await agents ?? [], await systems, await duties, await workflows ?? []);
             (_connections, _mayConnect) = await connections is { } found ? (found.Connections, found.IsAdministrator) : ([], false);
+            _runners = [.. (await runners ?? []).OrderBy(r => r.Name)];
             // What is set up shows at once; whether it answers follows.
             Draw();
             _loaded = true;

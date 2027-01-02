@@ -221,7 +221,7 @@ internal sealed class SystemStepExecutor(
         Remove(directory);
         try
         {
-            return await agents.RunCommandsAsync(worktree, [script], cancellationToken);
+            return await agents.RunCommandsAsync(worktree with { Needs = flow.Needs }, [script], cancellationToken);
         }
         finally
         {

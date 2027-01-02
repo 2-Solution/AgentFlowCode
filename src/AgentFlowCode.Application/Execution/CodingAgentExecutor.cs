@@ -9,7 +9,7 @@ using Microsoft.Agents.AI.Workflows;
 /// checkpoint, so the reviewers read the real diff.
 /// </summary>
 internal sealed class CodingAgentExecutor(
-    string id, string role, string harness, IReadOnlyList<string> tools, bool proposesChoices, bool reviews, RunDossier dossier, ICodingAgents agents, string? instructions = null, int parallel = 1)
+    string id, string role, string harness, IReadOnlyList<string> tools, bool proposesChoices, bool reviews, RunDossier dossier, ICodingAgents agents, string? instructions = null, int parallel = 1, IReadOnlyList<string>? needs = null)
     : Executor<FlowMessage, FlowMessage>(id)
 {
     private bool MayWrite => tools.Contains(AgentTool.Write);
@@ -49,7 +49,7 @@ internal sealed class CodingAgentExecutor(
 
     private async Task<string> WorkAsync(RunWorktree worktree, string prompt, CancellationToken cancellationToken)
     {
-        var answer = await agents.RunAsync(new CodingStep(harness, worktree, prompt, this.MayWrite, this.MayUseShell), cancellationToken);
+        var answer = await agents.RunAsync(new CodingStep(harness, worktree with { Needs = needs ?? [] }, prompt, this.MayWrite, this.MayUseShell), cancellationToken);
         if (this.MayWrite && (await agents.CheckpointAsync(worktree, $"Checkpoint of {this.Id}", cancellationToken)).Length == 0)
         {
             throw new InvalidOperationException($"Node '{this.Id}' finished without changing a file; there is nothing to review.");
@@ -71,7 +71,7 @@ internal sealed class CodingAgentExecutor(
         {
             var changes = await agents.ChangesAsync(worktree, cancellationToken);
             Task<string> DoAsync(RunWorktree place, WorkPackage package, string? note = null) => agents.RunAsync(
-                new CodingStep(harness, place, $"{this.Prompt(message, place, worktree.BaseCommit, changes)}\n\n{Describe(package, packages, note)}", this.MayWrite, this.MayUseShell), cancellationToken);
+                new CodingStep(harness, place with { Needs = needs ?? [] }, $"{this.Prompt(message, place, worktree.BaseCommit, changes)}\n\n{Describe(package, packages, note)}", this.MayWrite, this.MayUseShell), cancellationToken);
 
             if (group.Count == 1)
             {

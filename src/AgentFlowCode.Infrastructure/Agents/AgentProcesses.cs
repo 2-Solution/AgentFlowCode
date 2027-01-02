@@ -56,10 +56,14 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
     [
         "PATH", "HOME", "USER", "LANG", "LC_ALL", "TERM", "TMPDIR", "XDG_RUNTIME_DIR",
         "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "PLAYWRIGHT_BROWSERS_PATH", "http_proxy", "https_proxy", "no_proxy", "NODE_USE_ENV_PROXY",
+        // Without these no program starts on Windows; other systems do not have them.
+        "SystemRoot", "SystemDrive", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+        "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
     ];
 
     public string? WhyUnavailable(string? harness, AgentConnection? connection = null) =>
-        !Path.IsPathFullyQualified(options.HomeRoot) ? "CodingAgents:HomeRoot must be a full path."
+        OperatingSystem.IsWindows() ? this.WhyUnavailableOnWindows(harness, connection)
+        : !Path.IsPathFullyQualified(options.HomeRoot) ? "CodingAgents:HomeRoot must be a full path."
         : options.UseBubblewrap && !File.Exists(Bubblewrap.Program) ? "the sandbox program bubblewrap is not installed."
         : !options.UseBubblewrap && options.CheckUserId is null ? "without bubblewrap CodingAgents:CheckUserId must name a system user."
         : harness is null ? null
@@ -70,6 +74,18 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         : harness.Equals(CodingHarness.Gemini, StringComparison.OrdinalIgnoreCase) ? GeminiCommand.WhyUnavailable(contained: !options.UseBubblewrap)
         : harness.Equals(CodingHarness.OpenCode, StringComparison.OrdinalIgnoreCase) ? OpenCodeCommand.WhyUnavailable(With(entry, connection))
         : null;
+
+    /// <summary>The steps are written for a shell; git brings one along.</summary>
+    private static string WindowsShell { get; } = new[] { "ProgramW6432", "ProgramFiles" }
+        .Select(v => Path.Combine(Environment.GetEnvironmentVariable(v) ?? @"C:\Program Files", "Git", "bin", "bash.exe")).FirstOrDefault(File.Exists) ?? string.Empty;
+
+    private string? WhyUnavailableOnWindows(string? harness, AgentConnection? connection) =>
+        WindowsShell.Length == 0 ? "Git for Windows is not installed."
+        : harness is null ? null
+        : !options.Harnesses.TryGetValue(harness, out var entry) || entry.Command.Length == 0 ? $"CodingAgents:Harnesses:{harness}:Command is not set."
+        : !File.Exists(entry.Command) || !entry.Command.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? $"'{entry.Command}' is not an .exe file."
+        : harness.Equals(CodingHarness.Gemini, StringComparison.OrdinalIgnoreCase) || harness.Equals(CodingHarness.OpenCode, StringComparison.OrdinalIgnoreCase) ? "it is kept in its bounds on Linux only."
+        : WhyNoEndpoint(harness, connection);
 
     private static string? WhyNoEndpoint(string harness, AgentConnection? connection) =>
         connection is not { By: AccessBy.Endpoint } ? null
@@ -165,6 +181,14 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
             s => s.Key, s => s.Value is { Length: > 0 } source && Environment.GetEnvironmentVariable(source) is { Length: > 0 } value ? value : "none");
         var settings = new Dictionary<string, string>(command.Environment.Concat(secrets));
         var home = Path.Combine(options.HomeRoot, request.Harness?.ToLowerInvariant() ?? "checks");
+
+        if (OperatingSystem.IsWindows())
+        {
+            // No sandbox: the machine itself is the boundary (ADR 0060).
+            return await ProcessRunner.RunAsync(
+                harness is null ? WindowsShell : program, harness is null ? ["-l", "-c", "cd \"$0\" && eval \"$1\"", request.Worktree, request.Text] : command.Arguments,
+                request.Worktree, command.StandardInput, environment, cancellationToken, settings);
+        }
 
         if (!options.UseBubblewrap)
         {
