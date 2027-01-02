@@ -69,21 +69,19 @@ The own settings (click on your name) create an access key and shows the command
 
 ## Update
 
-1. **Build from the state that should run.** An old checkout has an old `compose.yaml` and
-   would replace the new services.
-2. No run active:
-   `select "State", count(*) from workflow_runs group by 1;`
-3. Dump the database (`pg_dump -Fc`) and tag the current images as a way back.
-4. With a migration: try it on a copy of the dump first.
-5. `docker compose build api web agents stages`, then
-   `docker compose up -d --no-build --no-deps --wait api web agents stages`.
-   **`api` and `agents` always together** (ADR 0050).
-6. Check: all healthy, newest migration in `__EFMigrationsHistory`, `/health` 200,
-   `/api/tasks` and `/mcp` 401 without sign-in, no `ERR` in the logs, runs still there,
-   model reachable from inside `api`.
+```sh
+tools/deploy.sh main --check   # builds, dumps, tries the migration on a copy; switches nothing
+tools/deploy.sh main           # the same, then switches, checks, and goes back when a check fails
+```
 
-Going back: the old images, and the dump as well when there was a migration. Runs that were
-started or moved since ADR 0050 are not found by an older version.
+- It refuses while a run is active, and it always switches `api` and `agents` together (ADR 0050, 0075).
+- Keys come from `~/.config/agentflowcode/env`, or from the file named with `--env-file`.
+- Dumps, the log of a version that failed and the list of versions are in `~/.local/state/agentflowcode`.
+- **Going back later**: `tools/deploy.sh VERSION` with an older version. When there was a migration in
+  between, restore the dump from before it first; an older version does not know the new schema.
+- With a database of your own (`DATABASE_PROVIDER`) dump it yourself and use
+  `docker compose build`, then `docker compose up -d --no-deps --wait api web agents stages agent-proxy`.
+- Parts on several machines are updated by their installer, see above.
 
 ## Good to know
 

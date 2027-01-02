@@ -78,6 +78,7 @@ gets one; cross-reference them instead of repeating.
 | [0071](0071-project-boards.md) | A project board of GitHub is a backlog |
 | [0072](0072-agents-without-a-shell.md) | Agents are signed in and let out on the page |
 | [0074](0074-team-channels.md) | Team channels are connections |
+| [0075](0075-deploy-by-one-command.md) | One command brings a version live and takes it back |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

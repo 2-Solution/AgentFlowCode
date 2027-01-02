@@ -128,3 +128,41 @@ jobs:
           sudo apt-get install -qy bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: tools/test-trackers.sh
+
+  # First start, update, and a version that breaks and is taken back (ADR 0075).
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/try-deploy.sh
+
+  # After a merge into main only: each image with the commit as its version. Nothing is
+  # published before the variable PUBLISH_IMAGES of the repository is "true". The image of
+  # the agents is not among them; its programs are not ours to pass on.
+  images:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, windows, installers, databases, trackers, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: VERSION=${GITHUB_SHA::12} docker compose -p agentflowcode build -q api web stages agent-proxy
+      - name: Publish
+        if: vars.PUBLISH_IMAGES == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for part in api web stages agent-proxy; do
+            docker tag "agentflowcode-$part:${GITHUB_SHA::12}" "ghcr.io/2-solution/agentflowcode-$part:${GITHUB_SHA::12}"
+            docker push -q "ghcr.io/2-solution/agentflowcode-$part:${GITHUB_SHA::12}"
+          done
