@@ -369,14 +369,14 @@
         }
         apply();
     });
-    // The list of projects closes after a choice, a click beside it, and Escape.
-    document.addEventListener('click', event => document.querySelectorAll('.af-project[open]').forEach(list => {
-        if (!event.target.closest?.('.af-project summary')) {
+    // The list of projects and the menu of the account close after a choice, a click beside it, and Escape.
+    document.addEventListener('click', event => document.querySelectorAll('.af-project[open], .af-user-menu[open]').forEach(list => {
+        if (!list.querySelector('summary').contains(event.target)) {
             list.open = false;
         }
     }));
     document.addEventListener('keydown', event => {
-        const list = event.key === 'Escape' && document.querySelector('.af-project[open]');
+        const list = event.key === 'Escape' && document.querySelector('.af-project[open], .af-user-menu[open]');
         if (list) {
             list.open = false;
             list.querySelector('summary').focus();

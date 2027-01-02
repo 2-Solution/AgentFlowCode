@@ -39,11 +39,31 @@ public sealed class ApiClient
     public Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken = default) =>
         SendAsync(http.PostAsJsonAsync("api/auth/password", request, cancellationToken));
 
+    public Task ChangeMeAsync(ChangeMeRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PutAsJsonAsync("api/auth/me", request, cancellationToken));
+
+    public Task<TwoFactorKeyDto> StartTwoFactorAsync(PasswordRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync<TwoFactorKeyDto>(http.PostAsJsonAsync("api/auth/two-factor", request, cancellationToken));
+
+    public Task<EmergencyCodesDto> ConfirmTwoFactorAsync(TwoFactorCodeRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync<EmergencyCodesDto>(http.PostAsJsonAsync("api/auth/two-factor/confirm", request, cancellationToken));
+
+    public Task EndTwoFactorAsync(PasswordRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync("api/auth/two-factor/off", request, cancellationToken));
+
     public Task CreateUserAsync(CreateUserRequest request, CancellationToken cancellationToken = default) =>
         SendAsync(http.PostAsJsonAsync("api/users", request, cancellationToken));
 
     public Task UpdateUserAsync(Guid id, UpdateUserRequest request, CancellationToken cancellationToken = default) =>
         SendAsync(http.PutAsJsonAsync($"api/users/{id}", request, cancellationToken));
+
+    private static async Task<T> SendAsync<T>(Task<HttpResponseMessage> sending)
+    {
+        using var response = await sending;
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<T>())!;
+    }
 
     private static async Task SendAsync(Task<HttpResponseMessage> sending)
     {

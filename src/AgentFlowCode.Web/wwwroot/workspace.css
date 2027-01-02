@@ -341,3 +341,19 @@ html.af-page-narrow .dash-project { grid-template-columns: minmax(0, 1fr) minmax
 /* ------------------------------------------------ stage types (issue #72) */
 .type-scroll { overflow-x: auto; margin-top: 18px; } .type-grid { width: 100%; min-width: 620px; table-layout: fixed; border-collapse: collapse; line-height: 22px; } .type-grid :is(th, td) { padding: 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; } .type-grid thead :is(th, td) { border-bottom-width: 2px; } .type-grid tbody td { border-left: 1px solid var(--border); } .type-grid th { font-weight: 600; } .type-grid th a { color: var(--text); } .type-grid th .hint { display: block; font-weight: 400; }
 .type-grid button { padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; } .type-grid button:hover { color: var(--accent-text); } .type-grid .stage-state { display: flex; margin: 0; color: var(--text); font-size: 14px; white-space: nowrap; } .type-grid .stage-state.is-bad { color: var(--status-failed); } .type-grid .mono { color: var(--text-muted); }
+
+/* ------------------------------- the account: menu in the header, own settings (issue #110) */
+.af-user-menu { position: relative; margin-left: -6px; }
+.af-user-menu summary { display: grid; place-items: center; width: 30px; height: 36px; border-radius: 999px; color: var(--text-muted); list-style: none; cursor: pointer; } .af-user-menu summary::-webkit-details-marker { display: none; }
+.af-user-menu summary:hover, .af-user-menu[open] summary { background: var(--surface-raised); color: var(--text); }
+.af-user-list { position: absolute; right: 0; top: 42px; z-index: 45; width: 170px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); box-shadow: 0 12px 40px var(--overlay); }
+.af-user-list form { margin: 0; } .af-user-list :is(a, button) { box-sizing: border-box; display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; text-decoration: none; cursor: pointer; } .af-user-list :is(a, button):hover { background: var(--surface); }
+.own { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px 32px; align-items: start; padding: 24px 0; border-bottom: 1px solid var(--border); } .own:last-child { border-bottom: 0; }
+.own h2 { margin: 0; font-size: 16px; font-weight: 600; } .own h2 + p { margin: 2px 0 0; }
+.own-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; min-height: 44px; } .own-row > .btn { margin-left: auto; }
+.own .themes { margin: 0; } .own .themes legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.own-code { align-self: center; width: 216px; padding: 10px; border-radius: 14px; background: #fff; } .own-code svg { display: block; width: 100%; height: auto; }
+@media (max-width: 767.98px) { .own { grid-template-columns: minmax(0, 1fr); } }
+.af-user-menu:not([open]) .af-user-list { display: none; }
+.own-row > .hint { flex: 1 1 220px; margin: 0; }
+@media (max-width: 767.98px) { .own .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .own .theme { box-sizing: border-box; width: auto; font-size: 13px; } }

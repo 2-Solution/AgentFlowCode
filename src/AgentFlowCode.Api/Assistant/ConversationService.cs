@@ -28,11 +28,11 @@ public sealed partial class ConversationService(
     private const int Shown = 100;
     private const int MostParts = 4;
 
-    private static readonly string[] Kinds = ["task", "project", "backlog", "repositories", "runs", "stages", "workflow", "ai", "resources", "stage-types", "account", "credential"];
+    private static readonly string[] Kinds = ["task", "project", "backlog", "repositories", "runs", "stages", "workflow", "ai", "resources", "stage-types", "account", "users", "credential"];
 
     private static readonly JsonElement ShowSchema = AppTool.SchemaOf(
     [
-        new("kind", "string", "What to show. ai: which work runs on which agent or model. resources: hosts, inference servers, code hosts and stages. backlog, repositories, runs and stages are those of one project. stage-types: those of all projects. account: who may sign in. credential: a field where the person enters a new token for a connection.", OneOf: Kinds),
+        new("kind", "string", "What to show. ai: which work runs on which agent or model. resources: hosts, inference servers, code hosts and stages. backlog, repositories, runs and stages are those of one project. stage-types: those of all projects. account: the settings of the person. users: who may sign in. credential: a field where the person enters a new token for a connection.", OneOf: Kinds),
         new("id", "id", "Id of the task, workflow or project, or for credential of the connection; the others have none.", true),
     ]);
 
@@ -316,7 +316,7 @@ public sealed partial class ConversationService(
                 ("task", not null) => $"api/tasks/{id}",
                 ("project" or "backlog" or "repositories" or "runs" or "stages", not null) => $"api/projects/{id}",
                 ("workflow", not null) => $"api/workflows/{id}",
-                ("ai" or "resources" or "stage-types" or "account" or "credential", _) => string.Empty,
+                ("ai" or "resources" or "stage-types" or "account" or "users" or "credential", _) => string.Empty,
                 _ => null,
             };
             if (address is null)
@@ -596,7 +596,7 @@ public sealed partial class ConversationService(
         {
             (kind, id) = shows switch
             {
-                "ai" or "resources" or "stage-types" or "account" => (shows, null),
+                "ai" or "resources" or "stage-types" or "account" or "users" => (shows, null),
                 "workflow" => (shows, Of(Text(arguments, "workflowId"))),
                 _ => (shows, Of(Text(arguments, "projectId"))),
             };

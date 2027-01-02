@@ -18,6 +18,9 @@ The marks of the coding agents (Shared/HarnessLogo.razor) come from AgentFlow
 and from Simple Icons (https://simpleicons.org, CC0 1.0). They are trademarks
 of their owners and only name the programs.
 
+The picture for authenticator apps is drawn by QRCoder
+(https://github.com/Shane32/QRCoder, MIT).
+
 The fonts in src/AgentFlowCode.Web/wwwroot/fonts are licensed under the SIL
 Open Font License 1.1: Inter (licenses/Inter-OFL.txt) and JetBrains Mono
 (licenses/JetBrainsMono-OFL.txt).

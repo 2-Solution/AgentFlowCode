@@ -168,14 +168,17 @@ public static class ConfigurationTools
         Set("models", "clear_agent_access", "Take back how a coding agent reaches its model", "A sign-in stays where it is.", "DELETE", "api/agents/{harness}/access", "ai", null, Harness) with { PersonOnly = true },
 
         // -------------------------------------------------------------- people
-        Set("people", "create_user", "Add a person", "Somebody who may sign in. The person who agrees enters the first password.", "POST", "api/users", "account", null,
+        Set("people", "create_user", "Add a person", "Somebody who may sign in. The person who agrees enters the first password.", "POST", "api/users", "users", null,
             new("userName", "string", "Name to sign in with."), new("displayName", "string", "Full name."), new("isAdmin", "boolean", "Whether they administer AgentFlowCode.")) with
             { PersonOnly = true, Secret = new("password", (_, _) => "Password") },
-        Set("people", "change_user", "Change a person", "Name, role, whether they may sign in, or a new password.", "PUT", "api/users/{userId}", "account",
+        Set("people", "change_user", "Change a person", "Name, role, whether they may sign in, or a new password.", "PUT", "api/users/{userId}", "users",
             Listed("api/users", null, "userId", "displayName", "isAdmin", "isDisabled") with { Body = (_, changed) => changed }, [User,
             .. Optional(new("displayName", "string", "Full name."), new("isAdmin", "boolean", "Whether they administer AgentFlowCode."), new("isDisabled", "boolean", "true: may not sign in any more."),
+                new("withoutTwoFactor", "boolean", "true: signs in without an authenticator app again, for somebody who lost the device."),
                 new("newPasswordWanted", "boolean", "true: the person who agrees enters a new password."))]) with
             { PersonOnly = true, Secret = new("newPassword", (arguments, _) => arguments["newPasswordWanted"]?.ToString() == "true" ? "New password" : null) },
+        Set("people", "change_own_name", "Change your name", "The name others see of the person you talk to.", "PUT", "api/auth/me", "account", Known("api/auth/me", "displayName"),
+            new ToolArgument("displayName", "string", "Full name.")) with { PersonOnly = true },
         Set("people", "set_responsible", "Say who is responsible", "Who acts for a connection or an inference server.", "PUT", "api/responsibilities/{resourceId}", "resources",
             new ToolBase("api/responsibilities", (root, arguments) => Duties(root, arguments)) { Body = DutyList },
             new("resourceId", "id", "Id of the connection or inference server."), new("duty", "string", "Outage: when it is down. Access: credentials. Use: who may use it.", OneOf: Enum.GetNames<Duty>()),

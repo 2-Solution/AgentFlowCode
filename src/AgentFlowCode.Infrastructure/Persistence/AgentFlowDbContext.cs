@@ -285,6 +285,8 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(u => u.Subject).HasMaxLength(500).IsRequired();
             entity.Property(u => u.UserName).HasMaxLength(200).IsRequired();
             entity.Property(u => u.DisplayName).HasMaxLength(200);
+            entity.Property(u => u.TwoFactorKey).HasMaxLength(1000);
+            entity.Property(u => u.EmergencyCodes).HasMaxLength(1000);
             entity.HasIndex(u => new { u.Source, u.Subject }).IsUnique();
         });
 

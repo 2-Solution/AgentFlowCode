@@ -1113,6 +1113,11 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .HasColumnType("varchar(200)")
                         .UseCollation("utf8mb4_bin");
 
+                    b.Property<string>("EmergencyCodes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .UseCollation("utf8mb4_bin");
+
                     b.Property<int>("FailedSignIns")
                         .HasColumnType("int");
 
@@ -1143,6 +1148,17 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)")
                         .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("TwoFactorKey")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<DateTimeOffset?>("TwoFactorSince")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long>("TwoFactorStep")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("UserName")
                         .IsRequired()

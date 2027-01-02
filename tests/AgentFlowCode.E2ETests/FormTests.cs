@@ -24,7 +24,8 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
             ($"/projects/{project}/settings/repositories", ["New repository"]),
             ($"/projects/{project}/settings/stages", ["New stage"]),
             ($"/projects/{project}/settings", ["Edit", "New wiring"]),
-            ("/account", ["Change password", "Add user"]),
+            ("/account", ["Change name", "Change password", "Turn on"]),
+            ("/users", ["Add user"]),
         })
         {
             await OpenAsync(page, path);

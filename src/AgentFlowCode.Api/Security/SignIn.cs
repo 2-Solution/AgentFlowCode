@@ -5,10 +5,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using AgentFlowCode.Api.Assistant;
+using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Application.Assistant;
 using AgentFlowCode.Application.Users;
 using AgentFlowCode.Domain;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -49,7 +51,7 @@ public sealed class OidcOptions
 /// Turns a proof (password, directory, token of an OIDC provider) into a
 /// session (ADR 0040). Every way in ends here.
 /// </summary>
-public sealed class SignInService(IUserStore users, ILdapDirectory ldap, IOptions<SignInOptions> options, ILogger<SignInService> logger)
+public sealed class SignInService(IUserStore users, ILdapDirectory ldap, IOptions<SignInOptions> options, IDataProtectionProvider protection, ILogger<SignInService> logger)
 {
     private const int MaxFailures = 5;
     private static readonly TimeSpan LockTime = TimeSpan.FromMinutes(15);
@@ -58,7 +60,11 @@ public sealed class SignInService(IUserStore users, ILdapDirectory ldap, IOption
     /// <summary>Checked when a name is unknown, so the time of the answer does not tell.</summary>
     private static readonly string NoUserHash = Hasher.HashPassword(new User(), Guid.NewGuid().ToString());
 
+    private static readonly TimeSpan TimeForTheNumber = TimeSpan.FromMinutes(5);
+
     private readonly SignInOptions options = options.Value;
+    private readonly IDataProtector keys = protection.CreateProtector("two-factor-key");
+    private readonly ITimeLimitedDataProtector challenges = protection.CreateProtector("two-factor-sign-in").ToTimeLimitedDataProtector();
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly string setupCode = Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
     private readonly Lazy<ConfigurationManager<OpenIdConnectConfiguration>> provider = new(() => new ConfigurationManager<OpenIdConnectConfiguration>(
@@ -148,18 +154,20 @@ public sealed class SignInService(IUserStore users, ILdapDirectory ldap, IOption
     }
 
     /// <summary>Signs in with name and password: own users first, then the directory. Null when refused.</summary>
-    public async Task<string?> SignInAsync(string userName, string password, CancellationToken cancellationToken)
+    public async Task<SessionDto?> SignInAsync(string userName, string password, CancellationToken cancellationToken)
     {
         var local = this.IsStandard ? await users.FindAsync(UserSource.Local, userName.Trim().ToLowerInvariant(), cancellationToken) : null;
         if (local is not null)
         {
-            return await this.CheckPasswordAsync(local.Id, password, cancellationToken) is { } user ? await this.OpenSessionAsync(user, cancellationToken) : null;
+            return await this.CheckPasswordAsync(local.Id, password, cancellationToken) is not { } user ? null
+                : user.TwoFactorSince is null ? new SessionDto(await this.OpenSessionAsync(user, cancellationToken))
+                : new SessionDto(string.Empty, this.challenges.Protect(ChallengeFor(user), TimeForTheNumber));
         }
 
         if (ldap.IsEnabled)
         {
             var person = await ldap.CheckAsync(userName.Trim(), password, cancellationToken);
-            return person is null ? null : await this.ProvisionAsync(UserSource.Ldap, person, cancellationToken);
+            return person is not null && await this.ProvisionAsync(UserSource.Ldap, person, cancellationToken) is { } token ? new SessionDto(token) : null;
         }
 
         Hasher.VerifyHashedPassword(new User(), NoUserHash, password);
@@ -218,19 +226,12 @@ public sealed class SignInService(IUserStore users, ILdapDirectory ldap, IOption
 
             if (result == PasswordVerificationResult.Failed)
             {
-                user.FailedSignIns++;
-                if (user.FailedSignIns >= MaxFailures)
-                {
-                    user.FailedSignIns = 0;
-                    user.LockedUntil = DateTimeOffset.UtcNow + LockTime;
-                    logger.LogWarning("User {UserId} is locked after {Count} wrong passwords", user.Id, MaxFailures);
-                }
-
-                await users.UpdateAsync(user, cancellationToken);
+                await this.CountFailureAsync(user, cancellationToken);
                 return null;
             }
 
-            user.FailedSignIns = 0;
+            // Who has to give a number as well has not made it yet: else the password would set back the count of wrong numbers.
+            user.FailedSignIns = user.TwoFactorSince is null ? 0 : user.FailedSignIns;
             user.LockedUntil = null;
             user.PasswordHash = result == PasswordVerificationResult.SuccessRehashNeeded ? Hasher.HashPassword(user, password) : user.PasswordHash;
             await users.UpdateAsync(user, cancellationToken);
@@ -240,6 +241,129 @@ public sealed class SignInService(IUserStore users, ILdapDirectory ldap, IOption
         {
             this.gate.Release();
         }
+    }
+
+    /// <summary>The second part of signing in. False: the time is over, so the password is needed again.</summary>
+    public async Task<(bool IsInTime, string? Token)> SignInWithNumberAsync(string challenge, string code, CancellationToken cancellationToken)
+    {
+        string content;
+        try
+        {
+            content = this.challenges.Unprotect(challenge);
+        }
+        catch (CryptographicException)
+        {
+            return (false, null);
+        }
+
+        var user = await users.GetAsync(Guid.Parse(content.Split('|')[0]), cancellationToken);
+        if (user?.TwoFactorSince is null || ChallengeFor(user) != content)
+        {
+            return (false, null); // The password or the key changed meanwhile.
+        }
+
+        return (true, await this.CheckNumberAsync(user.Id, code, cancellationToken) is { } known ? await this.OpenSessionAsync(known, cancellationToken) : null);
+    }
+
+    /// <summary>A new key for an authenticator app; it counts once a number of it is confirmed. Null when the password is wrong or there is one already.</summary>
+    public async Task<TwoFactorKeyDto?> StartTwoFactorAsync(Guid userId, string password, CancellationToken cancellationToken)
+    {
+        if (await this.CheckPasswordAsync(userId, password, cancellationToken) is not { Source: UserSource.Local, TwoFactorSince: null } user)
+        {
+            return null;
+        }
+
+        var key = TwoFactor.NewKey();
+        (user.TwoFactorKey, user.TwoFactorStep) = (this.keys.Protect(key), 0);
+        await users.UpdateAsync(user, cancellationToken);
+        return new TwoFactorKeyDto(key, TwoFactor.Address(key, user.UserName));
+    }
+
+    /// <summary>Turns two-factor sign-in on; gives the codes for an emergency, or null when the number is wrong.</summary>
+    public async Task<IReadOnlyList<string>?> ConfirmTwoFactorAsync(Guid userId, string number, CancellationToken cancellationToken)
+    {
+        if (await users.GetAsync(userId, cancellationToken) is not { TwoFactorKey: not null, TwoFactorSince: null }
+            || await this.CheckNumberAsync(userId, number, cancellationToken) is not { } user)
+        {
+            return null;
+        }
+
+        var codes = TwoFactor.NewEmergencyCodes();
+        (user.TwoFactorSince, user.EmergencyCodes) = (DateTimeOffset.UtcNow, TwoFactor.HashesOf(codes));
+        await users.UpdateAsync(user, cancellationToken);
+        logger.LogInformation("User {UserId} turned two-factor sign-in on", user.Id);
+        return codes;
+    }
+
+    public static void ForgetTwoFactor(User user) =>
+        (user.TwoFactorKey, user.TwoFactorSince, user.TwoFactorStep, user.EmergencyCodes) = (null, null, 0, null);
+
+    private static string ChallengeFor(User user) => $"{user.Id}|{HashOf(user.PasswordHash + "|" + user.TwoFactorKey)}";
+
+    /// <summary>Checks a number or a code for an emergency; a wrong one counts like a wrong password.</summary>
+    private async Task<User?> CheckNumberAsync(Guid userId, string code, CancellationToken cancellationToken)
+    {
+        await this.gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (await users.GetAsync(userId, cancellationToken) is not { IsDisabled: false, TwoFactorKey: { } key } user || user.LockedUntil > DateTimeOffset.UtcNow)
+            {
+                return null;
+            }
+
+            var number = string.Concat(code.Where(c => !char.IsWhiteSpace(c)));
+            if (number.Length == 6 && number.All(char.IsAsciiDigit))
+            {
+                long? step = null;
+                try
+                {
+                    step = TwoFactor.StepOf(this.keys.Unprotect(key), number, DateTimeOffset.UtcNow, user.TwoFactorStep);
+                }
+                catch (CryptographicException e)
+                {
+                    logger.LogError(e, "The key for two-factor sign-in of user {UserId} cannot be read; codes for an emergency still work", user.Id);
+                }
+
+                if (step is null)
+                {
+                    await this.CountFailureAsync(user, cancellationToken);
+                    return null;
+                }
+
+                user.TwoFactorStep = step.Value;
+            }
+            else if (TwoFactor.Without(user.EmergencyCodes, number) is { } left)
+            {
+                user.EmergencyCodes = left;
+                logger.LogWarning("User {UserId} signed in with a code for an emergency", user.Id);
+            }
+            else
+            {
+                await this.CountFailureAsync(user, cancellationToken);
+                return null;
+            }
+
+            (user.FailedSignIns, user.LockedUntil) = (0, null);
+            await users.UpdateAsync(user, cancellationToken);
+            return user;
+        }
+        finally
+        {
+            this.gate.Release();
+        }
+    }
+
+    private async Task CountFailureAsync(User user, CancellationToken cancellationToken)
+    {
+        user.FailedSignIns++;
+        if (user.FailedSignIns >= MaxFailures)
+        {
+            user.FailedSignIns = 0;
+            user.LockedUntil = DateTimeOffset.UtcNow + LockTime;
+            logger.LogWarning("User {UserId} is locked after {Count} wrong attempts", user.Id, MaxFailures);
+        }
+
+        await users.UpdateAsync(user, cancellationToken);
     }
 
     /// <summary>The source says who someone is and whether they administer; being disabled here still counts.</summary>

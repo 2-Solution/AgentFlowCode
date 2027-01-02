@@ -28,7 +28,19 @@
             <p class="hint">The setup code stands in the log of the API, so only who runs the server can do this.</p>
         }
 
-        @if (_modes.Password || _modes.NeedsSetup)
+        @if (_challenge is not null)
+        {
+            <form method="post" @formname="sign-in" @onsubmit="SubmitAsync">
+                <AntiforgeryToken />
+                <input type="hidden" name="Form.Challenge" value="@_challenge" />
+                <label for="number">Number of your authenticator app</label>
+                <input id="number" class="af-input" name="Form.Number" inputmode="text" autocomplete="one-time-code" autofocus required />
+                <p class="hint">Or one of your codes for an emergency.</p>
+                <button class="btn btn-primary" type="submit">Sign in</button>
+                <a href="/sign-in">Start again</a>
+            </form>
+        }
+        else if (_modes.Password || _modes.NeedsSetup)
         {
             <form method="post" @formname="sign-in" @onsubmit="SubmitAsync">
                 <AntiforgeryToken />
@@ -47,7 +59,7 @@
             </form>
         }
 
-        @if (_modes.Oidc)
+        @if (_modes.Oidc && _challenge is null)
         {
             <a class="btn" href="/sign-in/oidc?returnUrl=@Uri.EscapeDataString(WebSignIn.Local(ReturnUrl))">Sign in with the company account</a>
         }
@@ -64,6 +76,10 @@
         public string? UserName { get; set; }
 
         public string? Password { get; set; }
+
+        public string? Challenge { get; set; }
+
+        public string? Number { get; set; }
     }
 
     [SupplyParameterFromForm(FormName = "sign-in")] private SignInForm? Form { get; set; }
@@ -76,6 +92,9 @@
 
     private SignInModesDto? _modes;
     private string? _error;
+
+    /// <summary>The password was right; a number is needed as well (ADR 0064).</summary>
+    private string? _challenge;
 
     protected override async Task OnInitializedAsync()
     {
@@ -100,12 +119,27 @@
         var client = Clients.CreateClient(WebSignIn.ApiClientName);
         using var response = _modes.NeedsSetup
             ? await client.PostAsJsonAsync("api/auth/setup", new SetupRequest(Form.Code, Form.UserName, Form.DisplayName, Form.Password))
+            : !string.IsNullOrEmpty(Form.Challenge)
+            ? await client.PostAsJsonAsync("api/auth/sign-in/two-factor", new TwoFactorSignInRequest(Form.Challenge, Form.Number))
             : await client.PostAsJsonAsync("api/auth/sign-in", new SignInRequest(Form.UserName, Form.Password));
-        if (response.IsSuccessStatusCode
-            && await WebSignIn.SignInAsync(Context, (await response.Content.ReadFromJsonAsync<SessionDto>())!.Token))
+        if (response.IsSuccessStatusCode)
         {
-            Navigation.NavigateTo(WebSignIn.Local(ReturnUrl));
-            return;
+            var session = (await response.Content.ReadFromJsonAsync<SessionDto>())!;
+            if (session.Challenge is not null)
+            {
+                _challenge = session.Challenge;
+                return;
+            }
+
+            if (await WebSignIn.SignInAsync(Context, session.Token))
+            {
+                Navigation.NavigateTo(WebSignIn.Local(ReturnUrl));
+                return;
+            }
+        }
+        else if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            _challenge = string.IsNullOrEmpty(Form.Challenge) ? null : Form.Challenge; // Another try with the next number.
         }
 
         _error = (int)response.StatusCode < 500

@@ -109,7 +109,9 @@ public sealed class SidebarNavigationTests : IDisposable
         cut.Find(".af-main .af-help").GetAttribute("aria-label").ShouldBe("Help");
         cut.Find(".af-main .af-user-name").TextContent.ShouldContain("Tess Tester");
         cut.Find(".af-avatar").TextContent.ShouldBe("TT");
-        cut.Find("form[action='/sign-out'] button").GetAttribute("aria-label").ShouldBe("Sign out");
+        cut.Find(".af-main .af-user-name").GetAttribute("href").ShouldBe("account"); // Issue #110: the own settings.
+        cut.Find(".af-user-menu form[action='/sign-out'] button").TextContent.ShouldBe("Log out");
+        cut.FindAll(".af-user-menu a").ShouldBeEmpty("users are for administrators");
     }
 
     [Fact]

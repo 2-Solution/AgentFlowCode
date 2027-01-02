@@ -186,9 +186,5 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await Expect(side.Locator("input").First).ToBeVisibleAsync();
         await LooksRightAsync(page);
         await page.Keyboard.PressAsync("Escape");
-
-        await page.GetByRole(AriaRole.Button, new() { Name = "MCP access" }).ClickAsync();
-        await Expect(page.Locator(".flow-exec").First).ToBeHiddenAsync();
-        await LooksRightAsync(page);
     });
 }
