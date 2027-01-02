@@ -127,6 +127,10 @@ services:
     build:
       context: .
       dockerfile: docker/agents/Dockerfile
+    # Keys for step types of your own, one STEP_NAME=value per line; the file may be missing (ADR 0066).
+    env_file:
+      - path: ${STEP_KEYS_FILE:-./step-keys.env}
+        required: false
     environment:
       HTTP_PROXY: http://agent-proxy:3128
       HTTPS_PROXY: http://agent-proxy:3128

@@ -82,10 +82,16 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
         await Expect(page.Locator(".error-text")).ToBeVisibleAsync();
         await SignInAsync("another long password");
         await Expect(page.Locator(".af-user-name")).ToContainTextAsync("Mia Member");
-        await OpenAsync(page, "/projects");
-        await page.GotoAsync("about:blank"); // A page that still loads when the session ends breaks: issue #115.
+        await OpenAsync(page, "/workflows");
+        await page.GetByRole(AriaRole.Button, new() { Name = "New workflow" }).ClickAsync();
+        await page.FillAsync("#wf-name", "Mine");
 
         (await this.App.Api.PutAsync($"users/{id}", System.Net.Http.Json.JsonContent.Create(new { isDisabled = true }))).EnsureSuccessStatusCode();
+
+        // The open page does not break, it leads to the sign-in (issue #115).
+        await page.GetByRole(AriaRole.Button, new() { Name = "Create and open" }).ClickAsync();
+        await Expect(page.Locator("#user")).ToBeVisibleAsync();
+        page.Url.ShouldContain("workflows", Case.Insensitive);
         await page.GotoAsync("/projects");
         await Expect(page.Locator("#user")).ToBeVisibleAsync();
     }, signedIn: false);
