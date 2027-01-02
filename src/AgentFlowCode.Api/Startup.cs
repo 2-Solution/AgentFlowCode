@@ -62,7 +62,9 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IConversationStore, EfConversationStore>();
         services.AddSingleton<IAssistantModel, AssistantModel>();
         services.AddSingleton<ToolRunner>();
+        services.AddSingleton<SuggestionMaker>();
         services.AddSingleton<ConversationService>();
+        services.AddSingleton<HintService>();
         services.AddHttpClient(ToolRunner.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
         McpTools.Add(services);
@@ -143,8 +145,14 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<Application.Processes.ProcessRules>();
         services.AddSingleton<Application.Processes.ProcessDesk>();
         services.AddSingleton<Application.Processes.IRecurringStore, EfRecurringStore>();
+        services.AddSingleton<Application.Hints.IHelpStore, EfHelpStore>();
+        services.AddSingleton<Application.Hints.IFactStore, EfFactStore>();
+        services.AddSingleton<Application.Hints.IDeviceStore, EfDeviceStore>();
+        services.AddSingleton<Application.Hints.SignalFinder>();
         services.AddSingleton<Application.Processes.RecurringDesk>();
         services.AddHostedService<ProcessClock>();
+        services.AddSingleton<ReachClock>();
+        services.AddHostedService(s => s.GetRequiredService<ReachClock>());
         services.AddHostedService<EventClock>();
         services.AddSingleton<IRunEventBroadcaster, SignalRunEventBroadcaster>();
 

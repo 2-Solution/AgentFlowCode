@@ -385,6 +385,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
         {
             entity.HasOne<StageType>().WithMany().HasForeignKey(s => s.TypeId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable("project_stages");
+            entity.HasOne<Device>().WithMany().HasForeignKey(s => s.DeviceId).OnDelete(DeleteBehavior.Restrict);
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Name).HasMaxLength(100).IsRequired();
             entity.Property(s => s.Kind).HasConversion<string>().HasMaxLength(16);
@@ -448,6 +449,65 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.ToTable("recurring_turns");
             entity.Property(t => t.Note).HasMaxLength(1000).IsRequired();
             entity.HasIndex(t => new { t.WorkId, t.RepositoryId }).IsUnique();
+        });
+
+        modelBuilder.Entity<HelpRule>(entity =>
+        {
+            entity.ToTable("help_rules");
+            entity.Property(r => r.Key).HasMaxLength(40).IsRequired();
+            entity.Property(r => r.Text).HasMaxLength(500).IsRequired();
+            entity.Property(r => r.Before).HasMaxLength(500);
+            entity.HasIndex(r => new { r.UserId, r.Key }).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Hint>(entity =>
+        {
+            entity.ToTable("hints");
+            entity.Property(h => h.Signal).HasMaxLength(100).IsRequired();
+            entity.Property(h => h.Page).HasMaxLength(200).IsRequired();
+            entity.Property(h => h.Rule).HasMaxLength(500).IsRequired();
+            entity.Property(h => h.Text).HasMaxLength(600).IsRequired();
+            entity.Property(h => h.Tool).HasMaxLength(64);
+            entity.Property(h => h.Weight).HasConversion<string>().HasMaxLength(16);
+            entity.Property(h => h.State).HasConversion<string>().HasMaxLength(16);
+            entity.HasIndex(h => h.UserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(h => h.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<HelpLook>(entity =>
+        {
+            entity.ToTable("help_looks");
+            entity.HasKey(l => l.UserId);
+            entity.Property(l => l.Model).HasMaxLength(200);
+            entity.HasOne<User>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<KnownFact>(entity =>
+        {
+            entity.ToTable("known_facts");
+            entity.Property(f => f.Text).HasMaxLength(500).IsRequired();
+            entity.Property(f => f.Source).HasMaxLength(300).IsRequired();
+            entity.Property(f => f.SavedBy).HasMaxLength(200);
+            entity.HasOne<User>().WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Project>().WithMany().HasForeignKey(f => f.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Device>(entity =>
+        {
+            entity.ToTable("devices");
+            entity.Property(d => d.Name).HasMaxLength(100).IsRequired();
+            entity.Property(d => d.Kind).HasConversion<string>().HasMaxLength(16);
+            entity.Property(d => d.Address).HasMaxLength(500);
+            entity.Property(d => d.Access).HasMaxLength(500);
+            entity.Property(d => d.SavedBy).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<ReachMark>(entity =>
+        {
+            entity.ToTable("reach_marks");
+            entity.HasKey(m => m.Key);
+            entity.Property(m => m.Key).HasMaxLength(100);
         });
 
         modelBuilder.Entity<ProcessRecord>(entity =>

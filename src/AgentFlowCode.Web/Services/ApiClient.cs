@@ -397,6 +397,38 @@ public sealed class ApiClient
     public async Task<StageStateDto?> GetStageStateAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StageStateDto>($"api/projects/{projectId}/stages/{stageId}/state", cancellationToken);
 
+    public Task<HintsResponse?> GetHintsAsync(CancellationToken cancellationToken = default) => http.GetFromJsonAsync<HintsResponse>("api/help/hints", cancellationToken);
+
+    public Task DecideHintAsync(Guid id, bool yes, string? secret = null) =>
+        SendAsync(http.PostAsJsonAsync($"api/help/hints/{id}/{(yes ? "accept" : "decline")}", new AcceptRequest(secret)));
+
+    public Task<HelpDto?> GetHelpAsync(CancellationToken cancellationToken = default) => http.GetFromJsonAsync<HelpDto>("api/help", cancellationToken);
+
+    public Task SaveHelpAsync(SaveHelpRequest request) => SendAsync(http.PutAsJsonAsync("api/help", request));
+
+    /// <param name="id">Null makes a new one.</param>
+    public Task SaveHelpRuleAsync(Guid? id, SaveHelpRuleRequest request) =>
+        SendAsync(id is null ? http.PostAsJsonAsync("api/help/rules", request) : http.PutAsJsonAsync($"api/help/rules/{id}", request));
+
+    public Task DeleteHelpRuleAsync(Guid id) => SendAsync(http.DeleteAsync($"api/help/rules/{id}"));
+
+    /// <param name="projectId">Null lists what is known about the person.</param>
+    public async Task<IReadOnlyList<FactDto>> ListFactsAsync(Guid? projectId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<FactDto>>("api/facts" + (projectId is null ? string.Empty : $"?projectId={projectId}"), cancellationToken) ?? [];
+
+    public Task SaveFactAsync(Guid? id, SaveFactRequest request) =>
+        SendAsync(id is null ? http.PostAsJsonAsync("api/facts", request) : http.PutAsJsonAsync($"api/facts/{id}", request));
+
+    public Task DeleteFactAsync(Guid id) => SendAsync(http.DeleteAsync($"api/facts/{id}"));
+
+    public async Task<IReadOnlyList<DeviceDto>> ListDevicesAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<DeviceDto>>("api/devices", cancellationToken) ?? [];
+
+    public Task SaveDeviceAsync(Guid? id, SaveDeviceRequest request) =>
+        SendAsync(id is null ? http.PostAsJsonAsync("api/devices", request) : http.PutAsJsonAsync($"api/devices/{id}", request));
+
+    public Task DeleteDeviceAsync(Guid id) => SendAsync(http.DeleteAsync($"api/devices/{id}"));
+
     public Task<ProcessesResponse?> GetProcessesAsync(CancellationToken cancellationToken = default) =>
         http.GetFromJsonAsync<ProcessesResponse>("api/processes", cancellationToken);
 

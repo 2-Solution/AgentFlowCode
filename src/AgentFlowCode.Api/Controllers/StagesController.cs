@@ -3,6 +3,7 @@ namespace AgentFlowCode.Api.Controllers;
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Api.Security;
 using AgentFlowCode.Application.Inference;
+using AgentFlowCode.Application.Hints;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.Users;
@@ -18,7 +19,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/projects/{projectId:guid}/stages")]
 [Produces("application/json")]
-public sealed class StagesController(IStageStore stages, IStageTypeStore types, IStageAccess access, IProjectStore projects, IUserStore users, Connections connections, StageReleases releases) : ControllerBase
+public sealed class StagesController(IDeviceStore devices, IStageStore stages, IStageTypeStore types, IStageAccess access, IProjectStore projects, IUserStore users, Connections connections, StageReleases releases) : ControllerBase
 {
     /// <param name="stageId">Only the releases of this stage.</param>
     /// <param name="onlyReleases">Without checks and tests.</param>
@@ -171,6 +172,20 @@ public sealed class StagesController(IStageStore stages, IStageTypeStore types, 
             ApproverIds = [.. (request.ApproverIds ?? []).Distinct()],
             NeedsPreviousStage = request.NeedsPreviousStage,
         };
+        if (request.DeviceId is { } onDevice)
+        {
+            if ((await devices.ListAsync(cancellationToken)).FirstOrDefault(d => d.Id == onDevice) is not { Address: { } place } || !place.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add("Choose a device whose address is a URL.");
+            }
+            else
+            {
+                stage.DeviceId = onDevice;
+                (stage.Address, stage.HealthAddress, stage.VersionAddress) = (DeviceAddress.On(place, stage.Address),
+                    stage.HealthAddress is null ? null : DeviceAddress.On(place, stage.HealthAddress), stage.VersionAddress is null ? null : DeviceAddress.On(place, stage.VersionAddress));
+            }
+        }
+
         ConnectionKind? server = Enum.TryParse<ConnectionKind>(reach.ToString(), out var parsed) ? parsed : null;
         if (await connections.ChooseAsync(projectId, request.ConnectionId, server, null, null, true, errors, cancellationToken) is { } connection)
         {
@@ -226,5 +241,5 @@ public sealed class StagesController(IStageStore stages, IStageTypeStore types, 
     private static StageDto ToDto(ProjectStage s, IReadOnlyList<StageType> types) => new(
         s.Id, s.Name, s.Order, s.Kind.ToString(), s.ReachedBy.ToString(), s.Target, s.DeployCommand, s.RollbackCommand, s.CredentialEnvVar,
         s.Address, s.HealthAddress, s.VersionAddress, s.NeedsApproval, s.ApproverIds, s.NeedsPreviousStage, s.ConnectionId, s.TypeId,
-        types.FirstOrDefault(t => t.Id == s.TypeId)?.Name);
+        types.FirstOrDefault(t => t.Id == s.TypeId)?.Name, s.DeviceId);
 }

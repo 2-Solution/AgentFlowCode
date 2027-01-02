@@ -34,6 +34,17 @@ public static class ConfigurationTools
     private static readonly ToolArgument Recurring = new("recurringId", "id", "Id of the recurring work, from list_recurring_work.");
     private static readonly ToolArgument Harness = new("harness", "string", "The coding agent.", OneOf: CodingHarness.All);
 
+    private static readonly ToolArgument Device = new("deviceId", "id", "Id of the device, from list_devices.");
+
+    private static readonly ToolArgument[] DeviceFields =
+    [
+        new("name", "string", "Name."),
+        new("kind", "string", "What it is.", OneOf: Enum.GetNames<DeviceKind>()),
+        new("address", "string", "Where it answers: a URL, or a host with a port. Without it nobody asks.", true),
+        new("access", "string", "How people get to it, never with a password.", true),
+        new("connectedWith", "ids", "Other devices it is connected with.", true),
+    ];
+
     private static readonly ToolArgument[] RepositoryFields =
     [
         new("name", "string", "Name."),
@@ -65,6 +76,7 @@ public static class ConfigurationTools
         new("target", "string", "Name of the pipeline, for Pipeline.", true),
         new("deployCommand", "string", "Command that deploys, for Ssh, Docker and Kubernetes.", true),
         new("rollbackCommand", "string", "Command that goes back.", true),
+        new("deviceId", "id", "The device it is on, from list_devices; then addresses may be paths on it.", true),
         new("address", "string", "URL where the application is.", true),
         new("healthAddress", "string", "URL that says whether it is well.", true),
         new("versionAddress", "string", "URL that names the version.", true),
@@ -119,6 +131,14 @@ public static class ConfigurationTools
                 || (arguments["address"] is { } address && address.ToString().TrimEnd('/') != before["address"]?.ToString())); // A stored token never follows to another address by itself.
         return !needed ? null : Of("kind") == "Git" && Of("address")?.StartsWith("ssh:", StringComparison.OrdinalIgnoreCase) == true ? "Private key" : "Token";
     });
+
+    private static readonly System.Text.Json.JsonElement AreaSchema = AppTool.SchemaOf([new("area", "string", "The part of the configuration.", OneOf: Areas)]);
+
+    /// <summary>In two steps, so that not every question carries all actions.</summary>
+    internal static ToolFunction Actions() => new("configuration_actions", "Lists what can be changed in one part of the configuration, with the arguments of each action.", AreaSchema, (arguments, _) =>
+        Task.FromResult(All.Where(t => t.Area == SuggestionMaker.Text(arguments, "area")).ToList() is { Count: > 0 } found
+            ? string.Join('\n', found.Select(t => $"{t.Name}: {t.Title}. {t.Description} Arguments: {t.Schema.GetProperty("properties").GetRawText()} Needed: {t.Schema.GetProperty("required").GetRawText()}"))
+            : $"Refused: area is one of {string.Join(", ", Areas)}."));
 
     public static IReadOnlyList<AppTool> All { get; } =
     [
@@ -224,6 +244,12 @@ public static class ConfigurationTools
                 + "changesFiles, timeoutMinutes, needs (labels of the runner).")) with { PersonOnly = true },
         Set("workflows", "delete_step_type", "Delete a step type", "Only when no workflow uses it.", "DELETE", "api/step-types/{key}", "step-types", null, new ToolArgument("key", "string", "Its id.")) with { PersonOnly = true },
         Set("workflows", "delete_workflow", "Delete a workflow", "Runs of it keep their copy.", "DELETE", "api/workflows/{workflowId}", null, null, Workflow) with { PersonOnly = true },
+
+        // ------------------------------------------------------------ devices
+        Set("connections", "add_device", "Write down a device", "A server, computer, phone or service that is there, also when nothing is set up with it.", "POST", "api/devices", "resources", null, DeviceFields) with { PersonOnly = true },
+        Set("connections", "change_device", "Change a device", "Name, kind, address, how to get to it, and what it is connected with.", "PUT", "api/devices/{deviceId}", "resources",
+            Listed("api/devices", null, "deviceId", [.. DeviceFields.Select(f => f.Name)]), [Device, .. Optional(DeviceFields)]) with { PersonOnly = true },
+        Set("connections", "delete_device", "Remove a device", "Only from the list; the thing itself stays as it is.", "DELETE", "api/devices/{deviceId}", "resources", null, Device) with { PersonOnly = true },
 
         // ------------------------------------------------------------ processes
         Set("processes", "add_process", "Add a process", "The way tickets take: states, rules, who works where. Begin with a template from list_processes.", "POST", "api/processes", "processes", null, ProcessFile, OnlyProject),

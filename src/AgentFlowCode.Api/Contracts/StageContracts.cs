@@ -3,6 +3,7 @@ namespace AgentFlowCode.Api.Contracts;
 /// <summary>A stage of a project (ADR 0043), and what to save for one; the id is empty for a new one.</summary>
 /// <param name="Kind">Follows from the type; counts only while no type is given.</param>
 /// <param name="Type">Name of its type, to show.</param>
+/// <param name="DeviceId">The device it is on; then an address may be a path on it (ADR 0070).</param>
 public sealed record StageDto(
     Guid Id,
     string Name,
@@ -21,7 +22,8 @@ public sealed record StageDto(
     bool NeedsPreviousStage,
     Guid? ConnectionId = null,
     Guid? TypeId = null,
-    string? Type = null);
+    string? Type = null,
+    Guid? DeviceId = null);
 
 public sealed record StageRecordDto(
     Guid StageId, Guid RunId, Guid TaskId, string TaskTitle, string Action, string Commit, bool Succeeded, string? Details, string? ApprovedBy, DateTimeOffset At);

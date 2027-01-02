@@ -131,7 +131,7 @@ public sealed class AiAndConversationTests : IDisposable
         this.backend.Answers["GET api/auth/me"] = """{"id":"00000000-0000-0000-0000-000000000001","userName":"mia","displayName":"Mia","source":"ldap","isAdmin":false,"isDisabled":false,"isLocked":false}""";
         var cut = this.context.Render<Account>();
 
-        cut.FindAll(".own-row .btn").ShouldBeEmpty();
+        cut.FindAll(".own-row button").ShouldBeEmpty();
         cut.Find("[aria-label=Password]").TextContent.ShouldContain("company directory");
     }
 

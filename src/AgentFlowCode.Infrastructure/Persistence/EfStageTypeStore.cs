@@ -38,7 +38,7 @@ public sealed class EfStageTypeStore(IDbContextFactory<AgentFlowDbContext> conte
     public async Task<IReadOnlyList<ProjectStage>> ListStagesAsync(CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        return await db.Set<ProjectStage>().AsNoTracking().OrderBy(s => s.Order).ThenBy(s => s.Name).ToListAsync(cancellationToken);
+        return await EfStageStore.WithDevicesAsync(db, await db.Set<ProjectStage>().AsNoTracking().OrderBy(s => s.Order).ThenBy(s => s.Name).ToListAsync(cancellationToken), cancellationToken);
     }
 
     public async Task SaveAsync(StageType type, CancellationToken cancellationToken = default)

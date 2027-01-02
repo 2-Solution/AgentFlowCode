@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Infrastructure.Persistence;
 
+using AgentFlowCode.Application.Hints;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -9,14 +10,46 @@ public sealed class EfStageStore(IDbContextFactory<AgentFlowDbContext> contextFa
     public async Task<IReadOnlyList<ProjectStage>> ListAsync(Guid projectId, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        return await db.Set<ProjectStage>().AsNoTracking().Where(s => s.ProjectId == projectId)
-            .OrderBy(s => s.Order).ThenBy(s => s.Name).ToListAsync(cancellationToken);
+        return await WithDevicesAsync(db, await db.Set<ProjectStage>().AsNoTracking().Where(s => s.ProjectId == projectId)
+            .OrderBy(s => s.Order).ThenBy(s => s.Name).ToListAsync(cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Kept are paths, given out are whole addresses: when the device moves, the stages move with it (ADR 0070).</summary>
+    internal static async Task<List<ProjectStage>> WithDevicesAsync(AgentFlowDbContext db, List<ProjectStage> stages, CancellationToken cancellationToken)
+    {
+        if (stages.Exists(s => s.DeviceId is not null))
+        {
+            var addresses = await db.Set<Device>().AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Address, cancellationToken);
+            foreach (var stage in stages.Where(s => s.DeviceId is not null))
+            {
+                var device = addresses.GetValueOrDefault(stage.DeviceId!.Value);
+                stage.Address = DeviceAddress.On(device, stage.Address);
+                stage.HealthAddress = stage.HealthAddress is null ? null : DeviceAddress.On(device, stage.HealthAddress);
+                stage.VersionAddress = stage.VersionAddress is null ? null : DeviceAddress.On(device, stage.VersionAddress);
+            }
+        }
+
+        return stages;
+    }
+
+    private static async Task<ProjectStage> WithoutDeviceAsync(AgentFlowDbContext db, ProjectStage stage, CancellationToken cancellationToken)
+    {
+        if (stage.DeviceId is not { } id)
+        {
+            return stage;
+        }
+
+        var device = (await db.Set<Device>().AsNoTracking().FirstAsync(d => d.Id == id, cancellationToken)).Address;
+        var kept = (ProjectStage)db.Entry(stage).CurrentValues.ToObject();
+        (kept.Address, kept.HealthAddress, kept.VersionAddress) =
+            (DeviceAddress.Without(device, stage.Address), DeviceAddress.Without(device, stage.HealthAddress), DeviceAddress.Without(device, stage.VersionAddress));
+        return kept;
     }
 
     public async Task AddAsync(ProjectStage stage, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        db.Add(stage);
+        db.Add(await WithoutDeviceAsync(db, stage, cancellationToken));
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -28,7 +61,7 @@ public sealed class EfStageStore(IDbContextFactory<AgentFlowDbContext> contextFa
             return false;
         }
 
-        db.Update(stage);
+        db.Update(await WithoutDeviceAsync(db, stage, cancellationToken));
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

@@ -3,7 +3,6 @@ namespace AgentFlowCode.IntegrationTests;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AgentFlowCode.Api.Assistant;
@@ -148,6 +147,9 @@ public sealed class AssistantTests : IDisposable
     /// <summary>What the API can change and the conversation cannot, and why (issue #102).</summary>
     private static readonly Dictionary<string, string> NotByTalking = new()
     {
+        ["POST api/help/hints/{}/accept"] = "the yes to a hint",
+        ["POST api/help/hints/{}/decline"] = "the no to a hint",
+        ["PUT api/help"] = "whether the AI may speak up at all, is not for the AI to say",
         ["POST api/auth/sign-in"] = "signing in",
         ["POST api/auth/sign-in/oidc"] = "signing in",
         ["POST api/auth/sign-in/two-factor"] = "signing in",
@@ -565,45 +567,4 @@ public sealed class AssistantTests : IDisposable
 
     private static string Results(IEnumerable<ChatMessage> messages) =>
         string.Concat(messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(r => r.Result?.ToString()));
-
-    /// <summary>A model that answers what the test says, and keeps what it was sent.</summary>
-    private sealed class ScriptedModel : IAssistantModel, IChatClient
-    {
-        public Queue<Func<List<ChatMessage>, ChatResponse>> Steps { get; } = new();
-
-        public List<List<ChatMessage>> Seen { get; } = [];
-
-        /// <summary>An assertion inside a step; the service would take it for a failing model.</summary>
-        public ShouldAssertException? Failure { get; private set; }
-
-        public IChatClient Connect(InferenceSystem system) => this;
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            List<ChatMessage> all = [.. messages];
-            this.Seen.Add(all);
-            try
-            {
-                return Task.FromResult(this.Steps.Dequeue()(all));
-            }
-            catch (ShouldAssertException e)
-            {
-                this.Failure = e;
-                throw;
-            }
-        }
-
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-            IEnumerable<ChatMessage> messages, ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
-        }
-    }
 }

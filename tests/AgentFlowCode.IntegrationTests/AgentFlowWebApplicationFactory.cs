@@ -69,6 +69,7 @@ public sealed class AgentFlowWebApplicationFactory : WebApplicationFactory<Agent
             : $"{Environment.GetEnvironmentVariable("AFC_TEST_CONNECTION")};Database={Path.GetFileNameWithoutExtension(this.databaseFile).Replace('-', '_')}");
         builder.UseSetting("Filesystem:Root", this.ReposRoot);
         builder.UseSetting("Events:Seconds", "0"); // Tests look themselves.
+        builder.UseSetting("Reach:Minutes", "0");
         builder.UseEnvironment("Development");
 
         // The tools of the AI call the API itself, and the test host has no port.
