@@ -22,7 +22,7 @@ using Microsoft.AspNetCore.Mvc;
 [Route("api/connections")]
 [Produces("application/json")]
 public sealed class ConnectionsController(
-    IConnectionStore store, IResponsibilityStore responsibilities, IProjectStore projects, Connections connections, ConnectionContents contents, IToolServers toolServers, ILogger<ConnectionsController> logger) : ControllerBase
+    IConnectionStore store, IResponsibilityStore responsibilities, IProjectStore projects, Connections connections, ConnectionContents contents, IToolServers toolServers, INotifier notifier, ILogger<ConnectionsController> logger) : ControllerBase
 {
     private bool IsAdministrator => this.User.IsInRole(SessionAuthenticationHandler.AdminRole);
 
@@ -85,6 +85,24 @@ public sealed class ConnectionsController(
         {
             return this.BadRequest(new ValidationProblemDto([char.ToUpperInvariant(e.Message[0]) + e.Message[1..]]));
         }
+    }
+
+    /// <summary>Posts a message that says only that the channel works.</summary>
+    [HttpPost("{id:guid}/try")]
+    public async Task<IActionResult> Try(Guid id, CancellationToken cancellationToken)
+    {
+        if (await store.GetAsync(id, cancellationToken) is not { IsChannel: true } channel)
+        {
+            return this.NotFound();
+        }
+
+        if (!this.IsAdministrator && !(await this.DutiesAsync(cancellationToken)).Any(d => d.Item1 == id))
+        {
+            return this.Forbid();
+        }
+
+        return await notifier.TryAsync(channel, cancellationToken) is { } problem
+            ? this.BadRequest(new ValidationProblemDto([$"It did not arrive: {problem}."])) : this.NoContent();
     }
 
     [HttpPost]
@@ -178,6 +196,18 @@ public sealed class ConnectionsController(
             if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || !GitAddress.IsRemote(address) || (uri.Scheme == "ssh" ? uri.UserInfo.Contains(':') : uri.UserInfo.Length > 0))
             {
                 errors.Add("The address is https://server, or ssh://user@server.");
+            }
+        }
+        else if (connection.IsChannel)
+        {
+            // Lists show the address; whoever knows that of a channel can post in it.
+            if (address is not null || request.Credential == "none")
+            {
+                errors.Add("The address of a channel is its secret; enter it as the credential.");
+            }
+            else if (token is not null && (!Uri.TryCreate(token, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")))
+            {
+                errors.Add("The address of a channel is a http or https URL.");
             }
         }
         else if (!connection.IsServer)

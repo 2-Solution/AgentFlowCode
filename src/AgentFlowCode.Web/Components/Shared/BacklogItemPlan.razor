@@ -5,27 +5,27 @@
 @* Wave, worker and workflow of one item, as a person decides them (ADR 0045). *@
 
 <div class="item-plan">
-    <input class="af-input plan-wave" type="number" min="1" max="@BacklogPlan.MaxWave" placeholder="wave" aria-label="@($"Wave of {Item.Title}")"
+    <input class="af-input plan-wave" type="number" min="1" max="@BacklogPlan.MaxWave" placeholder="@L.T("wave")" aria-label="@(L.T("Wave of {0}", Item.Title))"
            value="@Item.Wave" disabled="@_saving" @onchange="e => SaveAsync(Request with { Wave = int.TryParse((string?)e.Value, out var n) ? n : null })" />
-    <select class="af-input" aria-label="@($"Who does {Item.Title}")" value="@Item.WorkedBy" disabled="@_saving"
+    <select class="af-input" aria-label="@(L.T("Who does {0}", Item.Title))" value="@Item.WorkedBy" disabled="@_saving"
             @onchange="e => SaveAsync(Request with { WorkedBy = (string)e.Value! })">
-        <option value="Agents">Agents</option>
-        <option value="Person">A person</option>
+        <option value="Agents">@L.T("Agents")</option>
+        <option value="Person">@L.T("A person")</option>
     </select>
     @if (Item.WorkedBy == "Person")
     {
-        <input class="af-input" placeholder="Name" aria-label="@($"Name of the person for {Item.Title}")" value="@Item.AssignedTo" disabled="@_saving"
+        <input class="af-input" placeholder="@L.T("Name")" aria-label="@(L.T("Name of the person for {0}", Item.Title))" value="@Item.AssignedTo" disabled="@_saving"
                @onchange="e => SaveAsync(Request with { AssignedTo = (string?)e.Value })" />
         @if (Item.State is "Open" or "InProgress")
         {
-            <button type="button" class="btn btn-small" disabled="@_saving" @onclick="DoneAsync">Done</button>
+            <button type="button" class="btn btn-small" disabled="@_saving" @onclick="DoneAsync">@L.T("Done")</button>
         }
     }
     else
     {
-        <select class="af-input" aria-label="@($"Workflow of {Item.Title}")" value="@(Item.WorkflowId?.ToString() ?? "")" disabled="@_saving"
+        <select class="af-input" aria-label="@(L.T("Workflow of {0}", Item.Title))" value="@(Item.WorkflowId?.ToString() ?? "")" disabled="@_saving"
                 @onchange="e => SaveAsync(Request with { WorkflowId = Guid.TryParse((string?)e.Value, out var id) ? id : null })">
-            <option value="">The usual workflow</option>
+            <option value="">@L.T("The usual workflow")</option>
             @foreach (var workflow in Workflows) { <option value="@workflow.Id">@workflow.Name</option> }
         </select>
     }

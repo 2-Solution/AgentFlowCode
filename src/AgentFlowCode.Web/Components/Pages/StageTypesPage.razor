@@ -6,21 +6,21 @@
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 @* Which stages of different projects belong together (ADR 0063): a column for each type, a row for each project. *@
-<PageTitle>Stage types</PageTitle>
+<PageTitle>@L.T("Stage types")</PageTitle>
 <div class="ops is-wide">
-    <PageHead Title="Stage types" Note="All projects">
-        @if (_data?.MayChange == true) { <button type="button" class="btn btn-primary page-sub-end" @onclick="() => _edit = new StageTypeDto(Guid.Empty, string.Empty, (_data.Types.Max(t => (int?)t.Order) ?? 0) + 1, false)">New stage type</button> }
+    <PageHead Title="@L.T("Stage types")" Note="@L.T("All projects")">
+        @if (_data?.MayChange == true) { <button type="button" class="btn btn-primary page-sub-end" @onclick="() => _edit = new StageTypeDto(Guid.Empty, string.Empty, (_data.Types.Max(t => (int?)t.Order) ?? 0) + 1, false)">@L.T("New stage type")</button> }
     </PageHead>
-    @if (_failed) { <p class="validation-errors">The stage types could not be loaded.</p> }
-    else if (_data is null) { <p class="hint" role="status">Loading ...</p> }
+    @if (_failed) { <p class="validation-errors">@L.T("The stage types could not be loaded.")</p> }
+    else if (_data is null) { <p class="hint" role="status">@L.T("Loading ...")</p> }
     else
     {
-        <p class="hint">Applications that talk to each other do so on stages of the same type: what is in a column belongs together.</p>
+        <p class="hint">@L.T("Applications that talk to each other do so on stages of the same type: what is in a column belongs together.")</p>
         <div class="type-scroll"><table class="type-grid">
             <thead><tr><td></td>@foreach (var type in _data.Types)
             {
-                <th scope="col" @key="type.Id">@if (_data.MayChange) { <button type="button" title="Edit @type.Name" @onclick="() => _edit = type">@type.Name</button> } else { @type.Name }
-                    @if (type.IsProduction && !type.Name.Contains("prod", StringComparison.OrdinalIgnoreCase)) { <span class="hint">production</span> }</th>
+                <th scope="col" @key="type.Id">@if (_data.MayChange) { <button type="button" title="@L.T("Edit {0}", type.Name)" @onclick="() => _edit = type">@type.Name</button> } else { @type.Name }
+                    @if (type.IsProduction && !type.Name.Contains("prod", StringComparison.OrdinalIgnoreCase)) { <span class="hint">@L.T("production")</span> }</th>
             }</tr></thead>
             <tbody>@foreach (var project in _data.Projects.Take(_shown))
             {

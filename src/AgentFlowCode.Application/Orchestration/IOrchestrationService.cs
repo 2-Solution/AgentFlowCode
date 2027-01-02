@@ -23,4 +23,7 @@ public interface IOrchestrationService
 
     /// <summary>Goes on with an interrupted or failed run (ADR 0039).</summary>
     Task ResumeRunAsync(Guid runId, CancellationToken cancellationToken = default);
+
+    /// <summary>The repository a run works in; null when it has none.</summary>
+    Task<Execution.RunRepository?> RepositoryOfAsync(Guid runId, CancellationToken cancellationToken = default);
 }

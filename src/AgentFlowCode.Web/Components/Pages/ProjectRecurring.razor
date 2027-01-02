@@ -5,27 +5,27 @@
 @using AgentFlowCode.Web.Services
 @* Work that comes again and again (issue #69, ADR 0068). *@
 
-<ProjectFrame Title="Recurring work" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
-    <Actions>@if (_data?.Work.Count > 0) { <button type="button" class="btn btn-primary page-sub-end" @onclick="() => Open(null, null)">New recurring work</button> }</Actions>
+<ProjectFrame Title="@L.T("Recurring work")" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions>@if (_data?.Work.Count > 0) { <button type="button" class="btn btn-primary page-sub-end" @onclick="() => Open(null, null)">@L.T("New recurring work")</button> }</Actions>
     <ChildContent>
-        @if (_data is null) { <p class="hint" role="status">Loading ...</p> }
+        @if (_data is null) { <p class="hint" role="status">@L.T("Loading ...")</p> }
         else
         {
             @foreach (var work in _data.Work)
             {
                 <section class="recurring" @key="work.Id">
                     <div class="recurring-head">
-                        <div><h2>@work.Title</h2><p class="hint">@(work.IsOn ? RecurringText.When(work) : "Switched off"), then @(Project!.Backlogs.FirstOrDefault(b => b.Id == work.BacklogId)?.Name ?? "a backlog that is gone")@(work.CheckStep is { } check ? $", if {Title(check)} says so" : "")</p></div>
-                        <button type="button" class="btn btn-small" disabled="@(!work.IsOn || _busy)" @onclick="() => NowAsync(work)">Do it now</button>
-                        <button type="button" class="btn btn-small" @onclick="() => Open(work, null)">Edit</button>
-                        <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => DeleteAsync(work)">Delete</button>
+                        <div><h2>@work.Title</h2><p class="hint">@L.T("{0}, then {1}", (work.IsOn ? RecurringText.When(work) : L.T("Switched off")), ((Project!.Backlogs.FirstOrDefault(b => b.Id == work.BacklogId)?.Name ?? L.T("a backlog that is gone")) + (work.CheckStep is { } check ? L.T(", if {0} says so", Title(check)) : "")))</p></div>
+                        <button type="button" class="btn btn-small" disabled="@(!work.IsOn || _busy)" @onclick="() => NowAsync(work)">@L.T("Do it now")</button>
+                        <button type="button" class="btn btn-small" @onclick="() => Open(work, null)">@L.T("Edit")</button>
+                        <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => DeleteAsync(work)">@L.T("Delete")</button>
                     </div>
                     <LiveArea Arrived="Arrived" Class="recurring-turns">
                         @foreach (var repository in Project!.Repositories.Where(r => work.RepositoryIds.Count == 0 || work.RepositoryIds.Contains(r.Id)).OrderBy(r => r.Name, StringComparer.Ordinal))
                         {
                             var turn = work.Turns.FirstOrDefault(t => t.RepositoryId == repository.Id);
                             <div class="recurring-turn" @key="repository.Id" data-live="@($"{work.Id}{repository.Id}")" data-mark="@turn?.Note">
-                                <strong>@repository.Name</strong><span>@(turn?.Note ?? "Not yet.") @if (turn?.ItemId is { } item) { <a href="projects/@Id/backlog/@item">See the ticket</a> }</span>
+                                <strong>@repository.Name</strong><span>@(turn?.Note ?? L.T("Not yet.")) @if (turn?.ItemId is { } item) { <a href="projects/@Id/backlog/@item">@L.T("See the ticket")</a> }</span>
                                 @if (turn is not null) { <time class="hint" datetime="@turn.At.ToString("O")">@When.Ago(turn.At)</time> }
                             </div>
                         }
@@ -34,10 +34,10 @@
             }
             @if (_data.Work.Count == 0)
             {
-                <p>Work that comes again and again makes a ticket for each repository when it is due, unless a check finds nothing to do.</p>
+                <p>@L.T("Work that comes again and again makes a ticket for each repository when it is due, unless a check finds nothing to do.")</p>
                 <div class="process-cards">
                     @foreach (var template in _data.Templates) { <button type="button" class="process-card" @onclick="() => Open(null, template)" @key="template.CheckId"><strong>@template.Title</strong><span class="hint">@template.Description.Split(". ")[0].TrimEnd('.').</span></button> }
-                    <button type="button" class="process-card is-template" @onclick="() => Open(null, null)"><strong>Something else</strong><span class="hint">Say what, when and where yourself.</span></button>
+                    <button type="button" class="process-card is-template" @onclick="() => Open(null, null)"><strong>@L.T("Something else")</strong><span class="hint">@L.T("Say what, when and where yourself.")</span></button>
                 </div>
             }
             @if (_open) { <RecurringPanel Project="Project!" Work="_edit" Template="_template" Templates="_data.Templates" Triggers="_data.Triggers" Workflows="_workflows" StepTypes="_types" OnClose="() => _open = false" OnChanged="SavedAsync" @key="@($"{_edit?.Id}{_template?.CheckId}")" /> }

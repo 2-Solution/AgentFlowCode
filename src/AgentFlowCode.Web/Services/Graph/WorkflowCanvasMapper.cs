@@ -18,11 +18,11 @@ public static class WorkflowCanvasMapper
         var meta = new List<string>();
         if (node.Branches is { } branches)
         {
-            meta.Add($"parallel fork - {branches.Count} branches");
+            meta.Add(L.T("parallel fork - {0} branches", branches.Count));
         }
         else if (node.IsDecision)
         {
-            meta.Add(node.Flow.Cases.Count == 1 ? "1 case, else" : $"{node.Flow.Cases.Count} cases, else");
+            meta.Add(L.N(node.Flow.Cases.Count, "{0} case, else", "{0} cases, else"));
         }
         else
         {
@@ -31,20 +31,20 @@ public static class WorkflowCanvasMapper
 
         if (node.Question?.LoopTarget is { Length: > 0 } loopTarget)
         {
-            meta.Add($"loop → {loopTarget}");
+            meta.Add(L.T("loop → {0}", loopTarget));
         }
 
         // Where a run can end is no edge, so the card says it.
         if (FlowLinks.IsEnd(node.Flow.Next) || node.Flow.Cases.Any(c => FlowLinks.IsEnd(c.To)))
         {
-            meta.Add("run can end here");
+            meta.Add(L.T("run can end here"));
         }
 
         return new NodeCard(
             Title: node.Title,
             State: NodeStateVisuals.Pending,
             IsFork: node.Branches is not null,
-            QuestionText: node.Question is null ? null : "asks",
+            QuestionText: node.Question is null ? null : L.T("asks"),
             Meta: meta,
             Output: null,
             Error: null) { Actor = RunView.StepActors.Of(node) };

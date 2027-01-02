@@ -10,12 +10,12 @@
     @if (!OnStartPage || _talk?.Messages.Count > 0)
     {
         <header class="chat-head">
-            <span class="chat-who"><strong>Conversation</strong>@if (CanTalk) { <span>with @_talk!.Model</span> }</span>
+            <span class="chat-who"><strong>@L.T("Conversation")</strong>@if (CanTalk) { <span>@L.T("with {0}", _talk!.Model)</span> }</span>
             @if (_talk?.Messages.Count > 0)
             {
                 <button type="button" class="chat-tool" aria-expanded="@(_forgetting ? "true" : "false")" @onclick="() => _forgetting = !_forgetting">
                     <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 3.500H4.500A1.500 1.500 0 0 0 3 5v8.500A1.500 1.500 0 0 0 4.500 15H13a1.500 1.500 0 0 0 1.500-1.500V10M13.200 2.800l2 2L9.500 10.500l-2.600.6.6-2.600z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                    New chat
+                    @L.T("New chat")
                 </button>
             }
             @HeadEnd
@@ -23,16 +23,16 @@
     }
     @if (_forgetting)
     {
-        <div class="chat-fresh" role="group" aria-label="Start a new chat">
-            <p>Start a new chat? This one will be deleted. Tasks and everything else stay.</p>
-            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="ForgetAsync">Start new</button>
-            <button type="button" class="btn" @onclick="() => _forgetting = false">Keep this one</button>
+        <div class="chat-fresh" role="group" aria-label="@L.T("Start a new chat")">
+            <p>@L.T("Start a new chat? This one will be deleted. Tasks and everything else stay.")</p>
+            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="ForgetAsync">@L.T("Start new")</button>
+            <button type="button" class="btn" @onclick="() => _forgetting = false">@L.T("Keep this one")</button>
         </div>
     }
-    <div class="chat-lines" role="log" aria-label="Conversation">
+    <div class="chat-lines" role="log" aria-label="@L.T("Conversation")">
         @if (_talk is { Messages.Count: 0 } && !OnStartPage)
         {
-            <p class="chat-hint">Ask about what you see here, or say what should change. I show you what I would do; nothing changes without your yes.</p>
+            <p class="chat-hint">@L.T("Ask about what you see here, or say what should change. I show you what I would do; nothing changes without your yes.")</p>
         }
         @foreach (var message in _talk?.Messages ?? [])
         {
@@ -51,11 +51,11 @@
                                 {
                                     <dd>
                                         @if (suggestion.State == "Open") { <SecretField Id="@($"secret-{suggestion.Id:N}")" IsKey="@(line.Name == "Private key")" Value="@_secrets.GetValueOrDefault(suggestion.Id, "")" ValueChanged="value => _secrets[suggestion.Id] = value" /> }
-                                        <span class="hint">@(suggestion.State == "Open" ? line.Value : "Entered by you, not part of the conversation")</span>
+                                        <span class="hint">@(suggestion.State == "Open" ? line.Value : L.T("Entered by you, not part of the conversation"))</span>
                                     </dd>
                                     continue;
                                 }
-                                @if (line.Value.Count(c => c == '\n') > 12) { <dd><details><summary>@(line.Value.Split('\n').Length) lines, look at them</summary><pre>@line.Value</pre></details></dd> }
+                                @if (line.Value.Count(c => c == '\n') > 12) { <dd><details><summary>@L.T("{0} lines, look at them", line.Value.Split('\n').Length)</summary><pre>@line.Value</pre></details></dd> }
                                 else { <dd>@line.Value</dd> }
                             }
                         </dl>
@@ -63,14 +63,14 @@
                         {
                             case "Open":
                                 <div class="chat-decide">
-                                    <button type="button" class="btn btn-primary" disabled="@(_busy || (suggestion.Effect.Any(l => l.IsSecret) && string.IsNullOrWhiteSpace(_secrets.GetValueOrDefault(suggestion.Id))))" @onclick="() => DecideAsync(suggestion, true)">Yes, do it</button>
-                                    <button type="button" class="btn" disabled="@_busy" @onclick="() => DecideAsync(suggestion, false)">No</button>
+                                    <button type="button" class="btn btn-primary" disabled="@(_busy || (suggestion.Effect.Any(l => l.IsSecret) && string.IsNullOrWhiteSpace(_secrets.GetValueOrDefault(suggestion.Id))))" @onclick="() => DecideAsync(suggestion, true)">@L.T("Yes, do it")</button>
+                                    <button type="button" class="btn" disabled="@_busy" @onclick="() => DecideAsync(suggestion, false)">@L.T("No")</button>
                                 </div>
                                 break;
-                            case "Done": <span class="badge badge-completed">Done</span>; break;
-                            case "Declined": <span class="badge badge-pending">Not done</span>; break;
-                            case "Running": <span class="badge badge-running">Under way</span>; break;
-                            default: <span class="badge badge-failed">Did not work</span><p>@suggestion.Problem</p>; break;
+                            case "Done": <span class="badge badge-completed">@L.T("Done")</span>; break;
+                            case "Declined": <span class="badge badge-pending">@L.T("Not done")</span>; break;
+                            case "Running": <span class="badge badge-running">@L.T("Under way")</span>; break;
+                            default: <span class="badge badge-failed">@L.T("Did not work")</span><p>@suggestion.Problem</p>; break;
                         }
                     </div>
                 }
@@ -83,8 +83,8 @@
                 @if (asked.Questions.Count > 1)
                 {
                     <div class="talk-steps">
-                        <span>@(_answers.Count + 1) of @asked.Questions.Count</span>
-                        <button type="button" class="btn btn-small" disabled="@(_answers.Count == 0)" @onclick="() => _answers.RemoveAt(_answers.Count - 1)">Back</button>
+                        <span>@L.T("{0} of {1}", _answers.Count + 1, asked.Questions.Count)</span>
+                        <button type="button" class="btn btn-small" disabled="@(_answers.Count == 0)" @onclick="() => _answers.RemoveAt(_answers.Count - 1)">@L.T("Back")</button>
                     </div>
                 }
                 <h2>@question.Question</h2>
@@ -93,12 +93,12 @@
                     <button type="button" class="talk-choice" disabled="@_busy" @onclick="() => AnswerAsync(asked, choice)"><strong>@choice</strong></button>
                 }
                 <form class="talk-own" @onsubmit="() => AnswerAsync(asked, _own)">
-                    <input class="af-input" aria-label="Your own answer" placeholder="Your own answer" maxlength="2000" @bind="_own" @bind:event="oninput" />
-                    <button type="submit" class="btn" disabled="@(_busy || string.IsNullOrWhiteSpace(_own))">@(_answers.Count + 1 < asked.Questions.Count ? "Next" : "Send")</button>
+                    <input class="af-input" aria-label="@L.T("Your own answer")" placeholder="@L.T("Your own answer")" maxlength="2000" @bind="_own" @bind:event="oninput" />
+                    <button type="submit" class="btn" disabled="@(_busy || string.IsNullOrWhiteSpace(_own))">@(_answers.Count + 1 < asked.Questions.Count ? L.T("Next") : L.T("Send"))</button>
                 </form>
             </div>
         }
-        @if (_talk?.IsThinking == true) { <p class="chat-thinking" role="status"><span></span><span></span><span></span> Looking into it</p> }
+        @if (_talk?.IsThinking == true) { <p class="chat-thinking" role="status"><span></span><span></span><span></span> @L.T("Looking into it")</p> }
         @if (_isSecret)
         {
             <div class="chat-line is-ai" role="alert"><p>@SecretText.Refusal</p><CredentialEditor /></div>
@@ -108,28 +108,27 @@
     </div>
 
     <form class="talk-compose" @onsubmit="SubmitAsync">
-        <button type="button" class="chat-new" data-nav="talk-end">New message</button>
+        <button type="button" class="chat-new" data-nav="talk-end">@L.T("New message")</button>
         <textarea data-send aria-label="@Invitation" placeholder="@Invitation" rows="2" maxlength="8000" @bind="_text" @bind:event="oninput"></textarea>
         <div>
             @if (Projects.Count > 1)
             {
-                <label title="Where the ticket is created; its repository and workflow are used">Project: <select aria-label="Project" @bind="_projectId">
+                <label title="@L.T("Where the ticket is created; its repository and workflow are used")">@L.T("Project:") <select aria-label="@L.T("Project")" @bind="_projectId">
                     @foreach (var project in Projects) { <option value="@project.Id">@project.Name</option> }
                 </select></label>
             }
-            else if (CanTalk) { <span class="chat-hint chat-keys">Alt + Enter for a new line</span> }
             <span class="chat-send">
                 @if (CanTalk && Projects.Count > 0)
                 {
-                    <button type="button" class="btn" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))" title="Starts the work without talking about it first" @onclick="StartAsync">Start right away</button>
+                    <button type="button" class="btn" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))" title="@L.T("Starts the work without talking about it first")" @onclick="StartAsync">@L.T("Start right away")</button>
                 }
                 @if (CanTalk || Projects.Count > 0)
                 {
-                    <button type="submit" class="btn btn-primary" disabled="@(_busy || _talk?.IsThinking == true || string.IsNullOrWhiteSpace(_text))">@(CanTalk ? "Send" : "Start")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@(_busy || _talk?.IsThinking == true || string.IsNullOrWhiteSpace(_text))">@(CanTalk ? L.T("Send") : L.T("Start"))</button>
                 }
             </span>
         </div>
-        @if (_talk is not null && !CanTalk) { <p class="chat-hint">To talk to an AI here, <a href="ai">set up a model</a> and make it the default.</p> }
+        @if (_talk is not null && !CanTalk) { <p class="chat-hint">@L.T("To talk to an AI here,") <a href="ai">@L.T("set up a model")</a> @L.T("and make it the default.")</p> }
     </form>
 </div>
 
@@ -173,7 +172,7 @@
 
     private bool CanTalk => _talk?.Model is not null;
 
-    private string Invitation => OnStartPage ? "What should be built or fixed?" : "Ask or say what should change";
+    private string Invitation => OnStartPage ? L.T("What should be built or fixed?") : L.T("Ask or say what should change");
 
     /// <summary>The questions of the last message, as long as nobody answered.</summary>
     private ConversationMessageDto? Asked =>
@@ -382,7 +381,7 @@
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _problem = "The server does not answer. Your text is still here.";
+            _problem = L.T("The server does not answer. Your text is still here.");
         }
         finally
         {

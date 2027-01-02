@@ -24,6 +24,7 @@ public sealed class SidebarNavigationTests : IDisposable
     {
         this.context.AddAuthorization().SetAuthorized("Tess Tester");
         this.context.JSInterop.Mode = JSRuntimeMode.Loose;
+        this.context.Services.AddScoped<NeedsYou>();
         this.context.Services.AddSingleton(new ApiClient(new HttpClient(this.backend) { BaseAddress = new Uri("http://localhost/") }));
         this.backend.Answers["GET api/projects"] = $$"""
             [{"id":"{{Shop}}","name":"Shop","description":"","repositoryCount":1,"backlogCount":1,"createdAt":"2027-01-01T10:00:00Z"},
@@ -40,7 +41,7 @@ public sealed class SidebarNavigationTests : IDisposable
     {
         var cut = this.RenderLayout();
 
-        cut.Markup.ShouldContain("Open chat");
+        cut.Markup.ShouldContain("Assistant");
         cut.FindAll(".af-sidebar .af-logo").ShouldHaveSingleItem();
         cut.FindAll(".af-wordmark").Count.ShouldBeGreaterThanOrEqualTo(1);
         cut.Find(".af-sidebar .af-wordmark").TextContent.ShouldBe("AgentFlow Code");
@@ -57,12 +58,12 @@ public sealed class SidebarNavigationTests : IDisposable
         var cut = this.RenderLayout();
 
         cut.FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(
-            ["Dashboard", "Overview", "Backlog", "Process", "Repositories", "Pull requests", "Stages", "Runs"]);
+            ["Needs you", "Dashboard", "Backlog", "Process", "Repositories", "Pull requests", "Stages", "Runs"]);
         cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
         cut.Find(".af-top .af-project summary").TextContent.ShouldContain("Shop");
         cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty(); // Chosen in the header only (issue #109).
         cut.Find(".af-sidebar-footer a").GetAttribute("href").ShouldBe($"projects/{Shop}/settings"); // At the very bottom (issue #97).
-        cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog", "tasks"]);
+        cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog"]);
     }
 
     [Fact]
@@ -92,7 +93,7 @@ public sealed class SidebarNavigationTests : IDisposable
         var cut = this.RenderLayout();
 
         var entries = cut.FindAll("[aria-label='Main navigation'] > a");
-        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Projects", "Project settings", "Connected repositories", "Connected backlogs", "Recurring work", "Known facts", "Stages", "Workflows", "Processes", "Resources", "Stage types", "Step types", "AI"]);
+        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Projects", "Project settings", "Connected repositories", "Connected backlogs", "Recurring work", "Stages", "Workflows", "Processes", "Resources", "Stage types", "Step types", "AI"]);
         entries[0].GetAttribute("title")!.ShouldStartWith("Back to ");
         cut.Find(".af-nav > a.active").GetAttribute("title").ShouldBe(chosen);
         cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty();

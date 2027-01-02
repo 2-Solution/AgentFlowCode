@@ -6,51 +6,55 @@
 @inject NavigationManager Navigation
 @* The own settings (ADR 0040, 0064, issue #110): what belongs to the person who is signed in, and nothing else. Forms open on request. *@
 
-<PageTitle>Your settings</PageTitle>
+<PageTitle>@L.T("Your settings")</PageTitle>
 <div class="ops account">
-    <PageHead Title="Your settings" Note="@(_me is null ? null : $"{_me.UserName} · {Users.SourceName(_me.Source)} · {(_me.IsAdmin ? "Administrator" : "Member")}")" />
+    <PageHead Title="@L.T("Your settings")" Note="@(_me is null ? null : $"{_me.UserName} · {Users.SourceName(_me.Source)} · {(_me.IsAdmin ? L.T("Administrator") : L.T("Member"))}")" />
     @if (_error is not null && _open is null) { <p class="error-text" role="alert">@_error</p> }
     @if (_done is not null) { <p class="hint" role="status">@_done</p> }
 
     @if (_me is not null)
     {
-        <section class="own" aria-label="Name">
-            <div><h2>Name</h2><p class="hint">What others see</p></div>
-            <div class="own-row"><strong>@_me.DisplayName</strong>@if (IsLocal) { <button class="btn" type="button" @onclick="@(() => Open("name"))">Change name</button> } else { @Elsewhere }</div>
+        <section class="own" aria-label="@L.T("Name")">
+            <div><h2>@L.T("Name")</h2><p class="hint">@L.T("What others see")</p></div>
+            <div class="own-row"><strong>@_me.DisplayName</strong>@if (IsLocal) { <button class="btn" type="button" @onclick="@(() => Open("name"))">@L.T("Change name")</button> } else { @Elsewhere }</div>
         </section>
     }
-    <section class="own" aria-label="Colours">
-        <div><h2>Colours</h2><p class="hint">In this browser</p></div>
+    <section class="own" aria-label="@L.T("Colours")">
+        <div><h2>@L.T("Colours")</h2><p class="hint">@L.T("In this browser")</p></div>
         <ThemeChoice />
+    </section>
+    <section class="own" aria-label="@L.T("Language")">
+        <div><h2>@L.T("Language")</h2><p class="hint">@L.T("In this browser")</p></div>
+        <LanguageChoice />
     </section>
     @if (_me is not null)
     {
-        <section class="own" aria-label="Password">
-            <div><h2>Password</h2></div>
-            <div class="own-row">@if (IsLocal) { <span class="hint">At least 12 characters. Changing it signs out other browsers.</span><button class="btn" type="button" @onclick="@(() => Open("password"))">Change password</button> } else { @Elsewhere }</div>
+        <section class="own" aria-label="@L.T("Password")">
+            <div><h2>@L.T("Password")</h2></div>
+            <div class="own-row">@if (IsLocal) { <span class="hint">@L.T("At least 12 characters. Changing it signs out other browsers.")</span><button class="btn" type="button" @onclick="@(() => Open("password"))">@L.T("Change password")</button> } else { @Elsewhere }</div>
         </section>
-        <section class="own" aria-label="Two-factor sign-in">
-            <div><h2>Two-factor sign-in</h2><p class="hint">A number from an app, besides the password</p></div>
+        <section class="own" aria-label="@L.T("Two-factor sign-in")">
+            <div><h2>@L.T("Two-factor sign-in")</h2><p class="hint">@L.T("A number from an app, besides the password")</p></div>
             <div class="own-row">
                 @if (!IsLocal) { @Elsewhere }
                 else if (_me.HasTwoFactor)
                 {
-                    <span class="net-state"><span class="led is-good"></span>On</span>
-                    <button class="btn" type="button" @onclick="@(() => Open("off"))">Turn off</button>
+                    <span class="net-state"><span class="led is-good"></span>@L.T("On")</span>
+                    <button class="btn" type="button" @onclick="@(() => Open("off"))">@L.T("Turn off")</button>
                 }
                 else
                 {
-                    <span class="net-state"><span class="led"></span>Off</span>
-                    <button class="btn" type="button" @onclick="@(() => Open("on"))">Turn on</button>
+                    <span class="net-state"><span class="led"></span>@L.T("Off")</span>
+                    <button class="btn" type="button" @onclick="@(() => Open("on"))">@L.T("Turn on")</button>
                 }
             </div>
         </section>
-        <section class="own" aria-label="Help from the AI">
-            <div><h2>Help from the AI</h2><p class="hint">When it speaks up, and what it knows about you</p></div>
-            <div class="own-row"><span class="hint">It follows rules in your words.</span><a class="btn" href="account/help">Open</a></div>
+        <section class="own" aria-label="@L.T("Help from the AI")">
+            <div><h2>@L.T("Help from the AI")</h2><p class="hint">@L.T("When it speaks up, and what it knows about you")</p></div>
+            <div class="own-row"><span class="hint">@L.T("It follows rules in your words.")</span><a class="btn" href="account/help">@L.T("Open")</a></div>
         </section>
-        <section class="own" aria-label="Access for programs">
-            <div><h2>Access for programs</h2><p class="hint">Keys with your rights, for MCP</p></div>
+        <section class="own" aria-label="@L.T("Access for programs")">
+            <div><h2>@L.T("Access for programs")</h2><p class="hint">@L.T("Keys with your rights, for MCP")</p></div>
             <div class="own-wide"><AccessKeys /></div>
         </section>
     }
@@ -58,69 +62,69 @@
 
 @if (_open == "name")
 {
-    <SidePanel Title="Change name" OnClose="Close" @key="_open">
+    <SidePanel Title="@L.T("Change name")" OnClose="Close" @key="_open">
         <form @onsubmit="ChangeNameAsync">
-            <label for="own-name">Name</label>
+            <label for="own-name">@L.T("Name")</label>
             <input id="own-name" class="af-input" autocomplete="name" maxlength="200" @bind="_name" />
             @Problem
-            <div class="side-actions"><button class="btn btn-primary" type="submit">Save</button></div>
+            <div class="side-actions"><button class="btn btn-primary" type="submit">@L.T("Save")</button></div>
         </form>
     </SidePanel>
 }
 else if (_open == "password")
 {
-    <SidePanel Title="Change password" OnClose="Close" @key="_open">
+    <SidePanel Title="@L.T("Change password")" OnClose="Close" @key="_open">
         <form @onsubmit="ChangePasswordAsync">
-            <label for="current">Current password</label>
+            <label for="current">@L.T("Current password")</label>
             <input id="current" class="af-input" type="password" autocomplete="current-password" @bind="_current" />
-            <label for="next">New password <span class="hint">(at least 12 characters)</span></label>
+            <label for="next">@L.T("New password") <span class="hint">@L.T("(at least 12 characters)")</span></label>
             <input id="next" class="af-input" type="password" autocomplete="new-password" @bind="_next" />
             @Problem
-            <div class="side-actions"><button class="btn btn-primary" type="submit">Change password</button></div>
+            <div class="side-actions"><button class="btn btn-primary" type="submit">@L.T("Change password")</button></div>
         </form>
     </SidePanel>
 }
 else if (_open == "on")
 {
-    <SidePanel Title="Two-factor sign-in" OnClose="Close" @key="_open">
+    <SidePanel Title="@L.T("Two-factor sign-in")" OnClose="Close" @key="_open">
         @if (_codes is not null)
         {
-            <p><strong>It is on. Keep these codes in a safe place.</strong></p>
-            <p class="hint">Each signs you in once when the device is not at hand. You see them only now.</p>
+            <p><strong>@L.T("It is on. Keep these codes in a safe place.")</strong></p>
+            <p class="hint">@L.T("Each signs you in once when the device is not at hand. You see them only now.")</p>
             <CopyText Text="@string.Join("\n", _codes)" />
-            <div class="side-actions"><button class="btn btn-primary" type="button" @onclick="Close">I have kept them</button></div>
+            <div class="side-actions"><button class="btn btn-primary" type="button" @onclick="Close">@L.T("I have kept them")</button></div>
         }
         else if (_key is not null)
         {
             <form @onsubmit="ConfirmAsync">
-                <p>Scan this with an authenticator app, or type the key into it.</p>
-                <div class="own-code" role="img" aria-label="Code for the authenticator app">@((MarkupString)_picture)</div>
+                <p>@L.T("Scan this with an authenticator app, or type the key into it.")</p>
+                <div class="own-code" role="img" aria-label="@L.T("Code for the authenticator app")">@((MarkupString)_picture)</div>
                 <CopyText Text="@_key.Key" />
-                <label for="own-number">Number the app shows</label>
+                <label for="own-number">@L.T("Number the app shows")</label>
                 <input id="own-number" class="af-input mono" inputmode="numeric" autocomplete="one-time-code" maxlength="7" @bind="_number" />
                 @Problem
-                <div class="side-actions"><button class="btn btn-primary" type="submit">Turn on</button></div>
+                <div class="side-actions"><button class="btn btn-primary" type="submit">@L.T("Turn on")</button></div>
             </form>
         }
         else
         {
             <form @onsubmit="StartAsync">
-                <p class="hint">Signing in then asks for a number from an authenticator app as well. Other browsers are signed out.</p>
+                <p class="hint">@L.T("Signing in then asks for a number from an authenticator app as well. Other browsers are signed out.")</p>
                 @PasswordField
                 @Problem
-                <div class="side-actions"><button class="btn btn-primary" type="submit">Continue</button></div>
+                <div class="side-actions"><button class="btn btn-primary" type="submit">@L.T("Continue")</button></div>
             </form>
         }
     </SidePanel>
 }
 else if (_open == "off")
 {
-    <SidePanel Title="Turn two-factor sign-in off" OnClose="Close" @key="_open">
+    <SidePanel Title="@L.T("Turn two-factor sign-in off")" OnClose="Close" @key="_open">
         <form @onsubmit="EndAsync">
-            <p class="hint">The password alone signs you in again. The codes for an emergency no longer work.</p>
+            <p class="hint">@L.T("The password alone signs you in again. The codes for an emergency no longer work.")</p>
             @PasswordField
             @Problem
-            <div class="side-actions"><button class="btn btn-primary" type="submit">Turn off</button></div>
+            <div class="side-actions"><button class="btn btn-primary" type="submit">@L.T("Turn off")</button></div>
         </form>
     </SidePanel>
 }
@@ -134,12 +138,12 @@ else if (_open == "off")
 
     private bool IsLocal => _me?.Source == "local";
 
-    private RenderFragment Elsewhere => @<span class="hint">Managed where your account comes from: @Users.SourceName(_me!.Source).</span>;
+    private RenderFragment Elsewhere => @<span class="hint">@L.T("Managed where your account comes from: {0}.", Users.SourceName(_me!.Source))</span>;
 
     private RenderFragment Problem => @<text>@if (_error is not null) { <p class="error-text" role="alert">@_error</p> }</text>;
 
     private RenderFragment PasswordField => @<text>
-        <label for="own-password">Your password</label>
+        <label for="own-password">@L.T("Your password")</label>
         <input id="own-password" class="af-input" type="password" autocomplete="current-password" @bind="_current" />
     </text>;
 
@@ -170,7 +174,7 @@ else if (_open == "off")
     {
         await Api.ChangePasswordAsync(new ChangePasswordRequest(_current, _next));
         Close();
-    }, "The password is changed. Other browsers are signed out.");
+    }, L.T("The password is changed. Other browsers are signed out."));
 
     private Task StartAsync() => TryAsync(async () =>
     {
@@ -192,7 +196,7 @@ else if (_open == "off")
         await Api.EndTwoFactorAsync(new PasswordRequest(_current));
         Close();
         await LoadAsync();
-    }, "Two-factor sign-in is off.");
+    }, L.T("Two-factor sign-in is off."));
 
     private async Task TryAsync(Func<Task> action, string? done)
     {
@@ -208,7 +212,7 @@ else if (_open == "off")
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            _error = "The API did not answer.";
+            _error = L.T("The API did not answer.");
         }
     }
 

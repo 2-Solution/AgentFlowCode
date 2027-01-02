@@ -1,9 +1,53 @@
-@page "/dashboard"
+@page "/projects/{Id:guid}"
 @rendermode InteractiveServer
-@using AgentFlowCode.Web.Components.Shared
+@inherits ProjectPage
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@* The one dashboard (issue #122): the chosen project first and what it is made of, then all others. *@
 
-<PageTitle>Dashboard</PageTitle>
-<div class="ops is-wide">
-    <PageHead Title="Dashboard" Note="All projects" />
-    <Dashboard />
-</div>
+<ProjectFrame Title="@L.T("Dashboard")" Note="@Project?.Description" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <div class="over">
+        <section class="over-main">
+            <Dashboard ProjectId="Id" @key="Id" />
+        </section>
+        <aside class="over-side">
+            <h2><a href="projects/@Id/backlog">@L.T("Backlog")</a></h2>
+            @foreach (var backlog in Project!.Backlogs)
+            {
+                var items = _items.GetValueOrDefault(backlog.Id);
+                <div class="over-line"><span>@backlog.Name</span><span class="hint">@(items is null ? "..." : !items.Connected ? L.T("not reached") : L.T("{0} open, {1} in all", items.Items.Count(i => i.State is "Open" or "InProgress"), items.Items.Count))</span></div>
+            }
+            @if (Project.Backlogs.Count == 0) { <p class="hint">@L.T("None yet.")</p> }
+            <h2><a href="projects/@Id/repositories">@L.T("Repositories")</a></h2>
+            @foreach (var repository in Project.Repositories) { <div class="over-line"><span>@repository.Name</span><ConnectionDot State="@_states.GetValueOrDefault(repository.Id)?.State" /></div> }
+            @if (Project.Repositories.Count == 0) { <p class="hint">@L.T("None yet: without one, agents have no code to work on.")</p> }
+            <h2><a href="projects/@Id/settings">@L.T("Workflow")</a></h2>
+            <div class="over-line"><span>@(_workflow ?? (_loaded ? L.T("None chosen") : "..."))</span></div>
+        </aside>
+    </div>
+</ProjectFrame>
+
+@code {
+    private readonly Dictionary<Guid, BacklogItemsResponse?> _items = [];
+    private readonly Dictionary<Guid, ConnectionStateResponse?> _states = [];
+    private string? _workflow;
+    private bool _loaded;
+
+    /// <summary>Each part comes by itself, so a server that is away leaves only its own part empty.</summary>
+    protected override async Task LoadAsync()
+    {
+        await QuietAsync(async () => _workflow = (await Api.ListWorkflowsAsync()).FirstOrDefault(w => w.Id == Project!.DefaultWorkflowId) is { } workflow ? workflow.Title ?? workflow.Name : null);
+        _loaded = true;
+        StateHasChanged();
+        await Task.WhenAll([
+            .. Project!.Backlogs.Select(b => QuietAsync(async () => _items[b.Id] = await Api.ListBacklogItemsAsync(Id, b.Id))),
+            .. Project.Repositories.Select(r => QuietAsync(async () => _states[r.Id] = await Api.GetRepositoryStateAsync(Id, r.Id)))]);
+    }
+
+    private async Task QuietAsync(Func<Task> read)
+    {
+        try { await read(); }
+        catch (HttpRequestException) { }
+        StateHasChanged();
+    }
+}

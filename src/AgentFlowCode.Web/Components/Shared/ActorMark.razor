@@ -1,6 +1,6 @@
 @using AgentFlowCode.Web.Services.RunView
 @* Who does a step: a spark for an agent, a gear for the system, a head for a person (issue #89). *@
-<span class="actor-mark @("is-" + StepActors.Word(Kind).ToLowerInvariant())" title="@StepActors.Meaning(Kind)">
+<span class="actor-mark @("is-" + StepActors.Key(Kind))" title="@StepActors.Meaning(Kind)">
     <svg viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="@Glyph(Kind)" /></svg>
     <span class="@(IconOnly ? "sr-only" : null)">@StepActors.Word(Kind)</span>
 </span>

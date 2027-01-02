@@ -5,23 +5,23 @@
 @* Stages of a project: where its work runs and by which rules (ADR 0043). *@
 <div class="card">
     <div class="card-head">
-        <div class="section-label">Stages</div>
+        <div class="section-label">@L.T("Stages")</div>
         @if (_data?.MayChange == true)
         {
-            <div class="section-disclosure"><button type="button" class="btn btn-small" @onclick="() => Open(null)">New stage</button></div>
+            <div class="section-disclosure"><button type="button" class="btn btn-small" @onclick="() => Open(null)">@L.T("New stage")</button></div>
         }
     </div>
     @if (_data is null)
     {
-        <div class="hint">@(_errors.Count > 0 ? "The stages could not be loaded." : "Loading stages...")</div>
+        <div class="hint">@(_errors.Count > 0 ? L.T("The stages could not be loaded.") : L.T("Loading stages..."))</div>
     }
     else
     {
-        <div class="hint">From the first test stage to production. Steps of a workflow name a stage by its name.</div>
+        <div class="hint">@L.T("From the first test stage to production. Steps of a workflow name a stage by its name.")</div>
         @if (_data.Stages.Count > 0)
         {
             <table class="af-table">
-                <thead><tr><th>Name</th><th>Type</th><th>Reached by</th><th>State</th><th>Runs there</th><th>Rules</th><th></th></tr></thead>
+                <thead><tr><th>@L.T("Name")</th><th>@L.T("Type")</th><th>@L.T("Reached by")</th><th>@L.T("State")</th><th>@L.T("Runs there")</th><th>@L.T("Rules")</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var stage in _data.Stages)
                 {
@@ -29,16 +29,16 @@
                     var last = _data.Records.FirstOrDefault(r => r.StageId == stage.Id && r.Succeeded && r.Action is "Deploy" or "Rollback" && r.StageId == stage.Id);
                     <tr>
                         <td>@if (stage.Address is not null) { <a href="@stage.Address" target="_blank" rel="noopener">@stage.Name</a> } else { @stage.Name }</td>
-                        <td>@(stage.Type ?? stage.Kind)</td>
-                        <td>@stage.ReachedBy<br /><span class="mono">@stage.Target</span></td>
+                        <td>@(stage.Type ?? L.Of(stage.Kind))</td>
+                        <td>@L.Of(stage.ReachedBy)<br /><span class="mono">@stage.Target</span></td>
                         <td><ConnectionDot State="@(state is null ? null : state.IsHealthy switch { true => "connected", false => "unreachable", _ => "not_checked" })" /> <span class="hint">@state?.Details</span></td>
                         <td class="mono">@(Short(state?.Version) ?? Short(last?.Commit) ?? "-")</td>
                         <td>@Rules(stage)</td>
                         <td style="white-space: nowrap;">
                             @if (_data.MayChange)
                             {
-                                <button class="btn btn-small" @onclick="() => Open(stage)">Edit</button>
-                                <button class="btn btn-small" @onclick="() => RunAsync(() => Api.DeleteStageAsync(ProjectId, stage.Id))">Delete</button>
+                                <button class="btn btn-small" @onclick="() => Open(stage)">@L.T("Edit")</button>
+                                <button class="btn btn-small" @onclick="() => RunAsync(() => Api.DeleteStageAsync(ProjectId, stage.Id))">@L.T("Delete")</button>
                             }
                         </td>
                     </tr>
@@ -98,10 +98,10 @@
 
     private string Rules(StageDto stage) => string.Join("; ", new[]
     {
-        stage.NeedsPreviousStage ? "after the stage before" : null,
-        !stage.NeedsApproval ? null : stage.ApproverIds.Count == 0 ? "approved by a person"
-            : "approved by " + string.Join(" or ", stage.ApproverIds.Select(id => _data!.Approvers.FirstOrDefault(a => a.Id == id)?.Name ?? "a removed user")),
-        stage.Kind == "Production" ? "no tests, no agents" : null,
+        stage.NeedsPreviousStage ? L.T("after the stage before") : null,
+        !stage.NeedsApproval ? null : stage.ApproverIds.Count == 0 ? L.T("approved by a person")
+            : L.T("approved by ") + string.Join(" or ", stage.ApproverIds.Select(id => _data!.Approvers.FirstOrDefault(a => a.Id == id)?.Name ?? L.T("a removed user"))),
+        stage.Kind == "Production" ? L.T("no tests, no agents") : null,
     }.OfType<string>());
 
     private static string? Short(string? commit) => commit is { Length: > 12 } ? commit[..12] : commit;

@@ -44,30 +44,16 @@ public sealed class StartAndResourcesTests : IDisposable
 
     public void Dispose() => this.context.Dispose();
 
+    /// <summary>What waits for a person has its own page and the header, not the chat (issue #122).</summary>
     [Fact]
-    public void Start_LeadsThroughTheOpenQuestions_AndSendsTheAnswer()
+    public void Start_DoesNotAskWhatWaits()
     {
         this.backend.Answers["GET api/tasks"] = $$"""[{"id":"{{TaskId}}","title":"Cart","description":"","createdAt":"2027-01-01T10:00:00Z","run":{"state":"WaitingForUser","step":"Architect","since":"2027-01-01T10:00:00Z"} }]""";
-        this.backend.Answers[$"GET api/tasks/{TaskId}/runs/latest"] = $$"""
-            {"id":"00000000-0000-0000-0000-000000000008","taskId":"{{TaskId}}","state":"WaitingForUser","startedAt":"2027-01-01T10:00:00Z","events":[],"nodes":[],
-             "graph":{"workflowId":"w","title":"W","description":"","triggerKind":"","edges":[],"mermaid":"","nodes":[{"id":"a","title":"Architect","role":"architect","agentName":"","harness":"","hasQuestion":true,"state":"WaitingForUser"}]},
-             "questions":[
-              {"id":"00000000-0000-0000-0000-00000000000b","nodeId":"a","prompt":"Second?","choices":[],"mode":"Ask","askedAt":"2027-01-01T10:02:00Z","autoAnswered":false},
-              {"id":"00000000-0000-0000-0000-00000000000a","nodeId":"a","prompt":"First?","choices":["Yes","No"],"mode":"Ask","askedAt":"2027-01-01T10:01:00Z","autoAnswered":false}]}
-            """;
-        this.backend.Answers[$"POST api/tasks/{TaskId}/runs/00000000-0000-0000-0000-000000000008/questions/00000000-0000-0000-0000-00000000000a/answer"] = "{}";
 
         var cut = this.context.Render<Start>();
 
         cut.Find("h1").TextContent.ShouldBe("What shall we build, Mia?");
-        cut.Find(".talk-steps").TextContent.ShouldContain("1 of 2");
-        cut.Find(".talk-question h2").TextContent.ShouldBe("First?");
-        cut.FindAll(".talk-choice")[0].Click();
-        this.backend.Sent.ShouldContain(s => s.Contains("/answer") && s.Contains("\"Yes\"", StringComparison.Ordinal));
-
-        cut.FindAll(".talk-steps button")[1].Click();
-        cut.Find(".talk-question h2").TextContent.ShouldBe("Second?");
-        cut.FindAll(".talk-own input").ShouldHaveSingleItem();
+        cut.FindAll(".talk-question, .talk-run").ShouldBeEmpty();
     }
 
     [Fact]

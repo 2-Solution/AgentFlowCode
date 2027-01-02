@@ -7,6 +7,7 @@ using AgentFlowCode.Application.Hints;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.Users;
+using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Domain;
 using AgentFlowCode.Infrastructure.Stages;
 using Microsoft.AspNetCore.Authorization;
@@ -206,17 +207,27 @@ public sealed class StagesController(IDeviceStore devices, IStageStore stages, I
         if (reach != StageReach.Address && stage.Target is null)
         {
             // GitLab has one pipeline per repository; its name does not matter, but says what is meant.
-            errors.Add("Say how the stage is reached: pipeline, user@host, docker host or kubernetes context.");
+            errors.Add("Say how the stage is reached: pipeline, user@host, docker host, kubernetes context or the labels of a runner.");
         }
 
-        if (reach is StageReach.Ssh or StageReach.Docker or StageReach.Kubernetes && stage.DeployCommand is null)
+        if (reach is StageReach.Ssh or StageReach.Docker or StageReach.Kubernetes or StageReach.Runner && stage.DeployCommand is null)
         {
-            errors.Add("A stage reached by ssh, docker or kubernetes needs a deploy command.");
+            errors.Add("A stage reached by ssh, docker, kubernetes or a runner needs a deploy command.");
         }
 
         if (reach == StageReach.Ssh && stage.Target is not null && !LocalStageCommands.SshTarget.IsMatch(stage.Target))
         {
             errors.Add("The target of ssh is user@host.");
+        }
+
+        if (reach == StageReach.Runner && stage.Target is not null)
+        {
+            // Without a label of its own any runner could be chosen, also one that does not reach the stage.
+            var labels = StageAccess.Labels(stage.Target);
+            if (labels.Any(l => !StepDefinition.Label.IsMatch(l)) || labels.All(l => l.ToLowerInvariant() is "linux" or "windows"))
+            {
+                errors.Add("Name a label that only the runners have that reach this stage, such as office.");
+            }
         }
 
         if (stage.CredentialEnvVar is not null && !LocalStageCommands.VariableName.IsMatch(stage.CredentialEnvVar))

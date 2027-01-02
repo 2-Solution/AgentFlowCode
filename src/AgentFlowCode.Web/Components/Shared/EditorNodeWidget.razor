@@ -21,7 +21,7 @@
     <div class="canvas-node-title"><StepIcon Type="@Node.StepType" Size="14" /> @Node.Data.Title</div>
     @if (Node.LoopFrom is not null)
     {
-        <span class="canvas-edge-loop" title="Question loop — click the card's loop button to remove it">↻</span>
+        <span class="canvas-edge-loop" title="@L.T("Question loop — click the card's loop button to remove it")">↻</span>
     }
     @{ var own = Node.Data.Meta.FirstOrDefault() is { } first && first.Contains(" / ", StringComparison.Ordinal) ? 1 : 0; }
     <div class="canvas-node-meta"><ActorMark Kind="Node.Data.Actor" />@if (own == 1 && Node.Data.Actor == RunCardKind.Agent) { <text> · <span class="mono">@Node.Data.Meta[0].Split(" / ", 2)[0]</span></text> }</div>
@@ -30,29 +30,29 @@
     {
         @if (Node.Selected && Node.Next.Count > 0)
         {
-            <div class="canvas-next" role="group" aria-label="Add the next step" @onpointerdown:stopPropagation="true">
+            <div class="canvas-next" role="group" aria-label="@L.T("Add the next step")" @onpointerdown:stopPropagation="true">
                 @foreach (var type in Node.Next)
                 {
-                    <button type="button" title="@($"Add {type.Title}: {type.Hint}")" aria-label="@($"Add {type.Title}")"
+                    <button type="button" title="@(L.T("Add {0}: {1}", L.Of(type.Title), L.Of(type.Hint)))" aria-label="@(L.T("Add {0}", L.Of(type.Title)))"
                         @onclick="() => NodeActions.Raise(new CanvasNodeAction(CanvasNodeActionKind.AddNext, Node.Id, type.Key))"
                         @onclick:stopPropagation="true"><StepIcon Type="@type.Key" Size="16" /></button>
                 }
             </div>
         }
-        <button class="canvas-port" title="Connect from this node"
+        <button class="canvas-port" title="@L.T("Connect from this node")"
             @onclick="() => NodeActions.Raise(new CanvasNodeAction(CanvasNodeActionKind.Connect, Node.Id))"
             @onclick:stopPropagation="true">→</button>
         @if (Node.Removable)
         {
-            <button class="canvas-node-remove" title="Remove node"
+            <button class="canvas-node-remove" title="@L.T("Remove node")"
                 @onclick="() => NodeActions.Raise(new CanvasNodeAction(CanvasNodeActionKind.Remove, Node.Id))"
                 @onclick:stopPropagation="true">×</button>
         }
         @if (Node.LoopFrom is not null)
         {
-            <button class="canvas-loop-clear" title="Remove the loop edge"
+            <button class="canvas-loop-clear" title="@L.T("Remove the loop edge")"
                 @onclick="() => NodeActions.Raise(new CanvasNodeAction(CanvasNodeActionKind.ClearLoop, Node.LoopFrom))"
-                @onclick:stopPropagation="true">loop</button>
+                @onclick:stopPropagation="true">@L.T("loop")</button>
         }
     }
 </div>

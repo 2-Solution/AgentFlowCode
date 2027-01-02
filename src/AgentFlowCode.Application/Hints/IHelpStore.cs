@@ -28,7 +28,7 @@ public interface IHelpStore
 public interface IFactStore
 {
     /// <summary>What is known about a person and about a project, oldest first.</summary>
-    Task<IReadOnlyList<KnownFact>> ListAsync(Guid? userId, Guid? projectId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<KnownFact>> ListAsync(Guid userId, CancellationToken cancellationToken = default);
 
     Task<KnownFact?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 

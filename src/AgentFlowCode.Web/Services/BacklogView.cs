@@ -15,7 +15,7 @@ public sealed record BacklogView(string? Search = null, string State = BacklogVi
 {
     public const string Open = "open";
 
-    public static IReadOnlyList<(string Key, string Text)> Lanes { get; } = [("Open", "To do"), ("InProgress", "In progress"), ("Done", "Done")];
+    public static IReadOnlyList<(string Key, string Text)> Lanes => [("Open", L.T("To do")), ("InProgress", L.T("In progress")), ("Done", L.T("Done"))];
 
     /// <summary>
     /// The column of an item. One that was started is in progress until somebody, or a step of

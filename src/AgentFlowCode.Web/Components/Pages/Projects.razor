@@ -5,21 +5,21 @@
 @inject ApiClient Api
 @inject NavigationManager Navigation
 
-<PageTitle>Projects</PageTitle>
+<PageTitle>@L.T("Projects")</PageTitle>
 <div class="ops is-wide">
-<PageHead Title="Projects"><button type="button" class="btn btn-primary page-sub-end" @onclick="() => _formOpen = true">New project</button></PageHead>
+<PageHead Title="@L.T("Projects")"><button type="button" class="btn btn-primary page-sub-end" @onclick="() => _formOpen = true">@L.T("New project")</button></PageHead>
 
 @if (_formOpen)
 {
-    <SidePanel Title="New project" OnClose="() => _formOpen = false">
+    <SidePanel Title="@L.T("New project")" OnClose="() => _formOpen = false">
         <form @onsubmit="CreateAsync">
-            <p class="hint">It starts with a backlog of its own. Repositories and trackers are connected in its settings.</p>
-            <label for="proj-name">Name</label>
-            <input id="proj-name" class="af-input" @bind="_name" placeholder="Web shop" />
-            <label for="proj-description">Description</label>
-            <input id="proj-description" class="af-input" @bind="_description" placeholder="What is this project about?" />
+            <p class="hint">@L.T("It starts with a backlog of its own. Repositories and trackers are connected in its settings.")</p>
+            <label for="proj-name">@L.T("Name")</label>
+            <input id="proj-name" class="af-input" @bind="_name" placeholder="@L.T("Web shop")" />
+            <label for="proj-description">@L.T("Description")</label>
+            <input id="proj-description" class="af-input" @bind="_description" placeholder="@L.T("What is this project about?")" />
             @if (_errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in _errors) { <div>@error</div> }</div> }
-            <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_creating">@(_creating ? "Creating..." : "Create project")</button></div>
+            <div class="side-actions"><button type="submit" class="btn btn-primary" disabled="@_creating">@(_creating ? L.T("Creating...") : L.T("Create project"))</button></div>
         </form>
     </SidePanel>
 }
@@ -27,17 +27,17 @@
 <div class="card">
     @if (_projects.Count == 0)
     {
-        <p>No projects yet.</p>
+        <p>@L.T("No projects yet.")</p>
     }
     else
     {
         <table class="af-table">
             <thead>
             <tr>
-                <th>Name</th>
-                <th>Repositories</th>
-                <th>Backlogs</th>
-                <th>Created</th>
+                <th>@L.T("Name")</th>
+                <th>@L.T("Repositories")</th>
+                <th>@L.T("Backlogs")</th>
+                <th>@L.T("Created")</th>
                 <th></th>
             </tr>
             </thead>
@@ -48,8 +48,8 @@
                     <td><a href="projects/@project.Id/settings">@project.Name</a></td>
                     <td>@project.RepositoryCount</td>
                     <td>@project.BacklogCount</td>
-                    <td>@project.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
-                    <td><a href="projects/@project.Id/settings" aria-label="@($"Edit {project.Name}")">Edit</a> <a href="projects/@project.Id" aria-label="@($"Go to {project.Name}")" style="margin-left: var(--space-4)">Go to project</a></td>
+                    <td>@project.CreatedAt.ToLocalTime().ToString("g")</td>
+                    <td><a href="projects/@project.Id/settings" aria-label="@(L.T("Edit {0}", project.Name))">@L.T("Edit")</a> <a href="projects/@project.Id" aria-label="@(L.T("Go to {0}", project.Name))" style="margin-left: var(--space-4)">@L.T("Go to project")</a></td>
                 </tr>
             }
             </tbody>

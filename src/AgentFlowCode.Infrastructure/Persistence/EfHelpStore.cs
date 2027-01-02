@@ -96,10 +96,10 @@ public sealed class EfHelpStore(IDbContextFactory<AgentFlowDbContext> contextFac
 
 public sealed class EfFactStore(IDbContextFactory<AgentFlowDbContext> contextFactory) : IFactStore
 {
-    public async Task<IReadOnlyList<KnownFact>> ListAsync(Guid? userId, Guid? projectId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<KnownFact>> ListAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        return [.. (await db.Set<KnownFact>().AsNoTracking().Where(f => (userId != null && f.UserId == userId) || (projectId != null && f.ProjectId == projectId)).ToListAsync(cancellationToken)).OrderBy(f => f.SavedAt)];
+        return [.. (await db.Set<KnownFact>().AsNoTracking().Where(f => f.UserId == userId).ToListAsync(cancellationToken)).OrderBy(f => f.SavedAt)];
     }
 
     public async Task<KnownFact?> GetAsync(Guid id, CancellationToken cancellationToken = default)

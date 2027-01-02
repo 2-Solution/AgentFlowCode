@@ -8,22 +8,22 @@
 @inject NavigationManager Navigation
 @* The process of a project: as planned, and where its tickets are now (issue #54, ADR 0068). *@
 
-<ProjectFrame Title="Process" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+<ProjectFrame Title="@L.T("Process")" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
     <Actions>
         @if (_used.Count > 0)
         {
-            <div class="ops-switch" role="group" aria-label="View">
-                <button type="button" aria-pressed="@(IsPlan ? "false" : "true")" @onclick="@(() => Show(null))">Live</button>
-                <button type="button" aria-pressed="@(IsPlan ? "true" : "false")" @onclick="@(() => Show("plan"))">Plan</button>
+            <div class="ops-switch" role="group" aria-label="@L.T("View")">
+                <button type="button" aria-pressed="@(IsPlan ? "false" : "true")" @onclick="@(() => Show(null))">@L.T("Live")</button>
+                <button type="button" aria-pressed="@(IsPlan ? "true" : "false")" @onclick="@(() => Show("plan"))">@L.T("Plan")</button>
             </div>
         }
     </Actions>
     <ChildContent>
-        @if (!_read) { <p class="hint" role="status">Loading ...</p> }
+        @if (!_read) { <p class="hint" role="status">@L.T("Loading ...")</p> }
         else if (_used.Count == 0)
         {
-            <p>No backlog of this project has a process. Without one, tickets start as the rules of the project say.</p>
-            <p><a class="btn btn-primary" href="projects/@Id/settings/backlogs">Choose a process for a backlog</a> <a class="btn" href="processes">See the processes</a></p>
+            <p>@L.T("No backlog of this project has a process. Without one, tickets start as the rules of the project say.")</p>
+            <p><a class="btn btn-primary" href="projects/@Id/settings/backlogs">@L.T("Choose a process for a backlog")</a> <a class="btn" href="processes">@L.T("See the processes")</a></p>
         }
         @foreach (var (stored, process, backlogs) in _used)
         {
@@ -37,12 +37,12 @@
                 else
                 {
                     <LiveArea Arrived="Arrived" Class="process-live">
-                        <div class="process-grid" style="--states: @process.States.Count" role="table" aria-label="Tickets of @process.Title">
-                            <div class="process-row is-head" role="row"><span role="columnheader">Backlog</span>
+                        <div class="process-grid" style="--states: @process.States.Count" role="table" aria-label="@L.T("Tickets of {0}", process.Title)">
+                            <div class="process-row is-head" role="row"><span role="columnheader">@L.T("Backlog")</span>
                                 @foreach (var state in process.States)
                                 {
                                     var count = backlogs.Sum(b => In(b, process, state).Count);
-                                    <span role="columnheader" class="@(state.Limit is { } most && backlogs.Any(b => In(b, process, state).Count >= most) ? "is-full" : "")">@state.Title <span class="hint">@count@(state.Limit is { } limit ? $" of {limit}" : "")</span></span>
+                                    <span role="columnheader" class="@(state.Limit is { } most && backlogs.Any(b => In(b, process, state).Count >= most) ? "is-full" : "")">@state.Title <span class="hint">@count@(state.Limit is { } limit ? L.T(" of {0}", limit) : "")</span></span>
                                 }
                             </div>
                             @foreach (var backlog in backlogs)
@@ -58,7 +58,7 @@
                                                     <span>@item.Title</span>@if (item.Run is not null && state.By == ProcessWorker.Workflow) { <TaskStateBadge Run="item.Run" /> } else if (item.PhaseSince is { } since) { <time class="hint" datetime="@since.ToString("O")">@When.Ago(since)</time> }
                                                 </a>
                                             }
-                                            @if (here.Count > Most) { <a class="hint" href="projects/@Id/backlog?view=board&backlog=@backlog.Id">@(here.Count - Most) more</a> }
+                                            @if (here.Count > Most) { <a class="hint" href="projects/@Id/backlog?view=board&backlog=@backlog.Id">@L.T("{0} more", here.Count - Most)</a> }
                                         </div>
                                     }
                                 </div>
@@ -94,7 +94,7 @@
         if (process.Rhythm is not { } rhythm) { return null; }
         var number = rhythm.CycleOf(DateOnly.FromDateTime(DateTime.UtcNow));
         var (first, last) = rhythm.Cycle(Math.Max(1, number));
-        return number == 0 ? $"The first cycle starts on {first:yyyy-MM-dd}" : $"Cycle {number}, {first:yyyy-MM-dd} to {last:yyyy-MM-dd}";
+        return number == 0 ? L.T("The first cycle starts on {0:d}", first) : L.T("Cycle {0}, {1:d} to {2:d}", number, first, last);
     }
 
     protected override async Task LoadAsync()

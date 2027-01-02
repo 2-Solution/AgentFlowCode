@@ -11,8 +11,7 @@ using AgentFlowCode.Domain;
 /// <param name="Key">The same as long as it is the same fact.</param>
 /// <param name="Page">Where it is, as a path.</param>
 /// <param name="CanBeRisk">Whether it may interrupt; the AI cannot make more of it.</param>
-/// <param name="OnlyFacts">It is the result of a work: nothing but recording a fact may come of it.</param>
-public sealed record Signal(string Key, string Text, string Page, bool CanBeRisk = false, bool ForAdministrators = false, bool OnlyFacts = false);
+public sealed record Signal(string Key, string Text, string Page, bool CanBeRisk = false, bool ForAdministrators = false);
 
 /// <summary>Collects facts, without a judgement and without an AI (ADR 0069).</summary>
 public sealed class SignalFinder(
@@ -21,8 +20,6 @@ public sealed class SignalFinder(
 {
     private readonly TimeProvider time = time ?? TimeProvider.System;
 
-    private const int LongestResult = 600;
-    private const int MostResults = 5;
 
     public async Task<IReadOnlyList<Signal>> FindAsync(bool isAdministrator, CancellationToken cancellationToken)
     {
@@ -43,7 +40,6 @@ public sealed class SignalFinder(
             $"no-workflow:{b.Id}", $"The backlog '{b.Name}' of the project '{p.Name}' has no workflow, so its tickets cannot start work.", $"/projects/{p.Id}/settings/backlogs"))));
 
         found.AddRange(await this.AwayAsync(allProjects, cancellationToken));
-        found.AddRange(await this.ResultsAsync(cancellationToken));
         return [.. found.Where(s => isAdministrator || !s.ForAdministrators)];
     }
 
@@ -87,23 +83,6 @@ public sealed class SignalFinder(
 
         found.AddRange((await runners.ListAsync(cancellationToken)).Where(r => !r.IsPaused && r.LastSeenAt is { } seen && this.time.GetUtcNow() - seen > TimeSpan.FromMinutes(10)).Select(r =>
             new Signal($"runner:{r.Id}", $"The runner '{r.Name}' was last connected {At(r.LastSeenAt!.Value)}.", "/resources", ForAdministrators: true)));
-        return found;
-    }
-
-    /// <summary>What ended lately and has a result worth reading.</summary>
-    private async Task<IEnumerable<Signal>> ResultsAsync(CancellationToken cancellationToken)
-    {
-        var ended = (await runs.ListRunsAsync(null, cancellationToken)).Where(r => r.State == RunState.Completed && r.CompletedAt > this.time.GetUtcNow().AddDays(-2)).OrderByDescending(r => r.CompletedAt).Take(MostResults);
-        List<Signal> found = [];
-        foreach (var run in ended)
-        {
-            if ((await runs.GetRunAsync(run.RunId, cancellationToken))?.FinalOutput is { Length: > 0 } result)
-            {
-                found.Add(new Signal($"result:{run.RunId}", $"The work '{run.Title}' of the project '{run.Project}' ({run.ProjectId}) ended with this result: {(result.Length > LongestResult ? result[..LongestResult] + " ..." : result)}",
-                    $"/tasks/{run.TaskId}", OnlyFacts: true));
-            }
-        }
-
         return found;
     }
 

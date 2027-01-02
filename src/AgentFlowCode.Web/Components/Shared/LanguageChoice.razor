@@ -1,0 +1,8 @@
+@using System.Globalization
+@* The language of the texts, kept in this browser like the colours (ADR 0073, wwwroot/js/theme.js). Each stands there by its own name. *@
+<select class="af-input language" aria-label="@L.T("Language")" data-language autocomplete="off">
+    @foreach (var language in L.Languages)
+    {
+        <option value="@language.Name" lang="@language.Name" selected="@(language.Name == CultureInfo.CurrentUICulture.Name)">@language.TextInfo.ToTitleCase(language.NativeName)</option>
+    }
+</select>

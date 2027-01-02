@@ -120,5 +120,5 @@ public sealed class AgentsController(ICodingAgents agents, IAgentAccessStore acc
 
     /// <summary>Names of the channels a notify step can use.</summary>
     [HttpGet("api/notification-channels")]
-    public IActionResult Channels() => this.Ok(notifier.Channels);
+    public async Task<IActionResult> Channels(CancellationToken cancellationToken) => this.Ok(await notifier.ListAsync(cancellationToken));
 }

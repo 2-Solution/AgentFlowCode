@@ -71,6 +71,19 @@ public sealed class ConnectionsApiTests : IDisposable
         (await this.PostAsync($"/api/projects/{blog}/repositories", good)).ShouldBe(HttpStatusCode.Created);
     }
 
+    /// <summary>Whoever knows the address of a channel can post in it (ADR 0074).</summary>
+    [Fact]
+    public async Task AChannel_KeepsItsAddressSecret()
+    {
+        (await this.PostAsync("/api/connections", new SaveConnectionRequest("Team", "Chat", "https://chat.example.com/hook/abc", "token", null, "https://chat.example.com/hook/abc", true, null))).ShouldBe(HttpStatusCode.BadRequest);
+        (await this.PostAsync("/api/connections", new SaveConnectionRequest("Team", "Chat", null, "none", null, null, true, null))).ShouldBe(HttpStatusCode.BadRequest);
+        (await this.PostAsync("/api/connections", new SaveConnectionRequest("Team", "Chat", null, "token", null, "abc", true, null))).ShouldBe(HttpStatusCode.BadRequest);
+        await this.ConnectAsync(new("Team", "Chat", null, "token", null, "https://chat.example.com/hook/abc", true, null));
+
+        (await this.admin.GetStringAsync("/api/connections", TestContext.Current.CancellationToken)).ShouldNotContain("hook/abc");
+        (await this.admin.GetStringAsync("/api/notification-channels", TestContext.Current.CancellationToken)).ShouldContain("Team");
+    }
+
     /// <summary>A system without a connector sends its tickets (ADR 0057).</summary>
     [Fact]
     public async Task AnotherSystem_SendsItsTickets_WithTheTokenOfTheConnection()

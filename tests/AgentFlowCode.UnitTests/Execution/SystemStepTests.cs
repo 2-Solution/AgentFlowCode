@@ -203,12 +203,12 @@ public sealed class SystemStepTests
     public async Task Notify_TellsPeople_AndNeverEndsTheRun(string? problem)
     {
         var notifier = NSubstitute.Substitute.For<INotifier>();
-        notifier.SendAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(problem);
+        notifier.SendAsync(default, default!, default!, default!, default, default).ReturnsForAnyArgs(problem);
         var flow = Flow.Replace("  - { kind: System, id: merge,", "  - { kind: System, id: tell, run: notify, channel: team, message: Please look }\n  - { kind: System, id: merge,", StringComparison.Ordinal);
 
         (await this.RunAsync(flow, notifier: notifier)).ShouldBeNull();
 
-        await notifier.Received(1).SendAsync("team", "Title", "Please look\n\nhttps://host/1", Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        await notifier.Received(1).SendAsync(Arg.Any<Guid?>(), "team", "Title", "Please look\n\nhttps://host/1", Arg.Any<Guid>(), Arg.Any<CancellationToken>());
         this.fake.Log.ShouldContain("merge c1");
     }
 
@@ -315,6 +315,8 @@ public sealed class SystemStepTests
 
     private sealed class Fake : ICodingAgents, IPullRequests
     {
+        public Task<CodeChange?> ChangeOfAsync(RunRepository repository, CancellationToken cancellationToken) => Task.FromResult<CodeChange?>(null);
+
         private int commits;
 
         public List<string> Log { get; } = [];

@@ -4,55 +4,55 @@
 @inject IConfiguration Configuration
 @inject NavigationManager Navigation
 @* A backlog of a project, on its page and among the resources. *@
-<SidePanel Title="@(Backlog is null ? "New backlog" : $"Edit {Backlog.Name}")" OnClose="OnClose">
-    <label class="af-label" for="backlog-name">Name</label>
+<SidePanel Title="@(Backlog is null ? L.T("New backlog") : L.T("Edit {0}", Backlog.Name))" OnClose="OnClose">
+    <label class="af-label" for="backlog-name">@L.T("Name")</label>
     <input id="backlog-name" class="af-input" @bind="_name" />
-    <label class="af-label" for="backlog-type">Source</label>
+    <label class="af-label" for="backlog-type">@L.T("Source")</label>
     <select id="backlog-type" class="af-input" @bind="_source" @bind:after="() => _connection = Guid.Empty">
         @foreach (var source in Sources) { <option value="@source">@KindName(source)</option> }
     </select>
     @if (_source != "local")
     {
-        <ConnectionSelect Id="backlog-connection" ProjectId="ProjectId" Kind="@_source" Nothing="@(_source is "github" or "gitlab" or "azureDevOps" ? "None, public access" : "Choose one")" @bind-Value="_connection" @key="_source" />
+        <ConnectionSelect Id="backlog-connection" ProjectId="ProjectId" Kind="@_source" Nothing="@(_source is "github" or "gitlab" or "azureDevOps" ? L.T("None, public access") : L.T("Choose one"))" @bind-Value="_connection" @key="_source" />
         @if (_source == "webhook")
         {
-            <div class="af-label">Where the system sends its tickets</div>
-            @if (Backlog is null) { <div class="hint">You see the address here once the backlog is saved.</div> }
+            <div class="af-label">@L.T("Where the system sends its tickets")</div>
+            @if (Backlog is null) { <div class="hint">@L.T("You see the address here once the backlog is saved.")</div> }
             else
             {
-                <code class="inbox-address" id="backlog-inbox">POST @ApiAddress/api/projects/@ProjectId/backlogs/@Backlog.Id/inbox</code>
-                <div class="hint">With the header <code>Authorization: Bearer</code> and the token of the connection, and a body such as
-                    <code>{"id": "T-1", "title": "...", "description": "...", "state": "open"}</code>. The same id changes the same ticket.</div>
+                <code class="inbox-address" id="backlog-inbox">@($"POST {ApiAddress}/api/projects/{ProjectId}/backlogs/{Backlog.Id}/inbox")</code>
+                <div class="hint">@L.T("With the header") <code>@("Authorization: Bearer")</code> @L.T("and the token of the connection, and a body such as")
+                    <code>{"id": "T-1", "title": "...", "description": "...", "state": "open"}</code>@L.T(". The same id changes the same ticket.")</div>
             }
-            <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> Report plan, state and comments back to the address of the connection</label>
+            <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> @L.T("Report plan, state and comments back to the address of the connection")</label>
         }
         else
         {
             <label class="af-label" for="backlog-key">@KeyName</label>
             <input id="backlog-key" class="af-input mono" @bind="_key" placeholder="@KeyForm" />
-            <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> Write plan, state and comments into the tracker</label>
-            <div class="hint">Needs a token that may write. The system writes; an agent only comments, and only where a workflow allows it.</div>
+            <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> @L.T("Write plan, state and comments into the tracker")</label>
+            <div class="hint">@L.T("Needs a token that may write. The system writes; an agent only comments, and only where a workflow allows it.")</div>
             @if (_source == "github" && AgentFlowCode.Application.Backlogs.GithubBoard.Read(_key) is not null)
             {
-                <div class="hint">A project board: its issues from all repositories, and its field Status as their state. @AgentFlowCode.Application.Backlogs.GithubBoard.NeededRight</div>
+                <div class="hint">@L.T("A project board: its issues from all repositories, and its field Status as their state. {0}", AgentFlowCode.Application.Backlogs.GithubBoard.NeededRight)</div>
             }
-            else if (Instead is { Length: > 0 } instead) { <div class="hint">What @KindName(_source) cannot do: @instead.</div> }
+            else if (Instead is { Length: > 0 } instead) { <div class="hint">@L.T("What {0} cannot do: {1}.", KindName(_source), instead)</div> }
         }
     }
-    <label class="af-label" for="backlog-default-workflow">Default workflow</label>
+    <label class="af-label" for="backlog-default-workflow">@L.T("Default workflow")</label>
     <select id="backlog-default-workflow" class="af-input" @bind="_workflow">
-        <option value="@Guid.Empty">(none)</option>
+        <option value="@Guid.Empty">@L.T("(none)")</option>
         @foreach (var workflow in Workflows.Where(w => !w.IsForBacklog && (w.ProjectId is null || w.ProjectId == ProjectId))) { <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option> }
     </select>
-    <label class="af-label" for="backlog-process">Process</label>
+    <label class="af-label" for="backlog-process">@L.T("Process")</label>
     <select id="backlog-process" class="af-input" @bind="_process">
-        <option value="@Guid.Empty">(none: tickets start as the project says)</option>
+        <option value="@Guid.Empty">@L.T("(none: tickets start as the project says)")</option>
         @foreach (var process in _processes.Where(p => p.ProjectId is null || p.ProjectId == ProjectId)) { <option value="@process.Id">@process.Title</option> }
     </select>
-    <div class="hint">The states its tickets go through, and who works where. <a href="processes">All processes</a></div>
+    <div class="hint">@L.T("The states its tickets go through, and who works where.") <a href="processes">@L.T("All processes")</a></div>
     @if (Repositories.Count > 0)
     {
-        <div class="af-label">Relates to repositories</div>
+        <div class="af-label">@L.T("Relates to repositories")</div>
         @foreach (var repository in Repositories)
         {
             <label class="af-check"><input type="checkbox" checked="@_linked.Contains(repository.Id)" @onchange="e => { _linked.Remove(repository.Id); if ((bool)e.Value!) { _linked.Add(repository.Id); } }" /> @repository.Name</label>
@@ -60,8 +60,8 @@
     }
     <FormErrors Errors="Errors" />
     <div class="side-actions">
-        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? "Saving..." : Backlog is null ? "Add backlog" : "Save backlog")</button>
-        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? L.T("Saving...") : Backlog is null ? L.T("Add backlog") : L.T("Save backlog"))</button>
+        <button type="button" class="btn" @onclick="OnClose">@L.T("Cancel")</button>
     </div>
 </SidePanel>
 
@@ -96,7 +96,7 @@
 
     private string ApiAddress => Configuration["Api:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : $"http://{new Uri(Navigation.BaseUri).Host}:5100";
 
-    private string KeyName => _source switch { "linear" => "Key of the team", "serviceNow" => "Table", "openProject" or "redmine" => "Identifier of the project", _ => "Project key" };
+    private string KeyName => _source switch { "linear" => L.T("Key of the team"), "serviceNow" => L.T("Table"), "openProject" or "redmine" => L.T("Identifier of the project"), _ => L.T("Project key") };
 
     private string KeyForm => _source switch
     {
@@ -107,7 +107,7 @@
         "linear" => "ENG",
         "youTrack" => "SHOP",
         "openProject" or "redmine" => "web-shop",
-        "serviceNow" => "incident, or incident/Web team",
+        "serviceNow" => L.T("incident, or incident/Web team"),
         _ => "organization/project, on an own server project",
     };
 

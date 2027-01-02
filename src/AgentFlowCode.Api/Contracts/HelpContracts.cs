@@ -22,10 +22,10 @@ public sealed record SaveHelpRequest(bool IsOn);
 public sealed record SaveHelpRuleRequest(string? Text, bool? IsOn);
 
 /// <param name="Source">Where it came from, in words.</param>
-public sealed record FactDto(Guid Id, Guid? ProjectId, string Text, string Source, string? SavedBy, DateTimeOffset SavedAt);
+public sealed record FactDto(Guid Id, string Text, string Source, string? SavedBy, DateTimeOffset SavedAt);
 
 /// <param name="ProjectId">Null when it is about the person who saves it.</param>
-public sealed record SaveFactRequest(string? Text, Guid? ProjectId, string? Source);
+public sealed record SaveFactRequest(string? Text, string? Source);
 
 /// <param name="Kind">"Server", "Computer", "Phone" or "Service".</param>
 /// <param name="Access">How people get to it.</param>

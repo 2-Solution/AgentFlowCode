@@ -8,28 +8,28 @@
     {
         @if (_why is null)
         {
-            <p>Sign in once with the account of the provider. The sign-in stays on the server, readable for this program only.</p>
-            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="StartAsync">@(_busy ? "Starting ..." : "Sign in")</button>
+            <p>@L.T("Sign in once with the account of the provider. The sign-in stays on the server, readable for this program only.")</p>
+            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="StartAsync">@(_busy ? L.T("Starting ...") : L.T("Sign in"))</button>
         }
         else
         {
-            <p>@_why Run this in the folder of <span class="mono">compose.yaml</span>:</p>
+            <p>@L.T("{0} Run this in the folder of", _why) <span class="mono">compose.yaml</span>:</p>
             <CopyText Text="@($"docker compose exec agents agent-login {Harness}")" />
         }
     }
     else
     {
-        @foreach (var link in _login.Links) { <p><a class="btn" href="@link" target="_blank" rel="noopener noreferrer">Open @(new Uri(link).Host)</a></p> }
-        <pre class="login-says" aria-label="What the program says" role="log">@(_login.Text.Length > 0 ? _login.Text : "The program is starting ...")</pre>
+        @foreach (var link in _login.Links) { <p><a class="btn" href="@link" target="_blank" rel="noopener noreferrer">@L.T("Open {0}", new Uri(link).Host)</a></p> }
+        <pre class="login-says" aria-label="@L.T("What the program says")" role="log">@(_login.Text.Length > 0 ? _login.Text : L.T("The program is starting ..."))</pre>
         @if (_login.IsRunning)
         {
             <form class="fact-form" @onsubmit="SendAsync">
-                <input class="af-input mono" type="password" autocomplete="off" aria-label="Answer to the program" placeholder="Code from the browser, if it asks" @bind="_text" @bind:event="oninput" />
-                <button type="submit" class="btn btn-small" disabled="@_busy">@(_text.Length == 0 ? "Press Enter" : "Send")</button>
-                <button type="button" class="btn btn-small" disabled="@_busy" @onclick="StopAsync">Cancel</button>
+                <input class="af-input mono" type="password" autocomplete="off" aria-label="@L.T("Answer to the program")" placeholder="@L.T("Code from the browser, if it asks")" @bind="_text" @bind:event="oninput" />
+                <button type="submit" class="btn btn-small" disabled="@_busy">@(_text.Length == 0 ? L.T("Press Enter") : L.T("Send"))</button>
+                <button type="button" class="btn btn-small" disabled="@_busy" @onclick="StopAsync">@L.T("Cancel")</button>
             </form>
         }
-        else { <p role="status">The program has ended.</p><button type="button" class="btn btn-small" disabled="@_busy" @onclick="StartAsync">Try again</button> }
+        else { <p role="status">@L.T("The program has ended.")</p><button type="button" class="btn btn-small" disabled="@_busy" @onclick="StartAsync">@L.T("Try again")</button> }
     }
     @if (_error is not null) { <p class="error-text" role="alert">@_error</p> }
 </div>
@@ -49,7 +49,7 @@
     /// <summary>Who comes back to the page finds the sign-in that goes on.</summary>
     protected override async Task OnInitializedAsync()
     {
-        if (Harness == "opencode") { _why = "This program asks with a list for the arrow keys, which needs a terminal."; return; }
+        if (Harness == "opencode") { _why = L.T("This program asks with a list for the arrow keys, which needs a terminal."); return; }
         await TryAsync(async () => _login = await Api.GetAgentLoginAsync(Harness));
         if (_login is { IsRunning: true }) { _ = FollowAsync(); } else { _login = null; }
     }
@@ -59,7 +59,7 @@
         await TryAsync(async () =>
         {
             _login = await Api.StartAgentLoginAsync(Harness);
-            if (_login is null) { _why = "This sign-in needs a terminal on the server."; }
+            if (_login is null) { _why = L.T("This sign-in needs a terminal on the server."); }
         });
         if (_login is { IsRunning: true }) { _ = FollowAsync(); }
     }
@@ -82,7 +82,7 @@
             await InvokeAsync(OnEnded.InvokeAsync);
         }
         catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { } // The page is closed.
-        catch (HttpRequestException) { await InvokeAsync(() => { _error = "The server does not answer."; StateHasChanged(); }); }
+        catch (HttpRequestException) { await InvokeAsync(() => { _error = L.T("The server does not answer."); StateHasChanged(); }); }
     }
 
     private async Task SendAsync()
@@ -103,7 +103,7 @@
         (_busy, _error) = (true, null);
         try { await action(); }
         catch (WorkflowValidationException e) { _error = string.Join(" ", e.Errors); }
-        catch (HttpRequestException e) { _error = e.StatusCode == System.Net.HttpStatusCode.Forbidden ? "Only an administrator can sign an agent in." : "The server does not answer."; }
+        catch (HttpRequestException e) { _error = e.StatusCode == System.Net.HttpStatusCode.Forbidden ? L.T("Only an administrator can sign an agent in.") : L.T("The server does not answer."); }
         finally { _busy = false; }
     }
 

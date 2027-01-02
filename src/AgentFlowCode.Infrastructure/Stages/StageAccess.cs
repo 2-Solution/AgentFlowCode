@@ -9,7 +9,7 @@ using AgentFlowCode.Infrastructure.Agents;
 using Microsoft.Extensions.Options;
 
 /// <summary>Reaches the stages by pipeline, ssh, docker, kubernetes or address (ADR 0043).</summary>
-public sealed class StageAccess(IHttpClientFactory httpClients, IPipelines pipelines, IOptions<StageOptions> options) : IStageAccess
+public sealed partial class StageAccess(IHttpClientFactory httpClients, IPipelines pipelines, IAgentProcesses runners, IOptions<StageOptions> options) : IStageAccess
 {
     public const string HttpClientName = "Stages";
 
@@ -84,16 +84,47 @@ public sealed class StageAccess(IHttpClientFactory httpClients, IPipelines pipel
             throw new InvalidOperationException($"Nothing is set for '{stage.Name}' that could do this ({Name(change.Action)}).");
         }
 
+        if (stage.ReachedBy == StageReach.Runner)
+        {
+            return Said(await this.RunThereAsync(stage, command, change, cancellationToken));
+        }
+
         if (this.commands is null)
         {
             throw new InvalidOperationException("Commands on stages are not set up here (Stages:Socket).");
         }
 
-        var (code, output, error) = await this.commands.RunAsync(
+        return Said(await this.commands.RunAsync(
             new StageCommand(stage.ReachedBy, stage.Target ?? string.Empty, command, stage.CredentialEnvVar, change.Worktree.Path, stage.Name, change.Commit, Name(change.Action)),
+            cancellationToken));
+    }
+
+    /// <summary>
+    /// On a runner that stands where the stage can be reached. It gets the code like any other
+    /// step, and the credentials lie there: the command names them as STEP_..., so nothing else does.
+    /// </summary>
+    private async Task<ProcessResult> RunThereAsync(ProjectStage stage, string command, StageChange change, CancellationToken cancellationToken)
+    {
+        string Set(string name, string value) => $"export {name}='{value.Replace("'", "'\\''", StringComparison.Ordinal)}'; ";
+        return await runners.RunAsync(
+            new AgentRequest(
+                change.Worktree.Path, await CodingAgents.CommonDirectoryAsync(change.Worktree, cancellationToken), null,
+                Set("STAGE", stage.Name) + Set("COMMIT", change.Commit) + Set("ACTION", Name(change.Action)) + command, MayWrite: false, MayUseShell: true)
+            {
+                Needs = Labels(stage.Target), Keys = [.. StepKey.Matches(command).Select(m => m.Value).Distinct()], Once = true,
+            },
             cancellationToken);
-        var text = (output + "\n" + error).Trim();
-        return new CommandResult(code == 0, text.Length > 6000 ? "…" + text[^6000..] : text);
+    }
+
+    public static IReadOnlyList<string> Labels(string? target) => (target ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\bSTEP_[A-Z0-9_]{1,60}\b")]
+    private static partial System.Text.RegularExpressions.Regex StepKey { get; }
+
+    private static CommandResult Said(ProcessResult result)
+    {
+        var text = (result.Output + "\n" + result.Error).Trim();
+        return new CommandResult(result.ExitCode == 0, text.Length > 6000 ? "…" + text[^6000..] : text);
     }
 
     private async Task<(bool Ok, string Text, string Details)> GetAsync(string address, CancellationToken cancellationToken)

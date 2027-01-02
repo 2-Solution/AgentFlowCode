@@ -39,8 +39,13 @@ public sealed class ProcessesController(
             return this.NotFound();
         }
 
-        return await store.DeleteAsync(id, cancellationToken) ? this.NoContent()
-            : this.Conflict(new ValidationProblemDto([$"These backlogs use it: {string.Join(", ", (await this.UsesAsync(cancellationToken)).Where(u => u.Process == id).Select(u => $"{u.Use.Project} / {u.Use.Backlog}"))}."]));
+        if (await store.DeleteAsync(id, cancellationToken))
+        {
+            return this.NoContent();
+        }
+
+        var uses = string.Join(", ", (await this.UsesAsync(cancellationToken)).Where(u => u.Process == id).Select(u => u.Use.Project + " / " + u.Use.Backlog));
+        return this.Conflict(new ValidationProblemDto([$"These backlogs use it: {uses}."]));
     }
 
     /// <summary>Where a ticket can go now, and what is missing.</summary>

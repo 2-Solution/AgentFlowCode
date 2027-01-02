@@ -70,6 +70,24 @@ public sealed class CodingAgentsTests : IDisposable
     }
 
     [Fact]
+    public async Task Change_IsReadLineByLine_AndLookingMakesNoWorktree()
+    {
+        var agents = this.Agents("copilot", "echo done");
+        var run = new RunRepository(Guid.NewGuid(), this.Repo, "main");
+        (await agents.ChangeOfAsync(run, this.token)).ShouldBeNull();
+        this.Git("branch", "--list", "agentflow/*").ShouldBeEmpty();
+
+        var worktree = await agents.OpenWorktreeAsync(run, this.token);
+        await File.WriteAllTextAsync(Path.Combine(worktree.Path, "login.py"), "start\nmore\n", this.token);
+
+        var change = (await agents.ChangeOfAsync(run, this.token)).ShouldNotBeNull();
+        change.Branch.ShouldBe(worktree.Branch);
+        var file = change.Files.ShouldHaveSingleItem();
+        (file.Path, file.State, file.AddedLines, file.RemovedLines).ShouldBe(("login.py", CodeFile.Changed, 1, 0));
+        file.Lines.Last().ShouldBe(new CodeLine('+', null, 2, "more"));
+    }
+
+    [Fact]
     public async Task Reviewer_CannotChangeAFile()
     {
         NeedsLinux();

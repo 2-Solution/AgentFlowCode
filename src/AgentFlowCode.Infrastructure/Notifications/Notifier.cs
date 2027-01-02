@@ -4,6 +4,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Mail;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Application;
+using AgentFlowCode.Application.Stores;
+using AgentFlowCode.Domain;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -43,28 +46,40 @@ public sealed class NotificationChannel
     public string? To { get; set; }
 }
 
-public sealed class Notifier(IHttpClientFactory http, IOptions<NotificationOptions> options, ILogger<Notifier> logger) : INotifier
+public sealed class Notifier(IHttpClientFactory http, IOptions<NotificationOptions> options, IConnectionStore connections, ILogger<Notifier> logger) : INotifier
 {
     public const string HttpClientName = "Notifications";
 
     private readonly NotificationOptions options = options.Value;
 
-    public IReadOnlyList<string> Channels => [.. this.options.Channels.Keys.Order(StringComparer.OrdinalIgnoreCase)];
+    public async Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken) =>
+        [.. (await connections.ListAsync(cancellationToken)).Where(c => c.IsChannel).Select(c => c.Name).Union(this.options.Channels.Keys, StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
 
-    public async Task<string?> SendAsync(string channel, string title, string text, Guid taskId, CancellationToken cancellationToken)
+    public async Task<string?> SendAsync(Guid? projectId, string channel, string title, string text, Guid taskId, CancellationToken cancellationToken)
     {
-        if (!this.options.Channels.TryGetValue(channel, out var target))
+        text = this.options.PublicUrl is { Length: > 0 } url ? $"{text}\n\n{url.TrimEnd('/')}/tasks/{taskId}" : text;
+        if ((await connections.ListAsync(cancellationToken)).FirstOrDefault(c => c.IsChannel && string.Equals(c.Name, channel, StringComparison.OrdinalIgnoreCase)) is { } connection)
         {
-            return $"the server has no channel '{channel}'";
+            return (projectId is { } id ? connection.IsFor(id) : connection.ForAllProjects)
+                ? await this.DeliverAsync(channel, () => this.PostAsync(connection, title, text, cancellationToken), cancellationToken)
+                : $"the channel '{channel}' is not for this project";
         }
 
-        title = title.ReplaceLineEndings(" ");
-        text = this.options.PublicUrl is { Length: > 0 } url ? $"{text}\n\n{url.TrimEnd('/')}/tasks/{taskId}" : text;
+        return this.options.Channels.TryGetValue(channel, out var target)
+            ? await this.DeliverAsync(channel, () => target.UrlEnvVar is { Length: > 0 }
+                ? this.PostAsync(target, title.ReplaceLineEndings(" "), text, cancellationToken)
+                : MailAsync(target, title.ReplaceLineEndings(" "), text, cancellationToken), cancellationToken)
+            : $"there is no channel '{channel}'";
+    }
+
+    public Task<string?> TryAsync(Connection channel, CancellationToken cancellationToken) => this.DeliverAsync(
+        channel.Name, () => this.PostAsync(channel, "AgentFlowCode", $"This channel is connected as \"{channel.Name}\".", cancellationToken), cancellationToken);
+
+    private async Task<string?> DeliverAsync(string channel, Func<Task<string?>> send, CancellationToken cancellationToken)
+    {
         try
         {
-            return target.UrlEnvVar is { Length: > 0 }
-                ? await this.PostAsync(target, title, text, cancellationToken)
-                : await MailAsync(target, title, text, cancellationToken);
+            return await send();
         }
         catch (Exception e) when (e is HttpRequestException or SmtpException or FormatException or UriFormatException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
@@ -74,14 +89,24 @@ public sealed class Notifier(IHttpClientFactory http, IOptions<NotificationOptio
         }
     }
 
-    private async Task<string?> PostAsync(NotificationChannel target, string title, string text, CancellationToken cancellationToken)
+    private Task<string?> PostAsync(Connection channel, string title, string text, CancellationToken cancellationToken) =>
+        Credentials.Read(channel.CredentialEnvVar) is { } address
+            ? this.PostAsync(address, channel.Kind == ConnectionKind.Teams, title.ReplaceLineEndings(" "), text, cancellationToken)
+            : Task.FromResult<string?>("its address is missing");
+
+    private Task<string?> PostAsync(NotificationChannel target, string title, string text, CancellationToken cancellationToken) =>
+        Environment.GetEnvironmentVariable(target.UrlEnvVar!) is { } address
+            ? this.PostAsync(address, target.Format.Equals("teams", StringComparison.OrdinalIgnoreCase), title, text, cancellationToken)
+            : Task.FromResult<string?>($"the variable {target.UrlEnvVar} holds no address");
+
+    private async Task<string?> PostAsync(string where, bool isTeams, string title, string text, CancellationToken cancellationToken)
     {
-        if (!Uri.TryCreate(Environment.GetEnvironmentVariable(target.UrlEnvVar!), UriKind.Absolute, out var address) || address.Scheme is not ("https" or "http"))
+        if (!Uri.TryCreate(where.Trim(), UriKind.Absolute, out var address) || address.Scheme is not ("https" or "http"))
         {
-            return $"the variable {target.UrlEnvVar} holds no address";
+            return "what is kept for it is no address";
         }
 
-        object body = target.Format.Equals("teams", StringComparison.OrdinalIgnoreCase)
+        object body = isTeams
             ? new Dictionary<string, object>
             {
                 ["type"] = "message",

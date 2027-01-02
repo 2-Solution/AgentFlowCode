@@ -1,0 +1,72 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application
+@using AgentFlowCode.Web.Services
+@using AgentFlowCode.Web.Services.RunView
+@inject ApiClient Api
+@* What works at the moment (issue #48); what waits for a person has a page of its own (issue #122). The list below it keeps everything. *@
+
+@if (_running.Count > 0)
+{
+    <section class="now" aria-labelledby="now-works">
+        <h2 id="now-works">@L.T("At work")</h2>
+        @foreach (var (item, run) in _running)
+        {
+            <a class="now-card" href="tasks/@item.TaskId?run=@item.RunId" @key="item.RunId">
+                <header><strong>@item.Title</strong><span class="hint">@(ProjectId is null && item.Project is not null ? $"{item.Project} · " : "")@When.Ago(item.StartedAt)</span></header>
+                <span class="now-steps">
+                    @foreach (var node in run.Graph.Nodes)
+                    {
+                        <span class="now-step is-@node.State.ToLowerInvariant()" @key="node.Id"><i aria-hidden="true"></i>@node.Title</span>
+                    }
+                </span>
+            </a>
+        }
+    </section>
+}
+
+@code {
+    private const int Shown = 3;
+    private List<(RunListItemDto Item, RunDto Run)> _running = [];
+    private readonly Dictionary<Guid, (TaskRunDto State, RunDto Run)> _known = [];
+    private int _read = -1;
+    private Guid? _project;
+
+    [Parameter] public Guid? ProjectId { get; set; }
+
+    /// <summary>Counts up whenever the page has read its list again.</summary>
+    [Parameter] public int Beat { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if ((_read, _project) == (Beat, ProjectId)) { return; }
+        (_read, _project) = (Beat, ProjectId);
+        await ReadAsync();
+    }
+
+    private async Task ReadAsync()
+    {
+        try
+        {
+            _running = await RunsAsync((await Api.ListRunsAsync(ProjectId, new RunListView(State: "Running"), Shown))?.Runs ?? []);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { } // The list below says when the server is away.
+    }
+
+    private async Task<List<(RunListItemDto, RunDto)>> RunsAsync(IEnumerable<RunListItemDto> items)
+    {
+        var found = new List<(RunListItemDto, RunDto)>();
+        foreach (var item in items.DistinctBy(i => i.RunId).Take(Shown)) // A run can change its state between two questions.
+        {
+            // Only a run that moved on is read again.
+            if (!_known.TryGetValue(item.RunId, out var known) || known.State != item.Run)
+            {
+                if (await Api.GetRunAsync(item.TaskId, item.RunId) is not { } run) { continue; }
+                _known[item.RunId] = known = (item.Run, run);
+            }
+
+            found.Add((item, known.Run));
+        }
+
+        return found;
+    }
+}

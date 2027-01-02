@@ -134,6 +134,23 @@ public sealed class StepToolsTests
         return (response.StatusCode, text.Length == 0 ? null : JsonNode.Parse(text));
     }
 
+    /// <summary>Every program in the container can read a command line (ADR 0076).</summary>
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    [InlineData("copilot")]
+    public void Briefing_StandsInTheInput_NotOnTheCommandLine(string harness)
+    {
+        var command = HarnessCommand.For(new CodingStep(harness, new RunWorktree("/w", "b", "c", "main"), "the briefing", true), null, contained: true);
+
+        command.StandardInput.ShouldNotBeNull().ShouldContain("the briefing");
+        string.Join(' ', command.Arguments).ShouldNotContain("the briefing");
+    }
+
+    [Fact]
+    public void Sweep_EndsOnlyWhatAStepLeftBehind() =>
+        AgentSweep.Orphans([(1, 0, 0), (7, 1, 0), (20, 1, 1704), (21, 20, 1704), (30, 0, 1701), (31, 30, 1701), (40, 1, 1000)], new HashSet<int> { 1701, 1704 }).ShouldBe([20]);
+
     private sealed class Echo : IStepTools
     {
         public Task<IReadOnlyList<StepTool>> ListAsync(CancellationToken cancellationToken) =>

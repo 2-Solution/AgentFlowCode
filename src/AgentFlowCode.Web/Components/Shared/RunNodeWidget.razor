@@ -18,7 +18,7 @@
             <div class="chips">
                 @if (card.Kind == RunCardKind.Agent)
                 {
-                    <span class="chip mono" title="Agent">@card.AgentName</span>
+                    <span class="chip mono" title="@L.T("Agent")">@card.AgentName</span>
                 }
                 @if (card.Asks is not null && card.State == RunCardState.Pending)
                 {
@@ -26,7 +26,7 @@
                 }
                 @if (card.Iteration > 0)
                 {
-                    <span class="chip">iter @(card.Iteration + 1)</span>
+                    <span class="chip">@L.T("iter {0}", card.Iteration + 1)</span>
                 }
             </div>
         }
@@ -37,7 +37,7 @@
                 <svg class="act-glyph" viewBox="-10 -10 20 20" aria-hidden="true">
                     <path d="@station.Icon" fill="none" stroke="@($"var(--act-{station.Tone}-hot)")" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
-                <span class="lb">@(RunCardState.IsWaiting(card.State) ? "Waiting for your decision" : "Working on the step")</span>
+                <span class="lb">@(RunCardState.IsWaiting(card.State) ? L.T("Waiting for your decision") : L.T("Working on the step"))</span>
             </div>
         }
         @if (card.Error is not null)
@@ -54,13 +54,13 @@
                 @foreach (var choice in card.Choices)
                 {
                     <button type="button" class="sm @(choice == card.Choices[0] ? "success" : "")" disabled="@_busy"
-                            @onclick="() => AnswerAsync(choice)">@Capitalized(choice)</button>
+                            @onclick="() => AnswerAsync(choice)">@RunCard.Choice(choice)</button>
                 }
                 @if (card.AcceptsFeedback)
                 {
-                    <button type="button" class="sm" disabled="@_busy" @onclick="() => Actions.Write(card.Id)">Request changes…</button>
+                    <button type="button" class="sm" disabled="@_busy" @onclick="() => Actions.Write(card.Id)">@L.T("Request changes…")</button>
                 }
-                <button type="button" class="sm" @onclick="() => Actions.ShowDetails(card.Id)">@(card.Choices.Count > 0 ? "Review" : "Details")</button>
+                <button type="button" class="sm" @onclick="() => Actions.ShowDetails(card.Id)">@(card.Choices.Count > 0 ? L.T("Review") : L.T("Details"))</button>
             </div>
         }
     </div>
@@ -78,15 +78,15 @@
                     <ElapsedTime Since="card.StartedAt" Until="@(RunCardState.IsLive(card.State) ? null : card.EndedAt ?? card.StartedAt)" />
                     @if (card.Iteration > 0)
                     {
-                        <span class="dim">· run @(card.Iteration + 1)</span>
+                        <span class="dim">@L.T("· run {0}", card.Iteration + 1)</span>
                     }
                 </span>
             }
             else
             {
-                <span class="dim">@(card.State == RunCardState.Pending ? "not started" : "—")</span>
+                <span class="dim">@(card.State == RunCardState.Pending ? L.T("not started") : "—")</span>
             }
-            <span class="cost dim" title="Agents do not report cost yet">—</span>
+            <span class="cost dim" title="@L.T("Agents do not report cost yet")">—</span>
         </div>
     }
     <span class="wf-handle out" aria-hidden="true"></span>
@@ -113,5 +113,4 @@
         }
     }
 
-    private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

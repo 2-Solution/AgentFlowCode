@@ -17,13 +17,13 @@
 
     private (string Text, string Tone) Look => Run?.State switch
     {
-        null => ("Not started", "badge-pending"),
-        "Pending" => ("Starting", "badge-pending"),
-        "Running" => ("Running", "badge-running"),
-        "WaitingForUser" => ("Waiting for you", "badge-waiting"),
-        "Paused" => ("Paused", "badge-paused"),
-        "Completed" => ("Completed", "badge-completed"),
-        "Failed" => ("Failed", "badge-failed"),
+        null => (L.T("Not started"), "badge-pending"),
+        "Pending" => (L.T("Starting"), "badge-pending"),
+        "Running" => (L.T("Running"), "badge-running"),
+        "WaitingForUser" => (L.T("Waiting for you"), "badge-waiting"),
+        "Paused" => (L.T("Paused"), "badge-paused"),
+        "Completed" => (L.T("Completed"), "badge-completed"),
+        "Failed" => (L.T("Failed"), "badge-failed"),
         _ => (Run.State, "badge-pending"),
     };
 
@@ -32,10 +32,10 @@
         var text = time switch
         {
             { TotalMinutes: < 1 } => null,
-            { TotalHours: < 1 } => $"{(int)time.TotalMinutes} min",
+            { TotalHours: < 1 } => L.T("{0} min", (int)time.TotalMinutes),
             { TotalDays: < 1 } => $"{(int)time.TotalHours} h",
             _ => $"{(int)time.TotalDays} d",
         };
-        return text is null ? "just now" : Run!.State is "Completed" or "Failed" ? $"{text} ago" : $"for {text}";
+        return text is null ? L.T("just now") : Run!.State is "Completed" or "Failed" ? L.T("{0} ago", text) : L.T("for {0}", text);
     }
 }

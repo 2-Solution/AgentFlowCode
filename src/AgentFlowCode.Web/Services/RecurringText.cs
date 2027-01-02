@@ -9,14 +9,14 @@ public static class RecurringText
 {
     public static string Trigger(string on) => on switch
     {
-        EventKinds.Schedule => "At a time",
-        RecurringDesk.CycleStarted => "When a cycle starts",
-        RecurringDesk.CycleEnded => "On the last day of a cycle",
-        _ => EventKinds.Find(on)?.Title ?? on,
+        EventKinds.Schedule => L.T("At a time"),
+        RecurringDesk.CycleStarted => L.T("When a cycle starts"),
+        RecurringDesk.CycleEnded => L.T("On the last day of a cycle"),
+        _ => L.Of(EventKinds.Find(on)?.Title ?? on),
     };
 
     public static string When(RecurringDto work) => work.On == EventKinds.Schedule
-        ? work.Next is { } next ? $"Next on {TimeZoneInfo.ConvertTime(next, EventKinds.ZoneOf(new StartEvent { Zone = work.Zone }) ?? TimeZoneInfo.Utc):ddd yyyy-MM-dd HH:mm} {work.Zone ?? "UTC"}" : $"Schedule {work.Cron}"
+        ? work.Next is { } next ? L.T("Next on {0:ddd} {0:g} {1}", TimeZoneInfo.ConvertTime(next, EventKinds.ZoneOf(new StartEvent { Zone = work.Zone }) ?? TimeZoneInfo.Utc), work.Zone ?? "UTC") : L.T("Schedule {0}", work.Cron)
         : Trigger(work.On);
 
     /// <summary>A step type, or null when it cannot be read.</summary>

@@ -271,7 +271,7 @@ public sealed partial record StepDefinition
     public static partial Regex KeyName { get; }
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")]
-    private static partial Regex Label { get; }
+    public static partial Regex Label { get; }
 
     [GeneratedRegex("^[a-z][a-z0-9-]{1,30}$")]
     private static partial Regex IconName { get; }

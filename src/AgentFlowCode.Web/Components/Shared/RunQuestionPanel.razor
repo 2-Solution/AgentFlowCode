@@ -7,8 +7,8 @@
     <article class="question-dialog" role="dialog" aria-labelledby="question-dialog-title" tabindex="-1"
              @ref="_dialog" @onkeydown="OnKeyAsync">
         <header class="question-dialog__head">
-            <h3 id="question-dialog-title">@(IsFeedback ? $"Request changes: {NodeTitle}" : $"{NodeTitle} needs a decision")</h3>
-            <span class="badge WAITING_FOR_USER">Input required</span>
+            <h3 id="question-dialog-title">@(IsFeedback ? L.T("Request changes: {0}", NodeTitle) : L.T("{0} needs a decision", NodeTitle))</h3>
+            <span class="badge WAITING_FOR_USER">@L.T("Input required")</span>
         </header>
 
         @ChildContent
@@ -19,13 +19,13 @@
                     <span class="dc-mono" aria-hidden="true">@NodeTitle[..1].ToUpperInvariant()</span>
                     <div>
                         <div class="dc-role">@NodeTitle</div>
-                        <div class="dc-meta">asked <time datetime="@Question.AskedAt.ToString("O")">@Question.AskedAt.ToLocalTime().ToString("HH:mm")</time></div>
+                        <div class="dc-meta">@L.T("asked") <time datetime="@Question.AskedAt.ToString("O")">@Question.AskedAt.ToLocalTime().ToString("HH:mm")</time></div>
                     </div>
                 </div>
                 <p class="dc-message question-prompt">@Question.Prompt</p>
                 @if (Recommended is not null)
                 {
-                    <p class="dc-context question-recommendation">The agent recommends: <strong>@Recommended</strong></p>
+                    <p class="dc-context question-recommendation">@L.T("The agent recommends:") <strong>@Recommended</strong></p>
                 }
             </div>
 
@@ -48,10 +48,10 @@
                         @onfocus="() => _hover = index" @onblur="() => _hover = null">
                     <span class="dc-kbd">@(index + 1)</span>
                     <span class="dc-label">
-                        <span>@choice</span>
+                        <span>@RunCard.Choice(choice)</span>
                         @if (choice == Recommended)
                         {
-                            <span class="dc-pick">Agent's pick</span>
+                            <span class="dc-pick">@L.T("Agent's pick")</span>
                         }
                     </span>
                 </button>
@@ -67,17 +67,17 @@
                     @if (_otherOpen || IsFreeTextOnly)
                     {
                         <div class="dc-other-input">
-                            <textarea class="af-input" maxlength="4000" aria-label="Your answer" disabled="@(_sending is not null)"
-                                      placeholder="@(IsFeedback ? "What should change?" : IsFreeTextOnly ? "Type your reply…" : "Tell the agent what to do instead…")"
+                            <textarea class="af-input" maxlength="4000" aria-label="@L.T("Your answer")" disabled="@(_sending is not null)"
+                                      placeholder="@(IsFeedback ? L.T("What should change?") : IsFreeTextOnly ? L.T("Type your reply…") : L.T("Tell the agent what to do instead…"))"
                                       @ref="_input" @bind="_answer" @bind:event="oninput" @onkeydown="OnInputKeyAsync" @onkeydown:stopPropagation="true"></textarea>
                             <button type="button" class="sm primary" disabled="@(string.IsNullOrWhiteSpace(_answer) || _sending is not null)"
-                                    @onclick="SubmitAsync">Send</button>
+                                    @onclick="SubmitAsync">@L.T("Send")</button>
                         </div>
                     }
                     else
                     {
                         <button type="button" class="dc-branch ghost" disabled="@(_sending is not null)" @onclick="OpenOther">
-                            <span class="dc-kbd">@Rows</span><span>Other…</span>
+                            <span class="dc-kbd">@Rows</span><span>@L.T("Other…")</span>
                         </button>
                     }
                 </div>
@@ -92,22 +92,22 @@
         <footer class="dc-foot">
             @if (_sending is not null)
             {
-                <span class="dc-hints" role="status"><span class="dc-typing" aria-hidden="true"><span></span><span></span><span></span></span>Sending to @NodeTitle…</span>
+                <span class="dc-hints" role="status"><span class="dc-typing" aria-hidden="true"><span></span><span></span><span></span></span>@L.T("Sending to {0}…", NodeTitle)</span>
             }
             else if (_otherOpen || IsFreeTextOnly)
             {
-                <span class="dc-hints"><span class="dc-kbd">Enter</span>send · <span class="dc-kbd">Shift+Enter</span>new line</span>
+                <span class="dc-hints"><span class="dc-kbd">@L.T("Enter")</span>@L.T("send ·") <span class="dc-kbd">@L.T("Shift+Enter")</span>@L.T("new line")</span>
                 @if (IsFeedback)
                 {
-                    <button type="button" class="sm" @onclick="OnClose">Cancel</button>
+                    <button type="button" class="sm" @onclick="OnClose">@L.T("Cancel")</button>
                 }
             }
             else
             {
-                <span class="dc-hints">Pick a branch <span class="dc-kbd">1</span>–<span class="dc-kbd">@Question.Choices.Count</span>
+                <span class="dc-hints">@L.T("Pick a branch") <span class="dc-kbd">1</span>–<span class="dc-kbd">@Question.Choices.Count</span>
                     @if (Question.AcceptsFreeText)
                     {
-                        <text>· <span class="dc-kbd">O</span>other</text>
+                        <text>· <span class="dc-kbd">O</span>@L.T("other")</text>
                     }
                 </span>
             }

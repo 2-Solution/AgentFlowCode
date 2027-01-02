@@ -10,3 +10,6 @@ public sealed record RunListDto(
 /// <param name="Number">Which run of the same task this is.</param>
 public sealed record RunListItemDto(
     Guid RunId, Guid TaskId, string Title, string? Item, string? Project, string Workflow, DateTimeOffset StartedAt, DateTimeOffset? CompletedAt, int Number, int Of, TaskRunDto Run);
+
+/// <summary>A changed file for a model: with its lines as text, or only how much changed.</summary>
+public sealed record CodeFileTextDto(string Path, string State, string? Text, int? AddedLines = null, int? RemovedLines = null);

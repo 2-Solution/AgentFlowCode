@@ -2,7 +2,7 @@
 @implements IDisposable
 @* The recorded calls over time, one lane per kind, newest at the right. *@
 <div class="tape @(WithNames ? "named" : "")">
-    <svg viewBox="0 0 @W @Height" preserveAspectRatio="none" role="img" aria-label="Calls over time">
+    <svg viewBox="0 0 @W @Height" preserveAspectRatio="none" role="img" aria-label="@L.T("Calls over time")">
         @for (var lane = 0; lane < Lanes.Length; lane++)
         {
             <line class="tape-lane" x1="0" x2="@W" y1="@N(Middle(lane))" y2="@N(Middle(lane))" />

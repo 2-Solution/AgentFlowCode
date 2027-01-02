@@ -24,13 +24,13 @@
                         OnViewportChanged="StateHasChanged" />
     </CascadingValue>
     <ActorLegend />
-    <div class="canvas-actions" role="group" aria-label="Canvas view controls" inert="@Locked">
+    <div class="canvas-actions" role="group" aria-label="@L.T("Canvas view controls")" inert="@Locked">
         @if (RunState is not null)
         {
-            <button type="button" class="sm" title="Zoom to the step that needs attention (F)" @onclick="() => _host?.FocusActive()">Focus active</button>
+            <button type="button" class="sm" title="@L.T("Zoom to the step that needs attention (F)")" @onclick="() => _host?.FocusActive()">@L.T("Focus active")</button>
         }
-        <button type="button" class="sm" title="Zoom out to show the whole workflow (0)" @onclick="() => _host?.Fit()">Fit all</button>
-        <button type="button" class="sm" title="Place every card automatically and forget where cards were moved" @onclick="AutoLayoutAsync">Auto layout</button>
+        <button type="button" class="sm" title="@L.T("Zoom out to show the whole workflow (0)")" @onclick="() => _host?.Fit()">@L.T("Fit all")</button>
+        <button type="button" class="sm" title="@L.T("Place every card automatically and forget where cards were moved")" @onclick="AutoLayoutAsync">@L.T("Auto layout")</button>
     </div>
     <RunMinimap Diagram="_diagram" ViewportWidth="@(_host?.ViewportWidth ?? 0)" ViewportHeight="@(_host?.ViewportHeight ?? 0)"
                 OnCenter="at => _host?.CenterOn(at.X, at.Y)" />

@@ -6,65 +6,65 @@
 @inject NavigationManager Navigation
 @inject IConfiguration Configuration
 @* A runner on a machine of its own (ADR 0060): what it is, or how to get one. *@
-<SidePanel Title="@(Runner?.Name ?? "New runner")" OnClose="OnClose">
+<SidePanel Title="@(Runner?.Name ?? L.T("New runner"))" OnClose="OnClose">
     @if (Runner is null)
     {
-        <p>A runner does the steps of agents and checks on another machine. It opens the connection itself, so nothing has to reach that machine.</p>
+        <p>@L.T("A runner does the steps of agents and checks on another machine. It opens the connection itself, so nothing has to reach that machine.")</p>
         <div class="wf-fields"><div>
-            <label class="af-label" for="runner-control">Address of this server, as the other machine reaches it</label>
+            <label class="af-label" for="runner-control">@L.T("Address of this server, as the other machine reaches it")</label>
             <input id="runner-control" class="af-input mono" @bind="_control" @bind:event="oninput" />
-            <label class="af-label" for="runner-system">Runs on</label>
+            <label class="af-label" for="runner-system">@L.T("Runs on")</label>
             <select id="runner-system" class="af-input" @bind="_system">
-                <option value="linux">Linux, in Docker</option>
-                <option value="linux-service">Linux, as a service</option>
-                <option value="windows">Windows, in Docker</option>
-                <option value="windows-service">Windows, as a service</option>
+                <option value="linux">@L.T("Linux, in Docker")</option>
+                <option value="linux-service">@L.T("Linux, as a service")</option>
+                <option value="windows">@L.T("Windows, in Docker")</option>
+                <option value="windows-service">@L.T("Windows, as a service")</option>
             </select>
         </div></div>
-        @if (_system == "windows-service") { <p class="hint">For builds that need Windows. Steps run there without a sandbox, with the rights of the account of the service: take a machine that is only for this.</p> }
+        @if (_system == "windows-service") { <p class="hint">@L.T("For builds that need Windows. Steps run there without a sandbox, with the rights of the account of the service: take a machine that is only for this.")</p> }
         @if (_code is null)
         {
             <FormErrors Errors="Errors" />
-            <div class="side-actions"><button type="button" class="btn btn-primary" @onclick="GetCodeAsync" disabled="@Busy">Show the command</button></div>
+            <div class="side-actions"><button type="button" class="btn btn-primary" @onclick="GetCodeAsync" disabled="@Busy">@L.T("Show the command")</button></div>
         }
         else
         {
-            <h3>@(_system.StartsWith('w') ? "In PowerShell, as an administrator" : "In a shell")</h3>
+            <h3>@(_system.StartsWith('w') ? L.T("In PowerShell, as an administrator") : L.T("In a shell"))</h3>
             <CopyText Text="@Command" @key="Command" />
-            <p class="hint">The code works once, until @_code.ExpiresAt.LocalDateTime.ToString("HH:mm").</p>
-            <p class="net-state" role="status"><span class="led is-unknown"></span>Waiting for the runner ...</p>
+            <p class="hint">@L.T("The code works once, until {0}.", _code.ExpiresAt.LocalDateTime.ToString("HH:mm"))</p>
+            <p class="net-state" role="status"><span class="led is-unknown"></span>@L.T("Waiting for the runner ...")</p>
         }
     }
     else
     {
         <p class="net-state"><span class="led is-@(Runner.IsPaused ? "unknown" : Runner.IsConnected ? "good" : "bad")"></span>@StateOf(Runner)</p>
         <dl>
-            <dt>System</dt><dd>@Runner.System</dd>
-            <dt>Agents</dt><dd>@(Runner.Agents.Count > 0 ? string.Join(", ", Runner.Agents) : Runner.IsConnected ? "none signed in" : "unknown")</dd>
-            <dt>Version</dt><dd class="mono">@Runner.Version</dd>
-            <dt>Last seen</dt><dd>@(Runner.LastSeenAt?.LocalDateTime.ToString("g") ?? "never")</dd>
+            <dt>@L.T("System")</dt><dd>@Runner.System</dd>
+            <dt>@L.T("Agents")</dt><dd>@(Runner.Agents.Count > 0 ? string.Join(", ", Runner.Agents) : Runner.IsConnected ? L.T("none signed in") : "unknown")</dd>
+            <dt>@L.T("Version")</dt><dd class="mono">@Runner.Version</dd>
+            <dt>@L.T("Last seen")</dt><dd>@(Runner.LastSeenAt?.LocalDateTime.ToString("g") ?? L.T("never"))</dd>
         </dl>
         @if (MayChange)
         {
             <div class="wf-fields"><div>
-                <label class="af-label" for="runner-name">Name</label>
+                <label class="af-label" for="runner-name">@L.T("Name")</label>
                 <input id="runner-name" class="af-input" @bind="_name" />
-                <label class="af-label" for="runner-labels">Labels</label>
+                <label class="af-label" for="runner-labels">@L.T("Labels")</label>
                 <input id="runner-labels" class="af-input" @bind="_labels" placeholder="gpu, office" />
-                <div class="hint">A step that needs a label runs only where it is set. "@Runner.System" is always there.</div>
-                <label class="af-check"><input type="checkbox" @bind="_isPaused" /> Paused: gets no new steps</label>
+                <div class="hint">@L.T("A step that needs a label runs only where it is set. \"{0}\" is always there.", Runner.System)</div>
+                <label class="af-check"><input type="checkbox" @bind="_isPaused" /> @L.T("Paused: gets no new steps")</label>
             </div></div>
             <FormErrors Errors="Errors" />
             <div class="side-actions">
-                <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="SaveAsync">@(Busy ? "Saving..." : "Save")</button>
+                <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="SaveAsync">@(Busy ? L.T("Saving...") : L.T("Save"))</button>
                 @if (_removing)
                 {
-                    <button type="button" class="btn btn-danger" disabled="@Busy" @onclick="() => TryAsync(() => Api.DeleteRunnerAsync(Runner.Id))">Really remove it</button>
-                    <button type="button" class="btn" @onclick="() => _removing = false">Keep it</button>
+                    <button type="button" class="btn btn-danger" disabled="@Busy" @onclick="() => TryAsync(() => Api.DeleteRunnerAsync(Runner.Id))">@L.T("Really remove it")</button>
+                    <button type="button" class="btn" @onclick="() => _removing = false">@L.T("Keep it")</button>
                 }
-                else { <button type="button" class="btn" @onclick="() => _removing = true">Remove</button> }
+                else { <button type="button" class="btn" @onclick="() => _removing = true">@L.T("Remove")</button> }
             </div>
-            @if (_removing) { <p class="hint">Its steps start again on another runner. The program on the machine stays and is no longer let in.</p> }
+            @if (_removing) { <p class="hint">@L.T("Its steps start again on another runner. The program on the machine stays and is no longer let in.")</p> }
         }
     }
 </SidePanel>
@@ -85,7 +85,7 @@
     [Parameter] public EventCallback<Guid> OnArrived { get; set; }
 
     public static string StateOf(RunnerDto runner) =>
-        runner.IsPaused ? "paused" : !runner.IsConnected ? "not connected" : runner.Steps == 0 ? "ready" : $"{runner.Steps} of {runner.Slots} steps";
+        runner.IsPaused ? L.T("paused") : !runner.IsConnected ? L.T("not connected") : runner.Steps == 0 ? L.T("ready") : L.T("{0} of {1} steps", runner.Steps, runner.Slots);
 
     private string Command
     {

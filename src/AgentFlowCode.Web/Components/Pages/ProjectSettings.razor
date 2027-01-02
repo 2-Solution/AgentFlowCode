@@ -4,37 +4,37 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 
-<ProjectFrame Title="Project settings" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
-    <Actions><button type="button" class="btn" @onclick="StartEditing">Edit</button></Actions>
+<ProjectFrame Title="@L.T("Project settings")" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions><button type="button" class="btn" @onclick="StartEditing">@L.T("Edit")</button></Actions>
     <ChildContent>
     <div class="card">
-        <div class="section-label">Project</div>
-        <dl class="facts"><dt>Name</dt><dd>@Project!.Name</dd><dt>Description</dt><dd>@(string.IsNullOrWhiteSpace(Project.Description) ? "-" : Project.Description)</dd><dt>Created</dt><dd>@Project.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</dd></dl>
+        <div class="section-label">@L.T("Project")</div>
+        <dl class="facts"><dt>@L.T("Name")</dt><dd>@Project!.Name</dd><dt>@L.T("Description")</dt><dd>@(string.IsNullOrWhiteSpace(Project.Description) ? "-" : Project.Description)</dd><dt>@L.T("Created")</dt><dd>@Project.CreatedAt.ToLocalTime().ToString("d")</dd></dl>
     </div>
     @if (_editing)
     {
-        <SidePanel Title="Edit project" OnClose="() => _editing = false">
-            <label class="af-label" for="project-name">Name</label>
+        <SidePanel Title="@L.T("Edit project")" OnClose="() => _editing = false">
+            <label class="af-label" for="project-name">@L.T("Name")</label>
             <input id="project-name" class="af-input" @bind="_editName" />
-            <label class="af-label" for="project-description">Description</label>
+            <label class="af-label" for="project-description">@L.T("Description")</label>
             <textarea id="project-description" class="af-input" rows="4" @bind="_editDescription"></textarea>
             @if (Errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in Errors) { <div>@error</div> }</div> }
             <div class="side-actions">
-                <button class="btn btn-primary" @onclick="SaveProjectAsync" disabled="@_busy">@(_busy ? "Saving..." : "Save")</button>
-                <button class="btn" @onclick="() => _editing = false">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveProjectAsync" disabled="@_busy">@(_busy ? L.T("Saving...") : L.T("Save"))</button>
+                <button class="btn" @onclick="() => _editing = false">@L.T("Cancel")</button>
             </div>
         </SidePanel>
     }
 
     <div class="card">
-        <div class="section-label">Workflow</div>
-        <div class="hint">Tickets of this project run with this workflow, unless the rules for a backlog below say otherwise.</div>
-        <label class="af-label" for="project-workflow">Workflow of the project</label>
+        <div class="section-label">@L.T("Workflow")</div>
+        <div class="hint">@L.T("Tickets of this project run with this workflow, unless the rules for a backlog below say otherwise.")</div>
+        <label class="af-label" for="project-workflow">@L.T("Workflow of the project")</label>
         <select id="project-workflow" class="af-input" style="max-width: 28rem;" @bind="_assignedWorkflowId" @bind:after="SaveAssignmentAsync">
-            <option value="@Guid.Empty">(none)</option>
+            <option value="@Guid.Empty">@L.T("(none)")</option>
             @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
             {
-                <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)@(workflow.ProjectId is not null ? " (custom)" : "")</option>
+                <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)@(workflow.ProjectId is not null ? L.T(" (custom)") : "")</option>
             }
         </select>
     </div>
@@ -42,25 +42,25 @@
     @if (_selectedBacklog is not null)
     {
         <div class="card">
-            <div class="section-label">Workflows by type of ticket</div>
+            <div class="section-label">@L.T("Workflows by type of ticket")</div>
             @if (Project.Backlogs.Count > 1)
             {
-                <label class="af-label" for="rules-backlog">Backlog</label>
+                <label class="af-label" for="rules-backlog">@L.T("Backlog")</label>
                 <select id="rules-backlog" class="af-input" style="max-width: 24rem;" value="@_selectedBacklog.Id" @onchange="e => SelectBacklog(Project.Backlogs.First(b => b.Id.ToString() == (string)e.Value!))">
                     @foreach (var backlog in Project.Backlogs) { <option value="@backlog.Id">@backlog.Name</option> }
                 </select>
             }
             @if (_backlogMappings.Count == 0)
             {
-                <p>No mappings yet — every item type would use the default workflow.</p>
+                <p>@L.T("No mappings yet — every item type would use the default workflow.")</p>
             }
             else
             {
                 <table class="af-table">
                     <thead>
                     <tr>
-                        <th>Item type</th>
-                        <th>Workflow</th>
+                        <th>@L.T("Item type")</th>
+                        <th>@L.T("Workflow")</th>
                         <th></th>
                     </tr>
                     </thead>
@@ -70,32 +70,32 @@
                         <tr>
                             <td class="mono">@mapping.ItemTypeName</td>
                             <td>@(mapping.WorkflowTitle ?? mapping.WorkflowName ?? mapping.WorkflowId.ToString())</td>
-                            <td><button class="btn btn-small" aria-label="@($"Remove {mapping.ItemTypeName}")" @onclick="() => DeleteMappingAsync(mapping)">Remove</button></td>
+                            <td><button class="btn btn-small" aria-label="@(L.T("Remove {0}", mapping.ItemTypeName))" @onclick="() => DeleteMappingAsync(mapping)">@L.T("Remove")</button></td>
                         </tr>
                     }
                     </tbody>
                 </table>
             }
             <SectionDisclosure Open="_mappingFormOpen" OpenChanged="value => { _mappingFormOpen = value; }"
-                OpenLabel="New wiring" Title="@($"New wiring in {_selectedBacklog.Name}")" Errors="Errors">
+                OpenLabel="@L.T("New wiring")" Title="@(L.T("New wiring in {0}", _selectedBacklog.Name))" Errors="Errors">
                 <ChildContent>
-                    <label class="af-label" for="mapping-type">Item type</label>
+                    <label class="af-label" for="mapping-type">@L.T("Item type")</label>
                     <input id="mapping-type" class="af-input" @bind="_mappingItemType" placeholder="Story" />
-                    <label class="af-label" for="mapping-workflow">Workflow</label>
+                    <label class="af-label" for="mapping-workflow">@L.T("Workflow")</label>
                     <select id="mapping-workflow" class="af-input" @bind="_mappingWorkflowId">
-                        <option value="@Guid.Empty">(select a workflow)</option>
+                        <option value="@Guid.Empty">@L.T("(select a workflow)")</option>
                         @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
                         {
                             <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
                         }
                     </select>
-                    <div class="side-actions"><button class="btn btn-primary" @onclick="AddMappingAsync">Wire item type</button></div>
+                    <div class="side-actions"><button class="btn btn-primary" @onclick="AddMappingAsync">@L.T("Wire item type")</button></div>
                 </ChildContent>
             </SectionDisclosure>
             <div style="display:flex; gap: var(--space-3); align-items:center; margin-top: var(--space-3);">
-                <label class="af-label" for="selected-default-workflow">Default workflow</label>
+                <label class="af-label" for="selected-default-workflow">@L.T("Default workflow")</label>
                 <select id="selected-default-workflow" class="af-input" style="max-width: 24rem;" @bind="_selectedDefaultWorkflowId" @bind:after="SaveDefaultWorkflowAsync">
-                    <option value="@Guid.Empty">(none)</option>
+                    <option value="@Guid.Empty">@L.T("(none)")</option>
                     @foreach (var workflow in _workflows.Where(w => !w.IsForBacklog))
                     {
                         <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option>
@@ -106,32 +106,32 @@
     }
 
     <div class="card">
-        <div class="section-label">Task automation</div>
-        <div class="hint">New backlog items get a task attached by default (ADR 0023). An item qualifies when its internal state matches the required state; StartMode decides whether the attached task starts processing right away or waits in the created state.</div>
+        <div class="section-label">@L.T("Task automation")</div>
+        <div class="hint">@L.T("New backlog items get a task attached by default (ADR 0023). An item qualifies when its internal state matches the required state; StartMode decides whether the attached task starts processing right away or waits in the created state.")</div>
         <div style="display:flex; gap: var(--space-6); align-items:flex-end; flex-wrap: wrap;">
             <div>
                 <label class="af-check">
-                    <input type="checkbox" id="automation-auto-create" @bind="_autoCreateTasks" /> Attach tasks automatically
+                    <input type="checkbox" id="automation-auto-create" @bind="_autoCreateTasks" /> @L.T("Attach tasks automatically")
                 </label>
             </div>
             <div>
-                <label class="af-label" for="automation-required-state">Required item state</label>
+                <label class="af-label" for="automation-required-state">@L.T("Required item state")</label>
                 <select id="automation-required-state" class="af-input" @bind="_requiredItemState">
-                    <option value="Open">Open</option>
-                    <option value="InProgress">InProgress</option>
-                    <option value="Done">Done</option>
-                    <option value="Closed">Closed</option>
+                    <option value="Open">@L.T("Open")</option>
+                    <option value="InProgress">@L.T("In progress")</option>
+                    <option value="Done">@L.T("Done")</option>
+                    <option value="Closed">@L.T("Closed")</option>
                 </select>
             </div>
             <div>
-                <label class="af-label" for="automation-start-mode">Start mode</label>
+                <label class="af-label" for="automation-start-mode">@L.T("Start mode")</label>
                 <select id="automation-start-mode" class="af-input" @bind="_startMode">
-                    <option value="Manual">Manual</option>
-                    <option value="Automatic">Automatic</option>
+                    <option value="Manual">@L.T("Manual")</option>
+                    <option value="Automatic">@L.T("Automatic")</option>
                 </select>
             </div>
             <button class="btn btn-primary" @onclick="SaveAutomationSettingsAsync" disabled="_busy">
-                @(_busy ? "Saving..." : "Save automation")
+                @(_busy ? L.T("Saving...") : L.T("Save automation"))
             </button>
         </div>
     </div>
@@ -177,7 +177,7 @@
     private Task SaveAutomationSettingsAsync() => BusyAsync(async () =>
     {
         Project = await Api.SetAutomationSettingsAsync(Id, new SaveAutomationSettingsRequest(_autoCreateTasks, _requiredItemState, _startMode)) ?? Project;
-        Notice = "Saved.";
+        Notice = L.T("Saved.");
     });
 
     private Task SaveAssignmentAsync() => TryAsync(async () => Project = await Api.SetWorkflowAssignmentAsync(Id, _assignedWorkflowId) ?? Project);
@@ -192,7 +192,7 @@
     {
         if (_mappingWorkflowId == default)
         {
-            Errors = ["Choose a workflow."];
+            Errors = [L.T("Choose a workflow.")];
             return;
         }
 

@@ -144,7 +144,7 @@ public abstract class ProjectPage : ComponentBase, IDisposable
         }
         catch (HttpRequestException)
         {
-            this.Errors = ["The server did not do it. Try again; if it stays so, look into its log."];
+            this.Errors = [L.T("The server did not do it. Try again; if it stays so, look into its log.")];
         }
     }
 

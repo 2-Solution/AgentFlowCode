@@ -125,11 +125,11 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         }
 
         // By the logo, by the back button, by loading it again.
-        await page.ClickAsync(".af-sidebar a[href*=dashboard]");
+        await page.ClickAsync(".af-sidebar a[title=Dashboard]");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Dashboard");
         await page.ClickAsync(".af-sidebar .af-brand");
         await AtTheEndAsync(null);
-        await page.ClickAsync(".af-sidebar a[href*=dashboard]");
+        await page.ClickAsync(".af-sidebar a[title=Dashboard]");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Dashboard");
         await page.GoBackAsync();
         await AtTheEndAsync(null);
@@ -145,7 +145,7 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await AtTheEndAsync(null);
 
         // Beside a page it has a scroll bar of its own.
-        await page.ClickAsync(".af-sidebar a[href*=dashboard]");
+        await page.ClickAsync(".af-sidebar a[title=Dashboard]");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Dashboard");
         await page.ClickAsync(".af-sidebar [data-nav=talk]");
         await Expect(page.Locator(".af-dock .chat-line").First).ToBeVisibleAsync();
@@ -177,7 +177,7 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         (await page.Locator(".flow-source", new() { HasText = "AgentFlow default workflow" }).CountAsync()).ShouldBeGreaterThan(1);
         var side = page.Locator(".side");
         await page.Locator(".flow-exec", new() { HasText = "Test model" }).ClickAsync();
-        await Expect(side).ToContainTextAsync("Chat");
+        await Expect(side).ToContainTextAsync("Assistant");
         await LooksRightAsync(page);
         await page.Keyboard.PressAsync("Escape");
 

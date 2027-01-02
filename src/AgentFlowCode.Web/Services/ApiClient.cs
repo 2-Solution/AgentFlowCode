@@ -290,6 +290,14 @@ public sealed class ApiClient
     public async Task<IReadOnlyList<Application.Execution.RunResultFile>> ListResultsAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<Application.Execution.RunResultFile>>($"api/tasks/{taskId}/runs/{runId}/results", cancellationToken) ?? [];
 
+    /// <summary>What a run changed in the code; null when there is nothing to show.</summary>
+    public async Task<Application.Execution.CodeChange?> GetChangeAsync(Guid taskId, Guid runId, CancellationToken cancellationToken = default)
+    {
+        using var response = await http.GetAsync($"api/tasks/{taskId}/runs/{runId}/change", cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<Application.Execution.CodeChange>(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<AgentSignInDto>> ListAgentsAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<AgentSignInDto>>("api/agents", cancellationToken) ?? [];
 
@@ -360,6 +368,14 @@ public sealed class ApiClient
         return (await response.Content.ReadFromJsonAsync<PersonDto>(cancellationToken))!.Id;
     }
 
+    /// <summary>Posts a message into a channel to see whether it works.</summary>
+    public async Task TryChannelAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsync($"api/connections/{id}/try", null, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task DeleteConnectionAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var response = await http.DeleteAsync($"api/connections/{id}", cancellationToken);
@@ -379,6 +395,9 @@ public sealed class ApiClient
 
     public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
+
+    public Task<NeedsYouDto?> GetNeedsYouAsync(CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<NeedsYouDto>("api/needs-you", cancellationToken);
 
     public Task<DashboardDto?> GetDashboardAsync(Guid? projectId, CancellationToken cancellationToken = default) =>
         http.GetFromJsonAsync<DashboardDto>($"api/dashboard{(projectId is null ? string.Empty : $"?projectId={projectId}")}", cancellationToken);
@@ -434,8 +453,8 @@ public sealed class ApiClient
     public Task DeleteHelpRuleAsync(Guid id) => SendAsync(http.DeleteAsync($"api/help/rules/{id}"));
 
     /// <param name="projectId">Null lists what is known about the person.</param>
-    public async Task<IReadOnlyList<FactDto>> ListFactsAsync(Guid? projectId, CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<List<FactDto>>("api/facts" + (projectId is null ? string.Empty : $"?projectId={projectId}"), cancellationToken) ?? [];
+    public async Task<IReadOnlyList<FactDto>> ListFactsAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<FactDto>>("api/facts", cancellationToken) ?? [];
 
     public Task SaveFactAsync(Guid? id, SaveFactRequest request) =>
         SendAsync(id is null ? http.PostAsJsonAsync("api/facts", request) : http.PutAsJsonAsync($"api/facts/{id}", request));
@@ -843,7 +862,7 @@ public sealed class ApiClient
         if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
         {
             var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>(cancellationToken);
-            return problem?.Errors.FirstOrDefault() ?? "The run cannot go on.";
+            return problem?.Errors.Select(L.Of).FirstOrDefault() ?? L.T("The run cannot go on.");
         }
 
         response.EnsureSuccessStatusCode();
@@ -885,7 +904,7 @@ public sealed class ApiClient
         if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
         {
             var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDto>();
-            throw new WorkflowValidationException(problem?.Errors ?? ["The request was rejected."]);
+            throw new WorkflowValidationException(problem?.Errors.Select(L.Of).ToList() ?? [L.T("The request was rejected.")]);
         }
     }
 }

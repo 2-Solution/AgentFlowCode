@@ -2,69 +2,77 @@
 @using AgentFlowCode.Web.Services
 @inherits PanelForm
 @* A stage of a project, on its page and among the resources. *@
-<SidePanel Title="@(Stage is null ? "New stage" : $"Edit {Stage.Name}")" OnClose="OnClose">
+<SidePanel Title="@(Stage is null ? L.T("New stage") : L.T("Edit {0}", Stage.Name))" OnClose="OnClose">
     <div class="wf-fields">
         <div>
-            <label class="af-label" for="stage-name">Name</label>
-            <input id="stage-name" class="af-input" @bind="_edit.Name" placeholder="staging" />
-            <label class="af-label" for="stage-order">Position on the way to production</label>
+            <label class="af-label" for="stage-name">@L.T("Name")</label>
+            <input id="stage-name" class="af-input" @bind="_edit.Name" placeholder="@L.T("staging")" />
+            <label class="af-label" for="stage-order">@L.T("Position on the way to production")</label>
             <input id="stage-order" class="af-input" type="number" @bind="_edit.Order" />
-            <label class="af-label" for="stage-type">Type</label>
+            <label class="af-label" for="stage-type">@L.T("Type")</label>
             <select id="stage-type" class="af-input" value="@_edit.TypeId" @onchange="ChooseType">
-                @if (_edit.TypeId is null) { <option value="">Choose one</option> }
-                @foreach (var type in _types) { <option value="@type.Id">@type.Name@(type.IsProduction ? " (production)" : "")</option> }
+                @if (_edit.TypeId is null) { <option value="">@L.T("Choose one")</option> }
+                @foreach (var type in _types) { <option value="@type.Id">@type.Name@(type.IsProduction ? L.T(" (production)") : "")</option> }
             </select>
-            <div class="hint">Stages of the same type belong together across projects. <a href="stage-types">All types</a></div>
+            <div class="hint">@L.T("Stages of the same type belong together across projects.") <a href="stage-types">@L.T("All types")</a></div>
             @if (_devices.Count > 0)
             {
-                <label class="af-label" for="stage-device">Runs on</label>
+                <label class="af-label" for="stage-device">@L.T("Runs on")</label>
                 <select id="stage-device" class="af-input" @bind="_edit.DeviceId" @bind:after="MoveToDevice">
-                    <option value="@Guid.Empty">(no device)</option>
+                    <option value="@Guid.Empty">@L.T("(no device)")</option>
                     @foreach (var device in _devices) { <option value="@device.Id">@device.Name</option> }
                 </select>
             }
-            <label class="af-label" for="stage-address">@(_edit.DeviceId == Guid.Empty ? "Address" : "Address, or a path on the device")</label>
+            <label class="af-label" for="stage-address">@(_edit.DeviceId == Guid.Empty ? L.T("Address") : L.T("Address, or a path on the device"))</label>
             <input id="stage-address" class="af-input" @bind="_edit.Address" placeholder="@(_edit.DeviceId == Guid.Empty ? "https://staging.example.com" : "/shop")" />
-            <label class="af-label" for="stage-health">Health address (empty: the address)</label>
+            <label class="af-label" for="stage-health">@L.T("Health address (empty: the address)")</label>
             <input id="stage-health" class="af-input" @bind="_edit.HealthAddress" />
-            <label class="af-label" for="stage-version">Address that answers with the running commit</label>
+            <label class="af-label" for="stage-version">@L.T("Address that answers with the running commit")</label>
             <input id="stage-version" class="af-input" @bind="_edit.VersionAddress" />
         </div>
         <div>
-            <label class="af-label" for="stage-reach">Reached by</label>
+            <label class="af-label" for="stage-reach">@L.T("Reached by")</label>
             <select id="stage-reach" class="af-input" @bind="_edit.ReachedBy" @bind:after="() => (_edit.ConnectionId, _edit.Target) = (Guid.Empty, null)">
-                <option value="Address">Only an address (something else deploys)</option>
-                <option value="Pipeline">Pipeline of the code host</option>
-                <option value="Ssh">SSH</option>
+                <option value="Address">@L.T("Only an address (something else deploys)")</option>
+                <option value="Pipeline">@L.T("Pipeline of the code host")</option>
+                <option value="Ssh">@("SSH")</option>
                 <option value="Docker">Docker</option>
                 <option value="Kubernetes">Kubernetes</option>
+                <option value="Runner">@L.T("A runner that reaches it")</option>
             </select>
             @if (_edit.ReachedBy == "Pipeline")
             {
-                <label class="af-label" for="stage-target">Pipeline (GitHub: file name, Azure DevOps: id, GitLab: any name)</label>
+                <label class="af-label" for="stage-target">@L.T("Pipeline (GitHub: file name, Azure DevOps: id, GitLab: any name)")</label>
                 <input id="stage-target" class="af-input mono" @bind="_edit.Target" />
+            }
+            else if (_edit.ReachedBy == "Runner")
+            {
+                <label class="af-label" for="stage-target">@L.T("Label of the runner")</label>
+                <input id="stage-target" class="af-input" list="stage-labels" @bind="_edit.Target" placeholder="@L.T("office")" />
+                <datalist id="stage-labels">@foreach (var label in _labels) { <option value="@label"></option> }</datalist>
+                <div class="hint">@L.T("Commands run there in the code of the commit. Credentials stay on that machine: a command that names $STEP_… gets this variable.")</div>
             }
             else if (_edit.ReachedBy != "Address")
             {
-                <ConnectionSelect Id="stage-connection" ProjectId="ProjectId" Kind="@_edit.ReachedBy" Nothing="Choose one" @bind-Value="_edit.ConnectionId" @key="_edit.ReachedBy" />
+                <ConnectionSelect Id="stage-connection" ProjectId="ProjectId" Kind="@_edit.ReachedBy" Nothing="@L.T("Choose one")" @bind-Value="_edit.ConnectionId" @key="_edit.ReachedBy" />
             }
             @if (_edit.ReachedBy == "Pipeline")
             {
-                <div class="hint">The pipeline gets stage, commit and action (deploy or rollback), at GitLab as AGENTFLOW_STAGE and so on. It uses the token of the repository.</div>
+                <div class="hint">@L.T("The pipeline gets stage, commit and action (deploy or rollback), at GitLab as AGENTFLOW_STAGE and so on. It uses the token of the repository.")</div>
             }
             else if (_edit.ReachedBy != "Address")
             {
-                <label class="af-label" for="stage-deploy">Deploy command</label>
+                <label class="af-label" for="stage-deploy">@L.T("Deploy command")</label>
                 <textarea id="stage-deploy" class="af-input mono" rows="3" style="min-height: 0;" @bind="_edit.DeployCommand"></textarea>
-                <label class="af-label" for="stage-rollback">Command for the way back</label>
+                <label class="af-label" for="stage-rollback">@L.T("Command for the way back")</label>
                 <textarea id="stage-rollback" class="af-input mono" rows="2" style="min-height: 0;" @bind="_edit.RollbackCommand"></textarea>
-                <div class="hint">The variables STAGE, COMMIT and ACTION are set.</div>
+                <div class="hint">@L.T("The variables STAGE, COMMIT and ACTION are set.")</div>
             }
-            <label class="af-check"><input type="checkbox" @bind="_edit.NeedsPreviousStage" /> The commit must have passed the stage before</label>
-            <label class="af-check"><input type="checkbox" @bind="_edit.NeedsApproval" /> A person approves each deployment</label>
+            <label class="af-check"><input type="checkbox" @bind="_edit.NeedsPreviousStage" /> @L.T("The commit must have passed the stage before")</label>
+            <label class="af-check"><input type="checkbox" @bind="_edit.NeedsApproval" /> @L.T("A person approves each deployment")</label>
             @if (_edit.NeedsApproval)
             {
-                <div class="hint">Who may approve (nobody chosen: everybody)</div>
+                <div class="hint">@L.T("Who may approve (nobody chosen: everybody)")</div>
                 @foreach (var person in (_data?.Approvers ?? []))
                 {
                     <label class="af-check"><input type="checkbox" checked="@_edit.ApproverIds.Contains(person.Id)" @onchange="e => Choose(person.Id, (bool)e.Value!)" /> @person.Name</label>
@@ -74,8 +82,8 @@
     </div>
     <FormErrors Errors="Errors" />
     <div class="side-actions">
-        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@(Busy || _loading)">@(Busy ? "Saving..." : Stage is null ? "Add stage" : "Save stage")</button>
-        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@(Busy || _loading)">@(Busy ? L.T("Saving...") : Stage is null ? L.T("Add stage") : L.T("Save stage"))</button>
+        <button type="button" class="btn" @onclick="OnClose">@L.T("Cancel")</button>
     </div>
 </SidePanel>
 
@@ -85,6 +93,7 @@
     private IReadOnlyList<StageTypeDto> _types = [];
     private Form _edit = new();
     private IReadOnlyList<DeviceDto> _devices = [];
+    private IReadOnlyList<string> _labels = [];
 
     [Parameter, EditorRequired] public Guid ProjectId { get; set; }
 
@@ -105,10 +114,12 @@
                 _edit.TypeId = types.FirstOrDefault(t => data?.Stages.All(s => s.TypeId != t.Id) == true && !t.IsProduction)?.Id;
                 _edit.Order = (data?.Stages.Select(s => s.Order).DefaultIfEmpty(0).Max() ?? 0) + 1;
             }
+
+            _labels = [.. (await Api.ListRunnersAsync()).SelectMany(r => r.Labels).Distinct().Order()]; // Only suggestions.
         }
         catch (HttpRequestException)
         {
-            _data = null; // Saving says what is wrong.
+            // Saving says what is wrong.
         }
 
         _loading = false;
@@ -138,7 +149,7 @@
         }
     }
 
-    private Task SaveAsync() => TryAsync(() => _edit.TypeId is null && _types.Count > 0 ? throw new WorkflowValidationException(["Choose the type of the stage."]) : Api.SaveStageAsync(ProjectId, _edit.ToDto()));
+    private Task SaveAsync() => TryAsync(() => _edit.TypeId is null && _types.Count > 0 ? throw new WorkflowValidationException([L.T("Choose the type of the stage.")]) : Api.SaveStageAsync(ProjectId, _edit.ToDto()));
 
     private sealed class Form
     {

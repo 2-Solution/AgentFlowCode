@@ -4,22 +4,22 @@
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 @* When the AI speaks up by itself: sentences of the person, not settings of the system (ADR 0069). *@
-<PageTitle>Help from the AI</PageTitle>
+<PageTitle>@L.T("Help from the AI")</PageTitle>
 <div class="ops account">
-    <PageHead Title="Help from the AI" Note="Only for you" />
+    <PageHead Title="@L.T("Help from the AI")" Note="@L.T("Only for you")" />
     @if (_error is not null) { <p class="error-text" role="alert">@_error</p> }
     @if (_help is not null)
     {
-        <section class="own" aria-label="Speaks up">
-            <div><h2>Speaks up by itself</h2><p class="hint">Seldom, and only by your rules</p></div>
+        <section class="own" aria-label="@L.T("Speaks up")">
+            <div><h2>@L.T("Speaks up by itself")</h2><p class="hint">@L.T("Seldom, and only by your rules")</p></div>
             <div class="own-row">
-                <span class="net-state"><span class="led @(_help.IsOn ? "is-good" : null)"></span>@(_help.IsOn ? "On" : "Off")</span>
-                @if (_help.Model is null) { <span class="hint">No model is set up yet. <a href="ai">Choose one</a></span> }
-                <button type="button" class="btn" disabled="@_busy" @onclick="() => TryAsync(() => Api.SaveHelpAsync(new SaveHelpRequest(!_help.IsOn)))">@(_help.IsOn ? "Turn off" : "Turn on")</button>
+                <span class="net-state"><span class="led @(_help.IsOn ? "is-good" : null)"></span>@(_help.IsOn ? L.T("On") : L.T("Off"))</span>
+                @if (_help.Model is null) { <span class="hint">@L.T("No model is set up yet.") <a href="ai">@L.T("Choose one")</a></span> }
+                <button type="button" class="btn" disabled="@_busy" @onclick="() => TryAsync(() => Api.SaveHelpAsync(new SaveHelpRequest(!_help.IsOn)))">@(_help.IsOn ? L.T("Turn off") : L.T("Turn on"))</button>
             </div>
         </section>
-        <section class="own" aria-label="Rules">
-            <div><h2>Rules</h2><p class="hint">In your words. Say no to a hint with a reason, and the AI suggests a better rule.</p></div>
+        <section class="own" aria-label="@L.T("Rules")">
+            <div><h2>@L.T("Rules")</h2><p class="hint">@L.T("In your words. Say no to a hint with a reason, and the AI suggests a better rule.")</p></div>
             <div class="own-wide">
                 <ul class="fact-list">
                     @foreach (var rule in _help.Rules)
@@ -27,45 +27,45 @@
                         <li @key="rule.Id" class="@(rule.IsOn ? null : "is-off")">
                             @if (_edit == rule.Id)
                             {
-                                <form class="fact-form" @onsubmit="() => SaveAsync(rule)"><textarea class="af-input" rows="2" aria-label="Rule" maxlength="500" @bind="_text"></textarea><button type="submit" class="btn btn-small btn-primary" disabled="@_busy">Save</button><button type="button" class="btn btn-small" @onclick="() => _edit = null">Cancel</button></form>
+                                <form class="fact-form" @onsubmit="() => SaveAsync(rule)"><textarea class="af-input" rows="2" aria-label="@L.T("Rule")" maxlength="500" @bind="_text"></textarea><button type="submit" class="btn btn-small btn-primary" disabled="@_busy">@L.T("Save")</button><button type="button" class="btn btn-small" @onclick="() => _edit = null">@L.T("Cancel")</button></form>
                             }
                             else
                             {
-                                <label class="rule-switch"><input type="checkbox" checked="@rule.IsOn" aria-label="@($"Use the rule: {rule.Text}")" disabled="@_busy" @onchange="() => TryAsync(() => Api.SaveHelpRuleAsync(rule.Id, new SaveHelpRuleRequest(null, !rule.IsOn)))" /></label>
+                                <label class="rule-switch"><input type="checkbox" checked="@rule.IsOn" aria-label="@(L.T("Use the rule: {0}", rule.Text))" disabled="@_busy" @onchange="() => TryAsync(() => Api.SaveHelpRuleAsync(rule.Id, new SaveHelpRuleRequest(null, !rule.IsOn)))" /></label>
                                 <div>
                                     <p>@rule.Text</p>
                                     @if (rule.Yes + rule.No > 0 || rule.Before is not null)
                                     {
                                         <p class="hint">
-                                            @if (rule.Yes + rule.No > 0) { @($"{rule.Yes} times yes, {rule.No} times no. ") }
-                                            @if (rule.Before is not null) { <text>Before: "@rule.Before"</text> }
+                                            @if (rule.Yes + rule.No > 0) { @(L.T("{0} times yes, {1} times no. ", rule.Yes, rule.No)) }
+                                            @if (rule.Before is not null) { <text>@L.T("Before: \"{0}\"", rule.Before)</text> }
                                         </p>
                                     }
                                 </div>
-                                @if (rule.Before is not null) { <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => TryAsync(() => Api.SaveHelpRuleAsync(rule.Id, new SaveHelpRuleRequest(rule.Before, null)))">Take back</button> }
-                                <button type="button" class="btn btn-small" @onclick="() => (_edit, _text) = (rule.Id, rule.Text)">Change</button>
-                                <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => TryAsync(() => Api.DeleteHelpRuleAsync(rule.Id))">Remove</button>
+                                @if (rule.Before is not null) { <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => TryAsync(() => Api.SaveHelpRuleAsync(rule.Id, new SaveHelpRuleRequest(rule.Before, null)))">@L.T("Take back")</button> }
+                                <button type="button" class="btn btn-small" @onclick="() => (_edit, _text) = (rule.Id, rule.Text)">@L.T("Change")</button>
+                                <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => TryAsync(() => Api.DeleteHelpRuleAsync(rule.Id))">@L.T("Remove")</button>
                             }
                         </li>
                     }
                 </ul>
                 @if (_edit == Guid.Empty)
                 {
-                    <form class="fact-form" @onsubmit="() => SaveAsync(null)"><textarea class="af-input" rows="2" aria-label="New rule" placeholder="Tell me when ..." maxlength="500" @bind="_text"></textarea><button type="submit" class="btn btn-small btn-primary" disabled="@_busy">Add</button><button type="button" class="btn btn-small" @onclick="() => _edit = null">Cancel</button></form>
+                    <form class="fact-form" @onsubmit="() => SaveAsync(null)"><textarea class="af-input" rows="2" aria-label="@L.T("New rule")" placeholder="@L.T("Tell me when ...")" maxlength="500" @bind="_text"></textarea><button type="submit" class="btn btn-small btn-primary" disabled="@_busy">@L.T("Add")</button><button type="button" class="btn btn-small" @onclick="() => _edit = null">@L.T("Cancel")</button></form>
                 }
-                else { <button type="button" class="btn btn-small" @onclick="() => (_edit, _text) = (Guid.Empty, string.Empty)">Add a rule</button> }
+                else { <button type="button" class="btn btn-small" @onclick="() => (_edit, _text) = (Guid.Empty, string.Empty)">@L.T("Add a rule")</button> }
             </div>
         </section>
-        <section class="own" aria-label="What it knows about you">
-            <div><h2>What it knows about you</h2><p class="hint">What is known about a project is in its configuration.</p></div>
-            <div class="own-wide"><FactList Nothing="Nothing is recorded about you." /></div>
+        <section class="own" aria-label="@L.T("What it knows about you")">
+            <div><h2>@L.T("What it knows about you")</h2></div>
+            <div class="own-wide"><FactList Nothing="@L.T("Nothing is recorded about you.")" /></div>
         </section>
-        <section class="own" aria-label="What it looked at">
-            <div><h2>What it looked at</h2><p class="hint">@(_help.LookedAt is { } at ? When.Ago(at) : "Not yet")@(_help.LookedBy is { } by ? $", judged by {by}" : null)</p></div>
+        <section class="own" aria-label="@L.T("What it looked at")">
+            <div><h2>@L.T("What it looked at")</h2><p class="hint">@(_help.LookedAt is { } at ? When.Ago(at) : L.T("Not yet"))@(_help.LookedBy is { } by ? L.T(", judged by {0}", by) : null)</p></div>
             <div class="own-wide">
                 @if (_help.Problem is not null) { <p class="error-text">@_help.Problem</p> }
-                @if (_help.Seen.Count == 0) { <p class="hint">Nothing stood out.</p> }
-                else { <details class="looked"><summary>@_help.Seen.Count @(_help.Seen.Count == 1 ? "fact" : "facts")</summary><ul class="fact-list">@foreach (var fact in _help.Seen) { <li><p>@fact[(fact.IndexOf(": ", StringComparison.Ordinal) + 2)..]</p></li> }</ul></details> }
+                @if (_help.Seen.Count == 0) { <p class="hint">@L.T("Nothing stood out.")</p> }
+                else { <details class="looked"><summary>@L.N(_help.Seen.Count, "{0} fact", "{0} facts")</summary><ul class="fact-list">@foreach (var fact in _help.Seen) { <li><p>@fact[(fact.IndexOf(": ", StringComparison.Ordinal) + 2)..]</p></li> }</ul></details> }
             </div>
         </section>
     }
@@ -95,7 +95,7 @@
             _help = await Api.GetHelpAsync();
         }
         catch (WorkflowValidationException e) { _error = e.Message; }
-        catch (HttpRequestException) { _error = "The server did not answer."; }
+        catch (HttpRequestException) { _error = L.T("The server did not answer."); }
         finally { _busy = false; }
     }
 }

@@ -15,6 +15,9 @@ public enum NodeKind
     /// <summary>A server with tools for agents.</summary>
     ToolServer,
 
+    /// <summary>Where people are told something (ADR 0074).</summary>
+    Channel,
+
     /// <summary>A thing somebody wrote down (ADR 0070).</summary>
     Device,
 }
@@ -37,7 +40,7 @@ public sealed record NetNode(
     /// <summary>The projects that may use it; null when all may.</summary>
     public IReadOnlyList<PersonDto>? Projects { get; init; }
 
-    public string Scope => Projects is null ? "All projects" : Projects.Count == 0 ? "No project" : string.Join(", ", Projects.Select(p => p.Name));
+    public string Scope => Projects is null ? L.T("All projects") : Projects.Count == 0 ? L.T("No project") : string.Join(", ", Projects.Select(p => p.Name));
 }
 
 public sealed record ProjectSetup(ProjectDetailDto Project, IReadOnlyList<StageDto> Stages);
@@ -62,12 +65,12 @@ public static class Surroundings
             nodes.Add(new NetNode(
                 "model:" + host.Key, string.Join(", ", host.Select(s => s.Name)), NodeKind.Model, IsInNetwork(name),
                 bad is not null ? NodeState.Bad : states.Count > 0 ? NodeState.Good : NodeState.Unknown,
-                bad is { IsReachable: false } ? "down" : bad is not null ? "error" : states.Count > 0 ? $"{states.Max(s => s.Milliseconds)} ms" : "not checked",
+                bad is { IsReachable: false } ? L.T("down") : bad is not null ? L.T("error") : states.Count > 0 ? L.T("{0} ms", states.Max(s => s.Milliseconds)) : L.T("not checked"),
                 host.Key, "api", LinkOf(host.First().BaseUrl),
-                host.Any(s => s.IsDefault) ? [("Default for steps that name no inference server, and for the conversation", "workflows")] : [],
-                [.. host.SelectMany(s => new[] { ("Base URL", s.BaseUrl), ("Default model", s.DefaultModel), ("Key variable", s.ApiKeyEnvVar ?? "none") }).Distinct(),
-                    .. states.Count > 0 ? new[] { ("Models served", states.Sum(s => s.Models.Count).ToString(System.Globalization.CultureInfo.InvariantCulture)) } : []],
-                bad?.Problem, ("Configure", "ai")));
+                host.Any(s => s.IsDefault) ? [(L.T("Default for steps that name no inference server, and for the conversation"), "workflows")] : [],
+                [.. host.SelectMany(s => new[] { (L.T("Base URL"), s.BaseUrl), (L.T("Default model"), s.DefaultModel), (L.T("Key variable"), s.ApiKeyEnvVar ?? L.T("none")) }).Distinct(),
+                    .. states.Count > 0 ? new[] { (L.T("Models served"), states.Sum(s => s.Models.Count).ToString(System.Globalization.CultureInfo.InvariantCulture)) } : []],
+                bad?.Problem, (L.T("Configure"), "ai")));
         }
 
         foreach (var stages in projects.SelectMany(p => p.Stages.Where(s => s.ConnectionId is null).Select(s => (p.Project, Stage: s))).GroupBy(x => StageHost(x.Stage), StringComparer.OrdinalIgnoreCase))
@@ -78,13 +81,13 @@ public static class Surroundings
             nodes.Add(new NetNode(
                 "stage:" + stages.Key, stages.Key, NodeKind.Stage, IsInNetwork(stages.Key),
                 failed is not null ? NodeState.Bad : states.Any(s => s?.IsHealthy == true) ? NodeState.Good : NodeState.Unknown,
-                failed is not null ? "unhealthy" : states.Any(s => s?.IsHealthy == true) ? "healthy" : "not checked",
+                failed is not null ? L.T("unhealthy") : states.Any(s => s?.IsHealthy == true) ? L.T("healthy") : L.T("not checked"),
                 first.Target ?? first.Address ?? first.Name, "api", StageLink(first),
                 [.. stages.Select(x => ($"{x.Project.Name} / {x.Stage.Name}", $"projects/{x.Project.Id}/settings/stages"))],
                 [.. stages.SelectMany(x => new[]
                 {
-                    (x.Stage.Name, $"{x.Stage.Kind}, by {x.Stage.ReachedBy}"), ("Target", x.Stage.Target), ("URL", x.Stage.Address), ("Health check", x.Stage.HealthAddress),
-                    ("Version", stageStates.GetValueOrDefault(x.Stage.Id)?.Version),
+                    (x.Stage.Name, L.T("{0}, by {1}", L.Of(x.Stage.Kind), L.Of(x.Stage.ReachedBy))), (L.T("Target"), x.Stage.Target), ("URL", x.Stage.Address), (L.T("Health check"), x.Stage.HealthAddress),
+                    (L.T("Version"), stageStates.GetValueOrDefault(x.Stage.Id)?.Version),
                 }.Where(f => !string.IsNullOrEmpty(f.Item2)).Select(f => (f.Item1, f.Item2!))).Distinct()],
                 failed?.Details) { Projects = [.. stages.Select(x => new PersonDto(x.Project.Id, x.Project.Name)).Distinct()] });
         }
@@ -93,8 +96,8 @@ public static class Surroundings
         {
             var host = ProviderHost(agent);
             nodes.Add(new NetNode(
-                "agent:" + agent.Harness, AgentName(agent.Harness), NodeKind.AgentProvider, false, NodeState.Good, "ready",
-                host, "agents", "https via proxy", [], [("Auth", agent.SignedInBy!), ("Host", host), ("Egress", "agent-proxy, allow list")], null, ("Configure", "ai")));
+                "agent:" + agent.Harness, AgentName(agent.Harness), NodeKind.AgentProvider, false, NodeState.Good, L.T("ready"),
+                host, "agents", "https via proxy", [], [(L.T("Auth"), agent.SignedInBy!), (L.T("Host"), host), (L.T("Egress"), L.T("agent-proxy, allow list"))], null, (L.T("Configure"), "ai")));
         }
 
         foreach (var connection in connections)
@@ -107,7 +110,7 @@ public static class Surroundings
             var host = HostOfConnection(connection);
             nodes.Add(new NetNode(
                 "connection:" + connection.Id, connection.Name, kind, IsInNetwork(host), state,
-                state switch { NodeState.Good => kind == NodeKind.Stage ? "healthy" : "connected", NodeState.Bad => kind == NodeKind.Stage ? "unhealthy" : "error", _ => "not checked" },
+                state switch { NodeState.Good => kind == NodeKind.Stage ? L.T("healthy") : L.T("connected"), NodeState.Bad => kind == NodeKind.Stage ? L.T("unhealthy") : L.T("error"), _ => L.T("not checked") },
                 host, kind == NodeKind.Stage ? "stages" : "api",
                 kind == NodeKind.Stage ? connection.Kind.ToLowerInvariant() : LinkOf(connection.Address ?? string.Empty), [], [], states.Find(x => x.IsHealthy == false)?.Details)
             {
@@ -121,11 +124,11 @@ public static class Surroundings
     public static NetNode Of(DeviceDto device, IReadOnlyList<DeviceDto> all)
     {
         var host = device.Address is null ? null : HostOf(device.Address) ?? device.Address[..Math.Max(0, device.Address.LastIndexOf(':'))];
-        var (state, text) = device.MissingSince is { } since ? (NodeState.Bad, $"stopped {When.Ago(since)}")
-            : device.LastReached is not null ? (NodeState.Good, "answers") : (NodeState.Unknown, device.Address is null ? "written down" : "not checked");
+        var (state, text) = device.MissingSince is { } since ? (NodeState.Bad, L.T("stopped {0}", When.Ago(since)))
+            : device.LastReached is not null ? (NodeState.Good, "answers") : (NodeState.Unknown, device.Address is null ? L.T("written down") : L.T("not checked"));
         return new NetNode($"device:{device.Id}", device.Name, NodeKind.Device, host is null || IsInNetwork(host), state, text, device.Address ?? device.Kind, "api",
             device.Address is null ? device.Kind.ToLowerInvariant() : device.Address.Contains("://", StringComparison.Ordinal) ? LinkOf(device.Address) : "tcp :" + device.Address.Split(':')[^1],
-            [], [("Connected with", string.Join(", ", all.Where(d => device.ConnectedWith.Contains(d.Id)).Select(d => d.Name)))]);
+            [], [(L.T("Connected with"), string.Join(", ", all.Where(d => device.ConnectedWith.Contains(d.Id)).Select(d => d.Name)))]);
     }
 
     public static NodeKind KindOf(string connectionKind) => connectionKind switch
@@ -133,11 +136,12 @@ public static class Surroundings
         "Ssh" or "Docker" or "Kubernetes" => NodeKind.Stage,
         "Jira" or "Linear" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" or "Webhook" => NodeKind.Tracker,
         "Mcp" => NodeKind.ToolServer,
+        "Chat" or "Teams" => NodeKind.Channel,
         _ => NodeKind.CodeHost,
     };
 
-    public static string ScopeOf(ConnectionDto connection) => connection.ForAllProjects ? "All projects"
-        : connection.Projects.Count == 0 ? "No project" : string.Join(", ", connection.Projects.Select(p => p.Name));
+    public static string ScopeOf(ConnectionDto connection) => connection.ForAllProjects ? L.T("All projects")
+        : connection.Projects.Count == 0 ? L.T("No project") : string.Join(", ", connection.Projects.Select(p => p.Name));
 
     /// <summary>The device this page is open on, from what its browser says about itself.</summary>
     public static NetNode Viewer(string userAgent, string address)
@@ -145,8 +149,8 @@ public static class Surroundings
         string Find(params (string Mark, string Name)[] marks) => marks.FirstOrDefault(m => userAgent.Contains(m.Mark, StringComparison.OrdinalIgnoreCase)).Name ?? "unknown";
         var system = Find(("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iPadOS"), ("Windows", "Windows"), ("Mac OS", "macOS"), ("Linux", "Linux"));
         var browser = Find(("Edg", "Edge"), ("Firefox", "Firefox"), ("Chrome", "Chrome"), ("Safari", "Safari"));
-        return new NetNode("viewer", "You", NodeKind.Browser, true, NodeState.Good, "online", $"{browser} / {system}", "web", LinkOf(address), [],
-            [("Browser", browser), ("System", system), ("Connected to", address)]);
+        return new NetNode("viewer", L.T("You"), NodeKind.Browser, true, NodeState.Good, "online", $"{browser} / {system}", "web", LinkOf(address), [],
+            [(L.T("Browser"), browser), (L.T("System"), system), (L.T("Connected to"), address)]);
     }
 
     public static string AgentName(string harness) => RunView.RunCardMapper.HarnessName(harness);
@@ -160,8 +164,8 @@ public static class Surroundings
         ("copilot", _) => "api.githubcopilot.com",
         ("gemini", "API key") => "generativelanguage.googleapis.com",
         ("gemini", _) => "cloudcode-pa.googleapis.com",
-        (_, "own server") => "your model server",
-        _ => "provider of its model",
+        (_, "own server") => L.T("your model server"),
+        _ => L.T("provider of its model"),
     };
 
     public static string? HostOf(string address) =>
@@ -200,7 +204,8 @@ public static class Surroundings
             "GitLab" => "gitlab.com",
             "Bitbucket" => "bitbucket.org",
             "Linear" => "linear.app",
-            "Webhook" => "sends to us",
+            "Webhook" => L.T("sends to us"),
+            "Chat" or "Teams" => L.T("people read it"),
             _ => "dev.azure.com",
         },
     };

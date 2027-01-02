@@ -27,6 +27,12 @@ public enum ConnectionKind
 
     /// <summary>A server with tools for agents (MCP, ADR 0067).</summary>
     Mcp,
+
+    /// <summary>A channel people read: Slack, Mattermost or Google Chat (ADR 0074). Its address is its credential.</summary>
+    Chat,
+
+    /// <summary>A channel of Microsoft Teams, by a workflow of Teams.</summary>
+    Teams,
 }
 
 /// <summary>
@@ -63,6 +69,9 @@ public sealed class Connection
     public List<string> ChangeTools { get; set; } = [];
 
     public bool IsServer => Kind is ConnectionKind.Ssh or ConnectionKind.Docker or ConnectionKind.Kubernetes;
+
+    /// <summary>A place where people are told something; whoever knows its address can post, so that is a secret.</summary>
+    public bool IsChannel => Kind is ConnectionKind.Chat or ConnectionKind.Teams;
 
     /// <summary>There is no public service of this kind, only servers of their own.</summary>
     public bool NeedsAddress => Kind is ConnectionKind.Jira or ConnectionKind.Gitea or ConnectionKind.YouTrack

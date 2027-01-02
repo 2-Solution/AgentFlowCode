@@ -103,6 +103,9 @@ public interface ICodingAgents
     /// <summary>The files changed since the base commit, with their lines.</summary>
     Task<IReadOnlyList<ChangedFile>> ChangedFilesAsync(RunWorktree worktree, CancellationToken cancellationToken);
 
+    /// <summary>What the run changed, line by line; null when its worktree is not there any more, or not yet.</summary>
+    Task<CodeChange?> ChangeOfAsync(RunRepository repository, CancellationToken cancellationToken);
+
     /// <summary>The files changed since the base commit, or an empty text.</summary>
     Task<string> ChangesAsync(RunWorktree worktree, CancellationToken cancellationToken);
 }

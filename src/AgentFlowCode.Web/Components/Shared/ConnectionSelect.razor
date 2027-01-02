@@ -2,12 +2,12 @@
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 @* The connections of one kind that a project may use (ADR 0055). *@
-<label class="af-label" for="@Id">Connection</label>
+<label class="af-label" for="@Id">@L.T("Connection")</label>
 <select id="@Id" class="af-input" value="@Value" @onchange="e => ValueChanged.InvokeAsync(Guid.Parse((string)e.Value!))">
     <option value="@Guid.Empty">@Nothing</option>
-    @foreach (var connection in Fitting) { <option value="@connection.Id">@connection.Name@(connection.ForAllProjects ? "" : connection.Projects.Count == 1 ? " (this project)" : " (shared)")</option> }
+    @foreach (var connection in Fitting) { <option value="@connection.Id">@connection.Name@(connection.ForAllProjects ? "" : connection.Projects.Count == 1 ? L.T(" (this project)") : L.T(" (shared)"))</option> }
 </select>
-<div class="hint">@(_all is not null && !Fitting.Any() ? $"No connection to {PanelForm.KindName(Kind)} for this project yet. " : "")<a href="resources?add=@Kind">Add one</a> @(Kind.Equals("webhook", StringComparison.OrdinalIgnoreCase) ? "with its token." : "with its address and token.")</div>
+<div class="hint">@(_all is not null && !Fitting.Any() ? L.T("No connection to {0} for this project yet. ", PanelForm.KindName(Kind)) : "")<a href="resources?add=@Kind">@L.T("Add one")</a> @(Kind.Equals("webhook", StringComparison.OrdinalIgnoreCase) ? L.T("with its token.") : L.T("with its address and token."))</div>
 
 @code {
     private IReadOnlyList<ConnectionDto>? _all;
@@ -19,7 +19,7 @@
     /// <summary>In any spelling the API knows.</summary>
     [Parameter, EditorRequired] public string Kind { get; set; } = string.Empty;
 
-    [Parameter] public string Nothing { get; set; } = "None, public access";
+    [Parameter] public string Nothing { get; set; } = L.T("None, public access");
 
     [Parameter] public Guid Value { get; set; }
 

@@ -38,3 +38,14 @@ control and runner; this one says how control and runner work together.
 - Who removes a runner takes its key away at once; its steps start again elsewhere.
 - Anybody with the key of a runner sees the code of the steps it is given. Labels are no protection:
   a runner that is not trusted should not be registered.
+
+## Addition: stages a runner reaches (2027-01-02, issue #55)
+
+- A stage can be reached by a runner that stands where it is (`Runner`, with a label such as `office`). Its
+  commands run there like a step, in the code of the commit, which they can only read. Several labels are
+  separated by commas, and one has to be its own: any runner has `linux` or `windows`.
+- The credentials stay on that machine, in its `keys.env`. A command gets those it names as `STEP_...`.
+- **A command whose runner was lost is not started again.** It may have been done; a person looks.
+- In Docker the runner reaches only the hosts in its `allowed-hosts.txt`; those of the stage belong there.
+- A repository on the disk of the server stays possible for administrators: it is the only way for code that
+  has no server, and the runners get it like any other.

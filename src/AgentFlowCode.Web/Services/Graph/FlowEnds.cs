@@ -36,7 +36,7 @@ public static class FlowEnds
 
     /// <returns>Name and filter.</returns>
     public static (string Title, string Only) Text(WorkflowSpec spec, string id) =>
-        id == End ? ("End", string.Empty)
+        id == End ? (L.T("End"), string.Empty)
         : EventOf(id) is { } at && at < spec.Events.Count ? (spec.Events[at].Title, spec.Events[at].Only)
-        : (spec.TriggerKind == WorkflowSpec.OnBacklog ? "Chosen tickets" : "By hand", string.Empty);
+        : (spec.TriggerKind == WorkflowSpec.OnBacklog ? L.T("Chosen tickets") : L.T("By hand"), string.Empty);
 }

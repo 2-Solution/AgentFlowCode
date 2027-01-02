@@ -2,7 +2,7 @@
 @* The end of a list that goes on: more is loaded when it comes into view, or with the button (issue #78). *@
 @if (Shown < Total)
 {
-    <div class="more-rows" @ref="_end"><button type="button" class="btn btn-small" @onclick="OnMore">Show more</button><span class="hint">@Shown of @Total</span></div>
+    <div class="more-rows" @ref="_end"><button type="button" class="btn btn-small" @onclick="OnMore">@L.T("Show more")</button><span class="hint">@L.T("{0} of {1}", Shown, Total)</span></div>
 }
 
 @code {

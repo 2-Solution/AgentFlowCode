@@ -7,11 +7,11 @@
 @inject NavigationManager Navigation
 @* Rendered statically: only a plain response can set the sign-in cookie. *@
 
-<PageTitle>Sign in</PageTitle>
+<PageTitle>@L.T("Sign in")</PageTitle>
 
 <div class="card sign-in-card">
     <Brand />
-    <h1>@(_modes?.NeedsSetup == true ? "Create the first administrator" : "Sign in")</h1>
+    <h1>@(_modes?.NeedsSetup == true ? L.T("Create the first administrator") : L.T("Sign in"))</h1>
     @if (_error is not null)
     {
         <p class="error-text" role="alert">@_error</p>
@@ -19,13 +19,13 @@
 
     @if (_modes is null)
     {
-        <p>The server does not answer. Try again in a moment.</p>
+        <p>@L.T("The server does not answer. Try again in a moment.")</p>
     }
     else
     {
         @if (_modes.NeedsSetup)
         {
-            <p class="hint">The setup code stands in the log of the API, so only who runs the server can do this.</p>
+            <p class="hint">@L.T("The setup code stands in the log of the API, so only who runs the server can do this.")</p>
         }
 
         @if (_challenge is not null)
@@ -33,11 +33,11 @@
             <form method="post" @formname="sign-in" @onsubmit="SubmitAsync">
                 <AntiforgeryToken />
                 <input type="hidden" name="Form.Challenge" value="@_challenge" />
-                <label for="number">Number of your authenticator app</label>
+                <label for="number">@L.T("Number of your authenticator app")</label>
                 <input id="number" class="af-input" name="Form.Number" inputmode="text" autocomplete="one-time-code" autofocus required />
-                <p class="hint">Or one of your codes for an emergency.</p>
-                <button class="btn btn-primary" type="submit">Sign in</button>
-                <a href="/sign-in">Start again</a>
+                <p class="hint">@L.T("Or one of your codes for an emergency.")</p>
+                <button class="btn btn-primary" type="submit">@L.T("Sign in")</button>
+                <a href="/sign-in">@L.T("Start again")</a>
             </form>
         }
         else if (_modes.Password || _modes.NeedsSetup)
@@ -46,24 +46,25 @@
                 <AntiforgeryToken />
                 @if (_modes.NeedsSetup)
                 {
-                    <label for="code">Setup code</label>
+                    <label for="code">@L.T("Setup code")</label>
                     <input id="code" class="af-input" name="Form.Code" autocomplete="off" required />
-                    <label for="display">Your name</label>
+                    <label for="display">@L.T("Your name")</label>
                     <input id="display" class="af-input" name="Form.DisplayName" value="@Form?.DisplayName" autocomplete="name" required />
                 }
-                <label for="user">User name</label>
+                <label for="user">@L.T("User name")</label>
                 <input id="user" class="af-input" name="Form.UserName" value="@Form?.UserName" autocomplete="username" required />
-                <label for="password">Password@(_modes.NeedsSetup ? " (at least 12 characters)" : "")</label>
+                <label for="password">@L.T("Password{0}", (_modes.NeedsSetup ? L.T(" (at least 12 characters)") : ""))</label>
                 <input id="password" class="af-input" type="password" name="Form.Password" autocomplete="@(_modes.NeedsSetup ? "new-password" : "current-password")" required />
-                <button class="btn btn-primary" type="submit">@(_modes.NeedsSetup ? "Create administrator" : "Sign in")</button>
+                <button class="btn btn-primary" type="submit">@(_modes.NeedsSetup ? L.T("Create administrator") : L.T("Sign in"))</button>
             </form>
         }
 
         @if (_modes.Oidc && _challenge is null)
         {
-            <a class="btn" href="/sign-in/oidc?returnUrl=@Uri.EscapeDataString(WebSignIn.Local(ReturnUrl))">Sign in with the company account</a>
+            <a class="btn" href="/sign-in/oidc?returnUrl=@Uri.EscapeDataString(WebSignIn.Local(ReturnUrl))">@L.T("Sign in with the company account")</a>
         }
     }
+    <div class="sign-in-language"><LanguageChoice /></div>
 </div>
 
 @code {
@@ -98,7 +99,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _error = Failed is null ? null : "The company account was not accepted.";
+        _error = Failed is null ? null : L.T("The company account was not accepted.");
         try
         {
             _modes = await Clients.CreateClient(WebSignIn.ApiClientName).GetFromJsonAsync<SignInModesDto>("api/auth/modes");
@@ -143,7 +144,7 @@
         }
 
         _error = (int)response.StatusCode < 500
-            ? (await response.Content.ReadFromJsonAsync<ValidationProblemDto>())?.Errors.FirstOrDefault()
-            : "Signing in is not possible right now; see the log of the API.";
+            ? (await response.Content.ReadFromJsonAsync<ValidationProblemDto>())?.Errors.Select(L.Of).FirstOrDefault()
+            : L.T("Signing in is not possible right now; see the log of the API.");
     }
 }

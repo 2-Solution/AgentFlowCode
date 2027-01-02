@@ -8,65 +8,65 @@
     <ChildContent>
         @if (!_form)
         {
-            <p class="net-state"><span class="led is-@(Agent.Problem is not null ? "bad" : Agent.SignedInBy is null ? "unknown" : "good")"></span>@(Agent.Problem is not null ? "Cannot run" : Agent.SignedInBy is null ? "Has no access to a model yet" : "Ready")</p>
+            <p class="net-state"><span class="led is-@(Agent.Problem is not null ? "bad" : Agent.SignedInBy is null ? "unknown" : "good")"></span>@(Agent.Problem is not null ? L.T("Cannot run") : Agent.SignedInBy is null ? L.T("Has no access to a model yet") : L.T("Ready"))</p>
             @if (Agent.Problem is not null) { <div class="validation-errors">@Agent.Problem</div> }
             @if (Agent.Blocked is { } blocked)
             {
-                <p>Agents reach only the hosts on a list. Add <span class="mono">@Surroundings.Authority(blocked)</span>? Everything agents run may reach it then, not only this one.</p>
-                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => AllowAsync(blocked)">@(_busy ? "Adding ..." : "Let the agents reach it")</button>
+                <p>@L.T("Agents reach only the hosts on a list. Add") <span class="mono">@Surroundings.Authority(blocked)</span>@L.T("? Everything agents run may reach it then, not only this one.")</p>
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => AllowAsync(blocked)">@(_busy ? L.T("Adding ...") : L.T("Let the agents reach it"))</button>
                 @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
             }
             <dl>
-                <dt>Model access</dt><dd>@(Agent.Endpoint is not null ? $"Inference server {Agent.Endpoint}" : Agent.Access switch { "apiKey" => "API key", "subscription" => "Account", _ => Agent.SignedInBy is { } by ? $"{by}, found on the server" : "none" })</dd>
-                @if (Agent.Model is not null) { <dt>Model</dt><dd class="mono">@Agent.Model</dd> }
+                <dt>@L.T("Model access")</dt><dd>@(Agent.Endpoint is not null ? L.T("Inference server {0}", Agent.Endpoint) : Agent.Access switch { "apiKey" => L.T("API key"), "subscription" => L.T("Account"), _ => Agent.SignedInBy is { } by ? L.T("{0}, found on the server", by) : L.T("none") })</dd>
+                @if (Agent.Model is not null) { <dt>@L.T("Model")</dt><dd class="mono">@Agent.Model</dd> }
             </dl>
             @if (Agent is { Problem: null, SignedInBy: null, Access: "subscription" }) { @SignIn }
             @ChildContent
             @if (_hosts.Count > 0)
             {
                 <details class="agent-hosts">
-                    <summary>Hosts somebody allowed the agents</summary>
-                    <ul class="fact-list">@foreach (var host in _hosts) { <li @key="host"><p class="mono">@host</p><button type="button" class="btn btn-small" disabled="@_busy" aria-label="Remove @host" @onclick="() => TryAsync(() => Api.RemoveAgentHostAsync(host))">Remove</button></li> }</ul>
+                    <summary>@L.T("Hosts somebody allowed the agents")</summary>
+                    <ul class="fact-list">@foreach (var host in _hosts) { <li @key="host"><p class="mono">@host</p><button type="button" class="btn btn-small" disabled="@_busy" aria-label="@L.T("Remove {0}", host)" @onclick="() => TryAsync(() => Api.RemoveAgentHostAsync(host))">@L.T("Remove")</button></li> }</ul>
                 </details>
             }
-            <div class="side-actions"><button type="button" class="btn btn-small" @onclick="Edit">Change access</button></div>
+            <div class="side-actions"><button type="button" class="btn btn-small" @onclick="Edit">@L.T("Change access")</button></div>
         }
         else
         {
             <form @onsubmit="SaveAsync">
                 <fieldset class="ways">
-                    <legend>How does it reach a model?</legend>
-                    <label class="way @(_access == "endpoint" ? "is-on" : null)"><input type="radio" name="way" checked="@(_access == "endpoint")" @onchange="@(() => _access = "endpoint")" /><strong>Your inference server</strong><span class="hint">No account needed. Needs <span class="mono">@Wire.Path</span>.</span></label>
-                    <label class="way @(_access == "subscription" ? "is-on" : null)"><input type="radio" name="way" checked="@(_access == "subscription")" @onchange="@(() => _access = "subscription")" /><strong>Account of the provider</strong><span class="hint">@(Has("subscription") ? "Signed in on this server." : "Not signed in on this server.")</span></label>
+                    <legend>@L.T("How does it reach a model?")</legend>
+                    <label class="way @(_access == "endpoint" ? "is-on" : null)"><input type="radio" name="way" checked="@(_access == "endpoint")" @onchange="@(() => _access = "endpoint")" /><strong>@L.T("Your inference server")</strong><span class="hint">@L.T("No account needed. Needs") <span class="mono">@Wire.Path</span>.</span></label>
+                    <label class="way @(_access == "subscription" ? "is-on" : null)"><input type="radio" name="way" checked="@(_access == "subscription")" @onchange="@(() => _access = "subscription")" /><strong>@L.T("Account of the provider")</strong><span class="hint">@(Has("subscription") ? L.T("Signed in on this server.") : L.T("Not signed in on this server."))</span></label>
                     @if (Keys.GetValueOrDefault(Agent.Harness) is { } key)
                     {
-                        <label class="way @(_access == "apiKey" ? "is-on" : null)"><input type="radio" name="way" checked="@(_access == "apiKey")" @onchange="@(() => _access = "apiKey")" /><strong>API key</strong><span class="hint">From <span class="mono">@key</span>, @(Has("API key") ? "which is set" : "which is not set on this server").</span></label>
+                        <label class="way @(_access == "apiKey" ? "is-on" : null)"><input type="radio" name="way" checked="@(_access == "apiKey")" @onchange="@(() => _access = "apiKey")" /><strong>@L.T("API key")</strong><span class="hint">@L.T("From") <span class="mono">@key</span>, @(Has(L.T("API key")) ? L.T("which is set") : L.T("which is not set on this server")).</span></label>
                     }
                 </fieldset>
                 @if (_access == "endpoint")
                 {
-                    @if (Models.Count == 0) { <p>There is no inference server yet.</p> }
+                    @if (Models.Count == 0) { <p>@L.T("There is no inference server yet.")</p> }
                     else
                     {
-                        <label for="way-endpoint">Inference server</label>
+                        <label for="way-endpoint">@L.T("Inference server")</label>
                         <select id="way-endpoint" class="af-input" @bind="_endpoint">
-                            @foreach (var model in Models) { <option value="@model.Id">@model.Name@(Offers(model.Id) == false ? $" (without {Wire.Name})" : "")</option> }
+                            @foreach (var model in Models) { <option value="@model.Id">@model.Name@(Offers(model.Id) == false ? L.T(" (without {0})", Wire.Name) : "")</option> }
                         </select>
-                        @if (Offers(_endpoint) == false) { <div class="validation-errors" role="status">This server does not offer <span class="mono">@Wire.Path</span>, which @Surroundings.AgentName(Agent.Harness) needs.@(Agent.Harness == "gemini" ? " A gateway such as LiteLLM can translate." : "")</div> }
+                        @if (Offers(_endpoint) == false) { <div class="validation-errors" role="status">@L.T("This server does not offer") <span class="mono">@Wire.Path</span>@L.T(", which {0} needs.{1}", Surroundings.AgentName(Agent.Harness), (Agent.Harness == "gemini" ? L.T(" A gateway such as LiteLLM can translate.") : ""))</div> }
                     }
-                    <button type="button" class="btn btn-small" @onclick="OnNewEndpoint">New inference server</button>
+                    <button type="button" class="btn btn-small" @onclick="OnNewEndpoint">@L.T("New inference server")</button>
                 }
                 else if (_access == "subscription" && !Has("subscription")) { @SignIn }
                 @if (_access is not null)
                 {
-                    <label for="way-model">Model</label>
+                    <label for="way-model">@L.T("Model")</label>
                     <input id="way-model" class="af-input mono" @bind="_model" list="way-models" placeholder="@Placeholder" />
                     <datalist id="way-models">@if (_access == "endpoint") { @foreach (var model in States.GetValueOrDefault(_endpoint)?.Models ?? []) { <option value="@model"></option> } }</datalist>
                 }
                 @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
                 <div class="side-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@(_busy || _access is null || (_access == "endpoint" && Models.Count == 0))">@(_busy ? "Saving ..." : "Save")</button>
-                    @if (Agent.Access is not null) { <button type="button" class="btn" disabled="@_busy" @onclick="() => TryAsync(() => Api.RemoveAgentAccessAsync(Agent.Harness))">Remove</button> }
+                    <button type="submit" class="btn btn-primary" disabled="@(_busy || _access is null || (_access == "endpoint" && Models.Count == 0))">@(_busy ? L.T("Saving ...") : L.T("Save"))</button>
+                    @if (Agent.Access is not null) { <button type="button" class="btn" disabled="@_busy" @onclick="() => TryAsync(() => Api.RemoveAgentAccessAsync(Agent.Harness))">@L.T("Remove")</button> }
                 </div>
             </form>
         }
@@ -101,7 +101,7 @@
 
     private WireFormat Wire => WireFormats.Of(Agent.Harness);
 
-    private string Placeholder => _access == "endpoint" ? Models.FirstOrDefault(m => m.Id == _endpoint)?.DefaultModel ?? "" : Agent.Harness == "opencode" ? "anthropic/claude-sonnet-5-6" : "default of the program";
+    private string Placeholder => _access == "endpoint" ? Models.FirstOrDefault(m => m.Id == _endpoint)?.DefaultModel ?? "" : Agent.Harness == "opencode" ? "anthropic/claude-sonnet-5-6" : L.T("default of the program");
 
     private RenderFragment SignIn => @<AgentLoginBox Harness="@Agent.Harness" OnEnded="OnChanged" />;
 
@@ -155,7 +155,7 @@
         }
         catch (HttpRequestException e)
         {
-            _error = e.StatusCode == HttpStatusCode.Forbidden ? "Only an administrator can change this." : "The server does not answer.";
+            _error = e.StatusCode == HttpStatusCode.Forbidden ? L.T("Only an administrator can change this.") : L.T("The server does not answer.");
         }
         finally
         {

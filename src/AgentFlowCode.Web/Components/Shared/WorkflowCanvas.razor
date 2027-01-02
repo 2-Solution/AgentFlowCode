@@ -16,27 +16,27 @@
 
 <div class="canvas-toolbar">
     <ActorLegend />
-    <div class="canvas-view-controls" role="group" aria-label="Canvas view controls">
-        <button type="button" class="btn btn-small" @onclick="ZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
-        <button type="button" class="btn btn-small" @onclick="ZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
-        <button type="button" class="btn btn-small" @onclick="Fit" title="Show the whole workflow (0)" aria-label="Show the whole workflow">Show all</button>
-        <button type="button" class="btn btn-small" @onclick="() => _host?.Standard()" title="Back to the standard zoom">Standard zoom</button>
-        <button type="button" class="btn btn-small" @onclick="ZoomToSelection" disabled="@(_selection.Count == 0)" title="Zoom to the selected steps (Z)">Zoom to selection</button>
+    <div class="canvas-view-controls" role="group" aria-label="@L.T("Canvas view controls")">
+        <button type="button" class="btn btn-small" @onclick="ZoomOut" title="@L.T("Zoom out (−)")" aria-label="@L.T("Zoom out")">−</button>
+        <button type="button" class="btn btn-small" @onclick="ZoomIn" title="@L.T("Zoom in (+)")" aria-label="@L.T("Zoom in")">+</button>
+        <button type="button" class="btn btn-small" @onclick="Fit" title="@L.T("Show the whole workflow (0)")" aria-label="@L.T("Show the whole workflow")">@L.T("Show all")</button>
+        <button type="button" class="btn btn-small" @onclick="() => _host?.Standard()" title="@L.T("Back to the standard zoom")">@L.T("Standard zoom")</button>
+        <button type="button" class="btn btn-small" @onclick="ZoomToSelection" disabled="@(_selection.Count == 0)" title="@L.T("Zoom to the selected steps (Z)")">@L.T("Zoom to selection")</button>
         <button type="button" class="btn btn-small @(_selectArea ? "btn-primary" : "")" aria-pressed="@(_selectArea ? "true" : "false")" @onclick="() => _selectArea = !_selectArea"
-                title="Draw a frame around steps to select them. Without this tool: hold Shift and drag. Ctrl or Shift and click adds or removes one step.">Select area</button>
-        <button type="button" class="btn btn-small" @onclick="AutoLayoutAsync" title="Place every card automatically and forget where cards were moved">Auto layout</button>
+                title="@L.T("Draw a frame around steps to select them. Without this tool: hold Shift and drag. Ctrl or Shift and click adds or removes one step.")">@L.T("Select area")</button>
+        <button type="button" class="btn btn-small" @onclick="AutoLayoutAsync" title="@L.T("Place every card automatically and forget where cards were moved")">@L.T("Auto layout")</button>
     </div>
     @if (ChosenEdge is { } chosen)
     {
-        <button type="button" class="btn btn-small" @onclick="RemoveChosenEdge" title="Remove the chosen connection (Delete)">Remove connection @chosen.From → @chosen.To</button>
+        <button type="button" class="btn btn-small" @onclick="RemoveChosenEdge" title="@L.T("Remove the chosen connection (Delete)")">@L.T("Remove connection {0} → {1}", chosen.From, chosen.To)</button>
     }
     @if (_pendingFrom is not null)
     {
-        <span class="hint">Connecting from "@_pendingFrom" — click the target node (Escape cancels).</span>
+        <span class="hint">@L.T("Connecting from \"{0}\" — click the target node (Escape cancels).", _pendingFrom)</span>
     }
     else if (_selection.Count > 1)
     {
-        <span class="hint">@_selection.Count steps selected</span>
+        <span class="hint">@L.T("{0} steps selected", _selection.Count)</span>
     }
     @if (_message is not null)
     {
@@ -45,24 +45,24 @@
 </div>
 
 <div class="canvas-with-palette">
-<div class="step-palette" role="group" aria-label="Steps to add">
+<div class="step-palette" role="group" aria-label="@L.T("Steps to add")">
     @foreach (var group in StepCatalog.All.GroupBy(t => t.Group))
     {
-        <div class="step-palette-group">@group.Key</div>
+        <div class="step-palette-group">@L.Of(group.Key)</div>
         @foreach (var type in group)
         {
-            <button type="button" draggable="true" title="@($"{type.Hint} Drag it onto the canvas, or click to add it behind the chosen step.")"
+            <button type="button" draggable="true" title="@(L.T("{0} Drag it onto the canvas, or click to add it behind the chosen step.", L.Of(type.Hint)))"
                     @key="type.Key" @ondragstart="() => StartDrag(type.Key)" @ondragend="EndDrag" @onclick="() => AddStep(type.Key, Primary ?? LastBeforeDone())">
-                <StepIcon Type="@type.Key" /> <span>@type.Title</span> <ActorMark Kind="StepActors.Of(type)" IconOnly="true" />
+                <StepIcon Type="@type.Key" /> <span>@L.Of(type.Title)</span> <ActorMark Kind="StepActors.Of(type)" IconOnly="true" />
             </button>
         }
     }
     @if (Own.Newest.Count > 0)
     {
-        <div class="step-palette-group">@StepDefinition.Group</div>
+        <div class="step-palette-group">@L.Of(StepDefinition.Group)</div>
         @foreach (var own in Own.Newest)
         {
-            <button type="button" draggable="true" title="@($"{own.Type.Description} Drag it onto the canvas, or click to add it behind the chosen step.")"
+            <button type="button" draggable="true" title="@(L.T("{0} Drag it onto the canvas, or click to add it behind the chosen step.", own.Type.Description))"
                     @key="own.Key" @ondragstart="() => StartDrag(own.Key)" @ondragend="EndDrag" @onclick="() => AddStep(own.Key, Primary ?? LastBeforeDone())">
                 <StepIcon Step="own.Type" /> <span>@own.Type.Title</span> <ActorMark Kind="@(own.Type.IsAgent ? RunCardKind.Agent : RunCardKind.System)" IconOnly="true" />
             </button>
@@ -384,8 +384,8 @@
         var own = Own.Find(key); // These fit everywhere.
         var fits = own is not null || StepCatalog.NextFor(Spec, after).Any(t => t.Key == key);
         var node = own is not null ? StepCatalog.Insert(Spec, own.Type, own.Version, after) : StepCatalog.Insert(Spec, key, after);
-        _message = $"{node.Title} added {(after is null ? "at the start" : $"behind {after}")}."
-            + (fits ? string.Empty : " This order is unusual.");
+        _message = L.T("{0} added {1}.", node.Title, (after is null ? L.T("at the start") : L.T("behind {0}", after)))
+            + (fits ? string.Empty : L.T(" This order is unusual."));
         await Select(node.Id);
         Recompute();
         OfferNext();
@@ -538,7 +538,7 @@
     private async Task ClearLoop(string fromId)
     {
         WorkflowCanvasOps.ClearLoop(Spec, fromId);
-        _message = $"Loop edge from {fromId} removed.";
+        _message = L.T("Loop edge from {0} removed.", fromId);
         Recompute();
         await NotifyChanged();
     }
@@ -554,7 +554,7 @@
         if (args.Key == "Escape" && _pendingFrom is not null)
         {
             _pendingFrom = null;
-            _message = "Connection cancelled.";
+            _message = L.T("Connection cancelled.");
         }
         else if (args.Key == "Escape")
         {

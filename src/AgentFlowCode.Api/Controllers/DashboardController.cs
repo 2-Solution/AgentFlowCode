@@ -26,10 +26,9 @@ public sealed class DashboardController(IRunPersistence runs, IProjectStore proj
         var first = today.AddDays(1 - Days);
         static DateOnly DayOf(DateTimeOffset at) => DateOnly.FromDateTime(at.LocalDateTime);
         var latest = all.Where(r => r.Number == r.Of).ToList();
-        var needsYou = latest.Where(r => r.State == RunState.WaitingForUser || (r.State == RunState.Failed && DayOf(r.CompletedAt ?? r.StartedAt) >= first)).ToList();
         var running = all.Where(r => r.State is RunState.Running or RunState.Pending or RunState.Paused).ToList();
         var done = latest.Where(r => r.State == RunState.Completed).OrderByDescending(r => r.CompletedAt).Take(5).ToList();
-        var progress = await runs.ListRunProgressAsync([.. needsYou.Concat(running).Concat(done).Select(r => r.RunId)], cancellationToken);
+        var progress = await runs.ListRunProgressAsync([.. running.Concat(done).Select(r => r.RunId)], cancellationToken);
         DashboardRunDto ToDto(RunListEntry r) => new(
             r.RunId, r.TaskId, r.Title, r.Project, RunMapper.ToDto(progress.GetValueOrDefault(r.RunId)) ?? new TaskRunDto(r.State.ToString(), null, r.StartedAt));
 
@@ -43,12 +42,12 @@ public sealed class DashboardController(IRunPersistence runs, IProjectStore proj
             var records = own.Count == 0 ? [] : await stages.ListRecordsAsync(project.Id, cancellationToken);
             shown.Add(new DashboardProjectDto(
                 project.Id, project.Name, Of(BacklogItemState.Open), Of(BacklogItemState.InProgress), Of(BacklogItemState.Done, BacklogItemState.Closed),
-                running.Count(r => r.ProjectId == project.Id), needsYou.Count(r => r.ProjectId == project.Id),
+                running.Count(r => r.ProjectId == project.Id),
                 [.. own.Select(s => StageRules.Current(s, records) is var c ? new DashboardStageDto(s.Id, s.Name, (s.HealthAddress ?? s.Address) is not null, c?.Commit, c?.TaskTitle, c?.At) : null!)]));
         }
 
         return this.Ok(new DashboardDto(
-            [.. needsYou.OrderByDescending(r => r.State == RunState.WaitingForUser).Select(ToDto)], [.. running.Select(ToDto)], [.. done.Select(ToDto)],
+            [.. running.Select(ToDto)], [.. done.Select(ToDto)],
             [.. Enumerable.Range(0, Days).Select(n => first.AddDays(n)).Select(d => new DashboardDayDto(
                 d, ended[d].Count(r => r.State == RunState.Completed), ended[d].Count(r => r.State == RunState.Failed)))],
             shown)
@@ -73,7 +72,7 @@ public sealed class DashboardController(IRunPersistence runs, IProjectStore proj
             var own = WorkOf(steps, running, toDto).ToList();
             return new DashboardRunnerDto(
                 id, name, labels, state, since, own, steps.Count - own.Count,
-                state == "Gone" && work.Any(w => w.Runner is null && w.Needs.All(n => labels.Contains(n, StringComparer.OrdinalIgnoreCase))));
+                state == "Gone" && distributor.IsMissed(labels));
         }
 
         return

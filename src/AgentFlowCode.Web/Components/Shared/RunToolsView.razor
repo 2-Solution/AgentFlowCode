@@ -4,16 +4,16 @@
 @* Which tools the agents of a run used besides their files (ADR 0067). *@
 @if (_uses is null)
 {
-    <p class="muted">@(_failed ? "The tools could not be loaded." : "Loading ...")</p>
+    <p class="muted">@(_failed ? L.T("The tools could not be loaded.") : L.T("Loading ..."))</p>
 }
 else if (_uses.Count == 0)
 {
-    <p class="muted">No agent used a ticket or a tool server in this run.</p>
+    <p class="muted">@L.T("No agent used a ticket or a tool server in this run.")</p>
 }
 else
 {
     <table class="tool-table">
-        <thead><tr><th>Time</th><th>Step</th><th>Tool</th></tr></thead>
+        <thead><tr><th>@L.T("Time")</th><th>@L.T("Step")</th><th>@L.T("Tool")</th></tr></thead>
         <tbody>
             @foreach (var use in _uses)
             {

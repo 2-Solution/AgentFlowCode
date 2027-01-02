@@ -1,7 +1,7 @@
 @inject IJSRuntime Js
 @* The colours of the app, kept in this browser (issue #85, wwwroot/js/theme.js). *@
 <fieldset class="themes">
-    <legend>Colours</legend>
+    <legend>@L.T("Colours")</legend>
     @foreach (var (id, name) in Themes)
     {
         <label class="theme is-@id"><input type="radio" name="theme" value="@id" checked="@(_theme == id)" @onchange="() => ChooseAsync(id)" /><span class="theme-look" aria-hidden="true"><i></i><i></i><i></i></span>@name</label>
@@ -9,7 +9,7 @@
 </fieldset>
 
 @code {
-    private static readonly (string, string)[] Themes = [("code", "AgentFlow Code"), ("light", "Light"), ("dark", "Dark")];
+    private static (string, string)[] Themes => [("code", "AgentFlow Code"), ("light", L.T("Light")), ("dark", L.T("Dark"))];
     private string? _theme;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

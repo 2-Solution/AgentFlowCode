@@ -1,0 +1,27 @@
+@page "/dashboard"
+@using AgentFlowCode.Web.Components.Layout
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@* There is one dashboard, and it stands at a project: this leads to the one worked on last (issue #122). *@
+
+<PageTitle>@L.T("Dashboard")</PageTitle>
+<div class="ops is-wide">
+    <PageHead Title="@L.T("Dashboard")" />
+    <p>@if (_failed) { @L.T("The server does not answer. Reload the page.") } else { @L.T("No project yet.") <a href="projects">@L.T("Create the first one")</a> }</p>
+</div>
+
+@code {
+    private bool _failed;
+
+    [CascadingParameter] private HttpContext? Http { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (ProjectMenu.Choose(await Api.ListProjectsAsync(), null, Http) is { } project) { Navigation.NavigateTo($"projects/{project.Id}"); }
+        }
+        catch (HttpRequestException) { _failed = true; }
+    }
+}

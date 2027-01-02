@@ -4,20 +4,20 @@
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 
-<PageTitle>Resources</PageTitle>
+<PageTitle>@L.T("Resources")</PageTitle>
 <div class="ops">
-    <PageHead Title="Resources" Note="@("What the projects work with, who may use it, and whether it answers." + (_checkedAt is { } at ? $" Checked at {at:HH:mm:ss}." : ""))">
-            <select class="af-input net-filter" aria-label="Show" @bind="_scope">
-                <option value="">Everything</option>
-                <option value="all">For all projects</option>
-                @foreach (var project in _projects) { <option value="@project.Id">What @project.Name uses</option> }
+    <PageHead Title="@L.T("Resources")" Note="@(L.T("What the projects work with, who may use it, and whether it answers.") + (_checkedAt is { } at ? L.T(" Checked at {0:HH:mm:ss}.", at) : ""))">
+            <select class="af-input net-filter" aria-label="@L.T("Show")" @bind="_scope">
+                <option value="">@L.T("Everything")</option>
+                <option value="all">@L.T("For all projects")</option>
+                @foreach (var project in _projects) { <option value="@project.Id">@L.T("What {0} uses", project.Name)</option> }
             </select>
-            <div class="ops-switch" role="group" aria-label="View">
-                <button type="button" aria-pressed="@(_list ? "false" : "true")" @onclick="() => _list = false">Topology</button>
-                <button type="button" aria-pressed="@(_list ? "true" : "false")" @onclick="() => _list = true">List</button>
+            <div class="ops-switch" role="group" aria-label="@L.T("View")">
+                <button type="button" aria-pressed="@(_list ? "false" : "true")" @onclick="() => _list = false">@L.T("Topology")</button>
+                <button type="button" aria-pressed="@(_list ? "true" : "false")" @onclick="() => _list = true">@L.T("List")</button>
             </div>
-            <button type="button" class="btn" disabled="@_busy" @onclick="CheckAsync">@(_busy ? "Checking ..." : "Check all")</button>
-            <button type="button" class="btn btn-primary page-sub-end" @onclick="() => _map?.StartAdding()">Add</button>
+            <button type="button" class="btn" disabled="@_busy" @onclick="CheckAsync">@(_busy ? L.T("Checking ...") : L.T("Check all"))</button>
+            <button type="button" class="btn btn-primary page-sub-end" @onclick="() => _map?.StartAdding()">@L.T("Add")</button>
         </PageHead>
     <ResourceMap @ref="_map" List="_list" Show="@Show" Add="@Add" Scope="@_scope" Checked="Done" />
 </div>

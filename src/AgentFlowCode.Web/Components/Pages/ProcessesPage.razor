@@ -6,11 +6,11 @@
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
 @* The processes, and what to begin with (issue #54, ADR 0068). *@
-<PageTitle>Processes</PageTitle>
+<PageTitle>@L.T("Processes")</PageTitle>
 <div class="ops is-wide">
-    <PageHead Title="Processes" Note="The way of a ticket: states, rules and who works where" />
-    @if (_failed) { <p class="validation-errors">The processes could not be loaded.</p> }
-    else if (_data is null) { <p class="hint" role="status">Loading ...</p> }
+    <PageHead Title="@L.T("Processes")" Note="@L.T("The way of a ticket: states, rules and who works where")" />
+    @if (_failed) { <p class="validation-errors">@L.T("The processes could not be loaded.")</p> }
+    else if (_data is null) { <p class="hint" role="status">@L.T("Loading ...")</p> }
     else
     {
         @if (_data.Processes.Count > 0)
@@ -19,11 +19,11 @@
                 @foreach (var process in _data.Processes)
                 {
                     <a class="process-card" href="processes/@process.Id" @key="process.Id"><strong>@process.Title</strong><span class="hint">@BacklogView.Read(process)?.Description</span>@Way(BacklogView.Read(process))
-                        <span class="hint">@(process.UsedBy.Count == 0 ? "Not used yet" : string.Join(", ", process.UsedBy.Select(u => $"{u.Project} / {u.Backlog}")))</span></a>
+                        <span class="hint">@(process.UsedBy.Count == 0 ? L.T("Not used yet") : string.Join(", ", process.UsedBy.Select(u => $"{u.Project} / {u.Backlog}")))</span></a>
                 }
             </div>
         }
-        <h2>@(_data.Processes.Count == 0 ? "Choose one to begin with" : "New from a template")</h2>
+        <h2>@(_data.Processes.Count == 0 ? L.T("Choose one to begin with") : L.T("New from a template"))</h2>
         <div class="process-cards">
             @foreach (var template in _data.Templates.Select(t => ProcessDefinition.Parse(t)))
             {

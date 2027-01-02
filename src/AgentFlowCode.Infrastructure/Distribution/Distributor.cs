@@ -51,6 +51,9 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
     /// <summary>Every step that runs or waits now.</summary>
     public IReadOnlyList<StepAtWork> Work => [.. this.work.Values.OrderBy(w => w.Since)];
 
+    /// <summary>Whether a step waits that a runner with these labels could do.</summary>
+    public bool IsMissed(IEnumerable<string> labels) => this.work.Values.Any(w => w.Runner is null && w.Needs.All(n => labels.Contains(n, StringComparer.OrdinalIgnoreCase)));
+
     /// <summary>Since when a runner has nothing to do; unknown before its first step after a start.</summary>
     public DateTimeOffset? FreeSince(Guid runner) => this.freeSince.TryGetValue(runner, out var since) ? since : null;
 
@@ -119,6 +122,10 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
                     {
                         Interlocked.Decrement(ref this.builtInSteps);
                     }
+                }
+                catch (RunnerLostException) when (request.Once)
+                {
+                    throw new InvalidOperationException($"The connection to the runner {session!.Runner.Name} was lost. Look whether the command was done before you start it again.");
                 }
                 catch (RunnerLostException)
                 {

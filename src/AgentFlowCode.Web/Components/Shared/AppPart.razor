@@ -6,7 +6,7 @@
 
 @if (_gone)
 {
-    <p class="hint">This is not there any more.</p>
+    <p class="hint">@L.T("This is not there any more.")</p>
 }
 else if (Kind == "credential")
 {
@@ -27,13 +27,13 @@ else if (_project is not null)
 {
     <a class="talk-card talk-run" href="@Address(Kind, Id)">
         <span class="talk-run-head"><strong>@_project.Name</strong><span class="hint">@(char.ToUpperInvariant(Kind[0]) + Kind[1..])</span></span>
-        <span class="hint">@(_project.Repositories.Count == 0 ? "No code connected yet" : string.Join(", ", _project.Repositories.Select(r => r.Name)))</span>
+        <span class="hint">@(_project.Repositories.Count == 0 ? L.T("No code connected yet") : string.Join(", ", _project.Repositories.Select(r => r.Name)))</span>
     </a>
 }
 else if (_workflow is not null)
 {
     <a class="talk-card talk-run" href="workflows/@Id">
-        <span class="talk-run-head"><strong>@(_workflow.Title ?? _workflow.Name)</strong><span class="hint">Workflow</span></span>
+        <span class="talk-run-head"><strong>@(_workflow.Title ?? _workflow.Name)</strong><span class="hint">@L.T("Workflow")</span></span>
         <ol class="part-steps">@foreach (var node in _workflow.Graph?.Nodes ?? []) { <li class="@(node.HasQuestion ? "asks" : null)">@node.Title</li> }</ol>
     </a>
 }
@@ -63,17 +63,17 @@ else if (Kind == "resources")
 
     private string? Title => Kind switch
     {
-        "ai" => "AI",
-        "resources" => "Resources",
-        "processes" => "Processes",
-        "stage-types" => "Stage types",
-        "step-types" => "Step types",
-        "account" => "Your settings",
-        "users" => "Users",
+        "ai" => L.T("AI"),
+        "resources" => L.T("Resources"),
+        "processes" => L.T("Processes"),
+        "stage-types" => L.T("Stage types"),
+        "step-types" => L.T("Step types"),
+        "account" => L.T("Your settings"),
+        "users" => L.T("Users"),
         "project" => _project?.Name,
         "task" => _task?.Title,
         "workflow" => _workflow is null ? null : _workflow.Title ?? _workflow.Name,
-        _ => _project is null ? null : $"{char.ToUpperInvariant(Kind[0])}{Kind[1..]} of {_project.Name}",
+        _ => _project is null ? null : L.T("{0}{1} of {2}", char.ToUpperInvariant(Kind[0]), Kind[1..], _project.Name),
     };
 
     /// <summary>The page with all of it.</summary>

@@ -12,12 +12,12 @@
         @if (_plan.Notes.Count > 0)
         {
             <details>
-                <summary>@_plan.Notes.Count corrected or refused</summary>
+                <summary>@L.T("{0} corrected or refused", _plan.Notes.Count)</summary>
                 <ul>@foreach (var note in _plan.Notes) { <li>@note</li> }</ul>
             </details>
         }
         <table class="af-table">
-            <thead><tr><th>Order</th><th>Item</th><th>Wave</th><th>Done by</th><th>Workflow</th><th>Waits for</th></tr></thead>
+            <thead><tr><th>@L.T("Order")</th><th>@L.T("Item")</th><th>@L.T("Wave")</th><th>@L.T("Done by")</th><th>@L.T("Workflow")</th><th>@L.T("Waits for")</th></tr></thead>
             <tbody>
             @for (var i = 0; i < _plan.Entries.Count; i++)
             {
@@ -25,30 +25,30 @@
                 var entry = _plan.Entries[i];
                 <tr @key="entry.ItemId">
                     <td style="white-space: nowrap;">
-                        <button type="button" class="sm" disabled="@(_saving || index == 0 || _plan.Entries[index - 1].Wave != entry.Wave)" aria-label="@($"{entry.Item} earlier")" @onclick="() => MoveAsync(index, -1)">↑</button>
-                        <button type="button" class="sm" disabled="@(_saving || index == _plan.Entries.Count - 1 || _plan.Entries[index + 1].Wave != entry.Wave)" aria-label="@($"{entry.Item} later")" @onclick="() => MoveAsync(index, 1)">↓</button>
+                        <button type="button" class="sm" disabled="@(_saving || index == 0 || _plan.Entries[index - 1].Wave != entry.Wave)" aria-label="@(L.T("{0} earlier", entry.Item))" @onclick="() => MoveAsync(index, -1)">↑</button>
+                        <button type="button" class="sm" disabled="@(_saving || index == _plan.Entries.Count - 1 || _plan.Entries[index + 1].Wave != entry.Wave)" aria-label="@(L.T("{0} later", entry.Item))" @onclick="() => MoveAsync(index, 1)">↓</button>
                     </td>
                     <td><span class="mono">@entry.Item</span> @entry.Title
                         @if (entry.Reason is not null) { <div class="hint">@entry.Reason</div> }
-                        @if (entry.Labels.Count > 0) { <div class="hint">new labels: @string.Join(", ", entry.Labels)</div> }</td>
-                    <td><input class="af-input plan-wave" type="number" min="1" max="@BacklogPlan.MaxWave" aria-label="@($"Wave of {entry.Item}")" value="@entry.Wave" disabled="@_saving"
+                        @if (entry.Labels.Count > 0) { <div class="hint">@L.T("new labels: {0}", string.Join(", ", entry.Labels))</div> }</td>
+                    <td><input class="af-input plan-wave" type="number" min="1" max="@BacklogPlan.MaxWave" aria-label="@(L.T("Wave of {0}", entry.Item))" value="@entry.Wave" disabled="@_saving"
                                @onchange="e => SetAsync(index, entry with { Wave = int.TryParse((string?)e.Value, out var n) ? n : entry.Wave })" /></td>
                     <td>
-                        <select class="af-input" aria-label="@($"Who does {entry.Item}")" value="@entry.By" disabled="@_saving"
+                        <select class="af-input" aria-label="@(L.T("Who does {0}", entry.Item))" value="@entry.By" disabled="@_saving"
                                 @onchange="e => SetAsync(index, entry with { By = Enum.Parse<BacklogWorker>((string)e.Value!) })">
-                            <option value="@BacklogWorker.Agents">Agents</option>
-                            <option value="@BacklogWorker.Person">A person</option>
+                            <option value="@BacklogWorker.Agents">@L.T("Agents")</option>
+                            <option value="@BacklogWorker.Person">@L.T("A person")</option>
                         </select>
                         @if (entry.By == BacklogWorker.Person)
                         {
-                            <input class="af-input" placeholder="Name" aria-label="@($"Name of the person for {entry.Item}")" value="@entry.AssignedTo" disabled="@_saving"
+                            <input class="af-input" placeholder="@L.T("Name")" aria-label="@(L.T("Name of the person for {0}", entry.Item))" value="@entry.AssignedTo" disabled="@_saving"
                                    @onchange="e => SetAsync(index, entry with { AssignedTo = (string?)e.Value })" />
                         }
                     </td>
                     <td>
-                        <select class="af-input" aria-label="@($"Workflow of {entry.Item}")" value="@(entry.WorkflowId?.ToString() ?? "")" disabled="@(_saving || entry.By == BacklogWorker.Person)"
+                        <select class="af-input" aria-label="@(L.T("Workflow of {0}", entry.Item))" value="@(entry.WorkflowId?.ToString() ?? "")" disabled="@(_saving || entry.By == BacklogWorker.Person)"
                                 @onchange="e => SetAsync(index, entry with { WorkflowId = Guid.TryParse((string?)e.Value, out var id) ? id : null })">
-                            <option value="">The usual one</option>
+                            <option value="">@L.T("The usual one")</option>
                             @foreach (var workflow in _plan.Workflows) { <option value="@workflow.Id">@workflow.Name</option> }
                         </select>
                     </td>
@@ -56,12 +56,12 @@
                         @foreach (var other in entry.DependsOn)
                         {
                             var name = _plan.Entries.FirstOrDefault(e => e.ItemId == other)?.Item;
-                            <button type="button" class="sm" disabled="@_saving" title="@($"{entry.Item} no longer waits for {name}")"
+                            <button type="button" class="sm" disabled="@_saving" title="@(L.T("{0} no longer waits for {1}", entry.Item, name))"
                                     @onclick="() => SetAsync(index, entry with { DependsOn = [.. entry.DependsOn.Where(d => d != other)] })">@name ×</button>
                         }
-                        <select class="af-input" aria-label="@($"{entry.Item} waits for")" value="" disabled="@_saving"
+                        <select class="af-input" aria-label="@(L.T("{0} waits for", entry.Item))" value="" disabled="@_saving"
                                 @onchange="e => SetAsync(index, entry with { DependsOn = Guid.TryParse((string?)e.Value, out var id) ? [.. entry.DependsOn, id] : entry.DependsOn })">
-                            <option value="">add…</option>
+                            <option value="">@L.T("add…")</option>
                             @foreach (var other in _plan.Entries.Where(e => e.ItemId != entry.ItemId && !entry.DependsOn.Contains(e.ItemId))) { <option value="@other.ItemId">@other.Item</option> }
                         </select>
                     </td>
@@ -75,7 +75,7 @@
         }
         @if (_plan.ChangedBy is not null)
         {
-            <p class="hint" role="status">Saved with the changes of @_plan.ChangedBy.</p>
+            <p class="hint" role="status">@L.T("Saved with the changes of {0}.", _plan.ChangedBy)</p>
         }
     </div>
 }
@@ -125,7 +125,7 @@
         }
         catch (Exception e) when (e is HttpRequestException or WorkflowValidationException)
         {
-            _error = $"This change was not saved: {e.Message}";
+            _error = L.T("This change was not saved: {0}", e.Message);
         }
         finally
         {

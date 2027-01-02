@@ -4,16 +4,16 @@
 @* The talk, with the page opened beside it. On the start page it is the page itself.
    Hidden it takes no room; wwwroot/js/sidebar.js says when it shows. *@
 
-<aside class="af-dock" id="af-dock" aria-label="Chat">
+<aside class="af-dock" id="af-dock" aria-label="@L.T("Assistant")">
     @if (_open) { <Conversation HeadEnd="Hide" Beside="_beside" /> }
-    else { <header class="chat-head"><span class="chat-who"><strong>Conversation</strong></span>@Hide</header> }
+    else { <header class="chat-head"><span class="chat-who"><strong>@L.T("Conversation")</strong></span>@Hide</header> }
 </aside>
 
 @code {
     private static readonly RenderFragment Hide =
-        @<button type="button" class="chat-tool" data-nav="talk-close" title="Hide the conversation and keep the page. It stays as it is (Esc)">
+        @<button type="button" class="chat-tool" data-nav="talk-close" title="@L.T("Hide the conversation and keep the page. It stays as it is (Esc)")">
             <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 3.500h12v11H3zM7 3.500v11M12 7l-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            Hide
+            @L.T("Hide")
         </button>;
 
     private DotNetObjectReference<TalkDock>? _self;
