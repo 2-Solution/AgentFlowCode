@@ -1059,6 +1059,45 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                     b.ToTable("stage_types", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.StepTypeVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Yaml")
+                        .IsRequired()
+                        .HasColumnType("longtext")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key", "Number")
+                        .IsUnique();
+
+                    b.ToTable("step_types", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.Suggestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1214,6 +1253,9 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
 
                     b.Property<DateTimeOffset?>("LockedUntil")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("MayWriteSteps")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<string>("PasswordHash")
                         .HasColumnType("longtext")

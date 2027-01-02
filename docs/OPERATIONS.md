@@ -97,6 +97,18 @@ started or moved since ADR 0050 are not found by an older version.
   container. Stop an instance by the process id it was started with, never by name.
 - The file system of the worktrees needs access lists (ext4, xfs, btrfs).
 
+## Step types of your own
+
+Made on the page **Step types** (ADR 0066) by administrators and by people whose user has "may make
+step types". They run where the agents run.
+
+- A key for a script is a variable of the runner whose name begins with `STEP_`. Set it where the
+  runner gets its environment: for the built-in one in the file `step-keys.env` next to
+  `compose.yaml` (or where `STEP_KEYS_FILE` points), for others in the environment file the installer wrote. Then name it in the step type under **Keys**.
+- Programs a script needs must be in the image or on the machine of the runner. Give such a runner a
+  label and name it under **Runner must have**.
+- Hosts a script reaches must be in `docker/agents/allowed-hosts.txt`.
+
 ## Faults
 
 | Seen | Likely cause |

@@ -102,6 +102,8 @@ public sealed class Startup(IConfiguration configuration)
         services.Configure<StageOptions>(this.Configuration.GetSection(StageOptions.SectionName));
         services.AddSingleton<IStageStore, EfStageStore>();
         services.AddSingleton<IStageTypeStore, EfStageTypeStore>();
+        services.AddSingleton<IStepTypeStore, EfStepTypeStore>();
+        services.AddSingleton<StepTrial>();
         services.AddSingleton<IConnectionStore, EfConnectionStore>();
         services.AddSingleton<IResponsibilityStore, EfResponsibilityStore>();
         services.AddSingleton<Connections>();

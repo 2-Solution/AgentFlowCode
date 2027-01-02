@@ -56,7 +56,11 @@ public sealed class TasksController(
         }
 
         BacklogItem? item = null;
-        if (request.BacklogItemId != default && project is not null)
+        if (request.BacklogItemId == default)
+        {
+            errors.Add("A task belongs to a ticket: 'backlogItemId' is missing.");
+        }
+        else if (project is not null)
         {
             item = await projectStore.GetBacklogItemAsync(request.BacklogItemId, cancellationToken);
             if (item is null || await projectStore.GetBacklogAsync(request.ProjectId, item.BacklogId, cancellationToken) is null)

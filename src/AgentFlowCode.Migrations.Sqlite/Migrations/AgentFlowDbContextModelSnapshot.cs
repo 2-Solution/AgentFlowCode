@@ -957,6 +957,42 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.ToTable("stage_types", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.StepTypeVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Yaml")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key", "Number")
+                        .IsUnique();
+
+                    b.ToTable("step_types", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.Suggestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1100,6 +1136,9 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
 
                     b.Property<DateTimeOffset?>("LockedUntil")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("MayWriteSteps")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("PasswordHash")
                         .HasColumnType("TEXT");

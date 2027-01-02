@@ -90,6 +90,12 @@ public static class StepCatalog
     /// <summary>A workflow begins with one of these.</summary>
     private static readonly string[] First = [Triage, Architect, Designer, Implementer, Decision, OwnAgent];
 
+    /// <summary>Begin of the key of a step type somebody made (ADR 0066).</summary>
+    public const string OwnPrefix = "own:";
+
+    public static StepType Own(string uses, string title, string hint = "") => new(
+        OwnPrefix + uses, title, hint, StepDefinition.Group, [Implementer, Checks, Reviews, CodeReview, SecurityReview, Approval, OpenPullRequest, Merge, Deploy, Done, UpdateTicket]);
+
     public static StepType Get(string key) => All.First(t => t.Key == key);
 
     /// <summary>The type of a step; null for a role the catalog does not know.</summary>
@@ -98,6 +104,11 @@ public static class StepCatalog
         if (node.Branches is not null)
         {
             return Get(Reviews);
+        }
+
+        if (node.System?.Uses is { } uses)
+        {
+            return Own(uses, node.Title);
         }
 
         if (node.Instructions is not null)
@@ -171,7 +182,7 @@ public static class StepCatalog
         var found = new List<string>();
         for (var i = 1; i < spec.Nodes.Count; i++)
         {
-            if (TypeOf(spec.Nodes[i - 1]) is { } before && TypeOf(spec.Nodes[i]) is { } after && !before.Next.Contains(after.Key) && after.Key is not (Decision or UpdateTicket or Notify) && before.Key != Notify && spec.Nodes[i - 1].Flow.Next is null)
+            if (TypeOf(spec.Nodes[i - 1]) is { } before && TypeOf(spec.Nodes[i]) is { } after && !before.Next.Contains(after.Key) && after.Key is not (Decision or UpdateTicket or Notify) && before.Key != Notify && after.Group != StepDefinition.Group && spec.Nodes[i - 1].Flow.Next is null)
             {
                 found.Add($"{after.Title} ({spec.Nodes[i].Id}) usually does not follow {before.Title} ({spec.Nodes[i - 1].Id}).");
             }
@@ -181,7 +192,20 @@ public static class StepCatalog
     }
 
     /// <summary>Inserts a step of a type behind another one (null: at the start) and returns it.</summary>
-    public static WorkflowNodeSpec Insert(WorkflowSpec spec, string key, string? afterId)
+    public static WorkflowNodeSpec Insert(WorkflowSpec spec, string key, string? afterId) => Insert(spec, key, afterId, at => Create(spec, key, at));
+
+    /// <summary>Inserts a step of a type somebody made.</summary>
+    public static WorkflowNodeSpec Insert(WorkflowSpec spec, StepDefinition type, int version, string? afterId)
+    {
+        var uses = new StepUse(type.Id, version).ToString();
+        var harness = spec.Nodes.LastOrDefault(n => n.System is null && n.Branches is null && n.Harness is not ("stub" or "system" or "openai-compatible"))?.Harness ?? "claude";
+        return Insert(spec, OwnPrefix + uses, afterId, _ => new WorkflowNodeSpec(WorkflowCanvasOps.UniqueId(spec, type.Id), type.Title, SystemOperation.Own, type.IsAgent ? "assistant" : "system", type.IsAgent ? harness : "system", null, null)
+        {
+            System = new SystemSpec(SystemOperation.Own, [], null, 3) { Uses = uses, Harness = type.IsAgent ? harness : null },
+        });
+    }
+
+    private static WorkflowNodeSpec Insert(WorkflowSpec spec, string key, string? afterId, Func<int, WorkflowNodeSpec> create)
     {
         var at = afterId is null ? 0 : IndexOf(spec, afterId) + 1;
         if (at == 0 && afterId is not null)
@@ -189,7 +213,7 @@ public static class StepCatalog
             at = spec.Nodes.Count;
         }
 
-        var node = Create(spec, key, at);
+        var node = create(at);
         if (at > 0 && spec.Nodes[at - 1] is { Flow.Next: { } next } before)
         {
             // The new step takes over where the one before it went.

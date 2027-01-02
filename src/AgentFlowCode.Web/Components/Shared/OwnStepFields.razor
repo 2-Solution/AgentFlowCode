@@ -1,0 +1,94 @@
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@using AgentFlowCode.Web.Services.RunView
+@* The form of a step whose type somebody made (ADR 0066): its fields come from the type. *@
+<div class="own-step">
+    @if (Made is not { } made)
+    {
+        <p class="validation-errors">There is no step type "@Node.System!.Uses" any more.</p>
+    }
+    else
+    {
+        <p class="own-step-type"><StepIcon Step="made.Type" /> <a href="step-types/@made.Type.Id">@made.Type.Title</a> <span class="hint">version @made.Version</span></p>
+        @if (made.Type.Description.Length > 0) { <p class="hint">@made.Type.Description</p> }
+        @if (Newer is { } newer)
+        {
+            <p class="own-step-newer">There is version @newer.Version. <button type="button" class="btn btn-small" @onclick="() => ChangeAsync(Node.System! with { Uses = new StepUse(newer.Type.Id, newer.Version).ToString(), With = Kept(newer.Type) })">Use it</button></p>
+        }
+        @if (made.Type.IsAgent)
+        {
+            <label class="af-label" for="own-harness">Agent</label>
+            <select id="own-harness" class="af-input" value="@Node.System!.Harness" @onchange="e => SetHarnessAsync((string)e.Value!)">
+                @foreach (var harness in AgentFlowCode.Application.Execution.CodingHarness.All) { <option value="@harness">@RunCardMapper.HarnessName(harness)</option> }
+            </select>
+        }
+        @foreach (var input in made.Type.Inputs)
+        {
+            var id = "own-" + input.Name;
+            var value = With.GetValueOrDefault(input.Name);
+            <label class="af-label" for="@id">@input.Label@(input.IsRequired && input.Default is null ? " (needed)" : "")</label>
+            @if (input.Type is StepValue.Choice or StepValue.YesNo)
+            {
+                <select id="@id" class="af-input" value="@(value ?? "")" @onchange="e => SetAsync(input.Name, (string?)e.Value)">
+                    <option value="">@(input.Default is { } usual ? $"{Word(input, usual)} (usual)" : "(choose)")</option>
+                    @foreach (var choice in input.Type == StepValue.YesNo ? ["true", "false"] : input.Choices) { <option value="@choice">@Word(input, choice)</option> }
+                    @if (value is not null && StepReference.IsIn(value)) { <option value="@value">@value</option> }
+                </select>
+            }
+            else
+            {
+                <input id="@id" class="af-input" value="@value" placeholder="@input.Default" list="own-step-results" @onchange="e => SetAsync(input.Name, (string?)e.Value)" />
+            }
+            @if (input.WhyNot(value) is { } problem) { <p class="error-text">@problem</p> }
+        }
+        <datalist id="own-step-results">@foreach (var name in Earlier) { <option value="@($"${{{name}}}")"></option> }</datalist>
+        @if (made.Type.Results.Count > 0)
+        {
+            <div class="af-label">Results</div>
+            <p class="hint">Later steps take them as a value, a decision can look at them.</p>
+            <ul class="own-step-results">@foreach (var result in made.Type.Results) { <li><code>@Node.Id.@result.Name</code> <span class="hint">@(result.Type == StepValue.YesNo ? "yes or no" : result.Type)</span></li> }</ul>
+        }
+    }
+</div>
+
+@code {
+    [CascadingParameter] public OwnSteps Own { get; set; } = OwnSteps.None;
+
+    [Parameter, EditorRequired] public WorkflowNodeSpec Node { get; set; } = null!;
+
+    [Parameter, EditorRequired] public WorkflowSpec Workflow { get; set; } = null!;
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private OwnStep? Made => Own.Of(Node.System);
+
+    private OwnStep? Newer => Own.Newest.FirstOrDefault(s => s.Type.Id == Made!.Type.Id && s.Version > Made.Version);
+
+    private IReadOnlyDictionary<string, string> With => Node.System!.With ?? new Dictionary<string, string>();
+
+    /// <summary>Results of the own steps before this one.</summary>
+    private IEnumerable<string> Earlier => Workflow.Nodes.TakeWhile(n => n.Id != Node.Id).SelectMany(n => Own.Of(n.System)?.Type.Results.Select(r => $"{n.Id}.{r.Name}") ?? []);
+
+    private static string Word(StepInput input, string value) => input.Type == StepValue.YesNo ? StepValue.Read(StepValue.YesNo, value) == "true" ? "Yes" : "No" : value;
+
+    private Dictionary<string, string> Kept(StepDefinition type) => With.Where(w => type.Inputs.Any(i => i.Name == w.Key)).ToDictionary(w => w.Key, w => w.Value);
+
+    private Task SetAsync(string name, string? value)
+    {
+        var with = new Dictionary<string, string>(With);
+        if (string.IsNullOrWhiteSpace(value)) { with.Remove(name); } else { with[name] = value.Trim(); }
+        return ChangeAsync(Node.System! with { With = with });
+    }
+
+    private Task SetHarnessAsync(string harness)
+    {
+        Node.Harness = harness;
+        return ChangeAsync(Node.System! with { Harness = harness });
+    }
+
+    private Task ChangeAsync(SystemSpec changed)
+    {
+        Node.System = changed;
+        return OnChanged.InvokeAsync();
+    }
+}

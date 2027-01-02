@@ -359,6 +359,8 @@ public sealed class SystemStepTests
             return Task.FromResult(title != this.Collides);
         }
 
+        public Task RemoveRunAsync(RunWorktree run, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task RemovePackageAsync(RunWorktree run, RunWorktree package, CancellationToken cancellationToken)
         {
             this.Log.Add($"remove {package.Path[^1]}");

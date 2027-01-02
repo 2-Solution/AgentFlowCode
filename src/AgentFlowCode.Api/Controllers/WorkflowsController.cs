@@ -43,7 +43,7 @@ public sealed class WorkflowsController(
         (WorkflowDefinitionModel Model, WorkflowGraph Graph) load;
         try
         {
-            load = loader.Validate(request.Yaml);
+            load = await loader.CheckAsync(request.Yaml, null, cancellationToken);
         }
         catch (WorkflowParseException ex)
         {
@@ -107,7 +107,7 @@ public sealed class WorkflowsController(
         (WorkflowDefinitionModel Model, WorkflowGraph Graph) load;
         try
         {
-            load = loader.Validate(request.Yaml);
+            load = await loader.CheckAsync(request.Yaml, workflow.ProjectId, cancellationToken);
         }
         catch (WorkflowParseException ex)
         {
@@ -185,7 +185,7 @@ public sealed class WorkflowsController(
 
         try
         {
-            var (model, _) = loader.Validate(revision.Yaml);
+            var (model, _) = await loader.CheckAsync(revision.Yaml, workflow.ProjectId, cancellationToken);
             (workflow.WorkflowId, workflow.Title) = (model.Id, model.Title);
         }
         catch (WorkflowParseException ex)
@@ -217,11 +217,11 @@ public sealed class WorkflowsController(
     /// <summary>Validate workflow YAML without storing it; returns errors and the graph model.</summary>
     [HttpPost("validate")]
     [ProducesResponseType(typeof(WorkflowValidationDto), StatusCodes.Status200OK)]
-    public IActionResult Validate([FromBody] ValidateWorkflowRequest request)
+    public async Task<IActionResult> Validate([FromBody] ValidateWorkflowRequest request, CancellationToken cancellationToken, [FromQuery] Guid? projectId = null)
     {
         try
         {
-            var (model, graph) = loader.Validate(request.Yaml);
+            var (model, graph) = await loader.CheckAsync(request.Yaml, projectId, cancellationToken);
             return this.Ok(new WorkflowValidationDto(
                 true, [], RunMapper.ToGraphDto(graph), model.Id, model.Title));
         }
@@ -282,7 +282,7 @@ public sealed class WorkflowsController(
         (WorkflowDefinitionModel Model, WorkflowGraph Graph) load;
         try
         {
-            load = loader.Validate(yaml);
+            load = await loader.CheckAsync(yaml, workflow.ProjectId, cancellationToken);
         }
         catch (WorkflowParseException ex)
         {

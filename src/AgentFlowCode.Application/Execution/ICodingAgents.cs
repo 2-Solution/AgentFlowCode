@@ -29,6 +29,12 @@ public sealed record RunWorktree(string Path, string Branch, string BaseCommit, 
 
     /// <summary>Labels the runner must have for the step that is done in it (ADR 0060).</summary>
     public IReadOnlyList<string> Needs { get; init; } = [];
+
+    /// <summary>NAMES of variables of the runner that this step gets (ADR 0066).</summary>
+    public IReadOnlyList<string> Keys { get; init; } = [];
+
+    /// <summary>How long its commands may take; null for the setting of the server.</summary>
+    public int? Minutes { get; init; }
 }
 
 /// <summary>One step for a coding agent.</summary>
@@ -77,6 +83,9 @@ public interface ICodingAgents
     Task<bool> TakeOverAsync(RunWorktree run, RunWorktree package, string title, CancellationToken cancellationToken);
 
     Task RemovePackageAsync(RunWorktree run, RunWorktree package, CancellationToken cancellationToken);
+
+    /// <summary>Removes the worktree of a run with its branch and its copy of the repository.</summary>
+    Task RemoveRunAsync(RunWorktree run, CancellationToken cancellationToken);
 
     /// <summary>Which agents can work, and whether they are signed in.</summary>
     Task<IReadOnlyList<AgentSignIn>> SignInsAsync(CancellationToken cancellationToken);

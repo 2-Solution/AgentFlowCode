@@ -33,7 +33,7 @@ public static class StepActors
     }
 
     public static RunCardKind Of(WorkflowNodeSpec node) =>
-        node.System is not null ? RunCardKind.System : Of(node.Role, node.AgentName, node.Question is not null);
+        node.System is not null ? node.System.Harness is null ? RunCardKind.System : RunCardKind.Agent : Of(node.Role, node.AgentName, node.Question is not null);
 
     /// <summary>A step of the list of steps to add, before it is in a workflow.</summary>
     public static RunCardKind Of(StepType type) => type.Key switch

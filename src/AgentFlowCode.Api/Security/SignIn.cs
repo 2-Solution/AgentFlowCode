@@ -409,6 +409,7 @@ public sealed class SessionAuthenticationHandler(
 {
     public const string SchemeName = "Session";
     public const string AdminRole = "admin";
+    public const string StepWriterRole = "step-writer";
 
     /// <summary>Begin of every access key (ADR 0052).</summary>
     public const string KeyPrefix = "afc_";
@@ -471,6 +472,11 @@ public sealed class SessionAuthenticationHandler(
         if (user.IsAdmin)
         {
             identity.AddClaim(new Claim(ClaimTypes.Role, AdminRole));
+        }
+
+        if (user.MayWriteSteps)
+        {
+            identity.AddClaim(new Claim(ClaimTypes.Role, StepWriterRole));
         }
 
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));

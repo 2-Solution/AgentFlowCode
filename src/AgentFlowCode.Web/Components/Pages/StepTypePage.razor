@@ -1,0 +1,397 @@
+@page "/step-types/{Key}"
+@rendermode InteractiveServer
+@implements IDisposable
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@using AgentFlowCode.Web.Services.RunView
+@using Microsoft.AspNetCore.Components.Forms
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@* One step type: its form, the same as a file, its versions, and a run of it to try (ADR 0066). *@
+<PageTitle>@Name</PageTitle>
+<div class="ops is-wide step-edit">
+    <PageHead Title="@Name" Note="@(IsNew ? null : _draft?.Description)">
+        <Beside>@if (_type is not null) { <span class="mono hint">version @_type.Versions[0].Number</span> }</Beside>
+        <ChildContent>
+            @if (_draft is not null)
+            {
+                <div class="wf-tabs" role="group" aria-label="View">
+                    <button type="button" class="btn btn-small @(_tab == Tab.Form ? "is-active" : "")" aria-pressed="@Pressed(Tab.Form)" @onclick="ToForm">Form</button>
+                    <button type="button" class="btn btn-small @(_tab == Tab.File ? "is-active" : "")" aria-pressed="@Pressed(Tab.File)" @onclick="ToFile">YAML file</button>
+                    @if (_type is not null) { <button type="button" class="btn btn-small @(_tab == Tab.Versions ? "is-active" : "")" aria-pressed="@Pressed(Tab.Versions)" @onclick="ToVersions">Versions</button> }
+                </div>
+                <div class="wf-actions page-sub-end">
+                    @if (_mayChange)
+                    {
+                        @if (_type is { UsedBy.Count: 0 }) { <button type="button" class="btn btn-small" @onclick="DeleteAsync">Delete</button> }
+                        <button type="button" class="btn btn-small btn-primary" disabled="@_busy" @onclick="SaveAsync">@(IsNew ? "Create" : "Save as a new version")</button>
+                    }
+                </div>
+            }
+        </ChildContent>
+    </PageHead>
+    @if (_errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in _errors) { <div>@error</div> }</div> }
+    @if (_notice is not null) { <div class="validation-ok" role="status">@_notice</div> }
+    @if (_gone) { <p>There is no such step type. <a href="step-types">All step types</a></p> }
+    else if (_draft is null) { <p class="hint" role="status">Loading ...</p> }
+    else if (_tab == Tab.Versions && _type is not null)
+    {
+        <table class="af-table">
+            <thead><tr><th>Version</th><th>Saved</th><th>By</th><th>Workflows that use it</th><th></th></tr></thead>
+            <tbody>@foreach (var version in _type.Versions)
+            {
+                <tr @key="version.Number">
+                    <td class="mono">@version.Number</td><td>@version.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td><td>@(version.CreatedBy ?? "–")</td>
+                    <td>@{ var used = _type.UsedBy.Where(u => u.Version == version.Number).ToList(); }@if (used.Count == 0) { <text>–</text> } @foreach (var use in used) { <a href="workflows/@use.WorkflowId">@use.Workflow</a> <text> </text> }</td>
+                    <td class="step-end"><button type="button" class="btn btn-small" @onclick="() => Take(version.Yaml, version.Number)">Open</button></td>
+                </tr>
+            }</tbody>
+        </table>
+    }
+    else
+    {
+        <div class="step-edit-body">
+            @if (_tab == Tab.File)
+            {
+                <div class="step-edit-main">
+                    <div class="step-edit-file">
+                        <label class="btn btn-small">Import a file<InputFile class="sr-only" accept=".yaml,.yml" OnChange="ImportAsync" disabled="@(!_mayChange)" /></label>
+                        <a class="btn btn-small" download="@(_draft.Id.Length > 0 ? _draft.Id : "step").yaml" href="@("data:application/yaml;charset=utf-8," + Uri.EscapeDataString(_yaml))">Export</a>
+                    </div>
+                    <textarea class="af-input mono" rows="30" spellcheck="false" aria-label="YAML of the step type" readonly="@(!_mayChange)" @bind="_yaml"></textarea>
+                </div>
+            }
+            else
+            {
+                <fieldset class="step-edit-main" disabled="@(!_mayChange)">
+                    @Basics(_draft)
+                    @Work(_draft)
+                    @Fields("Inputs", "Asked for in the designer. The script gets each as INPUT_NAME.", _draft.Inputs, true)
+                    @Fields("Results", _draft.IsAgent ? "The agent states them at the end." : _draft.AsksModel ? "What the model answers; the last script gets each as RESULT_NAME." : "The script writes lines such as count=3 into the file $STEP_RESULTS.", _draft.Results, false)
+                    @Limits(_draft)
+                </fieldset>
+            }
+            <aside class="step-edit-try" aria-label="Try it">
+                <h2>Try it</h2>
+                @if (_draft.IsAgent) { <p class="hint">An agent does this step. Try it in a workflow.</p> }
+                else if (!_mayChange) { <p class="hint">Who may make step types can also try them.</p> }
+                else
+                {
+                    <p class="hint">Runs it once in a copy of a repository, which is thrown away. It need not be saved.</p>
+                    <label class="af-label" for="try-project">Project</label>
+                    <select id="try-project" class="af-input" value="@_project" @onchange="e => ChooseAsync(Guid.Parse((string)e.Value!))">
+                        @foreach (var project in _projects) { <option value="@project.Id">@project.Name</option> }
+                    </select>
+                    <label class="af-label" for="try-repository">Repository</label>
+                    <select id="try-repository" class="af-input" @bind="_repository">@foreach (var repository in _repositories) { <option value="@repository.Id">@repository.Name</option> }</select>
+                    @foreach (var input in _draft.Inputs.Where(i => i.Name.Length > 0))
+                    {
+                        <label class="af-label" for="try-@input.Name">@(input.Label.Length > 0 ? input.Label : input.Name)</label>
+                        @if (input.Type is StepValue.Choice or StepValue.YesNo)
+                        {
+                            <select id="try-@input.Name" class="af-input" value="@(_with.GetValueOrDefault(input.Name) ?? "")" @onchange="e => _with[input.Name] = (string?)e.Value ?? string.Empty">
+                                <option value="">@(input.Default is { Length: > 0 } usual ? $"{usual} (usual)" : "(choose)")</option>
+                                @foreach (var choice in input.Type == StepValue.YesNo ? ["yes", "no"] : input.Choices.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) { <option value="@choice">@choice</option> }
+                            </select>
+                        }
+                        else
+                        {
+                            <input id="try-@input.Name" class="af-input" value="@_with.GetValueOrDefault(input.Name)" placeholder="@input.Default" @onchange="e => _with[input.Name] = (string?)e.Value ?? string.Empty" />
+                        }
+                    }
+                    <button type="button" class="btn" disabled="@(_busy || _repository == Guid.Empty)" @onclick="TryAsync">@(_trying ? "Running ..." : "Run it once")</button>
+                    @if (_trial is { } trial)
+                    {
+                        <div class="step-trial" role="status">
+                            <p class="stage-state @(trial.Passed ? "is-ok" : "is-bad")"><i aria-hidden="true"></i>@(trial.Passed ? "It worked" : "It failed")</p>
+                            @if (trial.Results.Count > 0) { <dl class="facts">@foreach (var result in trial.Results) { <dt class="mono">@result.Key</dt><dd>@result.Value</dd> }</dl> }
+                            @if (trial.Output.Length > 0) { <pre>@trial.Output</pre> }
+                            @if (trial.Changes.Length > 0) { <p class="af-label">Changed files</p><pre>@trial.Changes</pre> }
+                        </div>
+                    }
+                }
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    private enum Tab { Form, File, Versions }
+
+    private const string New = "new";
+
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Dictionary<string, string> _with = [];
+    private StepTypeDto? _type;
+    private StepDraft? _draft;
+    private StepTrialDto? _trial;
+    private IReadOnlyList<ProjectSummaryDto> _projects = [];
+    private IReadOnlyList<ProjectRepositoryDto> _repositories = [];
+    private IReadOnlyList<string> _errors = [];
+    private string _yaml = string.Empty;
+    private string? _notice, _loaded;
+    private Guid _project, _repository;
+    private Guid? _only;
+    private Tab _tab;
+    private bool _mayChange, _busy, _trying, _gone, _chooseIcon;
+
+    [Parameter] public string Key { get; set; } = string.Empty;
+
+    [SupplyParameterFromQuery] private bool Saved { get; set; }
+
+    private bool IsNew => _type is null;
+
+    private string Name => _draft is { Title.Length: > 0 } draft ? draft.Title : Key == New ? "New step type" : Key;
+
+    private string Pressed(Tab tab) => _tab == tab ? "true" : "false";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == Key) { return; }
+        _loaded = Key;
+        try
+        {
+            var all = await Api.GetStepTypesAsync(_stop.Token);
+            _mayChange = all!.MayChange;
+            _type = all.Types.FirstOrDefault(t => t.Key == Key);
+            _only = _type?.ProjectId;
+            _gone = _type is null && Key != New;
+            if (_type is not null)
+            {
+                Take(_type.Versions[0].Yaml, null);
+                if (Saved) { _notice = "Saved as version 1."; }
+            }
+            else if (!_gone) { _draft = new StepDraft { Script = "echo \"Hello\"\n" }; }
+            _projects = await Api.ListProjectsAsync(_stop.Token);
+            if (_projects.Count > 0) { await ChooseAsync(_projects[0].Id); }
+        }
+        catch (HttpRequestException) { _errors = ["The step type could not be loaded."]; }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ChooseAsync(Guid project)
+    {
+        _project = project;
+        _repositories = (await Api.GetProjectAsync(project, _stop.Token))?.Repositories ?? [];
+        _repository = _repositories.FirstOrDefault()?.Id ?? Guid.Empty;
+    }
+
+    private void Take(string yaml, int? version)
+    {
+        try
+        {
+            _draft = StepDraft.Of(StepDefinition.Parse(yaml));
+            _tab = Tab.Form;
+        }
+        catch (WorkflowParseException e)
+        {
+            (_draft, _tab, _errors) = (_draft ?? new StepDraft { Id = Key }, Tab.File, [.. e.Errors]);
+        }
+
+        _yaml = yaml;
+        _notice = version is null || version == _type?.Versions[0].Number ? null : $"This is version {version}. Saving makes it the newest again.";
+    }
+
+    private void ToFile()
+    {
+        if (_tab == Tab.Form) { _yaml = _draft!.ToDefinition().ToYaml(); }
+        (_tab, _notice) = (Tab.File, null);
+    }
+
+    private void ToForm() => Leave(Tab.Form);
+
+    private void ToVersions() => Leave(Tab.Versions);
+
+    /// <summary>What is typed as a file must not get lost unnoticed.</summary>
+    private void Leave(Tab tab)
+    {
+        _errors = [];
+        if (_tab == Tab.File && !ReadFile()) { return; }
+        (_tab, _notice) = (tab, null);
+    }
+
+    private bool ReadFile()
+    {
+        try
+        {
+            _draft = StepDraft.Of(StepDefinition.Parse(_yaml));
+            return true;
+        }
+        catch (WorkflowParseException e)
+        {
+            _errors = [.. e.Errors];
+            return false;
+        }
+    }
+
+    /// <summary>The file as it is shown now, or null with the reasons on the page.</summary>
+    private string? Current()
+    {
+        (_errors, _notice) = ([], null);
+        if (_tab == Tab.File) { return ReadFile() ? _yaml : null; }
+        if (_draft!.Id.Length == 0) { _draft.Id = StepDraft.KeyOf(_draft.Title); }
+        try
+        {
+            return StepDefinition.Parse(_draft.ToDefinition().ToYaml()).ToYaml();
+        }
+        catch (WorkflowParseException e)
+        {
+            _errors = [.. e.Errors];
+            return null;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Current() is not { } yaml) { return; }
+        _busy = true;
+        try
+        {
+            var key = _type?.Key ?? StepDefinition.Parse(yaml).Id;
+            _type = await Api.SaveStepTypeAsync(key, new SaveStepTypeRequest(yaml, _only, _type?.Versions[0].Number ?? 0));
+            _notice = $"Saved as version {_type.Versions[0].Number}.{(_type.UsedBy.Count > 0 ? " Workflows stay with the version they use until somebody changes it there." : string.Empty)}";
+            if (Key == New)
+            {
+                // The page at the new address may be another one, so the address says what was done.
+                Navigation.NavigateTo($"step-types/{key}?saved=true", replace: true);
+            }
+        }
+        catch (WorkflowValidationException e) { _errors = [.. e.Errors]; }
+        catch (HttpRequestException) { _errors = ["It could not be saved."]; }
+        finally { _busy = false; }
+    }
+
+    private async Task DeleteAsync()
+    {
+        try
+        {
+            await Api.DeleteStepTypeAsync(_type!.Key);
+            Navigation.NavigateTo("step-types");
+        }
+        catch (WorkflowValidationException e) { _errors = [.. e.Errors]; }
+        catch (HttpRequestException) { _errors = ["It could not be deleted."]; }
+    }
+
+    private async Task TryAsync()
+    {
+        if (Current() is not { } yaml) { return; }
+        (_busy, _trying, _trial) = (true, true, null);
+        try
+        {
+            var with = _with.Where(w => w.Value.Trim().Length > 0 && _draft!.Inputs.Any(i => i.Name == w.Key)).ToDictionary(w => w.Key, w => w.Value);
+            _trial = await Api.TryStepTypeAsync(new TryStepTypeRequest(yaml, with, _project, _repository), _stop.Token);
+        }
+        catch (WorkflowValidationException e) { _errors = [.. e.Errors]; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { _errors = ["The trial did not answer."]; }
+        finally { (_busy, _trying) = (false, false); }
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs args)
+    {
+        if (await TextAsync(args.File) is { } text) { _yaml = text; ReadFile(); }
+    }
+
+    private async Task IconAsync(InputFileChangeEventArgs args)
+    {
+        if (await TextAsync(args.File) is not { } text) { return; }
+        if (StepDefinition.IconOf(text) is { } icon) { (_draft!.Icon, _chooseIcon) = (icon, false); }
+        else { _errors = ["This SVG has no paths that can be used. Save it as lines (paths), best 18 by 18."]; }
+    }
+
+    private async Task<string?> TextAsync(IBrowserFile file)
+    {
+        _errors = [];
+        if (file.Size > 300_000) { _errors = ["The file is too large."]; return null; }
+        using var reader = new StreamReader(file.OpenReadStream(300_000, _stop.Token));
+        return await reader.ReadToEndAsync(_stop.Token);
+    }
+
+    private RenderFragment Basics(StepDraft draft) => @<section>
+        <div class="step-edit-name">
+            <button type="button" class="step-type-icon" title="Choose the icon" aria-label="Choose the icon" aria-expanded="@(_chooseIcon ? "true" : "false")" @onclick="() => _chooseIcon = !_chooseIcon"><StepIcon Step="draft.ToDefinition()" Size="22" /></button>
+            <div><label class="af-label" for="step-title">Name</label><input id="step-title" class="af-input" maxlength="60" @bind="draft.Title" placeholder="Write the changelog" /></div>
+            <div><label class="af-label" for="step-id">Id</label><input id="step-id" class="af-input mono" maxlength="40" readonly="@(!IsNew)" @bind="draft.Id" placeholder="@StepDraft.KeyOf(draft.Title)" /></div>
+        </div>
+        @if (_chooseIcon)
+        {
+            <div class="step-icons" role="group" aria-label="Icons">
+                @foreach (var name in StepIcon.Names) { <button type="button" aria-pressed="@(draft.Icon == name ? "true" : "false")" aria-label="@name" title="@name" @onclick="() => (draft.Icon, _chooseIcon) = (name, false)"><StepIcon Step="@(new StepDefinition { Icon = name })" /></button> }
+                <label class="btn btn-small">SVG file<InputFile class="sr-only" accept=".svg" OnChange="IconAsync" /></label>
+            </div>
+        }
+        <label class="af-label" for="step-description">Description</label>
+        <input id="step-description" class="af-input" maxlength="300" @bind="draft.Description" />
+        <label class="af-label" for="step-only">For</label>
+        <select id="step-only" class="af-input" value="@(_only?.ToString() ?? "")" @onchange="@(e => _only = Guid.TryParse((string?)e.Value, out var id) ? id : null)">
+            <option value="">All projects</option>
+            @foreach (var project in _projects) { <option value="@project.Id">Only @project.Name</option> }
+        </select>
+    </section>;
+
+    private RenderFragment Code(string id, string label, string hint, string? value, int rows, Action<string?> set) => @<div>
+        <label class="af-label" for="@id">@label</label>
+        <p class="hint">@hint</p>
+        <textarea id="@id" class="af-input mono" rows="@rows" spellcheck="false" value="@value" @onchange="e => set((string?)e.Value)"></textarea>
+    </div>;
+
+    private RenderFragment Work(StepDraft draft) => @<section>
+        <div class="step-who" role="radiogroup" aria-label="Who does it">
+            <label><input type="radio" name="who" checked="@(!draft.IsAgent)" @onchange="() => draft.IsAgent = false" /><ActorMark Kind="RunCardKind.System" /><span>runs a script</span></label>
+            <label><input type="radio" name="who" checked="@draft.IsAgent" @onchange="() => draft.IsAgent = true" /><ActorMark Kind="RunCardKind.Agent" /><span>does a task</span></label>
+        </div>
+        @if (draft.IsAgent)
+        {
+            @Code("step-duties", "What the agent does", "It also gets the task and what the steps before it handed on.", draft.Duties, 10, v => draft.Duties = v)
+        }
+        else
+        {
+            @Code("step-script", "Script", "Starts in the folder of the code. Runs in sh, or in what the first line names, such as #!/usr/bin/env python3.", draft.Script, 12, v => draft.Script = v)
+            <label class="af-check"><input type="checkbox" @bind="draft.AsksModel" /> Then ask a model</label>
+            @if (draft.AsksModel)
+            {
+                @Code("step-ask", "Question", "The model gets what the script printed, and answers with the results below.", draft.Ask, 6, v => draft.Ask = v)
+                @Code("step-after", "Script afterwards (optional)", "Gets each result as RESULT_NAME.", draft.After, 6, v => draft.After = v)
+            }
+        }
+        <label class="af-check"><input type="checkbox" @bind="draft.ChangesFiles" /> It changes files; they are committed afterwards</label>
+    </section>;
+
+    private RenderFragment Fields(string title, string hint, List<StepDraft.Field> fields, bool areInputs) => @<section>
+        <h2>@title</h2>
+        <p class="hint">@hint</p>
+        @if (fields.Count > 0)
+        {
+            <table class="step-fields">
+                <thead><tr><th>Name</th>@if (areInputs) { <th>Label</th> }<th>Kind</th>@if (areInputs) { <th>Usual value</th><th>Needed</th> }<th><span class="sr-only">Remove</span></th></tr></thead>
+                <tbody>@foreach (var field in fields)
+                {
+                    <tr @key="field">
+                        <td><input class="af-input mono" aria-label="Name" @bind="field.Name" /></td>
+                        @if (areInputs) { <td><input class="af-input" aria-label="Label" @bind="field.Label" placeholder="@field.Name" /></td> }
+                        <td><select class="af-input" aria-label="Kind" @bind="field.Type">@foreach (var kind in areInputs ? StepValue.Inputs : StepValue.Results) { <option value="@kind">@(kind == StepValue.YesNo ? "yes or no" : kind)</option> }</select>
+                            @if (field.Type == StepValue.Choice) { <input class="af-input" aria-label="Choices" placeholder="small, medium, large" @bind="field.Choices" /> }</td>
+                        @if (areInputs) { <td><input class="af-input" aria-label="Usual value" @bind="field.Default" /></td><td><input type="checkbox" aria-label="Needed" @bind="field.IsRequired" /></td> }
+                        <td><button type="button" class="btn btn-small" title="Remove" aria-label="@($"Remove {field.Name}")" @onclick="() => fields.Remove(field)">×</button></td>
+                    </tr>
+                }</tbody>
+            </table>
+        }
+        <button type="button" class="btn btn-small" @onclick="() => fields.Add(new StepDraft.Field())">@(areInputs ? "Add an input" : "Add a result")</button>
+    </section>;
+
+    private RenderFragment Limits(StepDraft draft) => @<section>
+        <h2>Where it runs</h2>
+        <div class="step-limits">
+            <div><label class="af-label" for="step-minutes">Minutes at most</label><input id="step-minutes" class="af-input" type="number" min="1" max="240" @bind="draft.TimeoutMinutes" /></div>
+            <div><label class="af-label" for="step-labels">Runner must have</label><input id="step-labels" class="af-input" placeholder="any runner" @bind="draft.Needs" /></div>
+            @if (!draft.IsAgent) { <div><label class="af-label" for="step-keys">Keys</label><input id="step-keys" class="af-input mono" placeholder="STEP_NPM_TOKEN" title="Names of variables that are set on the runner. Their values are never stored or shown here." @bind="draft.Keys" /></div> }
+        </div>
+    </section>;
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

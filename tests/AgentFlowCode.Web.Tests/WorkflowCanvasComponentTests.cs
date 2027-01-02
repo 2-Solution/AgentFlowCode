@@ -163,6 +163,21 @@ public sealed class WorkflowCanvasComponentTests
         spec.Events.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Palette_WithoutAChosenStep_AddsAtTheEnd(bool isOwn)
+    {
+        var spec = WorkflowYamlWriter.ToSpec(new WorkflowYamlParser().Parse(AgentFlowCode.Application.SampleWorkflows.TicketToPullRequest));
+        var own = AgentFlowCode.Web.Services.OwnSteps.For(new([new("log", null, [new(1, "kind: Step\nid: log\nscript: echo", default, null)], [])], true), null);
+        using var context = NewContext();
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec).AddCascadingValue(own));
+
+        cut.FindAll(".step-palette button").Single(b => b.Children[1].TextContent == (isOwn ? "log" : "Notify")).Click();
+
+        spec.Nodes[^1].Id.ShouldBe(isOwn ? "log" : "notify");
+    }
+
     [Fact]
     public async Task Drop_InsertsWhereTheCardLands()
     {

@@ -369,3 +369,24 @@ html.af-page-narrow .dash-project { grid-template-columns: minmax(0, 1fr) minmax
 .flow-end::before { content: ""; position: absolute; top: calc(50% - 1px); left: calc(50% + 17px); right: 0; height: 2px; background: var(--border); } .flow-end.is-end::before { left: 0; right: calc(50% + 17px); }
 .flow-end strong, .flow-end span { position: absolute; top: calc(50% + 21px); left: 0; right: 0; } .flow-end strong { color: var(--text); font-weight: 600; } .flow-end span { top: calc(50% + 36px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start-events { margin-top: 20px; } .start-event { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; } .start-event-head { display: flex; gap: 8px; } .start-event-head select { flex: 1; min-width: 0; } .start-event p { margin: 0; }
+
+/* Step types people made (ADR 0066) */
+.step-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.step-type { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 4px; align-content: start; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); color: var(--text); text-decoration: none; }
+.step-type:hover { border-color: var(--accent); } .step-type > .hint { grid-column: 2; }
+.step-type-icon { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface-raised); color: var(--accent-text); } button.step-type-icon { cursor: pointer; }
+.step-type > .step-type-icon { grid-row: 1 / span 2; } .step-type-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; color: var(--text-muted); font-size: 13px; }
+.step-edit-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; } .step-edit-main { min-width: 0; margin: 0; padding: 0; border: 0; }
+.step-edit-main section { padding-block: 20px; border-top: 1px solid var(--border); } .step-edit-main section:first-child { padding-top: 0; border-top: 0; }
+.step-edit :is(h2) { margin: 0 0 4px; font-size: 16px; } .step-edit .af-input { max-width: none; } .step-edit p.hint { margin: 0 0 8px; }
+.step-edit-name { display: grid; grid-template-columns: auto 1fr 1fr; gap: 12px; align-items: end; } .step-edit-file { display: flex; gap: 8px; margin-bottom: 12px; }
+.step-icons { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; } .step-icons > button { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); color: var(--text); cursor: pointer; } .step-icons > button:is(:hover, [aria-pressed="true"]) { border-color: var(--accent); color: var(--accent-text); }
+.step-who { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; } .step-who label { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); cursor: pointer; } .step-who label:has(:checked) { border-color: var(--accent); }
+.step-fields { width: 100%; margin-bottom: 10px; border-collapse: collapse; } .step-fields th { padding: 0 8px 4px 0; color: var(--text-muted); font-size: 13px; font-weight: 500; text-align: left; } .step-fields td { padding: 0 8px 8px 0; vertical-align: top; }
+.step-fields td .btn { min-height: 34px; padding: 0 12px; } .step-fields td select + .af-input { margin-top: 6px; } .step-fields td:has([type="checkbox"]) { padding-top: 8px; }
+.step-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.step-edit-try { position: sticky; top: 16px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); } .step-edit-try > .btn { margin-top: 14px; } .step-trial { margin-top: 16px; } .step-trial pre { max-height: 320px; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.own-step-type { display: flex; align-items: center; gap: 8px; } .own-step-results { margin: 0; padding: 0; list-style: none; }
+@media (max-width: 1000px) { .step-edit-body { grid-template-columns: minmax(0, 1fr); } .step-edit-try { position: static; } .step-edit-name { grid-template-columns: auto 1fr; } .step-edit-name > :last-child { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .step-fields thead { position: absolute; clip-path: inset(50%); } .step-fields tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); } .step-fields td { padding: 0; } .step-fields td:has([type="checkbox"])::after { content: " needed"; color: var(--text-muted); font-size: 13px; } }
+.own-step div.af-label { margin-top: 14px; }

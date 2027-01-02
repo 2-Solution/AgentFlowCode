@@ -54,6 +54,7 @@ else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
                 <dt>User name</dt><dd class="mono">@user.UserName</dd>
                 <dt>From</dt><dd>@SourceName(user.Source)</dd>
                 <dt>Role</dt><dd>@(user.IsAdmin ? "Administrator" : "Member")</dd>
+                <dt>Step types</dt><dd>@(user.IsAdmin || user.MayWriteSteps ? "may make them" : "only uses them")</dd>
                 <dt>Two-factor sign-in</dt><dd>@(user.HasTwoFactor ? "on" : user.Source == "local" ? "off" : "where the account comes from")</dd>
                 <dt>Last sign-in</dt><dd>@(user.LastSignInAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</dd>
             </dl>
@@ -73,6 +74,7 @@ else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
                         <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsAdmin: !user.IsAdmin))">@(user.IsAdmin ? "Make member" : "Make administrator")</button>
                         <button class="btn btn-small" type="button" @onclick="() => _resetting = true">Set password</button>
                     }
+                    @if (!user.IsAdmin) { <button class="btn btn-small" type="button" title="A step type runs programs on the runners" @onclick="() => UpdateAsync(user, new UpdateUserRequest(MayWriteSteps: !user.MayWriteSteps))">@(user.MayWriteSteps ? "No longer let make step types" : "Let make step types")</button> }
                     @if (user.HasTwoFactor) { <button class="btn btn-small" type="button" title="For somebody who lost the device" @onclick="() => UpdateAsync(user, new UpdateUserRequest(WithoutTwoFactor: true))">Turn two-factor sign-in off</button> }
                     <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsDisabled: !user.IsDisabled))">@(user.IsDisabled ? "Enable" : "Disable")</button>
                 </div>

@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Web;
 
+using Microsoft.AspNetCore.Components;
 using System.IO;
 using AgentFlowCode.Web.Services;
 using Microsoft.AspNetCore.DataProtection;
@@ -17,7 +18,7 @@ public sealed class Startup(IConfiguration configuration)
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents().AddHubOptions(o => o.MaximumReceiveMessageSize = 512 * 1024);
 
         // Persist the Data Protection keys (antiforgery tokens, circuit
         // authentication) outside the container filesystem: without this,
@@ -42,7 +43,11 @@ public sealed class Startup(IConfiguration configuration)
 
         // Created in the scope of the page, so it speaks for the person there.
         services.AddScoped(provider => new ApiClient(
-            provider.GetRequiredService<IHttpClientFactory>().CreateClient(WebSignIn.ApiClientName), provider.GetRequiredService<SessionToken>()));
+            new HttpClient(new ApiCalls(provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(WebSignIn.ApiClientName), provider.GetRequiredService<NavigationManager>()), disposeHandler: false)
+            {
+                BaseAddress = new Uri(apiBaseUrl), Timeout = Timeout.InfiniteTimeSpan, // ApiCalls ends them.
+            },
+            provider.GetRequiredService<SessionToken>()));
 
         services.AddSingleton(new RunEventClientOptions(apiBaseUrl));
         services.AddScoped<RunEventClient>();

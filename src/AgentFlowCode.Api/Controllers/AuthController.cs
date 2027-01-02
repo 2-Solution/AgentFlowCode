@@ -206,6 +206,7 @@ public sealed class UsersController(SignInService signIn, IUserStore users) : Co
 
         user.DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? user.DisplayName : request.DisplayName.Trim();
         user.IsAdmin = request.IsAdmin ?? user.IsAdmin;
+        user.MayWriteSteps = request.MayWriteSteps ?? user.MayWriteSteps;
         user.IsDisabled = request.IsDisabled ?? user.IsDisabled;
         await users.UpdateAsync(user, cancellationToken);
         if (user.IsDisabled || request.NewPassword is not null)

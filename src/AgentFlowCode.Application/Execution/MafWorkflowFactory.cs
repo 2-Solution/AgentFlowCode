@@ -276,6 +276,41 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
             return new DecisionExecutor(action.Id, action.Flow, dossier ?? new RunDossier(model.Title, string.Empty), codingAgents);
         }
 
+        if (action.System is { Uses: { } uses } own)
+        {
+            if (dossier?.StepTypes.GetValueOrDefault(uses) is not { } type)
+            {
+                throw new WorkflowInferenceException($"Step '{action.Id}' uses '{uses}', which does not exist here.");
+            }
+
+            if (type.ProblemsOf(own.With ?? new Dictionary<string, string>()).ToList() is { Count: > 0 } problems)
+            {
+                throw new WorkflowInferenceException($"Step '{action.Id}' ({type.Title}): {string.Join(" ", problems)}");
+            }
+
+            if (type.IsAgent)
+            {
+                return new OwnAgentExecutor(action.Id, own, action.Flow, type, dossier, duties => this.CreateExecutor(
+                    action with { System = null, Agent = new AgentSpec(type.Id, "assistant", own.Harness ?? "claude", null, type.ChangesFiles ? AgentTool.All : [AgentTool.Read, AgentTool.Shell], duties) },
+                    model, inference, reviews, dossier));
+            }
+
+            if (codingAgents is null || codingAgents.WhyUnavailable(null) is { })
+            {
+                throw new WorkflowInferenceException($"Step '{action.Id}' cannot run: {codingAgents?.WhyUnavailable(null) ?? "no runner is set up here."}");
+            }
+
+            AskModel? ask = null;
+            if (type.AsksModel)
+            {
+                var server = ResolveSystem(action, model, inference);
+                var client = inferenceClients.Create(server);
+                ask = (instruction, text, token) => InferenceAgentExecutor.AskAsync(server, client, action.Id, instruction, text, token);
+            }
+
+            return new OwnStepExecutor(action.Id, own, action.Flow, type, dossier, codingAgents, ask);
+        }
+
         if (action.System is { } system)
         {
             if (!SystemOperation.NeedsRepository(system.Operation))

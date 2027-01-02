@@ -177,8 +177,9 @@ public static class ConfigurationTools
             new("userName", "string", "Name to sign in with."), new("displayName", "string", "Full name."), new("isAdmin", "boolean", "Whether they administer AgentFlowCode.")) with
             { PersonOnly = true, Secret = new("password", (_, _) => "Password") },
         Set("people", "change_user", "Change a person", "Name, role, whether they may sign in, or a new password.", "PUT", "api/users/{userId}", "users",
-            Listed("api/users", null, "userId", "displayName", "isAdmin", "isDisabled") with { Body = (_, changed) => changed }, [User,
+            Listed("api/users", null, "userId", "displayName", "isAdmin", "isDisabled", "mayWriteSteps") with { Body = (_, changed) => changed }, [User,
             .. Optional(new("displayName", "string", "Full name."), new("isAdmin", "boolean", "Whether they administer AgentFlowCode."), new("isDisabled", "boolean", "true: may not sign in any more."),
+                new("mayWriteSteps", "boolean", "Whether they may make step types, whose programs run on the runners."),
                 new("withoutTwoFactor", "boolean", "true: signs in without an authenticator app again, for somebody who lost the device."),
                 new("newPasswordWanted", "boolean", "true: the person who agrees enters a new password."))]) with
             { PersonOnly = true, Secret = new("newPassword", (arguments, _) => arguments["newPasswordWanted"]?.ToString() == "true" ? "New password" : null) },
@@ -192,6 +193,13 @@ public static class ConfigurationTools
         // ----------------------------------------------------------- workflows
         Set("workflows", "restore_workflow", "Go back to an earlier workflow", "Makes an earlier revision the current one.", "POST", "api/workflows/{workflowId}/revisions/{number}/restore", "workflow", null,
             Workflow, new("number", "integer", "The revision.")),
+        Set("workflows", "save_step_type", "Save a step type", "Saves a step type people can use in workflows, as a new version. Its program runs on the runners.", "PUT", "api/step-types/{key}", "step-types", null,
+            new("key", "string", "Its id: small letters, digits and hyphens."), new("basedOn", "integer", "The newest version you read, from list_step_types; 0 for a new type."), new("projectId", "id", "Only for this project; without it for all.", true),
+            new("yaml", "string", "The file: kind: Step, id, title, description, icon (M… path data, 18 by 18), inputs (name, label, type text|number|yesNo|choice, default, required, choices), results (name, type text|number|yesNo), "
+                + "and either script (sh, or a first line #!; gets INPUT_NAME, writes name=value lines into the file $STEP_RESULTS) or duties (what an agent does). "
+                + "With a script also: ask (what a model is asked about the output of the script; it answers with the results), after (a script that then gets RESULT_NAME), keys (names of variables of the runner, all STEP_…), "
+                + "changesFiles, timeoutMinutes, needs (labels of the runner).")) with { PersonOnly = true },
+        Set("workflows", "delete_step_type", "Delete a step type", "Only when no workflow uses it.", "DELETE", "api/step-types/{key}", "step-types", null, new ToolArgument("key", "string", "Its id.")) with { PersonOnly = true },
         Set("workflows", "delete_workflow", "Delete a workflow", "Runs of it keep their copy.", "DELETE", "api/workflows/{workflowId}", null, null, Workflow) with { PersonOnly = true },
     ];
 

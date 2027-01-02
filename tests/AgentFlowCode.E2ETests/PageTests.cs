@@ -14,7 +14,7 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
     public Task EveryPage_IsReadable_WithoutErrors(int width, int height) => this.InBrowserAsync(async page =>
     {
         var (project, name, _) = await this.App.ProjectAsync();
-        foreach (var path in new[] { "/", "/dashboard", "/stage-types", "/account", "/users", "/tasks", "/projects", $"/projects/{project}", $"/projects/{project}/backlog", $"/projects/{project}/backlog?view=board", $"/projects/{project}/repositories", $"/projects/{project}/pull-requests", $"/projects/{project}/runs", $"/projects/{project}/settings/repositories", $"/projects/{project}/settings/backlogs", $"/projects/{project}/runs", $"/projects/{project}/stages", $"/projects/{project}/settings/stages", $"/projects/{project}/settings", "/workflows", "/resources", "/ai", "/account" })
+        foreach (var path in new[] { "/", "/dashboard", "/stage-types", "/step-types", "/step-types/new", "/account", "/users", "/tasks", "/projects", $"/projects/{project}", $"/projects/{project}/backlog", $"/projects/{project}/backlog?view=board", $"/projects/{project}/repositories", $"/projects/{project}/pull-requests", $"/projects/{project}/runs", $"/projects/{project}/settings/repositories", $"/projects/{project}/settings/backlogs", $"/projects/{project}/runs", $"/projects/{project}/stages", $"/projects/{project}/settings/stages", $"/projects/{project}/settings", "/workflows", "/resources", "/ai", "/account" })
         {
             await OpenAsync(page, path);
             await LooksRightAsync(page);
@@ -82,10 +82,16 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
         await Expect(page.Locator(".error-text")).ToBeVisibleAsync();
         await SignInAsync("another long password");
         await Expect(page.Locator(".af-user-name")).ToContainTextAsync("Mia Member");
-        await OpenAsync(page, "/projects");
-        await page.GotoAsync("about:blank"); // A page that still loads when the session ends breaks: issue #115.
+        await OpenAsync(page, "/workflows");
+        await page.GetByRole(AriaRole.Button, new() { Name = "New workflow" }).ClickAsync();
+        await page.FillAsync("#wf-name", "Mine");
 
         (await this.App.Api.PutAsync($"users/{id}", System.Net.Http.Json.JsonContent.Create(new { isDisabled = true }))).EnsureSuccessStatusCode();
+
+        // The open page does not break, it leads to the sign-in (issue #115).
+        await page.GetByRole(AriaRole.Button, new() { Name = "Create and open" }).ClickAsync();
+        await Expect(page.Locator("#user")).ToBeVisibleAsync();
+        page.Url.ShouldContain("workflows", Case.Insensitive);
         await page.GotoAsync("/projects");
         await Expect(page.Locator("#user")).ToBeVisibleAsync();
     }, signedIn: false);
