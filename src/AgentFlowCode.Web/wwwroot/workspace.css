@@ -357,3 +357,8 @@ html.af-page-narrow .dash-project { grid-template-columns: minmax(0, 1fr) minmax
 .af-user-menu:not([open]) .af-user-list { display: none; }
 .own-row > .hint { flex: 1 1 220px; margin: 0; }
 @media (max-width: 767.98px) { .own .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .own .theme { box-sizing: border-box; width: auto; font-size: 13px; } }
+
+/* ------------------------------- runners on the dashboard (issue #92) */
+.dash-runners { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin: 4px 0 10px; }
+.dash-runner { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; line-height: 20px; } .dash-runner.is-busy { background: var(--surface); } .dash-runner .hint { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.dash-runner header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; } .dash-step { display: flex; flex-direction: column; color: var(--text); overflow-wrap: anywhere; } .dash-step:hover > :first-child { color: var(--accent-text); }

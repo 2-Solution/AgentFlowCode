@@ -11,6 +11,11 @@ using Microsoft.Extensions.Options;
 /// <summary>A runner as it is now.</summary>
 public sealed record RunnerState(bool IsConnected, int Steps, RunnerHello? Hello);
 
+/// <param name="Run">How the worktree of the run is called: the start of its id.</param>
+/// <param name="Runner">Who does it; empty for the built-in one, null while nobody can.</param>
+/// <param name="Waits">Why it does not run yet, or null when it does.</param>
+public sealed record StepAtWork(string Run, Guid? Runner, DateTimeOffset Since, string? Waits, IReadOnlyList<string> Needs);
+
 /// <summary>
 /// Finds the runner for a step (ADR 0060). The control knows nothing but
 /// <see cref="IAgentProcesses"/>; who does the step, and where, is decided here.
@@ -25,6 +30,8 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
     private readonly IAgentProcesses builtIn = LocalAgentProcesses.BuiltIn(options.Value);
     private readonly ConcurrentDictionary<Guid, Session> sessions = new();
     private readonly ConcurrentDictionary<string, Guid> places = new();
+    private readonly ConcurrentDictionary<Guid, StepAtWork> work = new();
+    private readonly ConcurrentDictionary<Guid, DateTimeOffset> freeSince = new();
     private int builtInSteps;
 
     /// <summary>A runner asks at least this often.</summary>
@@ -33,10 +40,22 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
     /// <summary>After this silence its steps go to another one.</summary>
     public TimeSpan Silence { get; init; } = TimeSpan.FromSeconds(90);
 
+    /// <summary>How often a step that waits looks for a runner.</summary>
+    public TimeSpan Look { get; init; } = TimeSpan.FromSeconds(2);
+
     private IEnumerable<Session> Connected => this.sessions.Values.Where(s => !s.Runner.IsPaused && DateTime.UtcNow - s.Seen < this.Silence);
 
     public RunnerState StateOf(Guid runner) => this.sessions.TryGetValue(runner, out var session)
         ? new RunnerState(DateTime.UtcNow - session.Seen < this.Silence, session.Orders.Count, session.Hello) : new RunnerState(false, 0, null);
+
+    /// <summary>Every step that runs or waits now.</summary>
+    public IReadOnlyList<StepAtWork> Work => [.. this.work.Values.OrderBy(w => w.Since)];
+
+    /// <summary>Since when a runner has nothing to do; unknown before its first step after a start.</summary>
+    public DateTimeOffset? FreeSince(Guid runner) => this.freeSince.TryGetValue(runner, out var since) ? since : null;
+
+    /// <summary>Why the built-in runner does nothing, or null.</summary>
+    public string? WhyNotBuiltIn => this.builtIn.WhyUnavailable(null);
 
     // ------------------------------------------------------------ towards the control
 
@@ -72,34 +91,74 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
     {
         var run = Path.GetFileName(Path.TrimEndingDirectorySeparator(request.Worktree));
         var lost = new HashSet<Guid>();
-        while (true)
+        var id = Guid.NewGuid();
+        try
         {
-            var session = await this.ChooseAsync(request, run, lost, cancellationToken);
-            this.places[run] = session?.Runner.Id ?? Guid.Empty;
-            if (session is null)
+            while (true)
             {
-                Interlocked.Increment(ref this.builtInSteps);
+                var session = await this.ChooseAsync(id, request, run, lost, cancellationToken);
+                var runner = session?.Runner.Id ?? Guid.Empty;
+                this.places[run] = runner;
+                this.work[id] = new StepAtWork(run, runner, DateTimeOffset.UtcNow, session is null ? null : Queued(session), request.Needs);
                 try
                 {
-                    return await this.builtIn.RunAsync(request, cancellationToken);
+                    if (session is not null)
+                    {
+                        return await this.RunThereAsync(id, session, request, run, cancellationToken);
+                    }
+
+                    Interlocked.Increment(ref this.builtInSteps);
+                    try
+                    {
+                        return await this.builtIn.RunAsync(request, cancellationToken);
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref this.builtInSteps);
+                    }
+                }
+                catch (RunnerLostException)
+                {
+                    logger.LogWarning("Runner {Runner} is gone; its step starts again elsewhere", session!.Runner.Name);
+                    lost.Add(session.Runner.Id);
                 }
                 finally
                 {
-                    Interlocked.Decrement(ref this.builtInSteps);
+                    this.freeSince[runner] = DateTimeOffset.UtcNow;
                 }
             }
-
-            try
-            {
-                return await this.RunThereAsync(session, request, run, cancellationToken);
-            }
-            catch (RunnerLostException)
-            {
-                logger.LogWarning("Runner {Runner} is gone; its step starts again elsewhere", session.Runner.Name);
-                lost.Add(session.Runner.Id);
-            }
+        }
+        finally
+        {
+            this.work.TryRemove(id, out _);
         }
     }
+
+    private static string Queued(Session session) => $"{session.Runner.Name} has no free place";
+
+    /// <summary>
+    /// Waits for a runner with the labels the step needs: a machine that is switched on
+    /// later takes it then. Everything else that is missing is a mistake and ends the step.
+    /// </summary>
+    private async Task<Session?> ChooseAsync(Guid id, AgentRequest request, string run, HashSet<Guid> lost, CancellationToken cancellationToken)
+    {
+        while (request.Needs.Any(n => !n.Equals("linux", StringComparison.OrdinalIgnoreCase)) && !this.Connected.Any(s => HasLabels(s, request.Needs)))
+        {
+            var reason = $"no connected runner has: {string.Join(", ", request.Needs)}";
+            if (!this.work.TryGetValue(id, out var known) || known.Waits != reason)
+            {
+                this.work[id] = new StepAtWork(run, null, DateTimeOffset.UtcNow, reason, request.Needs);
+                logger.LogInformation("A step of run {Run} waits: {Reason}", run, reason);
+            }
+
+            await Task.Delay(this.Look, cancellationToken);
+            lost.Clear(); // Who comes back may take it again.
+        }
+
+        return await this.ChooseAsync(request, run, lost, cancellationToken);
+    }
+
+    private static bool HasLabels(Session session, IReadOnlyList<string> needs) => needs.All(n => Labels(session.Runner).Contains(n, StringComparer.OrdinalIgnoreCase));
 
     /// <returns>Null for the built-in one.</returns>
     private async Task<Session?> ChooseAsync(AgentRequest request, string run, HashSet<Guid> lost, CancellationToken cancellationToken)
@@ -115,7 +174,7 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
         }
 
         foreach (var session in this.Connected.Where(s => !lost.Contains(s.Runner.Id)
-            && needs.All(n => Labels(s.Runner).Contains(n, StringComparer.OrdinalIgnoreCase)) && Can(s, request.Harness, request.Connection)).ToList())
+            && HasLabels(s, needs) && Can(s, request.Harness, request.Connection)).ToList())
         {
             // Whether it reaches the server of the model, only the runner itself knows.
             if (request.Connection is not { By: AccessBy.Endpoint } || await this.AskAsync(session, new AgentQuestion(request.Harness, request.Connection), cancellationToken) is null)
@@ -143,13 +202,16 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
     private static List<string> Ways(Session session, string harness) =>
         session.Hello.SignIns.FirstOrDefault(w => w.Key.Equals(harness, StringComparison.OrdinalIgnoreCase)).Value ?? [];
 
-    private async Task<ProcessResult> RunThereAsync(Session session, AgentRequest request, string run, CancellationToken cancellationToken)
+    private async Task<ProcessResult> RunThereAsync(Guid id, Session session, AgentRequest request, string run, CancellationToken cancellationToken)
     {
         var git = Path.Combine(request.GitDirectory, "worktrees", run);
         var state = await CodeParcel.SnapshotAsync(git, request.Worktree, cancellationToken);
         var commit = (await CodingAgents.GitAsync(request.Worktree, cancellationToken, $"--git-dir={git}", "rev-parse", "HEAD")).Trim();
         var order = new Order(request.GitDirectory, state, CloudEvent.Of("/distributor", RunnerProtocol.StepRequested, Guid.NewGuid(), new StepOrder(
-            run, commit, state, Path.TrimEndingDirectorySeparator(request.Worktree), request.Harness, request.Text, request.MayWrite, request.MayUseShell, request.Connection)));
+            run, commit, state, Path.TrimEndingDirectorySeparator(request.Worktree), request.Harness, request.Text, request.MayWrite, request.MayUseShell, request.Connection)))
+        {
+            OnGiven = () => this.work[id] = new StepAtWork(run, session.Runner.Id, DateTimeOffset.UtcNow, null, request.Needs),
+        };
         try
         {
             var outcome = await this.SendAsync(session, order, cancellationToken);
@@ -271,6 +333,7 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
                     if (order.State is null || (free-- > 0 && !runner.IsPaused))
                     {
                         order.Given = true;
+                        order.OnGiven?.Invoke();
                         events.Add(order.Event);
                     }
                 }
@@ -352,6 +415,8 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
         public TaskCompletionSource<StepOutcome> Outcome { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public bool Given { get; set; }
+
+        public Action? OnGiven { get; init; }
 
         /// <summary>The runner has named it itself.</summary>
         public bool Arrived { get; set; }

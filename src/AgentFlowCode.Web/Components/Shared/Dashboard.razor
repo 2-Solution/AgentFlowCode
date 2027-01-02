@@ -24,6 +24,36 @@ else
         {
             <section class="dash-part"><h2>Running <span class="hint">@_data.Running.Count</span></h2>@foreach (var run in _data.Running.Take(20)) { @Row(run) }</section>
         }
+        @if (_data.Runners.Count > 0)
+        {
+            <section class="dash-part">
+                <h2><a href="resources">Runners</a> <span class="hint">@_data.Runners.Count(r => r.Work.Count + r.Elsewhere > 0) of @_data.Runners.Count at work</span></h2>
+                <div class="dash-runners">
+                    @foreach (var runner in _data.Runners)
+                    {
+                        var busy = runner.Work.Count + runner.Elsewhere > 0;
+                        <article class="dash-runner @(busy ? "is-busy" : null)" @key="@(runner.Id ?? Guid.Empty)" data-live="@($"runner-{runner.Id}")" data-mark="@($"{runner.State} {string.Join(' ', runner.Work.Select(w => $"{w.Run.RunId} {w.Run.Run.Step}"))}")">
+                            <header><span class="led is-@(runner.State switch { "Ready" => "good", "Gone" => "bad", _ => "unknown" })"></span><strong>@runner.Name</strong><span class="hint">@string.Join(" · ", runner.Labels)</span></header>
+                            @foreach (var step in runner.Work)
+                            {
+                                <a class="dash-step" href="tasks/@step.Run.TaskId?run=@step.Run.RunId" @key="step.Run.RunId">
+                                    <span>@step.Run.Title</span>
+                                    <span class="hint">@string.Join(" · ", new[] { step.Workflow, step.Run.Run.Step, When.Ago(step.Since) }.Where(t => !string.IsNullOrEmpty(t)))</span>
+                                </a>
+                            }
+                            @if (runner.Elsewhere > 0) { <span class="hint">@runner.Elsewhere @(runner.Elsewhere == 1 ? "step" : "steps") of other projects</span> }
+                            @if (!busy || runner.State != "Ready") { <span class="hint">@Idle(runner)</span> }
+                        </article>
+                    }
+                </div>
+                @foreach (var step in _data.Waiting)
+                {
+                    <a class="dash-row" href="tasks/@step.Run.TaskId?run=@step.Run.RunId" @key="@($"wait-{step.Run.RunId}")" data-live="@($"wait-{step.Run.RunId}")">
+                        <strong>@step.Run.Title</strong><span class="hint">waits: @step.Reason</span><span class="hint">@When.Ago(step.Since)</span>
+                    </a>
+                }
+            </section>
+        }
         @if (_pulls.Count > 0)
         {
             <section class="dash-part">
@@ -116,6 +146,7 @@ else
     [
         .. _data!.Projects.SelectMany(p => p.Stages.Where(s => _states.GetValueOrDefault(s.Id)?.IsHealthy == false)
             .Select(s => ($"stage-{s.Id}", ProjectId is null ? $"{s.Name} of {p.Name}" : s.Name, "Does not answer", $"projects/{p.Id}/stages"))),
+        .. _data.Runners.Where(r => r.IsMissed).Select(r => ($"missed-{r.Id}", r.Name, "Not connected, a run waits for it", "resources")),
         .. _connections.Where(c => c.State?.IsHealthy == false).Select(c => ($"connection-{c.Connection.Id}", c.Connection.Name, "Not reached", "resources")),
     ];
 
@@ -189,6 +220,14 @@ else
         { Review: "Approved" } => ("Approved", "badge-completed"),
         { Review: "Waiting" } => ("Waits for review", "badge-waiting"),
         _ => (string.Empty, string.Empty),
+    };
+
+    private static string Idle(DashboardRunnerDto runner) => runner.State switch
+    {
+        "Gone" => runner.Since is { } seen ? $"Not connected, last seen {When.Ago(seen)}" : "Not connected",
+        "Paused" => "Paused",
+        "Off" => "Does no work here",
+        _ => runner.Since is { } since ? $"Free, last step {When.Ago(since)}" : "Free",
     };
 
     private static string Share(int part, int most) => FormattableString.Invariant($"{100.0 * part / most:0.#}%");
