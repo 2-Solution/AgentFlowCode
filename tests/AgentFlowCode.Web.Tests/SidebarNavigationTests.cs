@@ -41,7 +41,7 @@ public sealed class SidebarNavigationTests : IDisposable
     {
         var cut = this.RenderLayout();
 
-        cut.Markup.ShouldContain("Open chat");
+        cut.Markup.ShouldContain("Assistant");
         cut.FindAll(".af-sidebar .af-logo").ShouldHaveSingleItem();
         cut.FindAll(".af-wordmark").Count.ShouldBeGreaterThanOrEqualTo(1);
         cut.Find(".af-sidebar .af-wordmark").TextContent.ShouldBe("AgentFlow Code");

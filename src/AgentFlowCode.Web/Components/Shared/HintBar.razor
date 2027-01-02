@@ -24,7 +24,7 @@
                     {
                         <form class="hint-because" @onsubmit="() => SayNoAsync(hint)">
                             <input class="af-input" aria-label="@L.T("Why not")" placeholder="@L.T("Why not?")" maxlength="1000" @bind="_because" @bind:event="oninput" />
-                            <button type="submit" class="btn btn-small" disabled="@(_busy || string.IsNullOrWhiteSpace(_because))">@L.T("Say it in the chat")</button>
+                            <button type="submit" class="btn btn-small" disabled="@(_busy || string.IsNullOrWhiteSpace(_because))">@L.T("Tell the assistant")</button>
                         </form>
                     }
                     <div class="hint-actions">
@@ -39,7 +39,7 @@
         }
     </section>
 }
-@if (_said) { <p class="hints hint" role="status">@L.T("Said in the chat. The answer comes") <a href="">@L.T("there")</a>.</p> }
+@if (_said) { <p class="hints hint" role="status">@L.T("The assistant knows. The answer comes") <a href="">@L.T("there")</a>.</p> }
 
 @code {
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(30);

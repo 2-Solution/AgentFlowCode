@@ -177,7 +177,7 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         (await page.Locator(".flow-source", new() { HasText = "AgentFlow default workflow" }).CountAsync()).ShouldBeGreaterThan(1);
         var side = page.Locator(".side");
         await page.Locator(".flow-exec", new() { HasText = "Test model" }).ClickAsync();
-        await Expect(side).ToContainTextAsync("Chat");
+        await Expect(side).ToContainTextAsync("Assistant");
         await LooksRightAsync(page);
         await page.Keyboard.PressAsync("Escape");
 

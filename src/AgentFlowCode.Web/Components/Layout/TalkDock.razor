@@ -4,7 +4,7 @@
 @* The talk, with the page opened beside it. On the start page it is the page itself.
    Hidden it takes no room; wwwroot/js/sidebar.js says when it shows. *@
 
-<aside class="af-dock" id="af-dock" aria-label="@L.T("Chat")">
+<aside class="af-dock" id="af-dock" aria-label="@L.T("Assistant")">
     @if (_open) { <Conversation HeadEnd="Hide" Beside="_beside" /> }
     else { <header class="chat-head"><span class="chat-who"><strong>@L.T("Conversation")</strong></span>@Hide</header> }
 </aside>

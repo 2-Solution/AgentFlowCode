@@ -24,7 +24,7 @@ public sealed record AiFound(
 /// <summary>Which work goes to which agent or model (ADR 0053). Read from the workflows, stored nowhere.</summary>
 public static class AiRouting
 {
-    public static string Conversation => L.T("Chat");
+    public static string Conversation => L.T("Assistant");
     public static string Home => L.T("Your network");
     private const string Stub = "stub";
 

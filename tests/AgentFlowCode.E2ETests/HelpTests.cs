@@ -36,9 +36,9 @@ public sealed class HelpTests(RunningApp app) : BrowserTest(app)
         await OpenAsync(page, $"/projects/{project}/settings/backlogs");
         await hint.GetByRole(AriaRole.Button, new() { Name = "No, because ..." }).ClickAsync();
         await hint.GetByLabel("Why not").FillAsync("tickets are only ideas here");
-        await hint.GetByRole(AriaRole.Button, new() { Name = "Say it in the chat" }).ClickAsync();
+        await hint.GetByRole(AriaRole.Button, new() { Name = "Tell the assistant" }).ClickAsync();
         await Expect(hint).ToHaveCountAsync(0);
-        await Expect(page.GetByText("Said in the chat.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("The assistant knows.")).ToBeVisibleAsync();
     }, width, height);
 
     [Fact]
