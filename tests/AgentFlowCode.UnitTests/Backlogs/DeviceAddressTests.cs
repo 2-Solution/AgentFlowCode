@@ -1,25 +1,12 @@
 namespace AgentFlowCode.UnitTests.Backlogs;
 
-using AgentFlowCode.Application.Hints;
-using AgentFlowCode.Application.WorkflowModeling;
+using AgentFlowCode.Application.Devices;
 using Shouldly;
 using Xunit;
 
-/// <summary>Facts the system collects without an AI, and addresses on devices (ADR 0069, 0070).</summary>
-public sealed class SignalTests
+/// <summary>Addresses on devices (ADR 0070).</summary>
+public sealed class DeviceAddressTests
 {
-    [Theory]
-    [InlineData("mergePullRequest", null, true)]
-    [InlineData("mergePullRequest", "awaitChecks", false)]
-    [InlineData("openPullRequest", null, false)]
-    public void AWorkflowThatMerges_NeedsSomethingThatTests(string last, string? between, bool isUntested)
-    {
-        static WorkflowAction Step(string operation) => new("System", operation, operation, null, null) { System = new SystemSpec(operation, [], null, 0) };
-        List<WorkflowAction> steps = [.. between is null ? [] : new[] { Step(between) }, Step(last)];
-
-        SignalFinder.DeliversUntested(new WorkflowDefinitionModel("Workflow", "x", "X", "", new WorkflowTrigger("OnTaskCreated"), null, steps)).ShouldBe(isUntested);
-    }
-
     [Theory]
     [InlineData("https://build.example.org", "build.example.org", 443)]
     [InlineData("192.168.1.20:22", "192.168.1.20", 22)]

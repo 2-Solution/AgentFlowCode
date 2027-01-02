@@ -30,7 +30,7 @@
     }
     else
     {
-        @if (_projects.Count > 0) { @Entry("needs-you", L.T("Needs you"), "M4 12.500V8a5 5 0 0 1 10 0v4.500l1 1H3zM7.500 15.800h3") }
+        @if (_projects.Count > 0) { @Entry("todos", L.T("TODOs"), "M4 12.500V8a5 5 0 0 1 10 0v4.500l1 1H3zM7.500 15.800h3") }
         @if (_project is { } project)
         {
             @Entry($"projects/{project.Id}", L.T("Dashboard"), "M3.300 13.500a6.500 6.500 0 1 1 11.400 0M9 11l3-3.500", true)

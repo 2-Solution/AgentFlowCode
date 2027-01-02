@@ -38,7 +38,7 @@ public sealed class TasksApiTests : IClassFixture<AgentFlowWebApplicationFactory
         var created = await this.CreateTaskAsync(client, SampleWorkflows.ArchitectImplementerReviewer);
 
         var waiting = await this.WaitForAsync(client, created, run => run.State == "WaitingForUser");
-        (await client.GetFromJsonAsync<NeedsYouDto>("/api/needs-you", TestContext.Current.CancellationToken))!.Runs.ShouldContain(r => r.RunId == waiting.Id); // Issue #122.
+        (await client.GetFromJsonAsync<TodosDto>("/api/todos", TestContext.Current.CancellationToken))!.Runs.ShouldContain(r => r.RunId == waiting.Id); // Issue #122.
 
         var question = waiting.Questions.Single(q => q.Answer is null);
         question.Mode.ShouldBe("Ask");

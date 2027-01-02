@@ -276,6 +276,7 @@ public sealed class AiAndConversationTests : IDisposable
     {
         // Regression: its old script has no agentFlowTalk, and that ended the whole page.
         this.context.JSInterop.SetupVoid("agentFlowTalk.follow", _ => true).SetException(new Microsoft.JSInterop.JSException("undefined"));
+        this.context.Services.AddScoped<Todos>();
         this.context.Render<AgentFlowCode.Web.Components.Layout.TalkDock>().Find(".af-dock").ShouldNotBeNull();
     }
 
