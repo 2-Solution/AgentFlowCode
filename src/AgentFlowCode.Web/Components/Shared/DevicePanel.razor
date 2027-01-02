@@ -1,0 +1,55 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inherits PanelForm
+@* Something that is there although nothing is set up with it (ADR 0070). *@
+<SidePanel Title="@(Device is null ? "New device" : Device.Name)" OnClose="OnClose">
+    @if (Device is { Address: not null })
+    {
+        <p class="net-state"><span class="led is-@(Device.MissingSince is not null ? "bad" : Device.LastReached is not null ? "good" : "unknown")"></span>@(Device.MissingSince is { } since ? $"Stopped answering {When.Ago(since)}" : Device.LastReached is { } at ? $"Answered {When.Ago(at)}" : "Not asked yet")</p>
+    }
+    <label class="af-label" for="device-name">Name</label>
+    <input id="device-name" class="af-input" maxlength="100" disabled="@(!MayChange)" @bind="_name" />
+    <label class="af-label" for="device-kind">Kind</label>
+    <select id="device-kind" class="af-input" disabled="@(!MayChange)" @bind="_kind">@foreach (var kind in Kinds) { <option value="@kind">@kind</option> }</select>
+    <label class="af-label" for="device-address">Address</label>
+    <input id="device-address" class="af-input mono" placeholder="https://build.example.org or 192.168.1.20:22" disabled="@(!MayChange)" @bind="_address" />
+    <div class="hint">The server asks every few minutes whether it answers. Without an address nobody asks.</div>
+    <label class="af-label" for="device-access">How to get to it</label>
+    <input id="device-access" class="af-input" maxlength="500" placeholder="By ssh from the office network" disabled="@(!MayChange)" @bind="_access" />
+    @if (Others.Any(o => o.Id != Device?.Id))
+    {
+        <div class="af-label">Connected with</div>
+        @foreach (var other in Others.Where(o => o.Id != Device?.Id))
+        {
+            <label class="af-check"><input type="checkbox" checked="@_with.Contains(other.Id)" disabled="@(!MayChange)" @onchange="e => { _with.Remove(other.Id); if ((bool)e.Value!) { _with.Add(other.Id); } }" /> @other.Name</label>
+        }
+    }
+    <FormErrors Errors="Errors" />
+    @if (MayChange)
+    {
+        <div class="side-actions">
+            <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="SaveAsync">@(Busy ? "Saving..." : Device is null ? "Add device" : "Save")</button>
+            @if (Device is not null) { <button type="button" class="btn" disabled="@Busy" @onclick="() => TryAsync(() => Api.DeleteDeviceAsync(Device.Id))">Remove</button> }
+        </div>
+    }
+</SidePanel>
+
+@code {
+    private static readonly string[] Kinds = ["Server", "Computer", "Phone", "Service"];
+    private string _name = "", _kind = "Server", _address = "", _access = "";
+    private List<Guid> _with = [];
+
+    /// <summary>Null makes a new one.</summary>
+    [Parameter] public DeviceDto? Device { get; set; }
+
+    [Parameter] public IReadOnlyList<DeviceDto> Others { get; set; } = [];
+
+    [Parameter] public bool MayChange { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Device is { } d) { (_name, _kind, _address, _access, _with) = (d.Name, d.Kind, d.Address ?? "", d.Access ?? "", [.. d.ConnectedWith]); }
+    }
+
+    private Task SaveAsync() => TryAsync(() => Api.SaveDeviceAsync(Device?.Id, new SaveDeviceRequest(_name, _kind, _address, _access, _with)));
+}

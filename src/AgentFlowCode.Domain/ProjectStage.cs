@@ -34,6 +34,9 @@ public sealed class ProjectStage
     /// <summary>The connection it uses (ADR 0055); address and credential above are copies of it.</summary>
     public Guid? ConnectionId { get; set; }
 
+    /// <summary>The device it is on; its addresses move with the one of the device (ADR 0070).</summary>
+    public Guid? DeviceId { get; set; }
+
     /// <summary>Where the application answers.</summary>
     public string? Address { get; set; }
 

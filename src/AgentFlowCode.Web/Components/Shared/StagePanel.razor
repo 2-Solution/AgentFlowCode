@@ -15,8 +15,16 @@
                 @foreach (var type in _types) { <option value="@type.Id">@type.Name@(type.IsProduction ? " (production)" : "")</option> }
             </select>
             <div class="hint">Stages of the same type belong together across projects. <a href="stage-types">All types</a></div>
-            <label class="af-label" for="stage-address">Address</label>
-            <input id="stage-address" class="af-input" @bind="_edit.Address" placeholder="https://staging.example.com" />
+            @if (_devices.Count > 0)
+            {
+                <label class="af-label" for="stage-device">Runs on</label>
+                <select id="stage-device" class="af-input" @bind="_edit.DeviceId" @bind:after="MoveToDevice">
+                    <option value="@Guid.Empty">(no device)</option>
+                    @foreach (var device in _devices) { <option value="@device.Id">@device.Name</option> }
+                </select>
+            }
+            <label class="af-label" for="stage-address">@(_edit.DeviceId == Guid.Empty ? "Address" : "Address, or a path on the device")</label>
+            <input id="stage-address" class="af-input" @bind="_edit.Address" placeholder="@(_edit.DeviceId == Guid.Empty ? "https://staging.example.com" : "/shop")" />
             <label class="af-label" for="stage-health">Health address (empty: the address)</label>
             <input id="stage-health" class="af-input" @bind="_edit.HealthAddress" />
             <label class="af-label" for="stage-version">Address that answers with the running commit</label>
@@ -75,6 +83,7 @@
     private StagesResponse? _data;
     private IReadOnlyList<StageTypeDto> _types = [];
     private Form _edit = new();
+    private IReadOnlyList<DeviceDto> _devices = [];
 
     [Parameter, EditorRequired] public Guid ProjectId { get; set; }
 
@@ -88,6 +97,7 @@
         {
             _data = await Api.GetStagesAsync(ProjectId);
             _types = (await Api.GetStageTypesAsync())?.Types ?? [];
+            _devices = [.. (await Api.ListDevicesAsync()).Where(d => d.Address?.StartsWith("http", StringComparison.OrdinalIgnoreCase) == true)];
             if (Stage is null) { _edit.TypeId = _types.FirstOrDefault(t => _data?.Stages.All(s => s.TypeId != t.Id) == true && !t.IsProduction)?.Id; }
             if (Stage is null) { _edit.Order = (_data?.Stages.Select(s => s.Order).DefaultIfEmpty(0).Max() ?? 0) + 1; }
         }
@@ -95,6 +105,12 @@
         {
             _data = null; // Saving says what is wrong.
         }
+    }
+
+    /// <summary>The address of the device counts from now on.</summary>
+    private void MoveToDevice()
+    {
+        if (_edit.DeviceId != Guid.Empty) { (_edit.Address, _edit.HealthAddress, _edit.VersionAddress) = (null, null, null); }
     }
 
     private void ChooseType(ChangeEventArgs e)
@@ -128,6 +144,7 @@
             (Id, Name, Order, Kind, TypeId, ReachedBy) = (s.Id, s.Name, s.Order, s.Kind, s.TypeId, s.ReachedBy);
             (Target, DeployCommand, RollbackCommand, ConnectionId) = (s.Target, s.DeployCommand, s.RollbackCommand, s.ConnectionId ?? Guid.Empty);
             (Address, HealthAddress, VersionAddress) = (s.Address, s.HealthAddress, s.VersionAddress);
+            DeviceId = s.DeviceId ?? Guid.Empty;
             (NeedsApproval, ApproverIds, NeedsPreviousStage) = (s.NeedsApproval, [.. s.ApproverIds], s.NeedsPreviousStage);
         }
 
@@ -141,6 +158,7 @@
         public string? DeployCommand { get; set; }
         public string? RollbackCommand { get; set; }
         public Guid ConnectionId { get; set; }
+        public Guid DeviceId { get; set; }
         public string? Address { get; set; }
         public string? HealthAddress { get; set; }
         public string? VersionAddress { get; set; }
@@ -149,6 +167,6 @@
         public bool NeedsPreviousStage { get; set; }
 
         public StageDto ToDto() => new(Id, Name, Order, Kind, ReachedBy, Target, DeployCommand, RollbackCommand, null,
-            Address, HealthAddress, VersionAddress, NeedsApproval, ApproverIds, NeedsPreviousStage, ConnectionId == Guid.Empty ? null : ConnectionId, TypeId);
+            Address, HealthAddress, VersionAddress, NeedsApproval, ApproverIds, NeedsPreviousStage, ConnectionId == Guid.Empty ? null : ConnectionId, TypeId, DeviceId: DeviceId == Guid.Empty ? null : DeviceId);
     }
 }

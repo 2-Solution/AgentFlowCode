@@ -14,6 +14,9 @@ public enum NodeKind
 
     /// <summary>A server with tools for agents.</summary>
     ToolServer,
+
+    /// <summary>A thing somebody wrote down (ADR 0070).</summary>
+    Device,
 }
 
 public enum NodeState
@@ -113,6 +116,16 @@ public static class Surroundings
         }
 
         return nodes;
+    }
+
+    public static NetNode Of(DeviceDto device, IReadOnlyList<DeviceDto> all)
+    {
+        var host = device.Address is null ? null : HostOf(device.Address) ?? device.Address[..Math.Max(0, device.Address.LastIndexOf(':'))];
+        var (state, text) = device.MissingSince is { } since ? (NodeState.Bad, $"stopped {When.Ago(since)}")
+            : device.LastReached is not null ? (NodeState.Good, "answers") : (NodeState.Unknown, device.Address is null ? "written down" : "not checked");
+        return new NetNode($"device:{device.Id}", device.Name, NodeKind.Device, host is null || IsInNetwork(host), state, text, device.Address ?? device.Kind, "api",
+            device.Address is null ? device.Kind.ToLowerInvariant() : device.Address.Contains("://", StringComparison.Ordinal) ? LinkOf(device.Address) : "tcp :" + device.Address.Split(':')[^1],
+            [], [("Connected with", string.Join(", ", all.Where(d => device.ConnectedWith.Contains(d.Id)).Select(d => d.Name)))]);
     }
 
     public static NodeKind KindOf(string connectionKind) => connectionKind switch

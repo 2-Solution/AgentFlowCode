@@ -65,6 +65,7 @@ public sealed partial class RunningApp : IAsyncLifetime
             ["Filesystem__Root"] = Path.Combine(this.directory, "repos"),
             ["StubAgents__DelaySeconds"] = "1",
             ["StubAgents__BlockingReviewRounds"] = "1",
+            ["Hints__Minutes"] = "0.02",
         });
         this.Start("AgentFlowCode.Web", new()
         {
@@ -273,7 +274,7 @@ public sealed partial class RunningApp : IAsyncLifetime
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         this.model = builder.Build();
         this.model.MapGet("/v1/models", () => Results.Json(new { data = new[] { new { id = "test" } } }));
-        this.model.MapPost("/v1/chat/completions", (JsonElement request) => Results.Json(new
+        this.model.MapPost("/v1/chat/completions", (JsonElement request) => this.HintOf(request) ?? Results.Json(new
         {
             id = "1", @object = "chat.completion", created = 1, model = "test",
             choices = new object[] { request.GetProperty("messages").EnumerateArray().Last() is var last && last.GetProperty("role").GetString() == "user" && last.GetRawText().Contains(ShowWish)
@@ -283,5 +284,26 @@ public sealed partial class RunningApp : IAsyncLifetime
         }));
         await this.model.StartAsync();
         return $"{this.model.Urls.First()}/v1";
+    }
+
+    /// <summary>A project whose backlog without a workflow the test model says something about by itself.</summary>
+    public string? HintAbout { get; set; }
+
+    private IResult? HintOf(JsonElement request)
+    {
+        var messages = request.GetProperty("messages").EnumerateArray().Select(m => m.TryGetProperty("content", out var content) ? content.ToString() : string.Empty).ToList();
+        if (this.HintAbout is not { } project || messages.Count != 2 || !messages[0].Contains("Nobody asked you", StringComparison.Ordinal)
+            || System.Text.RegularExpressions.Regex.Match(messages[1], @$"\[(no-workflow:\S+)\][^\n]*{System.Text.RegularExpressions.Regex.Escape(project)}") is not { Success: true } fact)
+        {
+            return null;
+        }
+
+        var arguments = JsonSerializer.Serialize(new { fact = fact.Groups[1].Value, rule = 2, weight = "Important", text = $"Tickets of {project} start no work: no workflow is chosen." });
+        return Results.Json(new
+        {
+            id = "1", @object = "chat.completion", created = 1, model = "test",
+            choices = new[] { new { index = 0, message = new { role = "assistant", content = (string?)null, tool_calls = new[] { new { id = "call1", type = "function", function = new { name = "hint", arguments } } } }, finish_reason = "tool_calls" } },
+            usage = new { prompt_tokens = 1, completion_tokens = 1, total_tokens = 2 },
+        });
     }
 }

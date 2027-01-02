@@ -90,6 +90,7 @@ else
                 case StageForm f: <StagePanel ProjectId="f.Project.Id" Stage="f.Stage" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case ModelForm f: <EndpointPanel Model="f.Model" Live="@(f.Model is null ? null : _modelStates.GetValueOrDefault(f.Model.Id))" IsFirst="_systems.Count == 0" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case ConnectionForm f: <ConnectionPanel Kind="@f.Kind" Projects="ProjectNames" IsAdministrator="_mayConnect" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
+                case DeviceForm: <DevicePanel Others="_devices" MayChange="_mayConnect" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case RunnerForm: <RunnerPanel MayChange="_mayConnect" OnClose="Back" OnArrived="ArrivedAsync" @key="_form" />; break;
             }
         }
@@ -106,6 +107,7 @@ else
                         @foreach (var kind in group) { <button type="button" class="pick" @key="kind" @onclick="() => OpenForm(new ConnectionForm(kind))"><span class="net-mark is-@Surroundings.KindOf(kind).ToString().ToLowerInvariant()"><NetIcon Kind="Surroundings.KindOf(kind)" /></span>@PanelForm.KindName(kind)</button> }
                         @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new ModelForm(null))"><span class="net-mark is-model"><NetIcon Kind="NodeKind.Model" /></span>Inference server</button> }
                         @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new RunnerForm())"><span class="net-mark"><NetIcon /></span>Runner</button> }
+                        @if (group.Key == NodeKind.Stage) { <button type="button" class="pick" @onclick="() => OpenForm(new DeviceForm())"><span class="net-mark is-device"><NetIcon Kind="NodeKind.Device" /></span>Device</button> }
                     </div>
                     }
                     <p class="hint">You choose whether all, some or just one project may use it.</p>
@@ -130,6 +132,10 @@ else
                     </div>
                 }
             </SidePanel>
+        }
+        else if (!Compact && _devices.FirstOrDefault(d => $"device:{d.Id}" == _chosen) is { } device)
+        {
+            <DevicePanel Device="device" Others="_devices" MayChange="_mayConnect" OnClose="() => _chosen = null" OnChanged="DeviceSavedAsync" @key="device" />
         }
         else if (!Compact && All.FirstOrDefault(n => n.Key == _chosen) is { } chosen)
         {
@@ -214,6 +220,8 @@ else
 
     private sealed record RunnerForm;
 
+    private sealed record DeviceForm;
+
     /// <summary>Something that is kept up here, with its form.</summary>
     private sealed record Item(Guid Id, string What, string Name, string Project, string Place, object Form)
     {
@@ -243,6 +251,7 @@ else
     private ResponsibilitiesResponse? _duties;
     private IReadOnlyList<ConnectionDto> _connections = [];
     private IReadOnlyList<RunnerDto> _runners = [];
+    private IReadOnlyList<DeviceDto> _devices = [];
     private bool _hasBuiltIn = true;
     private IReadOnlyList<InferenceSystemDto> _systems = [];
     private IReadOnlyList<WorkflowSummaryDto> _workflows = [];
@@ -463,6 +472,12 @@ else
         return LoadAsync();
     }
 
+    private Task DeviceSavedAsync()
+    {
+        _chosen = null;
+        return LoadAsync();
+    }
+
     private Task SavedAsync()
     {
         _form = null;
@@ -527,12 +542,14 @@ else
             var duties = Api.ListResponsibilitiesAsync();
             var builtIn = QuietAsync<BuiltInRunnerDto>(async () => await Api.GetBuiltInRunnerAsync());
             var runners = QuietAsync<IReadOnlyList<RunnerDto>>(async () => await Api.ListRunnersAsync());
+            var devices = QuietAsync<IReadOnlyList<DeviceDto>>(async () => await Api.ListDevicesAsync());
             var workflows = QuietAsync<IReadOnlyList<WorkflowSummaryDto>>(async () => await Api.ListWorkflowsAsync());
             var projects = await Task.WhenAll((await Api.ListProjectsAsync()).Select(async p =>
                 (Project: await Api.GetProjectAsync(p.Id), Stages: (await Api.GetStagesAsync(p.Id))?.Stages ?? [])));
             _setups = [.. projects.Where(p => p.Project is not null).Select(p => new ProjectSetup(p.Project!, p.Stages))];
             (_agents, _systems, _duties, _workflows) = (await agents ?? [], await systems, await duties, await workflows ?? []);
             (_connections, _mayConnect) = await connections is { } found ? (found.Connections, found.IsAdministrator) : ([], false);
+            _devices = await devices ?? [];
             _hasBuiltIn = (await builtIn)?.IsThere ?? true;
             _runners = [.. (await runners ?? []).OrderBy(r => r.Name)];
             // What is set up shows at once; whether it answers follows.
@@ -574,7 +591,7 @@ else
     private void Draw()
     {
         // Sorted by the service they hang on, so that the lines do not cross.
-        _nodes = [.. Surroundings.Of(_systems, _agents, _setups, _connections, _connectionStates, _stageStates, _modelStates)
+        _nodes = [.. Surroundings.Of(_systems, _agents, _setups, _connections, _connectionStates, _stageStates, _modelStates).Concat(_devices.Select(d => Surroundings.Of(d, _devices)))
             .Where(n => Scope.Length == 0 || n.Projects is null || (Scope != "all" && n.Projects.Any(p => p.Id.ToString() == Scope)))
             .OrderBy(n => !n.InNetwork).ThenBy(n => n.From switch { "api" => 0, "agents" => 1, _ => 2 })];
         _tops.Clear();

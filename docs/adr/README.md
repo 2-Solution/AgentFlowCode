@@ -73,6 +73,8 @@ gets one; cross-reference them instead of repeating.
 | [0066](0066-own-step-types.md) | Step types of your own |
 | [0067](0067-tools-of-agents.md) | Tools of agents: tickets and tool servers |
 | [0068](0068-processes.md) | Processes above the workflows, and recurring work |
+| [0069](0069-the-ai-speaks-up.md) | The AI speaks up by itself, by rules of the person, and both share what they know |
+| [0070](0070-devices.md) | Devices are written down, and the server remembers since when something is away |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

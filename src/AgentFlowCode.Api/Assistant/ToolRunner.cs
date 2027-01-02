@@ -15,7 +15,7 @@ public sealed record ToolResult(bool Succeeded, string Text);
 /// Runs a tool as a request to our own API with the token of the person. So
 /// every check, every right and every entry in a history is the one of the app.
 /// </summary>
-public sealed class ToolRunner(IHttpClientFactory clients, IServer server, IConfiguration configuration)
+public sealed partial class ToolRunner(IHttpClientFactory clients, IServer server, IConfiguration configuration)
 {
     public const string HttpClientName = "Self";
 
@@ -193,6 +193,7 @@ public sealed class ToolRunner(IHttpClientFactory clients, IServer server, IConf
             }
         }
 
+        route = Unnamed().Replace(route, string.Empty); // A filter nobody gave.
         using var client = clients.CreateClient(HttpClientName);
         using var request = new HttpRequestMessage(new HttpMethod(method), new Uri(this.OwnAddress(), route));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -265,6 +266,9 @@ public sealed class ToolRunner(IHttpClientFactory clients, IServer server, IConf
             }
         }
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\?\w+=\{\w+\}$")]
+    private static partial System.Text.RegularExpressions.Regex Unnamed();
 
     private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
