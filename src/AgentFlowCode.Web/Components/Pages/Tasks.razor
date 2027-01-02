@@ -71,7 +71,8 @@ else
     <SidePanel Title="@L.T("New run")" OnClose="() => _formOpen = false">
         <form @onsubmit="CreateAsync">
             <label for="task-project">@L.T("Project")</label>
-            <select id="task-project" class="af-input" @bind="_selectedProjectId" @bind:after="OnProjectChanged">
+            @* Made anew with the projects: a list keeps no choice that is not in it yet. *@
+            <select id="task-project" class="af-input" @key="_projects" @bind="_selectedProjectId" @bind:after="OnProjectChanged">
                 <option value="@Guid.Empty">@L.T("(select a project)")</option>
                 @foreach (var project in _projects)
                 {

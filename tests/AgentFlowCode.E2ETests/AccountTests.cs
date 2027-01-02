@@ -118,15 +118,6 @@ public sealed class AccountTests(RunningApp app) : BrowserTest(app)
         }
     }, signedIn: false);
 
-    /// <summary>Pictures for a person who wants to look at it: SHOTS names the folder.</summary>
-    private static async Task ShotAsync(IPage page, string name)
-    {
-        if (Environment.GetEnvironmentVariable("SHOTS") is { Length: > 0 } folder)
-        {
-            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"p-acc-{name}.png") });
-        }
-    }
-
     /// <summary>What the app on the phone does (RFC 6238), written apart from the code it checks.</summary>
     private static string Number(string key, int ahead)
     {

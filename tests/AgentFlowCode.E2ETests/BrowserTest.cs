@@ -133,6 +133,15 @@ public abstract class BrowserTest(RunningApp app)
         await page.Mouse.UpAsync();
     }
 
+    /// <summary>Pictures for a person who wants to look at it: SHOTS names the folder.</summary>
+    protected static async Task ShotAsync(IPage page, string name)
+    {
+        if (Environment.GetEnvironmentVariable("SHOTS") is { Length: > 0 } folder)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"p-{name}.png") });
+        }
+    }
+
     /// <summary>What a picture shows at once and a component test cannot see: covered text, and a page wider than the window.</summary>
     protected static async Task LooksRightAsync(IPage page)
     {

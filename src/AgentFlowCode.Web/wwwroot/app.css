@@ -1029,6 +1029,12 @@ h1 + .card:has(> .section-disclosure:only-child) {
         flex-direction: column;
     }
 
+    /* One below the other, each with a height of its own: nothing is left to share (issue #132). */
+    .wf-designer > .wf-body-canvas,
+    .canvas-with-palette .canvas-surface {
+        flex: none;
+    }
+
     .step-palette {
         width: auto;
         flex-direction: row;
