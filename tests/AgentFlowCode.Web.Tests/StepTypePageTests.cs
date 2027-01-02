@@ -64,6 +64,18 @@ public sealed class StepTypePageTests : IDisposable
     }
 
     [Fact]
+    public void New_SaysAtItsOwnAddress_ThatItIsSaved()
+    {
+        this.backend.Answers["PUT api/step-types/count-it"] = this.Type((1, Yaml));
+        var cut = this.Page("new");
+        cut.Find("#step-title").Change("Count it");
+        cut.Find(".page-sub-end .btn-primary").Click();
+        this.context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().Uri.ShouldEndWith("/step-types/count-it?saved=true");
+
+        this.Page("count").Find("[role=status]").TextContent.ShouldBe("Saved as version 1.");
+    }
+
+    [Fact]
     public void File_ThatCannotBeRead_IsNotLeft()
     {
         var cut = this.Page("count");

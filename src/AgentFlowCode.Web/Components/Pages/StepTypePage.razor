@@ -138,6 +138,8 @@
 
     [Parameter] public string Key { get; set; } = string.Empty;
 
+    [SupplyParameterFromQuery] private bool Saved { get; set; }
+
     private bool IsNew => _type is null;
 
     private string Name => _draft is { Title.Length: > 0 } draft ? draft.Title : Key == New ? "New step type" : Key;
@@ -146,7 +148,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loaded == Key) { return; } // After the first save only the address changes.
+        if (_loaded == Key) { return; }
         _loaded = Key;
         try
         {
@@ -155,7 +157,11 @@
             _type = all.Types.FirstOrDefault(t => t.Key == Key);
             _only = _type?.ProjectId;
             _gone = _type is null && Key != New;
-            if (_type is not null) { Take(_type.Versions[0].Yaml, null); }
+            if (_type is not null)
+            {
+                Take(_type.Versions[0].Yaml, null);
+                if (Saved) { _notice = "Saved as version 1."; }
+            }
             else if (!_gone) { _draft = new StepDraft { Script = "echo \"Hello\"\n" }; }
             _projects = await Api.ListProjectsAsync(_stop.Token);
             if (_projects.Count > 0) { await ChooseAsync(_projects[0].Id); }
@@ -245,10 +251,10 @@
             var key = _type?.Key ?? StepDefinition.Parse(yaml).Id;
             _type = await Api.SaveStepTypeAsync(key, new SaveStepTypeRequest(yaml, _only, _type?.Versions[0].Number ?? 0));
             _notice = $"Saved as version {_type.Versions[0].Number}.{(_type.UsedBy.Count > 0 ? " Workflows stay with the version they use until somebody changes it there." : string.Empty)}";
-            if (_loaded != key)
+            if (Key == New)
             {
-                _loaded = key;
-                Navigation.NavigateTo($"step-types/{key}", replace: true);
+                // The page at the new address may be another one, so the address says what was done.
+                Navigation.NavigateTo($"step-types/{key}?saved=true", replace: true);
             }
         }
         catch (WorkflowValidationException e) { _errors = [.. e.Errors]; }
