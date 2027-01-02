@@ -4,12 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 project=afcdeploy work=$(mktemp -d)
-export DEPLOY_STATE=$work/state DEPLOY_SERVICES="api web" API_PORT=127.0.0.1:5190 WEB_PORT=127.0.0.1:5191 REPOS_ROOT=$work
+export DEPLOY_STATE=$work/state DEPLOY_SERVICES="api web" API_PORT=127.0.0.1:5390 WEB_PORT=127.0.0.1:5391 REPOS_ROOT=$work
 network=$(docker network ls -q --filter name='^aipc_internal$')
 [ -n "$network" ] || docker network create aipc_internal > /dev/null
 clean() {
     docker compose -p $project down -v --remove-orphans > /dev/null 2>&1 || true
-    docker images -q "$project-*" | sort -u | xargs -r docker rmi -f > /dev/null 2>&1 || true
+    # By name: the same image may have names of other projects, too.
+    docker images --format "{{.Repository}}:{{.Tag}}" "$project-*" | xargs -r docker rmi > /dev/null 2>&1 || true
     [ -n "$network" ] || docker network rm aipc_internal > /dev/null 2>&1 || true
     rm -rf "$work"
 }
@@ -31,7 +32,7 @@ sed -i 's|^        Migrate(app.ApplicationServices);|        Migrate(app.Applica
 grep -q "broken on purpose" src/AgentFlowCode.Api/Startup.cs || wrong "the version was not broken"
 ! tools/deploy.sh --project $project --env-file /dev/null || wrong "a broken version went live"
 [ "$(docker inspect -f '{{.Image}}' $project-api-1)" = "$good" ] || wrong "the version before does not run"
-curl -fsS -o /dev/null http://127.0.0.1:5190/health || wrong "the version before does not answer"
+curl -fsS -o /dev/null http://127.0.0.1:5390/health || wrong "the version before does not answer"
 [ "$(sql 'select count(*) from workflows')" = "$before" ] || wrong "data is missing"
 sql "select datname from pg_database" postgres | grep -q '^failed-' || wrong "the broken database was not kept"
 [ "$(wc -l < "$DEPLOY_STATE/$project/versions")" = 1 ] || wrong "the broken version counts as live"
