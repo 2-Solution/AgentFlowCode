@@ -121,6 +121,24 @@ A step uses them only where its workflow says so (ADR 0067); in the designer und
 - The server must be reachable from the service `api`. Agents never reach it themselves.
 - What agents used is in the details of the run under **Tools**.
 
+## Processes and recurring work
+
+A process (**Configuration, Processes**) says which states tickets go through, what has to be true for
+each way, and who works where (ADR 0068). A backlog chooses one in its form; without one nothing changes.
+
+- Choosing a process for a backlog with tickets starts work at once where a way is taken by itself:
+  `Continuous flow` takes every open ticket with a description, as many as the limit allows. Look at the
+  plan first, or set the tickets to "a person does it".
+- The chart and the tickets on their way are on the page **Process** of the project. A ticket that does
+  not go on says why, there and on its own page.
+- Several processes side by side need a backlog each, such as one for hotfixes.
+- The file can be edited with help from its schema, `docs/schemas/process.schema.json`.
+- `Processes__Seconds` (10) is how often it looks; `0` switches processes and recurring work off.
+
+**Recurring work** is set up per project (**Configuration, Recurring work**). Its checks run where the
+agents run, so a host they ask, such as `api.github.com` or the address of the original of a fork, must
+be in `docker/agents/allowed-hosts.txt`. A check that fails makes no ticket and says what happened.
+
 ## Faults
 
 | Seen | Likely cause |

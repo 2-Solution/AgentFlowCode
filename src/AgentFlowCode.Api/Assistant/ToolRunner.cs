@@ -55,6 +55,7 @@ public sealed class ToolRunner(IHttpClientFactory clients, IServer server, IConf
                 JsonValueKind.String => argument.Type == "string" || (argument.Type == "id" && Guid.TryParse(value.GetValue<string>(), out _)),
                 JsonValueKind.Number => argument.Type == "integer" && value.AsValue().TryGetValue<int>(out _),
                 JsonValueKind.True or JsonValueKind.False => argument.Type == "boolean",
+                JsonValueKind.Object => argument.Type == "object" && value.AsObject().All(v => v.Value?.GetValueKind() == JsonValueKind.String),
                 JsonValueKind.Array => argument.Type is "ids" or "strings" && value.AsArray().All(v => v?.GetValueKind() == JsonValueKind.String && (argument.Type == "strings" || Guid.TryParse(v.GetValue<string>(), out _))),
                 _ => false,
             };

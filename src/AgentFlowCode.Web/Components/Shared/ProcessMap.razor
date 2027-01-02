@@ -1,0 +1,112 @@
+@using System.Globalization
+@using AgentFlowCode.Application.Processes
+@using AgentFlowCode.Web.Services.RunView
+@* A process as a chart (ADR 0068): states from left to right, a lane for each kind of work, gates where rules have to be true. *@
+<div class="process-map">
+    <svg viewBox="0 0 @Width @Height" style="min-width: @(Process.States.Count * 118)px; max-width: @(Width)px" role="img" aria-label="@Words">
+        @foreach (var (lane, at) in _lanes.Select((l, i) => (l, i)))
+        {
+            <rect class="process-lane" x="0" y="@(Top + (at * Row))" width="@Width" height="@(Row - 8)" rx="14" />
+            <g><text class="process-lane-name" x="14" y="@(Top + (at * Row) + 20)">@LaneName(lane)</text></g>
+        }
+        @foreach (var way in _ways)
+        {
+            <path class="process-way @(way.IsBack ? "is-back" : "")" d="@way.Path" marker-end="url(#process-tip)" />
+            @if (way.Rules.Count > 0)
+            {
+                <g class="process-gate" transform="translate(@N(way.X) @N(way.Y))"><title>@string.Join("\n", way.Rules)</title><path d="M0 -11L11 0L0 11L-11 0z" /><text y="4">@way.Rules.Count</text></g>
+            }
+        }
+        <defs><marker id="process-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" /></marker></defs>
+        @foreach (var (state, at) in Process.States.Select((s, i) => (s, i)))
+        {
+            <g class="process-state is-@state.Is.ToString().ToLowerInvariant() @(state.Id == Current ? "is-here" : "")" transform="translate(@Left(at) @TopOf(state))">
+                <title>@Explain(state)</title>
+                <rect width="@Box" height="52" rx="12" />
+                @if (state.By != ProcessWorker.Nobody) { <svg class="actor-mark @(state.By == ProcessWorker.Person ? "is-person" : "is-agent")" x="10" y="17" width="18" height="18" viewBox="0 0 18 18"><path d="@ActorMark.Glyph(state.By == ProcessWorker.Person ? RunCardKind.Approval : RunCardKind.Agent)" /></svg> }
+                <text x="@(state.By == ProcessWorker.Nobody ? 14 : 34)" y="@(Under(state) is null ? 31 : 23)">@Short(state.Title, state.By == ProcessWorker.Nobody ? 17 : 14)</text>
+                @if (Under(state) is { } under) { <g><text class="process-under" x="@(state.By == ProcessWorker.Nobody ? 14 : 34)" y="40">@under</text></g> }
+            </g>
+        }
+    </svg>
+</div>
+
+@code {
+    private const int Column = 190, Box = 150, Row = 112, Top = 4, Bend = 46;
+
+    private sealed record Way(string Path, double X, double Y, bool IsBack, IReadOnlyList<string> Rules);
+
+    private List<ProcessWorker> _lanes = [];
+    private List<Way> _ways = [];
+
+    [Parameter, EditorRequired] public ProcessDefinition Process { get; set; } = null!;
+
+    /// <summary>How many tickets are in each state; null shows none.</summary>
+    [Parameter] public IReadOnlyDictionary<string, int>? Counts { get; set; }
+
+    /// <summary>The state to point out.</summary>
+    [Parameter] public string? Current { get; set; }
+
+    /// <summary>What the rules are called, by their key.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? RuleNames { get; set; }
+
+    private int Width => (Process.States.Count * Column) + 20;
+
+    private int Height => Top + (_lanes.Count * Row) + (_ways.Any(w => w.IsBack) ? Bend : 0);
+
+    private string Words => $"{Process.Title}: {string.Join(", ", Process.States.Select(s => s.Title))}";
+
+    private static int Left(int at) => 20 + (at * Column);
+
+    private int TopOf(ProcessState state) => Top + (_lanes.IndexOf(state.By) * Row) + 36;
+
+    private static string LaneName(ProcessWorker by) => by switch { ProcessWorker.Person => "People", ProcessWorker.Workflow => "Workflows", _ => "Waiting and finished" };
+
+    private static string Short(string text, int most) => text.Length <= most ? text : text[..(most - 1)] + "…";
+
+    private static string N(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private string? Under(ProcessState state) => Counts is { } counts ? $"{counts.GetValueOrDefault(state.Id)}{(state.Limit is { } limit ? $" of {limit}" : "")}" : state.Limit is { } most ? $"at most {most}" : null;
+
+    private static string Explain(ProcessState state) =>
+        state.Title + state.By switch
+        {
+            ProcessWorker.Person => "\nA person works here.",
+            ProcessWorker.Workflow => "\n" + (state.Workflows.Count == 0 ? "The usual workflow of the ticket runs." : string.Join("\n", state.Workflows.Select(w => $"{(w.Key == "*" ? "Other tickets" : w.Key)}: workflow {w.Value}"))),
+            _ => "\nNobody works here.",
+        };
+
+    protected override void OnParametersSet()
+    {
+        _lanes = [.. new[] { ProcessWorker.Person, ProcessWorker.Workflow, ProcessWorker.Nobody }.Where(l => Process.States.Any(s => s.By == l))];
+        _ways = [];
+        foreach (var (state, at) in Process.States.Select((s, i) => (s, i)))
+        {
+            foreach (var move in Process.Ways(state.Id))
+            {
+                var to = Process.States.ToList().FindIndex(s => s.Id == move.To);
+                if (to < 0) { continue; }
+                var rules = move.Rules.Select(r => RuleNames?.GetValueOrDefault(r.Split(':')[0]) is { } name ? name + (r.Contains(':') ? " " + r[(r.IndexOf(':') + 1)..] : "") : r).ToList();
+                var (y1, y2) = (TopOf(state) + 26d, TopOf(Process.States[to]) + 26d);
+                if (to > at)
+                {
+                    var (x1, x2) = (Left(at) + Box + 0d, Left(to) - 2d);
+                    if (to == at + 1 || y1 != y2)
+                    {
+                        // Turns in the gap before the target, so that it crosses no box between.
+                        var gap = x2 - 19;
+                        var path = y1 == y2 ? $"M{N(x1)} {N(y1)}H{N(x2)}" : to == at + 1 ? $"M{N(x1)} {N(y1)}C{N(x1 + 24)} {N(y1)} {N(x2 - 24)} {N(y2)} {N(x2)} {N(y2)}" : $"M{N(x1)} {N(y1)}H{N(x1 + 10)}V{N(y1 - 40)}H{N(gap - 8)}V{N(y2)}H{N(x2)}";
+                        _ways.Add(to == at + 1 ? new(path, (x1 + x2) / 2, (y1 + y2) / 2, false, rules) : new(path, (x1 + gap) / 2, y1 - 40, false, rules));
+                    }
+                    else { _ways.Add(new($"M{N(x1)} {N(y1)}H{N(x1 + 10)}V{N(y1 - 40)}H{N(x2 - 10)}V{N(y2)}H{N(x2)}", (x1 + x2) / 2, y1 - 40, false, rules)); }
+                }
+                else
+                {
+                    // Back runs below everything.
+                    var (x1, x2, low) = (Left(at) + (Box * 0.35), Left(to) + (Box * 0.65), Top + (_lanes.Count * Row) + 4d + (at - to) * 6);
+                    _ways.Add(new($"M{N(x1)} {N(y1 + 26)}V{N(low)}H{N(x2)}V{N(y2 + 28)}", (x1 + x2) / 2, low, true, rules));
+                }
+            }
+        }
+    }
+}

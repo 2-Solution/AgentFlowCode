@@ -32,6 +32,7 @@ public sealed partial class ProjectsController(
     IRunPersistence runs,
     IRepositoryReader repositoryReader,
     Connections connections,
+    Application.Processes.IProcessStore processes,
     IWorkflowRefiner workflowRefiner,
     WorkflowLoader workflowLoader,
     ILogger<ProjectsController> logger) : ControllerBase
@@ -338,6 +339,7 @@ public sealed partial class ProjectsController(
             backlog.DefaultWorkflowId = defaultWorkflowId;
         }
 
+        backlog.ProcessId = request.ProcessId is { } process && process != Guid.Empty ? process : null;
         await store.AddBacklogAsync(backlog, cancellationToken);
         await connections.AdoptAsync(cancellationToken);
         if (request.RepositoryIds is { Count: > 0 })
@@ -384,6 +386,11 @@ public sealed partial class ProjectsController(
         {
             // Guid.Empty clears the default; a value must exist in the catalog.
             backlog.DefaultWorkflowId = defaultWorkflowId == Guid.Empty ? null : defaultWorkflowId;
+        }
+
+        if (request.ProcessId is { } process)
+        {
+            backlog.ProcessId = process == Guid.Empty ? null : process;
         }
 
         await store.UpdateBacklogAsync(backlog, cancellationToken);
@@ -878,6 +885,11 @@ public sealed partial class ProjectsController(
     private async Task<SaveBacklogRequest> ChooseAsync(Guid? projectId, SaveBacklogRequest request, List<string> errors, CancellationToken cancellationToken)
     {
         ConnectionKind? kind = Enum.TryParse<ConnectionKind>(ParseBacklogSourceType(request.SourceType).ToString(), out var parsed) ? parsed : null;
+        if (request.ProcessId is { } process && process != Guid.Empty && (await processes.GetAsync(process, cancellationToken) is not { } found || (found.ProjectId is { } owner && owner != projectId)))
+        {
+            errors.Add("This process does not exist or belongs to another project.");
+        }
+
         var connection = await connections.ChooseAsync(
             projectId, request.ConnectionId, kind, request.ConnectionId is null ? Connection.HostOf(request.BaseUrl) : null, request.TokenEnvVar, this.User.IsInRole(Security.SessionAuthenticationHandler.AdminRole), errors, cancellationToken);
         return connection is null ? request with { ConnectionId = null } : request with { BaseUrl = connection.Address, TokenEnvVar = connection.CredentialEnvVar };

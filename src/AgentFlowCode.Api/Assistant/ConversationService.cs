@@ -28,7 +28,7 @@ public sealed partial class ConversationService(
     private const int Shown = 100;
     private const int MostParts = 4;
 
-    private static readonly string[] Kinds = ["task", "project", "backlog", "repositories", "runs", "stages", "workflow", "ai", "resources", "stage-types", "step-types", "account", "users", "credential"];
+    private static readonly string[] Kinds = ["task", "project", "backlog", "repositories", "runs", "stages", "process", "recurring", "workflow", "processes", "ai", "resources", "stage-types", "step-types", "account", "users", "credential"];
 
     private static readonly JsonElement ShowSchema = AppTool.SchemaOf(
     [
@@ -314,9 +314,9 @@ public sealed partial class ConversationService(
             var address = (kind, id) switch
             {
                 ("task", not null) => $"api/tasks/{id}",
-                ("project" or "backlog" or "repositories" or "runs" or "stages", not null) => $"api/projects/{id}",
+                ("project" or "backlog" or "repositories" or "runs" or "stages" or "process" or "recurring", not null) => $"api/projects/{id}",
                 ("workflow", not null) => $"api/workflows/{id}",
-                ("ai" or "resources" or "stage-types" or "step-types" or "account" or "users" or "credential", _) => string.Empty,
+                ("ai" or "resources" or "processes" or "stage-types" or "step-types" or "account" or "users" or "credential", _) => string.Empty,
                 _ => null,
             };
             if (address is null)
@@ -596,7 +596,7 @@ public sealed partial class ConversationService(
         {
             (kind, id) = shows switch
             {
-                "ai" or "resources" or "stage-types" or "step-types" or "account" or "users" => (shows, null),
+                "ai" or "resources" or "processes" or "stage-types" or "step-types" or "account" or "users" => (shows, null),
                 "workflow" => (shows, Of(Text(arguments, "workflowId"))),
                 _ => (shows, Of(Text(arguments, "projectId"))),
             };

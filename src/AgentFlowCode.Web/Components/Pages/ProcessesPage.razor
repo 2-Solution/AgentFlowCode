@@ -1,0 +1,47 @@
+@page "/processes"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.Processes
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* The processes, and what to begin with (issue #54, ADR 0068). *@
+<PageTitle>Processes</PageTitle>
+<div class="ops is-wide">
+    <PageHead Title="Processes" Note="The way of a ticket: states, rules and who works where" />
+    @if (_failed) { <p class="validation-errors">The processes could not be loaded.</p> }
+    else if (_data is null) { <p class="hint" role="status">Loading ...</p> }
+    else
+    {
+        @if (_data.Processes.Count > 0)
+        {
+            <div class="process-cards">
+                @foreach (var process in _data.Processes)
+                {
+                    <a class="process-card" href="processes/@process.Id" @key="process.Id"><strong>@process.Title</strong><span class="hint">@BacklogView.Read(process)?.Description</span>@Way(BacklogView.Read(process))
+                        <span class="hint">@(process.UsedBy.Count == 0 ? "Not used yet" : string.Join(", ", process.UsedBy.Select(u => $"{u.Project} / {u.Backlog}")))</span></a>
+                }
+            </div>
+        }
+        <h2>@(_data.Processes.Count == 0 ? "Choose one to begin with" : "New from a template")</h2>
+        <div class="process-cards">
+            @foreach (var template in _data.Templates.Select(t => ProcessDefinition.Parse(t)))
+            {
+                <a class="process-card is-template" href="processes/new?from=@template.Id" @key="template.Id"><strong>@template.Title</strong><span class="hint">@template.Description</span>@Way(template)</a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private ProcessesResponse? _data;
+    private bool _failed;
+
+    private static RenderFragment Way(ProcessDefinition? process) => @<span class="process-dots">@foreach (var state in process?.States ?? []) { <i class="is-@state.By.ToString().ToLowerInvariant()" title="@state.Title"></i> }</span>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _data = await Api.GetProcessesAsync(); }
+        catch (HttpRequestException) { _failed = true; }
+    }
+}

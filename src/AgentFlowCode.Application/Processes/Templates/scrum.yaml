@@ -1,0 +1,17 @@
+kind: Process
+id: scrum
+title: Scrum
+description: Tickets are refined, planned into sprints of two weeks and worked on in their sprint. The wave of a ticket is its sprint.
+states:
+  - { id: backlog, title: Backlog, is: open }
+  - { id: ready, title: Refined, is: open, by: person }
+  - { id: build, title: In the sprint, is: inProgress, limit: 5, by: workflow, then: review }
+  - { id: review, title: Review, is: inProgress, by: person }
+  - { id: done, title: Done, is: done }
+moves:
+  - { from: backlog, to: ready, rules: [described, approved] }
+  - { from: ready, to: backlog }
+  - { from: ready, to: build, rules: [in-cycle, dependencies-done], auto: true }
+  - { from: review, to: done, rules: [approved, children-done] }
+  - { from: review, to: build, rules: [approved] }
+rhythm: { days: 14, starts: 2027-01-04 }

@@ -92,6 +92,11 @@ public sealed class BacklogsController(
             return this.NotFound();
         }
 
+        if (backlog.ProcessId is not null)
+        {
+            return this.Conflict(new ValidationProblemDto(["This backlog has a process; move the ticket there."]));
+        }
+
         return Enum.TryParse<BacklogItemState>(request.State, ignoreCase: true, out var state) && Enum.IsDefined(state)
             ? this.Answer(await backlogs.Desk.UpdateTicketAsync(backlog, item, state, null, this.Actor(item), cancellationToken), item)
             : this.BadRequest(new ValidationProblemDto([$"'{request.State}' is no state of an item."]));

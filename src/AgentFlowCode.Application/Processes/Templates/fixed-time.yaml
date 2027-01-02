@@ -1,0 +1,19 @@
+kind: Process
+id: fixed-time
+title: Fixed time, variable scope
+description: Work is shaped first, then gets a fixed time of six weeks. What is not ready at the end is cut, not extended.
+states:
+  - { id: shaping, title: Shaping, is: open, by: person }
+  - { id: bet, title: Chosen, is: open }
+  - { id: build, title: Building, is: inProgress, by: workflow, then: review }
+  - { id: review, title: Review, is: inProgress, by: person }
+  - { id: done, title: Done, is: done }
+  - { id: cut, title: Cut, is: closed }
+moves:
+  - { from: shaping, to: bet, rules: [described, approved] }
+  - { from: bet, to: build, rules: [in-cycle, dependencies-done], auto: true }
+  - { from: bet, to: cut }
+  - { from: review, to: done, rules: [approved] }
+  - { from: review, to: cut }
+  - { from: build, to: cut, rules: [approved] }
+rhythm: { days: 42, starts: 2027-01-04 }

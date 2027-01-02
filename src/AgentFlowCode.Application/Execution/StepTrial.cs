@@ -12,7 +12,7 @@ public sealed class StepTrial(ICodingAgents agents, IInferenceSystemRegistry inf
     /// <summary>A person waits in front of it.</summary>
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(80);
 
-    public async Task<StepTrialResult> RunAsync(StepDefinition type, IReadOnlyDictionary<string, string> with, RunRepository repository, CancellationToken cancellationToken)
+    public async Task<StepTrialResult> RunAsync(StepDefinition type, IReadOnlyDictionary<string, string> with, RunRepository repository, CancellationToken cancellationToken, TimeSpan? atMost = null)
     {
         if (agents.WhyUnavailable(null) is { } reason)
         {
@@ -28,7 +28,7 @@ public sealed class StepTrial(ICodingAgents agents, IInferenceSystemRegistry inf
         var worktree = await agents.OpenWorktreeAsync(repository, cancellationToken);
         try
         {
-            var outcome = await new OwnStep(type.Id, type, agents, ask).RunAsync(worktree, with, new Dictionary<string, string>(), [], cancellationToken, Limit);
+            var outcome = await new OwnStep(type.Id, type, agents, ask).RunAsync(worktree, with, new Dictionary<string, string>(), [], cancellationToken, atMost ?? Limit);
             return new StepTrialResult(outcome.Passed, outcome.Output, outcome.Results, await agents.CheckpointAsync(worktree, "trial", cancellationToken));
         }
         finally

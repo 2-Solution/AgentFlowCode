@@ -242,8 +242,26 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.Property<Guid?>("ParentId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Phase")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PhaseNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PhaseSeen")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("PhaseSince")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("Rank")
                         .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("RepositoryId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("State")
                         .IsRequired()
@@ -535,6 +553,41 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.ToTable("node_runs", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.ProcessRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Yaml")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("processes", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.Project", b =>
                 {
                     b.Property<Guid>("Id")
@@ -594,6 +647,9 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ProcessId")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("ProjectId")
@@ -742,6 +798,110 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .IsUnique();
 
                     b.ToTable("project_stages", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.RecurringTurn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDue")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("WorkId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkId", "RepositoryId")
+                        .IsUnique();
+
+                    b.ToTable("recurring_turns", (string)null);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.RecurringWork", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("BacklogId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CheckStep")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CheckWith")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Cron")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(3000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsOn")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Mark")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("On")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("RepositoryIds")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("WorkflowId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Zone")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("recurring_work", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.Responsibility", b =>
@@ -1485,6 +1645,14 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.ProcessRecord", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.ProjectBacklog", b =>
                 {
                     b.HasOne("AgentFlowCode.Domain.Connection", null)
@@ -1530,6 +1698,24 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .WithMany()
                         .HasForeignKey("TypeId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.RecurringTurn", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.RecurringWork", null)
+                        .WithMany("Turns")
+                        .HasForeignKey("WorkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.RecurringWork", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.Responsibility", b =>
@@ -1676,6 +1862,11 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("WorkflowMappings");
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.RecurringWork", b =>
+                {
+                    b.Navigation("Turns");
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.TaskItem", b =>

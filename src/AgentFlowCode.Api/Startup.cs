@@ -137,6 +137,14 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<Application.Events.IEventMarkStore, EfEventMarkStore>();
         services.AddSingleton<Application.Events.EventSources>();
         services.AddSingleton<Application.Events.EventWatcher>();
+        services.AddSingleton<Application.Processes.IProcessStore, EfProcessStore>();
+        services.AddSingleton<Application.Processes.IProcessRuleSource, Application.Processes.TicketRules>();
+        services.AddSingleton<Application.Processes.IProcessRuleSource, Application.Stages.CodeRules>();
+        services.AddSingleton<Application.Processes.ProcessRules>();
+        services.AddSingleton<Application.Processes.ProcessDesk>();
+        services.AddSingleton<Application.Processes.IRecurringStore, EfRecurringStore>();
+        services.AddSingleton<Application.Processes.RecurringDesk>();
+        services.AddHostedService<ProcessClock>();
         services.AddHostedService<EventClock>();
         services.AddSingleton<IRunEventBroadcaster, SignalRunEventBroadcaster>();
 

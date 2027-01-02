@@ -44,19 +44,19 @@
             @if (_items.Count == 0) { @if (!_reading) { <p>The backlog is empty.@(_backlog.SourceType == "Local" ? " Add the first item: what should change?" : "")</p> } }
             else if (IsBoard)
             {
-                <LiveArea Arrived="Arrived" Class="board" @key="@("board" + _backlog.Id)">
-                    @foreach (var (lane, text) in BacklogView.Lanes)
+                <LiveArea Arrived="Arrived" Class="@(_process is null ? "board" : "board is-process")" @key="@("board" + _backlog.Id)">
+                    @foreach (var (lane, text) in Lanes)
                     {
-                        var cards = _items.Where(i => BacklogView.LaneOf(i) == lane && (Filter with { State = "all" }).Matches(i)).ToList();
+                        var cards = _items.Where(i => LaneOf(i) == lane && (Filter with { State = "all" }).Matches(i)).ToList();
                         <section class="board-lane @(_over == lane ? "is-over" : "")" aria-label="@text" @key="lane"
                                  @ondragover:preventDefault @ondragover="() => _over = lane" @ondragleave="() => _over = null" @ondrop="() => DropAsync(lane)">
-                            <h2>@text <span class="hint">@cards.Count</span></h2>
+                            <h2>@text <span class="hint">@cards.Count@(_process?.Find(lane)?.Limit is { } limit ? $" of {limit}" : "")</span></h2>
                             @foreach (var item in cards.Take(Count(lane)))
                             {
                                 <article class="board-card" @key="item.Id" data-live="@item.Id" data-lane="@lane" data-mark="@Mark(item)" draggable="true" @ondragstart="() => _dragged = item" @ondragend="() => (_dragged, _over) = (null, null)">
                                     <div class="board-head"><ItemType Type="@item.ItemTypeName" /><span class="mono">@BacklogView.KeyOf(item)</span>@if (Parent(item) is { } parent) { <span class="board-parent" title="Part of @parent.Title">@parent.Title</span> }</div>
                                     <a href="@Address(item)" draggable="false" aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight" title="Shift and an arrow key moves it" @onkeydown="e => KeyAsync(e, item, lane)">@item.Title</a>
-                                    <div class="board-foot">@Who(item)@if (item.Run is not null) { <TaskStateBadge Run="item.Run" /> }</div>
+                                    <div class="board-foot">@Who(item)@if (item.Run is not null) { <TaskStateBadge Run="item.Run" /> }@if (item.PhaseNote is { } note) { <span class="phase-note">@note</span> }</div>
                                 </article>
                             }
                             <MoreRows Shown="Math.Min(cards.Count, Count(lane))" Total="cards.Count" OnMore="() => _shown[lane] = Count(lane) + MoreRows.Step" />
@@ -89,7 +89,7 @@
                             </div>
                             <span class="item-wave">@(item.Wave is { } wave ? $"Wave {wave}" : "")</span>
                             <span class="item-who">@Who(item)</span>
-                            <span class="item-state">@if (item.Run is not null) { <TaskStateBadge Run="item.Run" /> } else { <span class="hint">@BacklogView.Lanes.First(l => l.Key == BacklogView.LaneOf(item)).Text</span> }</span>
+                            <span class="item-state">@if (item.Run is not null) { <TaskStateBadge Run="item.Run" /> } else { <span class="hint">@Lanes.First(l => l.Key == LaneOf(item)).Text</span> }</span>
                         </div>
                     }
                 </LiveArea>
@@ -107,6 +107,7 @@
     private IReadOnlyList<WorkflowSummaryDto> _workflows = [];
     private IReadOnlyList<BacklogItemDto> _items = [];
     private ProjectBacklogDto? _backlog;
+    private AgentFlowCode.Application.Processes.ProcessDefinition? _process;
     private BacklogItemDto? _dragged;
     private DateTimeOffset _asked;
     private string? _state, _over;
@@ -121,6 +122,11 @@
     [SupplyParameterFromQuery(Name = "backlog")] private Guid? BacklogId { get; set; }
 
     protected override TimeSpan? Rhythm => TimeSpan.FromSeconds(3);
+
+    /// <summary>The columns: the states of the process, else those of every tracker.</summary>
+    private IReadOnlyList<(string Key, string Text)> Lanes => _process is { } p ? [.. p.States.Select(s => (s.Id, s.Title))] : BacklogView.Lanes;
+
+    private string LaneOf(BacklogItemDto item) => _process is { } p ? BacklogView.PhaseOf(p, item).Id : BacklogView.LaneOf(item);
 
     private bool IsBoard => ViewName == "board";
 
@@ -148,8 +154,10 @@
     /// <summary>What is kept is there at once; the tracker answers later.</summary>
     private async Task OpenAsync()
     {
-        (_backlog, _items, _state, _adding) = (Chosen(), [], null, false);
+        _adding &= Chosen()?.Id == _backlog?.Id; // Reading the same one again closes no form.
+        (_backlog, _items, _state) = (Chosen(), [], null);
         _shown.Clear();
+        _process = _backlog?.ProcessId is { } process ? BacklogView.Read((await Api.GetProcessesAsync())?.Processes.FirstOrDefault(p => p.Id == process)) : null;
         if (_backlog is null) { return; }
         _reading = true;
         await ReadAsync(default);
@@ -213,22 +221,22 @@
     private Task KeyAsync(KeyboardEventArgs e, BacklogItemDto item, string lane)
     {
         var step = e is { ShiftKey: true, Key: "ArrowRight" } ? 1 : e is { ShiftKey: true, Key: "ArrowLeft" } ? -1 : 0;
-        var at = BacklogView.Lanes.ToList().FindIndex(l => l.Key == lane) + step;
-        return step == 0 || at < 0 || at >= BacklogView.Lanes.Count ? Task.CompletedTask : MoveAsync(item, BacklogView.Lanes[at].Key);
+        var at = Lanes.ToList().FindIndex(l => l.Key == lane) + step;
+        return step == 0 || at < 0 || at >= Lanes.Count ? Task.CompletedTask : MoveAsync(item, Lanes[at].Key);
     }
 
     private async Task MoveAsync(BacklogItemDto item, string lane)
     {
-        if (BacklogView.LaneOf(item) == lane) { return; }
+        if (LaneOf(item) == lane) { return; }
         await TryAsync(async () =>
         {
-            await Api.SetItemStateAsync(Id, _backlog!.Id, item.Id, lane);
+            await (_process is null ? Api.SetItemStateAsync(Id, _backlog!.Id, item.Id, lane) : Api.MoveItemAsync(Id, _backlog!.Id, item.Id, lane));
             await ReadAsync(default);
         });
         if (Errors.Count == 0 && lane == "Open" && item.Run is not null) { Notice = $"\"{item.Title}\" has been started, so it stays in progress until it is done."; }
     }
 
-    private static string Mark(BacklogItemDto item) => $"{item.State} {item.Title} {item.Run?.State} {item.Run?.Step} {item.Wave} {item.WorkedBy} {item.AssignedTo} {item.ParentId}";
+    private static string Mark(BacklogItemDto item) => $"{item.State} {item.Title} {item.Run?.State} {item.Run?.Step} {item.Phase} {item.PhaseNote} {item.Wave} {item.WorkedBy} {item.AssignedTo} {item.ParentId}";
 
     private BacklogItemDto? Parent(BacklogItemDto item) => item.ParentId is { } id ? _items.FirstOrDefault(i => i.Id == id) : null;
 

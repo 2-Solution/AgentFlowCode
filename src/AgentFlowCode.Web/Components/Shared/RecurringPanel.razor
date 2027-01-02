@@ -1,0 +1,111 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.Processes
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@inherits PanelForm
+@* What, when and where of recurring work. *@
+<SidePanel Title="@(Work is null ? "New recurring work" : $"Edit {Work.Title}")" OnClose="OnClose">
+    <label class="af-label" for="recurring-title">Title</label>
+    <input id="recurring-title" class="af-input" maxlength="200" @bind="_title" />
+    <label class="af-label" for="recurring-text">What to do</label>
+    <textarea id="recurring-text" class="af-input" rows="6" maxlength="3000" @bind="_text"></textarea>
+    <label class="af-label" for="recurring-on">When</label>
+    <select id="recurring-on" class="af-input" @bind="_on">@foreach (var trigger in Triggers) { <option value="@trigger">@RecurringText.Trigger(trigger)</option> }</select>
+    @if (_on == EventKinds.Schedule)
+    {
+        <div class="process-basics">
+            <div><label class="af-label" for="recurring-cron">Schedule</label><input id="recurring-cron" class="af-input mono" placeholder="0 5 * * 1" title="Minute, hour, day, month, weekday" @bind="_cron" /></div>
+            <div><label class="af-label" for="recurring-zone">Time zone</label><input id="recurring-zone" class="af-input" placeholder="UTC" @bind="_zone" /></div>
+        </div>
+        <div class="hint">Minute, hour, day, month, weekday. <code>0 5 * * 1</code> is Monday at 05:00.</div>
+    }
+    @if (Project.Repositories.Count > 1)
+    {
+        <div class="af-label">Repositories</div>
+        <label class="af-check"><input type="checkbox" checked="@(_repositories.Count == 0)" @onchange="e => _repositories = (bool)e.Value! ? [] : [.. Project.Repositories.Select(r => r.Id)]" /> All, also new ones</label>
+        @if (_repositories.Count > 0)
+        {
+            @foreach (var repository in Project.Repositories)
+            {
+                <label class="af-check"><input type="checkbox" checked="@_repositories.Contains(repository.Id)" @onchange="e => { _repositories.Remove(repository.Id); if ((bool)e.Value!) { _repositories.Add(repository.Id); } }" /> @repository.Name</label>
+            }
+        }
+    }
+    <label class="af-label" for="recurring-check">Look first, without AI</label>
+    <select id="recurring-check" class="af-input" @bind="_check">
+        <option value="">No, do it each time</option>
+        @foreach (var (key, type) in Checks) { <option value="@key">@type.Title</option> }
+    </select>
+    <div class="hint">A step type with the yes/no result "work". Without work there is no ticket.</div>
+    @foreach (var input in Checks.FirstOrDefault(c => c.Key == _check).Type?.Inputs ?? [])
+    {
+        <label class="af-label" for="check-@input.Name">@(input.Label.Length > 0 ? input.Label : input.Name)</label>
+        <input id="check-@input.Name" class="af-input" placeholder="@input.Default" value="@_with.GetValueOrDefault(input.Name)" @onchange="e => _with[input.Name] = (string?)e.Value ?? string.Empty" />
+    }
+    <label class="af-label" for="recurring-workflow">Workflow</label>
+    <select id="recurring-workflow" class="af-input" @bind="_workflow"><option value="@Guid.Empty">(choose)</option>
+        @foreach (var workflow in Workflows.Where(w => !w.IsForBacklog && (w.ProjectId is null || w.ProjectId == Project.Id))) { <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option> }</select>
+    <label class="af-label" for="recurring-backlog">The tickets go to</label>
+    <select id="recurring-backlog" class="af-input" @bind="_backlog"><option value="@Guid.Empty">(choose)</option>
+        @foreach (var backlog in Own) { <option value="@backlog.Id">@backlog.Name</option> }</select>
+    @if (Own.Count == 0) { <div class="hint">Needs a backlog that is kept here. <a href="projects/@Project.Id/settings/backlogs">Add one</a></div> }
+    <label class="af-check"><input type="checkbox" @bind="_isOn" /> Switched on</label>
+    <FormErrors Errors="Errors" />
+    <div class="side-actions">
+        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? "Saving..." : "Save")</button>
+        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+    </div>
+</SidePanel>
+
+@code {
+    private string _title = "", _text = "", _on = EventKinds.Schedule, _cron = "", _zone = "", _check = "";
+    private Guid _workflow, _backlog;
+    private bool _isOn = true;
+    private List<Guid> _repositories = [];
+    private Dictionary<string, string> _with = [];
+
+    [Parameter, EditorRequired] public ProjectDetailDto Project { get; set; } = null!;
+
+    /// <summary>Null makes a new one.</summary>
+    [Parameter] public RecurringDto? Work { get; set; }
+
+    [Parameter] public RecurringTemplateDto? Template { get; set; }
+
+    [Parameter] public IReadOnlyList<RecurringTemplateDto> Templates { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<string> Triggers { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<WorkflowSummaryDto> Workflows { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<StepTypeDto> StepTypes { get; set; } = [];
+
+    private List<ProjectBacklogDto> Own => [.. Project.Backlogs.Where(b => b.SourceType == "Local")];
+
+    /// <summary>The step types that can say whether there is work, and those that come along.</summary>
+    private List<(string Key, StepDefinition Type)> Checks { get; set; } = [];
+
+    protected override void OnInitialized()
+    {
+        Checks = [.. StepTypes.Where(t => t.ProjectId is null || t.ProjectId == Project.Id).Select(t => (t.Key, Type: RecurringText.Of(t.Versions[0].Yaml)))
+            .Concat(Templates.Where(t => StepTypes.All(s => s.Key != t.CheckId)).Select(t => (Key: t.CheckId, Type: RecurringText.Of(t.CheckYaml))))
+            .Where(c => c.Type is { IsAgent: false } type && type.Results.Any(r => r.Name == RecurringDesk.WorkResult && r.Type == StepValue.YesNo)).Select(c => (c.Key, c.Type!))];
+        if (Work is { } w)
+        {
+            (_title, _text, _on, _cron, _zone, _check, _workflow, _backlog, _isOn) = (w.Title, w.Description, w.On, w.Cron ?? "", w.Zone ?? "", w.CheckStep ?? "", w.WorkflowId, w.BacklogId, w.IsOn);
+            (_repositories, _with) = ([.. w.RepositoryIds], new(w.CheckWith));
+        }
+        else
+        {
+            if (Template is { } t) { (_title, _text, _on, _cron, _check) = (t.Title, t.Description, t.On, t.Cron ?? "", t.CheckId); }
+            _backlog = Own.Count == 1 ? Own[0].Id : Guid.Empty;
+            _workflow = Own.FirstOrDefault()?.DefaultWorkflowId ?? Project.DefaultWorkflowId ?? Guid.Empty;
+        }
+    }
+
+    private Task SaveAsync() => TryAsync(async () =>
+    {
+        var fields = Checks.FirstOrDefault(c => c.Key == _check).Type?.Inputs.Select(i => i.Name).ToHashSet() ?? [];
+        await Api.SaveRecurringAsync(Project.Id, Work?.Id, new SaveRecurringRequest(
+            _title, _text, _backlog, _workflow, _repositories, _on, Text(_cron), Text(_zone), Text(_check), _with.Where(f => fields.Contains(f.Key) && f.Value.Trim().Length > 0).ToDictionary(), _isOn));
+    });
+}

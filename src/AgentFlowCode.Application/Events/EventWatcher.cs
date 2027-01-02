@@ -28,7 +28,8 @@ public interface IEventMarkStore
 /// <param name="Cause">The run it comes from, when one is known.</param>
 /// <param name="Item">The ticket it is about.</param>
 /// <param name="Branch">The branch the work starts from, when it is not the usual one.</param>
-public sealed record Happening(string Title, string Text, TaskItem? Cause = null, BacklogItem? Item = null, string? Branch = null);
+/// <param name="Repository">The repository it happened in, when it is about one.</param>
+public sealed record Happening(string Title, string Text, TaskItem? Cause = null, BacklogItem? Item = null, string? Branch = null, Guid? Repository = null);
 
 /// <summary>The places events come from.</summary>
 public sealed record EventSources(
@@ -137,7 +138,8 @@ public sealed class EventWatcher(EventSources sources, IEventMarkStore marks, IO
 
     // ------------------------------------------------------------ what happened since the mark
 
-    private async Task<(string Mark, IReadOnlyList<Happening> Happened)> CompareAsync(Project project, StartEvent e, string? before, CancellationToken cancellationToken)
+    /// <returns>The new mark, and what happened since the one before.</returns>
+    public async Task<(string Mark, IReadOnlyList<Happening> Happened)> CompareAsync(Project project, StartEvent e, string? before, CancellationToken cancellationToken)
     {
         var now = this.time.GetUtcNow();
         var since = e.On is EventKinds.Schedule or EventKinds.RunFailed or EventKinds.ReleaseFailed or EventKinds.ReleaseSucceeded or EventKinds.TicketCreated
@@ -243,7 +245,7 @@ public sealed class EventWatcher(EventSources sources, IEventMarkStore marks, IO
                     if (old.TryGetValue(id, out var last) && last != main.Commit)
                     {
                         happened.Add(new Happening(
-                            $"New commits in {repository.Name}", $"Repository: {repository.Name}\nBranch: {main.Name}\nFrom: {last}\nTo: {main.Commit}", await this.CauseAsync(main.Subject, cancellationToken)));
+                            $"New commits in {repository.Name}", $"Repository: {repository.Name}\nBranch: {main.Name}\nFrom: {last}\nTo: {main.Commit}", await this.CauseAsync(main.Subject, cancellationToken), Repository: repository.Id));
                     }
                 }
 
@@ -270,7 +272,7 @@ public sealed class EventWatcher(EventSources sources, IEventMarkStore marks, IO
                 {
                     happened.Add(new Happening(
                         $"{e.Title}: {repository.Name} #{pull.Id}", $"Repository: {repository.Name}\nPull request: {pull.Url}\nBranch: {pull.From}\nInto: {pull.To}\nCommit: {pull.Commit}",
-                        await this.CauseAsync(pull.From, cancellationToken), Branch: GitAddress.IsBranch(pull.From) ? pull.From : null));
+                        await this.CauseAsync(pull.From, cancellationToken), Branch: GitAddress.IsBranch(pull.From) ? pull.From : null, Repository: repository.Id));
                 }
             }
         }

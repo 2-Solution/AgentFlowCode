@@ -233,7 +233,7 @@ public sealed class BacklogDesk(
 
     private static string Worker(BacklogWorker worker, string? name) => worker == BacklogWorker.Agents ? "agents" : name is null ? "a person" : $"a person ({name})";
 
-    private static BacklogChange Change(BacklogItem item, BacklogActor actor, string what, string? before, string? after, string? problem = null) => new()
+    internal static BacklogChange Change(BacklogItem item, BacklogActor actor, string what, string? before, string? after, string? problem = null) => new()
     {
         BacklogId = item.BacklogId, ItemId = item.Id, ItemTitle = item.Title, RunId = actor.RunId, By = actor.Name,
         What = what, Before = before, After = after, Problem = problem is { Length: > 1000 } ? problem[..1000] : problem,

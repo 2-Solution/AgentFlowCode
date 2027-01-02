@@ -40,6 +40,12 @@
         <option value="@Guid.Empty">(none)</option>
         @foreach (var workflow in Workflows.Where(w => !w.IsForBacklog && (w.ProjectId is null || w.ProjectId == ProjectId))) { <option value="@workflow.Id">@(workflow.Title ?? workflow.Name)</option> }
     </select>
+    <label class="af-label" for="backlog-process">Process</label>
+    <select id="backlog-process" class="af-input" @bind="_process">
+        <option value="@Guid.Empty">(none: tickets start as the project says)</option>
+        @foreach (var process in _processes.Where(p => p.ProjectId is null || p.ProjectId == ProjectId)) { <option value="@process.Id">@process.Title</option> }
+    </select>
+    <div class="hint">The states its tickets go through, and who works where. <a href="processes">All processes</a></div>
     @if (Repositories.Count > 0)
     {
         <div class="af-label">Relates to repositories</div>
@@ -57,7 +63,8 @@
 
 @code {
     private string _name = "", _source = "local", _key = "";
-    private Guid _connection, _workflow;
+    private Guid _connection, _workflow, _process;
+    private IReadOnlyList<ProcessDto> _processes = [];
     private bool _writes;
     private List<Guid> _linked = [];
 
@@ -101,8 +108,8 @@
     {
         if (Backlog is { } b)
         {
-            (_name, _source, _key, _connection, _workflow, _writes, _linked) =
-                (b.Name, Spelled(b.SourceType), b.ProjectKey ?? "", b.ConnectionId ?? Guid.Empty, b.DefaultWorkflowId ?? Guid.Empty, b.WritesBack, [.. b.RepositoryIds]);
+            (_name, _source, _key, _connection, _workflow, _writes, _linked, _process) =
+                (b.Name, Spelled(b.SourceType), b.ProjectKey ?? "", b.ConnectionId ?? Guid.Empty, b.DefaultWorkflowId ?? Guid.Empty, b.WritesBack, [.. b.RepositoryIds], b.ProcessId ?? Guid.Empty);
         }
         else if (Proposed is { } proposed)
         {
@@ -110,12 +117,18 @@
         }
     }
 
+    protected override async Task OnInitializedAsync()
+    {
+        try { _processes = (await Api.GetProcessesAsync())?.Processes ?? []; }
+        catch (HttpRequestException) { } // Then the one it has stays.
+    }
+
     private Task SaveAsync() => TryAsync(async () =>
     {
         var remote = _source != "local";
         // An empty id clears the workflow of an existing backlog; null would keep it.
         var request = new SaveBacklogRequest(_name, _source, null, remote && _source != "webhook" ? Text(_key) : null, null, _linked,
-            _workflow == Guid.Empty && Backlog is null ? null : _workflow, _writes && remote, remote && _connection != Guid.Empty ? _connection : null);
+            _workflow == Guid.Empty && Backlog is null ? null : _workflow, _writes && remote, remote && _connection != Guid.Empty ? _connection : null, _process);
         if (Backlog is null)
         {
             await Api.AddBacklogAsync(ProjectId, request);

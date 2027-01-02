@@ -57,7 +57,7 @@ public sealed class SidebarNavigationTests : IDisposable
         var cut = this.RenderLayout();
 
         cut.FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(
-            ["Dashboard", "Overview", "Backlog", "Repositories", "Pull requests", "Stages", "Runs"]);
+            ["Dashboard", "Overview", "Backlog", "Process", "Repositories", "Pull requests", "Stages", "Runs"]);
         cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
         cut.Find(".af-top .af-project summary").TextContent.ShouldContain("Shop");
         cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty(); // Chosen in the header only (issue #109).
@@ -92,7 +92,7 @@ public sealed class SidebarNavigationTests : IDisposable
         var cut = this.RenderLayout();
 
         var entries = cut.FindAll("[aria-label='Main navigation'] > a");
-        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Projects", "Project settings", "Connected repositories", "Connected backlogs", "Stages", "Workflows", "Resources", "Stage types", "Step types", "AI"]);
+        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Projects", "Project settings", "Connected repositories", "Connected backlogs", "Recurring work", "Stages", "Workflows", "Processes", "Resources", "Stage types", "Step types", "AI"]);
         entries[0].GetAttribute("title")!.ShouldStartWith("Back to ");
         cut.Find(".af-nav > a.active").GetAttribute("title").ShouldBe(chosen);
         cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty();

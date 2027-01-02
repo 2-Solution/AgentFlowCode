@@ -20,4 +20,7 @@
     <ProjectReference Include="..\AgentFlowCode.Domain\AgentFlowCode.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Processes/Templates/*.yaml" LogicalName="Processes.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

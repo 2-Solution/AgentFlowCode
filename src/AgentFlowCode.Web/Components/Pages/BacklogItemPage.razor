@@ -50,9 +50,23 @@
                 </section>
                 <aside class="over-side">
                     <h2>State</h2>
+                    @if (_process is { } process)
+                    {
+                        <p><strong>@BacklogView.PhaseOf(process, item).Title</strong> @if (item.PhaseSince is { } since) { <span class="hint">since @When.Ago(since)</span> }</p>
+                        @if (item.PhaseNote is { } note) { <p class="phase-note">@note</p> }
+                        @foreach (var move in _moves)
+                        {
+                            <div class="phase-move"><button type="button" class="btn btn-small" disabled="@(_busy || move.Missing.Count > 0)" @onclick="() => ActAsync(() => Api.MoveItemAsync(Id, _backlog!.Id, item.Id, move.To))">Move to @move.Title</button>
+                                @foreach (var missing in move.Missing) { <span class="hint">@missing</span> }</div>
+                        }
+                        <a href="projects/@Id/process?view=plan">See the process</a>
+                    }
+                    else
+                    {
                     <select class="af-input" aria-label="State" value="@(item.State == "Closed" ? "Closed" : BacklogView.LaneOf(item))" disabled="@_busy" @onchange="@(e => ActAsync(() => Api.SetItemStateAsync(Id, _backlog!.Id, item.Id, (string)e.Value!)))">
                         <option value="Open">To do</option><option value="InProgress">In progress</option><option value="Done">Done</option><option value="Closed">Closed</option>
                     </select>
+                    }
                     <h2>Run</h2>
                     @if (item.Run is not null)
                     {
@@ -60,6 +74,7 @@
                     }
                     else if (item.WorkedBy == "Person") { <p class="hint">A person does this one.</p> }
                     else if (BacklogView.LaneOf(item) == "Done") { <p class="hint">It never ran.</p> }
+                    else if (_process is not null) { <p class="hint">Its process starts it.</p> }
                     else
                     {
                         @if (item.TaskId is not null) { <label for="item-branch">Start from branch</label><input id="item-branch" class="af-input mono" placeholder="the default branch" @bind="_branch" /> }
@@ -87,6 +102,8 @@
     private IReadOnlyList<BacklogChangeDto> _changes = [];
     private ProjectBacklogDto? _backlog;
     private BacklogItemDto? _item;
+    private AgentFlowCode.Application.Processes.ProcessDefinition? _process;
+    private IReadOnlyList<PossibleMoveDto> _moves = [];
     private Guid _opened;
     private Form _form;
     private string _branch = string.Empty;
@@ -134,6 +151,8 @@
             {
                 (_backlog, _items, _item) = (backlog, items, found);
                 _changes = await Api.ListBacklogChangesAsync(Id, backlog.Id);
+                _process = backlog.ProcessId is { } process ? BacklogView.Read((await Api.GetProcessesAsync())?.Processes.FirstOrDefault(p => p.Id == process)) : null;
+                _moves = _process is null ? [] : await Api.ListMovesAsync(Id, backlog.Id, Item);
                 break;
             }
         }
@@ -148,7 +167,8 @@
         if (_backlog is null) { return; }
         var items = await Api.ListKeptItemsAsync(Id, _backlog.Id, cancellationToken);
         var changes = await Api.ListBacklogChangesAsync(Id, _backlog.Id, cancellationToken);
-        (_items, _item, _changes) = (items, items.FirstOrDefault(i => i.Id == Item), changes);
+        var moves = _process is null ? [] : await Api.ListMovesAsync(Id, _backlog.Id, Item, cancellationToken);
+        (_items, _item, _changes, _moves) = (items, items.FirstOrDefault(i => i.Id == Item), changes, moves);
     }
 
     private async Task ActAsync(Func<Task> action)

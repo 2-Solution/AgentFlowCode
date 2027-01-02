@@ -157,6 +157,9 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(i => i.WorkedBy).HasConversion<string>().HasMaxLength(16).HasDefaultValue(BacklogWorker.Agents);
             entity.Property(i => i.AssignedTo).HasMaxLength(200);
             entity.Ignore(i => i.ParentKey);
+            entity.Property(i => i.Phase).HasMaxLength(60);
+            entity.Property(i => i.PhaseSeen).HasConversion<string>().HasMaxLength(16);
+            entity.Property(i => i.PhaseNote).HasMaxLength(1000);
             // Stable item identity for remote sources: one mirrored row per
             // (backlog, external id); NULL external ids (local items) are
             // distinct in both providers.
@@ -419,6 +422,41 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(u => u.Problem).HasMaxLength(500);
             entity.HasOne<WorkflowRun>().WithMany().HasForeignKey(u => u.RunId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(u => new { u.RunId, u.At });
+        });
+
+        modelBuilder.Entity<RecurringWork>(entity =>
+        {
+            entity.ToTable("recurring_work");
+            entity.Property(w => w.Title).HasMaxLength(200).IsRequired();
+            entity.Property(w => w.Description).HasMaxLength(3000).IsRequired();
+            entity.Property(w => w.On).HasMaxLength(40).IsRequired();
+            entity.Property(w => w.Cron).HasMaxLength(100);
+            entity.Property(w => w.Zone).HasMaxLength(100);
+            entity.Property(w => w.CheckStep).HasMaxLength(100);
+            entity.Property(w => w.CheckWith).HasConversion(
+                w => System.Text.Json.JsonSerializer.Serialize(w, (System.Text.Json.JsonSerializerOptions?)null),
+                w => System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(w, (System.Text.Json.JsonSerializerOptions?)null)!,
+                new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<Dictionary<string, string>>(
+                    (a, b) => a!.Count == b!.Count && !a.Except(b).Any(), w => w.Count, w => new Dictionary<string, string>(w)));
+            entity.Property(w => w.UpdatedBy).HasMaxLength(200);
+            entity.HasOne<Project>().WithMany().HasForeignKey(w => w.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(w => w.Turns).WithOne().HasForeignKey(t => t.WorkId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RecurringTurn>(entity =>
+        {
+            entity.ToTable("recurring_turns");
+            entity.Property(t => t.Note).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(t => new { t.WorkId, t.RepositoryId }).IsUnique();
+        });
+
+        modelBuilder.Entity<ProcessRecord>(entity =>
+        {
+            entity.ToTable("processes");
+            entity.Property(p => p.Title).HasMaxLength(200).IsRequired();
+            entity.Property(p => p.Yaml).IsRequired();
+            entity.Property(p => p.UpdatedBy).HasMaxLength(200);
+            entity.HasOne<Project>().WithMany().HasForeignKey(p => p.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<EventMark>(entity =>

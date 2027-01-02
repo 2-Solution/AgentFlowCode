@@ -31,5 +31,8 @@ public interface IBacklogItemStore
     /// </summary>
     Task UpdateAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default);
 
+    /// <summary>Saves only where the item stands in its process; nothing else writes that.</summary>
+    Task SavePhaseAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default);
+
     Task<bool> DeleteAsync(Guid itemId, CancellationToken cancellationToken = default);
 }

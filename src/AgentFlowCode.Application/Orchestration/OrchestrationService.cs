@@ -184,7 +184,12 @@ public sealed class OrchestrationService(
             await inferenceRegistry.GetDefaultAsync(cancellationToken));
         var backlog = await this.BacklogWorkAsync(task, runId, cancellationToken);
         var repositories = task.Project?.Repositories.Where(r => !string.IsNullOrWhiteSpace(r.Location)).OrderBy(r => r.Name, StringComparer.Ordinal).ToList() ?? [];
-        var repository = repositories.Find(r => backlog?.RepositoryIds.Contains(r.Id) == true) ?? repositories.FirstOrDefault();
+        if (task.BacklogItem?.RepositoryId is { } chosen && repositories.All(r => r.Id != chosen))
+        {
+            throw new InvalidOperationException("The repository of this ticket is not in the project any more.");
+        }
+
+        var repository = repositories.Find(r => r.Id == task.BacklogItem?.RepositoryId) ?? repositories.Find(r => backlog?.RepositoryIds.Contains(r.Id) == true) ?? repositories.FirstOrDefault();
         var dossier = new RunDossier(task.Title, task.Description)
         {
             Repository = repository is null ? null : RunRepository.Of(runId, repository, task.BaseBranch),

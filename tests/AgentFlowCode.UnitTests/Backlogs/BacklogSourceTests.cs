@@ -88,6 +88,8 @@ public sealed class BacklogSourceTests
             return Task.CompletedTask;
         }
 
+        public Task SavePhaseAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task UpdateAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default)
         {
             this.Items.RemoveAll(i => i.Id == item.Id);

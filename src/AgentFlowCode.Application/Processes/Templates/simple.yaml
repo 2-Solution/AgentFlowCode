@@ -1,0 +1,11 @@
+kind: Process
+id: simple
+title: Simple
+description: Open, in progress, done. A person starts the work, a workflow does it.
+states:
+  - { id: open, title: Open, is: open }
+  - { id: work, title: In progress, is: inProgress, by: workflow, then: done }
+  - { id: done, title: Done, is: done }
+moves:
+  - { from: open, to: work }
+  - { from: done, to: open }
