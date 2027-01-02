@@ -32,3 +32,11 @@ changed. The menu shows the pages of that project without offering the
 choice. Changing it keeps the kind of page; who sets something up stays in
 the configuration. `ProjectMenu` loads the projects and hands the choice to
 the header as a section ("project").
+
+## Update: the choice stands in the sub header (issue #130)
+
+It stands first below the title, and only on pages that another project shows
+too: the pages of a project and its settings (`ProjectChoice`, by way of
+`PageHead`). Pages of all projects, of one ticket or one run, of the account and
+of the users offer none, since there it would change nothing. The menu goes on
+with the project worked on last.

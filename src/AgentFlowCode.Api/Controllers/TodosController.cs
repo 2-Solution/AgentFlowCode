@@ -2,7 +2,7 @@ namespace AgentFlowCode.Api.Controllers;
 
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Application;
-using AgentFlowCode.Application.Hints;
+using AgentFlowCode.Application.Devices;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Domain;
@@ -11,15 +11,15 @@ using Microsoft.AspNetCore.Mvc;
 
 /// <summary>What does not go on without a person (issue #122). Every open page asks for it, so no other server is asked here.</summary>
 [ApiController]
-[Route("api/needs-you")]
+[Route("api/todos")]
 [Produces("application/json")]
-public sealed class NeedsYouController(
+public sealed class TodosController(
     IRunPersistence runs, IProjectStore projects, IStageTypeStore stages, IConnectionStore connections, IRunnerStore runners, IDeviceStore marks, Distributor distributor) : ControllerBase
 {
     private const int Days = 14;
 
     [HttpGet]
-    [ProducesResponseType(typeof(NeedsYouDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(TodosDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken cancellationToken)
     {
         var first = DateTimeOffset.Now.AddDays(-Days);
@@ -29,7 +29,7 @@ public sealed class NeedsYouController(
         var found = waiting
             .Select(r => new DashboardRunDto(r.RunId, r.TaskId, r.Title, r.Project, RunMapper.ToDto(progress.GetValueOrDefault(r.RunId)) ?? new TaskRunDto(r.State.ToString(), null, r.StartedAt)))
             .ToLookup(r => r.Run.State == nameof(RunState.Failed));
-        return this.Ok(new NeedsYouDto(
+        return this.Ok(new TodosDto(
             [.. found[false].OrderBy(r => r.Run.Since), .. found[true].OrderByDescending(r => r.Run.Since)], await this.BrokenAsync(cancellationToken)));
     }
 

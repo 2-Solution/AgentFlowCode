@@ -1,6 +1,6 @@
 # 0069 - The AI speaks up by itself, by rules of the person, and both share what they know
 
-- Status: accepted
+- Status: superseded by 0078
 - Date: 2027-01-02
 
 ## Context

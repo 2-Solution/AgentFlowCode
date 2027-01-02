@@ -58,6 +58,22 @@ public sealed class AgentFlowWebApplicationFactory : WebApplicationFactory<Agent
         }
     }
 
+    /// <summary>Nothing of a test stays: thousands of left directories filled the temporary one (issue #130).</summary>
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        try
+        {
+            if (Directory.Exists(this.ReposRoot)) { Directory.Delete(this.ReposRoot, recursive: true); }
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(this.databaseFile) + "*")) { File.Delete(file); }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Something still holds it; no reason for a test to fail.
+        }
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         Directory.CreateDirectory(this.ReposRoot);

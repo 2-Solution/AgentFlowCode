@@ -18,7 +18,6 @@
                     @L.T("New chat")
                 </button>
             }
-            @HeadEnd
         </header>
     }
     @if (_forgetting)
@@ -163,9 +162,6 @@
 
     /// <summary>A page stands beside it: what it shows is not shown here as well, only named (issue #101).</summary>
     [Parameter] public bool Beside { get; set; }
-
-    /// <summary>What the place around it adds to the head, such as a button to hide it.</summary>
-    [Parameter] public RenderFragment? HeadEnd { get; set; }
 
     /// <summary>Tells the page whether there is a talk, so that it can step back.</summary>
     [Parameter] public EventCallback<bool> Talking { get; set; }

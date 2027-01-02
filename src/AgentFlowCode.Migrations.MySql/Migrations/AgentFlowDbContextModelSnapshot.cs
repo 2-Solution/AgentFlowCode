@@ -538,156 +538,6 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                     b.ToTable("event_marks", (string)null);
                 });
 
-            modelBuilder.Entity("AgentFlowCode.Domain.HelpLook", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("char(36)");
-
-                    b.Property<DateTimeOffset?>("At")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<bool>("IsOn")
-                        .HasColumnType("tinyint(1)");
-
-                    b.Property<string>("Model")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("Problem")
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("Seen")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.HasKey("UserId");
-
-                    b.ToTable("help_looks", (string)null);
-                });
-
-            modelBuilder.Entity("AgentFlowCode.Domain.HelpRule", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("char(36)");
-
-                    b.Property<string>("Before")
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<bool>("IsOn")
-                        .HasColumnType("tinyint(1)");
-
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("varchar(40)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<int>("Order")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Text")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("char(36)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId", "Key")
-                        .IsUnique();
-
-                    b.ToTable("help_rules", (string)null);
-                });
-
-            modelBuilder.Entity("AgentFlowCode.Domain.Hint", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("char(36)");
-
-                    b.Property<string>("ArgumentsJson")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<DateTimeOffset?>("DecidedAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<string>("EffectJson")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("Page")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("Problem")
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("Rule")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<Guid>("RuleId")
-                        .HasColumnType("char(36)");
-
-                    b.Property<string>("Signal")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar(100)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("State")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("varchar(16)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("Text")
-                        .IsRequired()
-                        .HasMaxLength(600)
-                        .HasColumnType("varchar(600)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("Tool")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("char(36)");
-
-                    b.Property<string>("Weight")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("varchar(16)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("hints", (string)null);
-                });
-
             modelBuilder.Entity("AgentFlowCode.Domain.InferenceSystem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -748,42 +598,6 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .IsUnique();
 
                     b.ToTable("inference_systems", (string)null);
-                });
-
-            modelBuilder.Entity("AgentFlowCode.Domain.KnownFact", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("char(36)");
-
-                    b.Property<DateTimeOffset>("SavedAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<string>("SavedBy")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("Source")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("varchar(300)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<string>("Text")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)")
-                        .UseCollation("utf8mb4_bin");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("char(36)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("known_facts", (string)null);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.NodeRun", b =>
@@ -1128,9 +942,6 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)")
                         .UseCollation("utf8mb4_bin");
-
-                    b.Property<int>("Days")
-                        .HasColumnType("int");
 
                     b.Property<DateTimeOffset?>("LastReached")
                         .HasColumnType("datetime(6)");
@@ -2042,42 +1853,6 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.ConversationMessage", b =>
-                {
-                    b.HasOne("AgentFlowCode.Domain.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AgentFlowCode.Domain.HelpLook", b =>
-                {
-                    b.HasOne("AgentFlowCode.Domain.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AgentFlowCode.Domain.HelpRule", b =>
-                {
-                    b.HasOne("AgentFlowCode.Domain.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AgentFlowCode.Domain.Hint", b =>
-                {
-                    b.HasOne("AgentFlowCode.Domain.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AgentFlowCode.Domain.KnownFact", b =>
                 {
                     b.HasOne("AgentFlowCode.Domain.User", null)
                         .WithMany()

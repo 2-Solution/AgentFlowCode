@@ -34,6 +34,31 @@ public sealed class DesignerTests(RunningApp app) : BrowserTest(app)
         await RestAsync(() => ZoomAsync(page));
     }
 
+    /// <summary>Half a window, a phone, and a window with a zoomed page (issue #132).</summary>
+    [Theory]
+    [InlineData(1000, 700)]
+    [InlineData(390, 844)]
+    public Task Chart_IsThere_InANarrowWindow(int width, int height) => this.InBrowserAsync(async page =>
+    {
+        await OpenAsync(page, $"/workflows/{await this.App.WorkflowAsync()}");
+        var card = page.Locator(".canvas-node").First;
+        await card.ScrollIntoViewIfNeededAsync();
+        await RestAsync(() => ZoomAsync(page));
+        (await BoxAsync(page.Locator(".flow-viewport").First)).Height.ShouldBeGreaterThan(300);
+        await ShotAsync(page, $"narrow-{width}");
+        await card.ClickAsync();
+        await Expect(page.Locator(".canvas-node.is-selected")).ToHaveCountAsync(1);
+        var from = await BoxAsync(card);
+        await DragAsync(page, from.X + 30, from.Y + 12, from.X + 60, from.Y + 32);
+        for (var left = 40; Math.Abs((await BoxAsync(card)).X - from.X - 30) > 3; left--)
+        {
+            left.ShouldBeGreaterThan(0, "the card did not move");
+            await Task.Delay(50);
+        }
+
+        await LooksRightAsync(page);
+    }, width, height);
+
     [Fact]
     public Task Zoom_WithTwoFingers_ZoomsTheCanvas_AndNotThePage() => this.DesignAsync(async page =>
     {

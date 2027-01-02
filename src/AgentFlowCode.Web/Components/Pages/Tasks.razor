@@ -10,7 +10,7 @@
 
 <PageTitle>@L.T("Runs")</PageTitle>
 <div class="ops is-wide">
-<PageHead Title="@L.T("Runs")" Note="@(ProjectId is null ? L.T("All projects") : null)">
+<PageHead Title="@L.T("Runs")" Note="@(ProjectId is null ? L.T("All projects") : null)" ProjectId="Project?.Id" ProjectName="@Project?.Name">
     @if (_list?.All > 0)
     {
         <input class="af-input" type="search" placeholder="@L.T("Search")" aria-label="@L.T("Search runs")" value="@_view.Search" @oninput="e => ShowAsync(_view with { Search = Value(e) })" />
@@ -71,7 +71,8 @@ else
     <SidePanel Title="@L.T("New run")" OnClose="() => _formOpen = false">
         <form @onsubmit="CreateAsync">
             <label for="task-project">@L.T("Project")</label>
-            <select id="task-project" class="af-input" @bind="_selectedProjectId" @bind:after="OnProjectChanged">
+            @* Made anew with the projects: a list keeps no choice that is not in it yet. *@
+            <select id="task-project" class="af-input" @key="_projects" @bind="_selectedProjectId" @bind:after="OnProjectChanged">
                 <option value="@Guid.Empty">@L.T("(select a project)")</option>
                 @foreach (var project in _projects)
                 {

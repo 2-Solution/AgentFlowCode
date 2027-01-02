@@ -4,8 +4,13 @@
     @Beside
     @if (!string.IsNullOrWhiteSpace(Note)) { <p title="@Note">@Note</p> }
 </header>
-@if (ChildContent is not null) { <div class="page-sub" role="group" aria-label="@L.T("On this page")">@ChildContent</div> }
-<HintBar />
+@if (ChildContent is not null || ProjectId is not null)
+{
+    <div class="page-sub" role="group" aria-label="@L.T("On this page")">
+        @if (ProjectId is { } id && ProjectName is { } name) { <ProjectChoice Id="id" Name="@name" /> }
+        @ChildContent
+    </div>
+}
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
@@ -14,6 +19,11 @@
 
     /// <summary>A state right beside the title.</summary>
     [Parameter] public RenderFragment? Beside { get; set; }
+
+    /// <summary>Of a page that another project shows too: the choice stands first below the title.</summary>
+    [Parameter] public Guid? ProjectId { get; set; }
+
+    [Parameter] public string? ProjectName { get; set; }
 
     /// <summary>The operations of the page; what has the class "page-sub-end" stands at the right.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }

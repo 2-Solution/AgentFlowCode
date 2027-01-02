@@ -18,24 +18,55 @@ public sealed class AccountTests(RunningApp app) : BrowserTest(app)
     {
         var (project, _, _) = await this.App.ProjectAsync();
         await OpenAsync(page, $"/projects/{project}");
+        await page.ClickAsync(".af-user-menu summary");
+        await page.ClickAsync(".af-project summary"); // One list at a time.
+        await Expect(page.Locator(".af-user-list")).ToBeHiddenAsync();
+        await Expect(page.Locator(".page-sub .af-projects")).ToBeVisibleAsync();
+        await ShotAsync(page, "project");
+        var (other, _, _) = await this.App.ProjectAsync();
+        await OpenAsync(page, $"/projects/{project}/backlog");
+        await page.ClickAsync(".af-project summary");
+        await page.ClickAsync($".af-projects a[href='projects/{other}/backlog']");
+        await page.WaitForURLAsync($"**/projects/{other}/backlog");
+        await Expect(page.Locator(".af-projects a[aria-current]")).ToHaveAttributeAsync("href", $"projects/{other}/backlog");
         await page.ClickAsync(".af-user-name");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Your settings");
-        foreach (var part in new[] { "Name", "Colours", "Password", "Two-factor sign-in", "Access for programs" })
+        await ShotAsync(page, "own");
+        foreach (var part in new[] { "Account", "Name", "Password", "Two-factor sign-in" })
         {
             await Expect(page.Locator($".own[aria-label='{part}']")).ToBeVisibleAsync();
         }
 
-        await Expect(page.Locator(".person")).ToHaveCountAsync(0);
+        await Expect(page.Locator(".own")).ToHaveCountAsync(4); // Colours, language and keys have pages of their own (issue #130).
         await LooksRightAsync(page);
 
         await page.ClickAsync(".af-user-menu summary");
-        await page.ClickAsync(".af-project summary"); // One list at a time.
-        await Expect(page.Locator(".af-user-list")).ToBeHiddenAsync();
-        await page.ClickAsync(".af-user-menu summary");
-        await page.ClickAsync(".af-user-list a");
+        await page.ClickAsync(".af-user-list a[href=users]");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Users");
-        await Expect(page.Locator(".person").First).ToBeVisibleAsync();
+        await page.GetByLabel("Search the users").FillAsync("ada");
+        await Expect(page.Locator(".users tbody tr")).ToHaveCountAsync(1);
+        await page.GetByLabel("Search the users").FillAsync("nobody has this name");
+        await Expect(page.GetByText("No user matches the search.")).ToBeVisibleAsync();
+        await page.GetByLabel("Search the users").FillAsync("");
+        await Expect(page.Locator(".users tbody tr").First).ToBeVisibleAsync();
+        await ShotAsync(page, "users");
         await LooksRightAsync(page);
+
+        foreach (var (entry, title) in new[] { ("appearance", "Colours and language"), ("api-keys", "API keys") })
+        {
+            await page.ClickAsync(".af-user-menu summary");
+            await page.ClickAsync($".af-user-list a[href='account/{entry}']");
+            await Expect(page.Locator("h1")).ToHaveTextAsync(title);
+            await LooksRightAsync(page);
+            await ShotAsync(page, entry);
+        }
+
+        // The language from the header, on any page; it stays there.
+        await page.SelectOptionAsync(".af-top [data-language]", "de");
+        await Expect(page.Locator("html")).ToHaveAttributeAsync("lang", "de");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("API-Schlüssel");
+        await page.SelectOptionAsync(".af-top [data-language]", "en");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("API keys");
     });
 
     [Fact]

@@ -1,0 +1,41 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@* The project of the page, and the same page of another one. It stands in the sub header of the pages where it changes something (issue #130). *@
+<details class="af-project">
+    <summary title="@L.T("Choose the project, now {0}", Name)"><span class="af-project-mark" aria-hidden="true">@char.ToUpperInvariant(Name.Trim().Append('?').First())</span><span class="af-project-name">@Name</span><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M5 7.500l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
+    <nav class="af-projects" aria-label="@L.T("Projects")">
+        @foreach (var other in _projects) { <a href="@($"projects/{other.Id}{Section(Navigation)}")" aria-current="@(other.Id == Id ? "true" : null)">@other.Name</a> }
+    </nav>
+</details>
+
+@code {
+    private static readonly string[] Pages = ["backlog", "process", "repositories", "pull-requests", "runs", "stages", "settings"];
+    private static readonly string[] Settings = ["repositories", "backlogs", "recurring", "stages"];
+    private IReadOnlyList<ProjectSummaryDto> _projects = [];
+
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    /// <summary>The page of a project that is open, for the address of the same one of another.</summary>
+    private static string Section(NavigationManager navigation) => navigation.ToBaseRelativePath(navigation.Uri).Split('?', '#')[0].Split('/') switch
+    {
+        ["projects", _, "settings", var page] when Settings.Contains(page) => "/settings/" + page,
+        ["projects", _, var page] when Pages.Contains(page) => "/" + page,
+        _ => string.Empty,
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _projects = [.. (await Api.ListProjectsAsync()).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)];
+        }
+        catch (HttpRequestException)
+        {
+            // The page itself says that the API does not answer.
+        }
+    }
+}

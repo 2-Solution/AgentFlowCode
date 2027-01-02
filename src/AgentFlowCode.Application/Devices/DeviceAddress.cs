@@ -1,4 +1,4 @@
-namespace AgentFlowCode.Application.Hints;
+namespace AgentFlowCode.Application.Devices;
 
 using System.Globalization;
 

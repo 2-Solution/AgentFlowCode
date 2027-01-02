@@ -8,27 +8,20 @@
 
 <PageTitle>@L.T("Your settings")</PageTitle>
 <div class="ops account">
-    <PageHead Title="@L.T("Your settings")" Note="@(_me is null ? null : $"{_me.UserName} · {Users.SourceName(_me.Source)} · {(_me.IsAdmin ? L.T("Administrator") : L.T("Member"))}")" />
+    <PageHead Title="@L.T("Your settings")" />
     @if (_error is not null && _open is null) { <p class="error-text" role="alert">@_error</p> }
     @if (_done is not null) { <p class="hint" role="status">@_done</p> }
 
     @if (_me is not null)
     {
+        <section class="own" aria-label="@L.T("Account")">
+            <h2>@L.T("Account")</h2>
+            <dl class="facts"><dt>@L.T("User name")</dt><dd class="mono">@_me.UserName</dd><dt>@L.T("From")</dt><dd>@Users.SourceName(_me.Source)</dd><dt>@L.T("Role")</dt><dd>@(_me.IsAdmin ? L.T("Administrator") : L.T("Member"))</dd></dl>
+        </section>
         <section class="own" aria-label="@L.T("Name")">
             <div><h2>@L.T("Name")</h2><p class="hint">@L.T("What others see")</p></div>
             <div class="own-row"><strong>@_me.DisplayName</strong>@if (IsLocal) { <button class="btn" type="button" @onclick="@(() => Open("name"))">@L.T("Change name")</button> } else { @Elsewhere }</div>
         </section>
-    }
-    <section class="own" aria-label="@L.T("Colours")">
-        <div><h2>@L.T("Colours")</h2><p class="hint">@L.T("In this browser")</p></div>
-        <ThemeChoice />
-    </section>
-    <section class="own" aria-label="@L.T("Language")">
-        <div><h2>@L.T("Language")</h2><p class="hint">@L.T("In this browser")</p></div>
-        <LanguageChoice />
-    </section>
-    @if (_me is not null)
-    {
         <section class="own" aria-label="@L.T("Password")">
             <div><h2>@L.T("Password")</h2></div>
             <div class="own-row">@if (IsLocal) { <span class="hint">@L.T("At least 12 characters. Changing it signs out other browsers.")</span><button class="btn" type="button" @onclick="@(() => Open("password"))">@L.T("Change password")</button> } else { @Elsewhere }</div>
@@ -48,14 +41,6 @@
                     <button class="btn" type="button" @onclick="@(() => Open("on"))">@L.T("Turn on")</button>
                 }
             </div>
-        </section>
-        <section class="own" aria-label="@L.T("Help from the AI")">
-            <div><h2>@L.T("Help from the AI")</h2><p class="hint">@L.T("When it speaks up, and what it knows about you")</p></div>
-            <div class="own-row"><span class="hint">@L.T("It follows rules in your words.")</span><a class="btn" href="account/help">@L.T("Open")</a></div>
-        </section>
-        <section class="own" aria-label="@L.T("Access for programs")">
-            <div><h2>@L.T("Access for programs")</h2><p class="hint">@L.T("Keys with your rights, for MCP")</p></div>
-            <div class="own-wide"><AccessKeys /></div>
         </section>
     }
 </div>

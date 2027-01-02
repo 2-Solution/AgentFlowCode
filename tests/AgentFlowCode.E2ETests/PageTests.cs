@@ -14,7 +14,7 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
     public Task EveryPage_IsReadable_WithoutErrors(int width, int height) => this.InBrowserAsync(async page =>
     {
         var (project, name, _) = await this.App.ProjectAsync();
-        foreach (var path in new[] { "/", "/dashboard", "/needs-you", "/stage-types", "/step-types", "/step-types/new", "/account", "/users", "/tasks", "/projects", $"/projects/{project}", $"/projects/{project}/backlog", $"/projects/{project}/backlog?view=board", $"/projects/{project}/repositories", $"/projects/{project}/pull-requests", $"/projects/{project}/runs", $"/projects/{project}/settings/repositories", $"/projects/{project}/settings/backlogs", $"/projects/{project}/runs", $"/projects/{project}/stages", $"/projects/{project}/settings/stages", $"/projects/{project}/settings", "/workflows", "/resources", "/ai", "/account" })
+        foreach (var path in new[] { "/", "/dashboard", "/todos", "/stage-types", "/step-types", "/step-types/new", "/account", "/users", "/tasks", "/projects", $"/projects/{project}", $"/projects/{project}/backlog", $"/projects/{project}/backlog?view=board", $"/projects/{project}/repositories", $"/projects/{project}/pull-requests", $"/projects/{project}/runs", $"/projects/{project}/settings/repositories", $"/projects/{project}/settings/backlogs", $"/projects/{project}/runs", $"/projects/{project}/stages", $"/projects/{project}/settings/stages", $"/projects/{project}/settings", "/workflows", "/resources", "/ai", "/account/appearance", "/account/api-keys" })
         {
             await OpenAsync(page, path);
             await LooksRightAsync(page);

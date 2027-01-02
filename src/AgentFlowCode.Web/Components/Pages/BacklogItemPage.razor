@@ -6,7 +6,7 @@
 @inject NavigationManager Navigation
 @* One item with everything about it: text, parts, links, plan, run and history (issue #74). *@
 
-<ProjectFrame Title="@(_item?.Title ?? L.T("Item"))" Note="@Note" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+<ProjectFrame Title="@(_item?.Title ?? L.T("Item"))" Note="@Note" IsOfOne="true" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
     <Actions>
         @if (_item is not null)
         {

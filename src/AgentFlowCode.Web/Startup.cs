@@ -43,7 +43,7 @@ public sealed class Startup(IConfiguration configuration)
         });
 
         // Created in the scope of the page, so it speaks for the person there.
-        services.AddScoped<NeedsYou>();
+        services.AddScoped<Todos>();
         services.AddScoped(provider => new ApiClient(
             new HttpClient(new ApiCalls(provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(WebSignIn.ApiClientName), provider.GetRequiredService<NavigationManager>()), disposeHandler: false)
             {

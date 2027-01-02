@@ -2,7 +2,7 @@ namespace AgentFlowCode.Api.Controllers;
 
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Api.Security;
-using AgentFlowCode.Application.Hints;
+using AgentFlowCode.Application.Devices;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Domain;
 using Microsoft.AspNetCore.Authorization;

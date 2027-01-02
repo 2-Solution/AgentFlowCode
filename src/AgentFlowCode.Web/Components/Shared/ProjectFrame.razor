@@ -8,7 +8,7 @@
 else
 {
     <div class="ops is-wide">
-        <PageHead Title="@Title" Note="@Note" ChildContent="Actions" />
+        <PageHead Title="@Title" Note="@Note" ProjectId="@(IsOfOne ? null : Project.Id)" ProjectName="@Project.Name" ChildContent="Actions" />
         @if (Errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in Errors) { <div>@error</div> }</div> }
         @if (Notice is not null) { <div class="validation-ok" role="status">@Notice</div> }
         @ChildContent
@@ -21,6 +21,9 @@ else
     [Parameter] public string? Note { get; set; }
 
     [Parameter, EditorRequired] public ProjectDetailDto? Project { get; set; }
+
+    /// <summary>The page shows one thing of the project, so there is no such page of another.</summary>
+    [Parameter] public bool IsOfOne { get; set; }
 
     [Parameter] public bool NotFound { get; set; }
 

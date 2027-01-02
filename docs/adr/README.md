@@ -73,7 +73,7 @@ gets one; cross-reference them instead of repeating.
 | [0066](0066-own-step-types.md) | Step types of your own |
 | [0067](0067-tools-of-agents.md) | Tools of agents: tickets and tool servers |
 | [0068](0068-processes.md) | Processes above the workflows, and recurring work |
-| [0069](0069-the-ai-speaks-up.md) | The AI speaks up by itself, by rules of the person, and both share what they know |
+| [0069](0069-the-ai-speaks-up.md) | The AI speaks up by itself, by rules of the person, and both share what they know (superseded by 0078) |
 | [0070](0070-devices.md) | Devices are written down, and the server remembers since when something is away |
 | [0071](0071-project-boards.md) | A project board of GitHub is a backlog |
 | [0072](0072-agents-without-a-shell.md) | Agents are signed in and let out on the page |
@@ -82,6 +82,7 @@ gets one; cross-reference them instead of repeating.
 | [0075](0075-deploy-by-one-command.md) | One command brings a version live and takes it back |
 | [0076](0076-one-place-per-runner.md) | Complete separation of runs is a runner with one place |
 | [0077](0077-agents-directly-not-by-acp.md) | The agents are started directly, not by the Agent Client Protocol |
+| [0078](0078-the-ai-answers-when-asked.md) | The AI answers when it is asked and keeps nothing about people |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`
