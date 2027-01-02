@@ -18,6 +18,10 @@ public sealed record AgentRequest(string Worktree, string GitDirectory, string? 
     /// <summary>NAMES of variables an own step asks for (ADR 0066).</summary>
     public IReadOnlyList<string> Keys { get; init; } = [];
 
+    /// <summary>Not started again when its runner is lost: it may have been done already.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Once { get; init; }
+
     /// <summary>Answers the tools of the step (ADR 0067); stays in this process.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public ToolAnswer? Tools { get; init; }
@@ -54,9 +58,13 @@ public interface IAgentProcesses
 /// Runs the programs here, each in bubblewrap or, inside the container of the
 /// agents, as a system user of its own.
 /// </summary>
-public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IAgentProcesses
+public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IAgentProcesses, IDisposable
 {
     private const int NoGroup = 65534;
+
+    private readonly AgentSweep sweep = new(options);
+
+    public void Dispose() => this.sweep.Dispose();
 
     /// <summary>The runner that came with the control: the container next to it, or this process.</summary>
     public static IAgentProcesses BuiltIn(CodingAgentOptions options) =>
@@ -201,7 +209,11 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         return result with { Output = Hide(result.Output), Error = Hide(result.Error) };
     }
 
-    private async Task<ProcessResult> StartAsync(AgentRequest request, ToolGateway? gateway, CancellationToken cancellationToken)
+    private Task<ProcessResult> StartAsync(AgentRequest request, ToolGateway? gateway, CancellationToken cancellationToken) =>
+        options.UseBubblewrap || OperatingSystem.IsWindows() ? this.DoAsync(request, gateway, cancellationToken)
+        : this.sweep.DuringAsync(() => this.DoAsync(request, gateway, cancellationToken), cancellationToken);
+
+    private async Task<ProcessResult> DoAsync(AgentRequest request, ToolGateway? gateway, CancellationToken cancellationToken)
     {
         var harness = request.Harness is null ? null : With(options.Harnesses[request.Harness], request.Connection);
         var command = harness is null
@@ -395,5 +407,5 @@ internal static partial class ProcessRunner
     }
 
     [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
-    private static extern int Kill(int process, int signal);
+    internal static extern int Kill(int process, int signal);
 }

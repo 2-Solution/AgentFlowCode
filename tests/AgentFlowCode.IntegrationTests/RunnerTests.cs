@@ -5,6 +5,8 @@ using System.Net;
 using System.Net.Http.Json;
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Application.Stages;
+using AgentFlowCode.Domain;
 using AgentFlowCode.Infrastructure.Agents;
 using AgentFlowCode.Infrastructure.Distribution;
 using Microsoft.AspNetCore.Hosting;
@@ -153,6 +155,58 @@ public sealed class RunnerTests : IAsyncDisposable
         await this.StartAsync("late", _ => "late", "big");
         (await waiting).Output.ShouldContain("late");
         distributor.Work.ShouldBeEmpty();
+    }
+
+    /// <summary>A stage in an office is reached by a runner that stands there (issue #55).</summary>
+    [Fact]
+    public async Task AStage_IsReachedByARunner_AndACommandThatWasLostIsNotRepeated()
+    {
+        AgentRequest? seen = null;
+        var started = new TaskCompletionSource();
+        await this.StartAsync("plain", _ => "wrong one");
+        await this.StartAsync("there", request =>
+        {
+            seen = request;
+            if (request.Text.Contains("slow"))
+            {
+                started.TrySetResult();
+                Thread.Sleep(1500);
+            }
+
+            return "deployed";
+        }, "office");
+        var agents = this.control.Services.GetRequiredService<ICodingAgents>();
+        var repository = new RunRepository(Guid.NewGuid(), "repo", "main");
+        var worktree = await agents.OpenWorktreeAsync(repository, this.token);
+        var stage = new ProjectStage { Name = "it's live", ReachedBy = StageReach.Runner, Target = "office", DeployCommand = "ship --key \"$STEP_SHOP_KEY\"" };
+        var access = this.control.Services.GetRequiredService<IStageAccess>();
+        Task<CommandResult> Deploy() => access.ChangeAsync(stage, new StageChange(StageAction.Deploy, "c1", null, repository, worktree), this.token);
+
+        var result = await Deploy();
+        (result.Passed, result.Output.Contains("deployed")).ShouldBe((true, true));
+        seen!.Text.ShouldBe("export STAGE='it'\\''s live'; export COMMIT='c1'; export ACTION='deploy'; " + stage.DeployCommand);
+        (seen.Harness, seen.MayWrite).ShouldBe((null, false));
+        seen.Keys.ShouldBe(["STEP_SHOP_KEY"]);
+
+        stage.DeployCommand = "slow";
+        var lost = Deploy();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), this.token);
+        var runner = (await this.api.GetFromJsonAsync<List<RunnerDto>>("api/runners", this.token))!.Single(r => r.Name == "there");
+        await this.StartAsync("second", _ => "twice", "office");
+        (await this.api.DeleteAsync($"api/runners/{runner.Id}", this.token)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await Should.ThrowAsync<InvalidOperationException>(() => lost)).Message.ShouldContain("was lost");
+    }
+
+    [Theory]
+    [InlineData("office", "make", HttpStatusCode.OK)]
+    [InlineData("linux", "make", HttpStatusCode.BadRequest)]
+    [InlineData("office, no good", "make", HttpStatusCode.BadRequest)]
+    [InlineData("office", null, HttpStatusCode.BadRequest)]
+    public async Task AStageOnARunner_NamesALabelAndACommand(string label, string? command, HttpStatusCode expected)
+    {
+        var project = (await (await this.api.PostAsJsonAsync("api/projects", new CreateProjectRequest("shop", string.Empty, null, null), this.token)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ProjectDetailDto>(this.token))!;
+        var stage = new StageDto(Guid.Empty, "office", 1, "Test", "Runner", label, command, null, null, null, null, null, false, [], false);
+        (await this.api.PostAsJsonAsync($"api/projects/{project.Id}/stages", stage, this.token)).StatusCode.ShouldBe(expected);
     }
 
     [Fact]

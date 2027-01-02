@@ -120,6 +120,10 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
                         Interlocked.Decrement(ref this.builtInSteps);
                     }
                 }
+                catch (RunnerLostException) when (request.Once)
+                {
+                    throw new InvalidOperationException($"The connection to the runner {session!.Runner.Name} was lost. Look whether the command was done before you start it again.");
+                }
                 catch (RunnerLostException)
                 {
                     logger.LogWarning("Runner {Runner} is gone; its step starts again elsewhere", session!.Runner.Name);

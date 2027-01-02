@@ -38,11 +38,19 @@
                 <option value="Ssh">@L.T("SSH")</option>
                 <option value="Docker">Docker</option>
                 <option value="Kubernetes">Kubernetes</option>
+                <option value="Runner">@L.T("A runner that reaches it")</option>
             </select>
             @if (_edit.ReachedBy == "Pipeline")
             {
                 <label class="af-label" for="stage-target">@L.T("Pipeline (GitHub: file name, Azure DevOps: id, GitLab: any name)")</label>
                 <input id="stage-target" class="af-input mono" @bind="_edit.Target" />
+            }
+            else if (_edit.ReachedBy == "Runner")
+            {
+                <label class="af-label" for="stage-target">@L.T("Label of the runner")</label>
+                <input id="stage-target" class="af-input" list="stage-labels" @bind="_edit.Target" placeholder="@L.T("office")" />
+                <datalist id="stage-labels">@foreach (var label in _labels) { <option value="@label"></option> }</datalist>
+                <div class="hint">@L.T("Commands run there in the code of the commit. Credentials stay on that machine: a command that names $STEP_… gets this variable.")</div>
             }
             else if (_edit.ReachedBy != "Address")
             {
@@ -85,6 +93,7 @@
     private IReadOnlyList<StageTypeDto> _types = [];
     private Form _edit = new();
     private IReadOnlyList<DeviceDto> _devices = [];
+    private IReadOnlyList<string> _labels = [];
 
     [Parameter, EditorRequired] public Guid ProjectId { get; set; }
 
@@ -99,6 +108,7 @@
             var data = await Api.GetStagesAsync(ProjectId);
             var types = (await Api.GetStageTypesAsync())?.Types ?? [];
             var devices = (await Api.ListDevicesAsync()).Where(d => d.Address?.StartsWith("http", StringComparison.OrdinalIgnoreCase) == true).ToList();
+            _labels = [.. (await Api.ListRunnersAsync()).SelectMany(r => r.Labels).Distinct().Order()];
             (_data, _types, _devices) = (data, types, devices);
             if (Stage is null)
             {

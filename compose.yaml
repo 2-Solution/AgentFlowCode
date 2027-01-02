@@ -49,6 +49,8 @@ services:
       # Coding agents run in the service "agents" (ADR 0038).
       CodingAgents__Enabled: "true"
       CodingAgents__Socket: /work/socket/agents.sock
+      # false: only runners that registered do steps, each a container of its own (ADR 0060, 0076).
+      CodingAgents__BuiltIn: ${BUILT_IN_RUNNER:-true}
       CodingAgents__WorktreeRoot: /work/trees
       CodingAgents__CloneRoot: /work/repos
       # Hosts an administrator allows the agents on the page; the proxy reads them (ADR 0072).

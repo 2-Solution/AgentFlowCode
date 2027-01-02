@@ -21,7 +21,7 @@ public sealed class ProjectStage
 
     public StageReach ReachedBy { get; set; } = StageReach.Address;
 
-    /// <summary>Pipeline file or id, user@host, docker host, or kubernetes context/namespace.</summary>
+    /// <summary>Pipeline file or id, user@host, docker host, kubernetes context/namespace, or the labels of the runner.</summary>
     public string? Target { get; set; }
 
     public string? DeployCommand { get; set; }
@@ -70,6 +70,9 @@ public enum StageReach
     Ssh,
     Docker,
     Kubernetes,
+
+    /// <summary>A command on a runner that is where the stage can be reached (ADR 0060).</summary>
+    Runner,
 }
 
 public enum StageAction

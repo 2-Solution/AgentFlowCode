@@ -140,7 +140,7 @@
     /// <summary>The resource the stage runs on.</summary>
     private string Place(StageDto stage) =>
         _places.GetValueOrDefault(stage.DeviceId ?? Guid.Empty) ?? _places.GetValueOrDefault(stage.ConnectionId ?? Guid.Empty)
-        ?? stage.ReachedBy switch { "Pipeline" => L.T("Pipeline of the code host"), "Ssh" => L.T("A server by SSH"), "Docker" => "Docker", "Kubernetes" => "Kubernetes", _ => stage.Address ?? L.T("No address") };
+        ?? stage.ReachedBy switch { "Pipeline" => L.T("Pipeline of the code host"), "Ssh" => L.T("A server by SSH"), "Docker" => "Docker", "Kubernetes" => "Kubernetes", "Runner" => L.T("A runner with the label {0}", stage.Target ?? ""), _ => stage.Address ?? L.T("No address") };
 
     private async Task ReadPlacesAsync()
     {

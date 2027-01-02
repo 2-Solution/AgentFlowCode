@@ -550,7 +550,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
             worktree, null, cancellationToken, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", worktree.BaseCommit));
     }
 
-    private static async Task<string> CommonDirectoryAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
+    internal static async Task<string> CommonDirectoryAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
         Path.GetFullPath((await GitAsync(worktree, null, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim());
 
     /// <summary>Branch and commit; only the system moves them.</summary>

@@ -61,12 +61,12 @@ internal sealed record HarnessCommand(IReadOnlyList<string> Arguments, string? S
             ReadCodex),
         CodingHarness.Copilot => new(
             [
-                "-p", step.Prompt, "--silent", "--no-ask-user", .. contained ? Array.Empty<string>() : ["--sandbox"], step.MayUseShell ? "--allow-tool" : "--deny-tool", "shell",
+                "--silent", "--no-ask-user", .. contained ? Array.Empty<string>() : ["--sandbox"], step.MayUseShell ? "--allow-tool" : "--deny-tool", "shell",
                 step.MayWrite ? "--allow-tool" : "--deny-tool", "write",
                 .. tools is null ? Array.Empty<string>() : ["--allow-tool", ToolDialog.ServerName, "--additional-mcp-config", ServersJson(tools)],
                 .. Model("--model", model), .. extra ?? [],
             ],
-            null,
+            step.Prompt, // Not on the command line, which every program in the container can read.
             output => output.Trim())
         {
             Environment = server is null ? new Dictionary<string, string>() : new()
