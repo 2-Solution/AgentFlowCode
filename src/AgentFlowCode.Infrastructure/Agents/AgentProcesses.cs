@@ -76,7 +76,7 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         : null;
 
     /// <summary>The steps are written for a shell; git brings one along.</summary>
-    private static string WindowsShell { get; } = new[] { "ProgramW6432", "ProgramFiles" }
+    internal static string WindowsShell { get; } = new[] { "ProgramW6432", "ProgramFiles" }
         .Select(v => Path.Combine(Environment.GetEnvironmentVariable(v) ?? @"C:\Program Files", "Git", "bin", "bash.exe")).FirstOrDefault(File.Exists) ?? string.Empty;
 
     private string? WhyUnavailableOnWindows(string? harness, AgentConnection? connection) =>

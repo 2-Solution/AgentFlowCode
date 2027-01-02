@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Infrastructure.Distribution;
 
+using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Infrastructure.Agents;
 
 /// <summary>
@@ -90,7 +91,7 @@ internal static class CodeParcel
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            OwnFiles.DeleteFolder(directory);
         }
     }
 }

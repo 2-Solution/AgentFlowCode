@@ -83,6 +83,7 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
         await SignInAsync("another long password");
         await Expect(page.Locator(".af-user-name")).ToContainTextAsync("Mia Member");
         await OpenAsync(page, "/projects");
+        await page.GotoAsync("about:blank"); // A page that still loads when the session ends breaks: issue #115.
 
         (await this.App.Api.PutAsync($"users/{id}", System.Net.Http.Json.JsonContent.Create(new { isDisabled = true }))).EnsureSuccessStatusCode();
         await page.GotoAsync("/projects");

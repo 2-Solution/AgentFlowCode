@@ -1,0 +1,5 @@
+# Texts for agents and scripts in the code must not get other line ends on Windows.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.woff2 binary

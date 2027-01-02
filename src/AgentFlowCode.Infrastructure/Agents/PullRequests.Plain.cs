@@ -62,7 +62,7 @@ public sealed partial class PullRequests
             }
             finally
             {
-                Directory.Delete(directory, recursive: true);
+                OwnFiles.DeleteFolder(directory);
             }
         }
     }

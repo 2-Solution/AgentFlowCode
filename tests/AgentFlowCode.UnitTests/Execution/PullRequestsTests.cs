@@ -332,7 +332,7 @@ public sealed class PullRequestsTests : IDisposable
     public void Dispose()
     {
         Environment.SetEnvironmentVariable(TokenVariable, null);
-        Directory.Delete(this.root, recursive: true);
+        OwnFiles.DeleteFolder(this.root);
     }
 
     private PullRequests PullRequests() => new(this.host, Options.Create(new PullRequestOptions()), this.connections);

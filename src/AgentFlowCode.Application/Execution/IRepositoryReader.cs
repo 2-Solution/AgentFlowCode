@@ -20,7 +20,7 @@ public sealed class RepositoryFiles(string directory, string? copy = null) : IDi
     {
         if (copy is not null && System.IO.Directory.Exists(copy))
         {
-            System.IO.Directory.Delete(copy, recursive: true);
+            OwnFiles.DeleteFolder(copy);
         }
     }
 }

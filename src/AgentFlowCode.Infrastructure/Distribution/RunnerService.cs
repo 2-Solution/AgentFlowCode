@@ -267,7 +267,7 @@ public sealed class RunnerService(RunnerOptions options, CodingAgentOptions agen
     {
         if (!Directory.Exists(git) && Directory.Exists(repository))
         {
-            Directory.Delete(repository, recursive: true); // Not finished before a restart.
+            OwnFiles.DeleteFolder(repository); // Not finished before a restart.
         }
 
         var isNew = !Directory.Exists(repository);
@@ -353,7 +353,7 @@ public sealed class RunnerService(RunnerOptions options, CodingAgentOptions agen
             {
                 try
                 {
-                    Directory.Delete(old, recursive: true);
+                    OwnFiles.DeleteFolder(old);
                 }
                 catch (DirectoryNotFoundException)
                 {

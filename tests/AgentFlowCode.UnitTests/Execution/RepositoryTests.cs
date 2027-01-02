@@ -177,7 +177,11 @@ public sealed class RepositoryTests : IDisposable
         {
             file = Path.Combine(remote.Secrets!, "key");
             File.ReadAllText(file).ShouldBe("secret-token\n");
-            File.GetUnixFileMode(file).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.GetUnixFileMode(file).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+
             string.Concat(remote.Variables.Values).ShouldNotContain("secret-token");
         }
 
@@ -219,7 +223,7 @@ public sealed class RepositoryTests : IDisposable
         Directory.Exists(this.Server).ShouldBeTrue();
     }
 
-    public void Dispose() => Directory.Delete(this.root, recursive: true);
+    public void Dispose() => OwnFiles.DeleteFolder(this.root);
 
     private RunRepository Elsewhere(string? branch) => new(Guid.NewGuid(), "https://git.example.org/shop", branch) { Source = RepositorySourceType.Git };
 

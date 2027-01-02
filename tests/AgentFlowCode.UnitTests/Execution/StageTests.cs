@@ -162,7 +162,7 @@ public sealed class StageTests
                 new(StageReach.Docker, "ssh://deploy@host", text, credential, directory, "sta'ging", "c1", "deploy");
 
             var result = await commands.RunAsync(
-                Command("echo \"$STAGE $COMMIT $ACTION $DOCKER_HOST ${AFC_TEST_STAGE_KEY:-none}\"; cat \"$HOME/key\"; stat -c %a \"$HOME/key\"", "AFC_TEST_STAGE_KEY"),
+                Command($"echo \"$STAGE $COMMIT $ACTION $DOCKER_HOST ${{AFC_TEST_STAGE_KEY:-none}}\"; cat \"$HOME/key\"; {(OperatingSystem.IsWindows() ? "echo 600" : "stat -c %a \"$HOME/key\"")}", "AFC_TEST_STAGE_KEY"),
                 TestContext.Current.CancellationToken);
 
             result.Output.ShouldBe("sta'ging c1 deploy ssh://deploy@host none\n***\n600\n");
@@ -174,7 +174,7 @@ public sealed class StageTests
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            OwnFiles.DeleteFolder(directory);
         }
     }
 

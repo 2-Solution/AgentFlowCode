@@ -25,7 +25,7 @@ public sealed record GitRemote(string Url, IReadOnlyDictionary<string, string> V
     {
         if (this.Secrets is not null && Directory.Exists(this.Secrets))
         {
-            Directory.Delete(this.Secrets, recursive: true);
+            OwnFiles.DeleteFolder(this.Secrets);
         }
     }
 
@@ -64,7 +64,7 @@ public sealed record GitRemote(string Url, IReadOnlyDictionary<string, string> V
         if (key is not null)
         {
             var file = Path.Combine(directory, "key");
-            using (var stream = new FileStream(file, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
+            using (var stream = OwnFiles.Create(file))
             {
                 stream.Write(Encoding.UTF8.GetBytes(key.Replace("\\n", "\n", StringComparison.Ordinal).ReplaceLineEndings("\n").Trim() + "\n"));
             }
@@ -80,7 +80,8 @@ public sealed record GitRemote(string Url, IReadOnlyDictionary<string, string> V
     /// <summary>A server that sends nothing for a minute has stopped.</summary>
     private static Dictionary<string, string> Base() => new()
     {
-        ["GIT_TERMINAL_PROMPT"] = "0", ["GIT_HTTP_LOW_SPEED_LIMIT"] = "1", ["GIT_HTTP_LOW_SPEED_TIME"] = Patience,
+        // On Windows git would open a window to sign in, which nobody sees.
+        ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "never", ["GIT_HTTP_LOW_SPEED_LIMIT"] = "1", ["GIT_HTTP_LOW_SPEED_TIME"] = Patience,
     };
 }
 

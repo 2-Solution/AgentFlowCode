@@ -193,7 +193,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
     {
         if (!Directory.Exists(source))
         {
-            Directory.CreateDirectory(source, RunGate.Owner); // Closed for good: it may hold more than a run should see.
+            OwnFiles.CreateFolder(source); // Closed for good: it may hold more than a run should see.
             await GitAsync(source, cancellationToken, "init", "-q", "--bare");
         }
     }
@@ -266,10 +266,10 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
 
         if (Directory.Exists(clone))
         {
-            Directory.Delete(clone, recursive: true); // Not finished before a restart.
+            OwnFiles.DeleteFolder(clone); // Not finished before a restart.
         }
 
-        Directory.CreateDirectory(clone, RunGate.Owner);
+        OwnFiles.CreateFolder(clone);
         await GitAsync(this.CopyRoot, cancellationToken, "clone", "-q", "--mirror", "--local", source, clone);
         if (adopt)
         {
@@ -277,7 +277,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         }
         else if (Directory.Exists(path))
         {
-            Directory.Delete(path, recursive: true); // Not finished either: no step ran in it.
+            OwnFiles.DeleteFolder(path); // Not finished either: no step ran in it.
         }
 
         return clone;
@@ -307,7 +307,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         File.Delete(link); // An agent may have made something else of it.
         await File.WriteAllTextAsync(link, $"gitdir: {own}\n", cancellationToken);
         await GitAsync(path, cancellationToken, $"--git-dir={own}", $"--work-tree={path}", "reset", "-q");
-        Directory.Delete(old, recursive: true); // Last: until here it is done again after a restart.
+        OwnFiles.DeleteFolder(old); // Last: until here it is done again after a restart.
     }
 
     public async Task<string> RunAsync(CodingStep step, CancellationToken cancellationToken)
@@ -465,7 +465,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
             {
                 try
                 {
-                    Directory.Delete(rest, recursive: true);
+                    OwnFiles.DeleteFolder(rest);
                 }
                 catch (DirectoryNotFoundException)
                 {

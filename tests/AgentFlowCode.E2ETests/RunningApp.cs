@@ -180,6 +180,11 @@ public sealed partial class RunningApp : IAsyncLifetime
         }
 
         this.Api.Dispose();
+        foreach (var file in new DirectoryInfo(this.directory).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => f.IsReadOnly))
+        {
+            file.IsReadOnly = false; // Git marks its objects so, and Windows would keep them.
+        }
+
         Directory.Delete(this.directory, recursive: true);
     }
 

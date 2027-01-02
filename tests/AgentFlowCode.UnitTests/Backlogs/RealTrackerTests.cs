@@ -142,7 +142,7 @@ public sealed class RealTrackerTests
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            OwnFiles.DeleteFolder(directory);
         }
     }
 

@@ -60,7 +60,7 @@ public sealed class RunnerTests : IAsyncDisposable
         this.api.Dispose();
         await this.control.DisposeAsync();
         await this.factory.DisposeAsync();
-        Directory.Delete(this.root, recursive: true);
+        OwnFiles.DeleteFolder(this.root);
     }
 
     [Fact]
