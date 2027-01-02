@@ -397,6 +397,27 @@ public sealed class ApiClient
     public async Task<StageStateDto?> GetStageStateAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StageStateDto>($"api/projects/{projectId}/stages/{stageId}/state", cancellationToken);
 
+    /// <returns>Null when the program cannot be signed in from here.</returns>
+    public Task<AgentLoginDto?> StartAgentLoginAsync(string harness) => LoginAsync(http.PostAsync($"api/agents/{harness}/sign-in", null));
+
+    public Task<AgentLoginDto?> GetAgentLoginAsync(string harness) => LoginAsync(http.GetAsync($"api/agents/{harness}/sign-in"));
+
+    public Task AnswerAgentLoginAsync(string harness, string text) => SendAsync(http.PostAsJsonAsync($"api/agents/{harness}/sign-in/input", new AgentLoginInput(text)));
+
+    public Task StopAgentLoginAsync(string harness) => SendAsync(http.DeleteAsync($"api/agents/{harness}/sign-in"));
+
+    public Task<AgentHostsDto?> GetAgentHostsAsync(CancellationToken cancellationToken = default) => http.GetFromJsonAsync<AgentHostsDto>("api/agent-hosts", cancellationToken);
+
+    public Task AllowAgentHostAsync(string address) => SendAsync(http.PostAsJsonAsync("api/agent-hosts", new AgentHostRequest(address)));
+
+    public Task RemoveAgentHostAsync(string address) => SendAsync(http.DeleteAsync($"api/agent-hosts?address={Uri.EscapeDataString(address)}"));
+
+    private static async Task<AgentLoginDto?> LoginAsync(Task<HttpResponseMessage> asked)
+    {
+        using var answer = await asked;
+        return answer.StatusCode == System.Net.HttpStatusCode.NotFound ? null : await answer.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<AgentLoginDto>();
+    }
+
     public Task<HintsResponse?> GetHintsAsync(CancellationToken cancellationToken = default) => http.GetFromJsonAsync<HintsResponse>("api/help/hints", cancellationToken);
 
     public Task DecideHintAsync(Guid id, bool yes, string? secret = null) =>

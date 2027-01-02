@@ -15,7 +15,8 @@ public sealed record ConnectionPlace(string Name, string? Title, string? Address
 /// <param name="Account">Who the token belongs to, as far as the service tells.</param>
 /// <param name="IsComplete">False when the account reaches more than is listed.</param>
 /// <param name="Problem">Why nothing can be listed.</param>
-public sealed record ConnectionContent(string? Account, IReadOnlyList<ConnectionPlace> Places, bool IsComplete = true, string? Problem = null);
+/// <param name="Note">What is not listed although it may be there, and the right it needs.</param>
+public sealed record ConnectionContent(string? Account, IReadOnlyList<ConnectionPlace> Places, bool IsComplete = true, string? Problem = null, string? Note = null);
 
 /// <summary>What the account of a connection reaches: repositories, and projects with tickets (ADR 0055).</summary>
 public sealed class ConnectionContents(IHttpClientFactory clients)
@@ -43,7 +44,7 @@ public sealed class ConnectionContents(IHttpClientFactory clients)
         {
             return connection.Kind switch
             {
-                ConnectionKind.GitHub => await GitHubAsync(ask, GithubBacklogSource.ApiBase(new ProjectBacklog { BaseUrl = connection.Address })),
+                ConnectionKind.GitHub => await GitHubAsync(ask, connection.Address, GithubBacklogSource.ApiBase(new ProjectBacklog { BaseUrl = connection.Address })),
                 ConnectionKind.GitLab => await GitLabAsync(ask, (server ?? "https://gitlab.com") + "/api/v4"),
                 ConnectionKind.AzureDevOps => await AzureDevOpsAsync(ask, connection, server),
                 ConnectionKind.Bitbucket when server is null || connection.Host == "bitbucket.org" => await BitbucketAsync(ask),
@@ -62,12 +63,25 @@ public sealed class ConnectionContents(IHttpClientFactory clients)
         }
     }
 
-    private static async Task<ConnectionContent> GitHubAsync(Asker ask, string api)
+    private static async Task<ConnectionContent> GitHubAsync(Asker ask, string? address, string api)
     {
         var account = Text((await ask.GetAsync(api + "user"))?["login"]);
         var (all, complete) = await ask.PagesAsync(page => $"{api}user/repos?sort=pushed&per_page=100&page={page}");
+        var (boards, note) = await GitHubBoardsAsync(ask, GithubBoard.Api(new ProjectBacklog { BaseUrl = address }));
         return new(account, [.. all.Where(r => !Is(r["archived"])).Select(r => new ConnectionPlace(
-            Text(r["full_name"])!, null, Text(r["html_url"]), Is(r["has_issues"]), !Is(r["permissions"]?["push"])))], complete);
+            Text(r["full_name"])!, null, Text(r["html_url"]), Is(r["has_issues"]), !Is(r["permissions"]?["push"]))), .. boards], complete, Note: note);
+    }
+
+    /// <summary>Boards of the account and of its organizations. Without the right for one of them the others still come.</summary>
+    private static async Task<(IReadOnlyList<ConnectionPlace> Boards, string? Note)> GitHubBoardsAsync(Asker ask, string api)
+    {
+        const string Boards = "projectsV2(first: 100) { nodes { number title closed viewerCanUpdate } }";
+        var answer = (await ask.GetAsync(api, new { query = $"{{ viewer {{ login {Boards} organizations(first: 50) {{ nodes {{ login {Boards} }} }} }} }}" }, mayFail: true)) as JsonObject;
+        var viewer = answer?["data"]?["viewer"];
+        IEnumerable<ConnectionPlace> Of(string owners, JsonNode? owner) => List(owner?["projectsV2"]?["nodes"]).OfType<JsonObject>().Where(b => !Is(b["closed"]))
+            .Select(b => new ConnectionPlace($"{owners}/{Text(owner!["login"])}/projects/{Number(b["number"])}", Text(b["title"]), null, true, !Is(b["viewerCanUpdate"])));
+        return ([.. Of("users", viewer), .. List(viewer?["organizations"]?["nodes"]).SelectMany(o => Of("orgs", o))],
+            answer?["errors"] is JsonArray { Count: > 0 } || viewer is null ? "Not all project boards could be listed. " + GithubBoard.NeededRight : null);
     }
 
     private static async Task<ConnectionContent> GitLabAsync(Asker ask, string api)

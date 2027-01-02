@@ -421,3 +421,8 @@ html.af-page-narrow .dash-project { grid-template-columns: minmax(0, 1fr) minmax
 .hints.is-over { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: min(440px, calc(100vw - 40px)); margin: 0; padding: 0; } .hints.is-over .hint-card { box-shadow: 0 12px 40px rgb(0 0 0 / .35); }
 .fact-list { display: grid; margin: 0 0 12px; padding: 0; list-style: none; } .fact-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid var(--border); } .fact-list > li > div, .fact-list > li > p { flex: 1 1 320px; min-width: 0; } .fact-list p { margin: 0; overflow-wrap: anywhere; } .fact-list .is-off > div { opacity: .55; }
 .fact-form { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; } .fact-form .af-input { flex: 1 1 320px; width: auto; min-height: 0; margin: 0; } .rule-switch input { accent-color: var(--accent); } .rule-switch { display: grid; place-items: center; min-width: 32px; min-height: 32px; } .looked summary { cursor: pointer; }
+
+/* --------------------------------------------------------- signing an agent in on the page (issue #65) */
+.agent-login { display: grid; gap: 10px; margin: 10px 0; } .agent-login p { margin: 0; } .agent-login > .btn { justify-self: start; }
+.login-says { max-height: 260px; margin: 0; padding: 12px 14px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-hosts { margin-top: 28px; } .agent-hosts summary { cursor: pointer; color: var(--text-muted); }

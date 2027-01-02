@@ -25,6 +25,7 @@ public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
         var http = httpClients.CreateClient(TrackerToken.HttpClientName);
         return backlog.SourceType switch
         {
+            BacklogSourceType.GitHub when GithubBoard.Read(backlog.ProjectKey) is { } board => new GitHubBoard(http, backlog, board, token),
             BacklogSourceType.GitHub => new GitHub(http, $"{GithubBacklogSource.ApiBase(backlog)}repos/{backlog.ProjectKey!.Trim().Trim('/')}/issues", token),
             BacklogSourceType.GitLab => new GitLab(http, (GitLabBacklogSource.ProjectUrl(backlog) ?? throw NotSetUp()) + "/issues", token),
             BacklogSourceType.Jira => new Jira(http, (backlog.BaseUrl ?? throw NotSetUp()).Trim().TrimEnd('/') + "/rest", token),
@@ -82,12 +83,14 @@ public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
 
         public async Task SetStateAsync(string externalId, BacklogItemState state, CancellationToken cancellationToken)
         {
-            var isOpen = state is BacklogItemState.Open or BacklogItemState.InProgress;
-            await this.SendAsync(HttpMethod.Patch, $"{issues}/{Number(externalId)}", isOpen ? new { state = "open" } : new { state = "closed" }, cancellationToken);
+            await this.OpenOrCloseAsync(externalId, state, cancellationToken);
             string[] label = [BacklogItemStateMapping.InProgressLabel];
             await this.ChangeLabelsAsync(
                 externalId, state == BacklogItemState.InProgress ? label : [], state == BacklogItemState.InProgress ? [] : label, cancellationToken);
         }
+
+        public Task OpenOrCloseAsync(string externalId, BacklogItemState state, CancellationToken cancellationToken) => this.SendAsync(
+            HttpMethod.Patch, $"{issues}/{Number(externalId)}", new { state = state is BacklogItemState.Open or BacklogItemState.InProgress ? "open" : "closed" }, cancellationToken);
 
         public async Task ChangeLabelsAsync(string externalId, IReadOnlyCollection<string> add, IReadOnlyCollection<string> remove, CancellationToken cancellationToken)
         {

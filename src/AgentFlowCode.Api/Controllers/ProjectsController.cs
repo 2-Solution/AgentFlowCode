@@ -966,9 +966,9 @@ public sealed partial class ProjectsController(
             // The GitHub connector (ADR 0016) addresses the repository as
             // "owner/repo" in the project key; the base URL is optional
             // (defaults to https://api.github.com).
-            if (!GithubRepositoryRegex().IsMatch(request.ProjectKey ?? string.Empty))
+            if (!GithubRepositoryRegex().IsMatch(request.ProjectKey ?? string.Empty) && GithubBoard.Read(request.ProjectKey) is null)
             {
-                errors.Add("A GitHub backlog needs a project key in the form 'owner/repo'.");
+                errors.Add("A GitHub backlog needs a project key in the form 'owner/repo', or the address of a project board such as 'orgs/acme/projects/4'.");
             }
 
             return;

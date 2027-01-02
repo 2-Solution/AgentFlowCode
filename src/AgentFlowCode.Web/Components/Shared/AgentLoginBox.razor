@@ -1,0 +1,115 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@implements IDisposable
+@inject ApiClient Api
+@* Signs a program in with an account: what it says stands here, and what it asks for goes back to it (ADR 0072). *@
+<div class="agent-login">
+    @if (_login is null)
+    {
+        @if (_why is null)
+        {
+            <p>Sign in once with the account of the provider. The sign-in stays on the server, readable for this program only.</p>
+            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="StartAsync">@(_busy ? "Starting ..." : "Sign in")</button>
+        }
+        else
+        {
+            <p>@_why Run this in the folder of <span class="mono">compose.yaml</span>:</p>
+            <CopyText Text="@($"docker compose exec agents agent-login {Harness}")" />
+        }
+    }
+    else
+    {
+        @foreach (var link in _login.Links) { <p><a class="btn" href="@link" target="_blank" rel="noopener noreferrer">Open @(new Uri(link).Host)</a></p> }
+        <pre class="login-says" aria-label="What the program says" role="log">@(_login.Text.Length > 0 ? _login.Text : "The program is starting ...")</pre>
+        @if (_login.IsRunning)
+        {
+            <form class="fact-form" @onsubmit="SendAsync">
+                <input class="af-input mono" type="password" autocomplete="off" aria-label="Answer to the program" placeholder="Code from the browser, if it asks" @bind="_text" @bind:event="oninput" />
+                <button type="submit" class="btn btn-small" disabled="@_busy">@(_text.Length == 0 ? "Press Enter" : "Send")</button>
+                <button type="button" class="btn btn-small" disabled="@_busy" @onclick="StopAsync">Cancel</button>
+            </form>
+        }
+        else { <p role="status">The program has ended.</p><button type="button" class="btn btn-small" disabled="@_busy" @onclick="StartAsync">Try again</button> }
+    }
+    @if (_error is not null) { <p class="error-text" role="alert">@_error</p> }
+</div>
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private AgentLoginDto? _login;
+    private string _text = string.Empty;
+    private string? _why, _error;
+    private bool _busy;
+
+    [Parameter, EditorRequired] public string Harness { get; set; } = string.Empty;
+
+    /// <summary>The program has ended; whether it is signed in now, the list of agents tells.</summary>
+    [Parameter] public EventCallback OnEnded { get; set; }
+
+    /// <summary>Who comes back to the page finds the sign-in that goes on.</summary>
+    protected override async Task OnInitializedAsync()
+    {
+        if (Harness == "opencode") { _why = "This program asks with a list for the arrow keys, which needs a terminal."; return; }
+        await TryAsync(async () => _login = await Api.GetAgentLoginAsync(Harness));
+        if (_login is { IsRunning: true }) { _ = FollowAsync(); } else { _login = null; }
+    }
+
+    private async Task StartAsync()
+    {
+        await TryAsync(async () =>
+        {
+            _login = await Api.StartAgentLoginAsync(Harness);
+            if (_login is null) { _why = "This sign-in needs a terminal on the server."; }
+        });
+        if (_login is { IsRunning: true }) { _ = FollowAsync(); }
+    }
+
+    private async Task FollowAsync()
+    {
+        try
+        {
+            while (_login is { IsRunning: true })
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), _stop.Token);
+                await InvokeAsync(async () =>
+                {
+                    var now = await Api.GetAgentLoginAsync(Harness);
+                    if (_login is not null) { _login = now; }
+                    StateHasChanged();
+                });
+            }
+
+            await InvokeAsync(OnEnded.InvokeAsync);
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { } // The page is closed.
+        catch (HttpRequestException) { await InvokeAsync(() => { _error = "The server does not answer."; StateHasChanged(); }); }
+    }
+
+    private async Task SendAsync()
+    {
+        var text = _text;
+        _text = string.Empty;
+        await TryAsync(() => Api.AnswerAgentLoginAsync(Harness, text));
+    }
+
+    private Task StopAsync() => TryAsync(async () =>
+    {
+        _login = null;
+        await Api.StopAgentLoginAsync(Harness);
+    });
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        (_busy, _error) = (true, null);
+        try { await action(); }
+        catch (WorkflowValidationException e) { _error = string.Join(" ", e.Errors); }
+        catch (HttpRequestException e) { _error = e.StatusCode == System.Net.HttpStatusCode.Forbidden ? "Only an administrator can sign an agent in." : "The server does not answer."; }
+        finally { _busy = false; }
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

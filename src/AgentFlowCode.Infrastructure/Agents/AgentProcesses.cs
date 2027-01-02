@@ -125,6 +125,11 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         },
     };
 
+    /// <summary>Said when the list of hosts is the reason; the page offers the entry then (ADR 0072).</summary>
+    public const string ProxyRefuses = "the proxy of the agents does not let them reach ";
+
+    private static string Refused(string address) => $"{ProxyRefuses}{new Uri(address).Authority}.";
+
     public async Task<string?> ProbeAsync(AgentConnection connection, CancellationToken cancellationToken)
     {
         // Through the same proxy as the agents.
@@ -132,7 +137,11 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         try
         {
             using var answer = await http.GetAsync($"{connection.BaseUrl!.Trim().TrimEnd('/')}/models", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            return answer.Headers.Contains("X-Squid-Error") ? $"the proxy of the agents does not let them reach {new Uri(connection.BaseUrl).Authority}." : null;
+            return answer.Headers.Contains("X-Squid-Error") ? Refused(connection.BaseUrl) : null;
+        }
+        catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ProxyTunnelError && e.Message.Contains("403", StringComparison.Ordinal))
+        {
+            return Refused(connection.BaseUrl!);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {

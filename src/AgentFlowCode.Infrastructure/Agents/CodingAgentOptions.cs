@@ -34,6 +34,9 @@ public sealed class CodingAgentOptions
     /// </summary>
     public string Socket { get; set; } = string.Empty;
 
+    /// <summary>File with the hosts an administrator allowed, read by the proxy (ADR 0072); empty: the proxy is not ours.</summary>
+    public string HostsFile { get; set; } = string.Empty;
+
     /// <summary>Directory for copies of the repositories; empty puts the worktrees into the repository itself.</summary>
     public string CloneRoot { get; set; } = string.Empty;
 

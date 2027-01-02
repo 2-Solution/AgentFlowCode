@@ -87,6 +87,9 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IRunnerStore, EfRunnerStore>();
         services.AddSingleton<RunnerCodes>();
         services.AddSingleton<Distributor>();
+        services.AddSingleton(p => new AgentHosts(p.GetRequiredService<Microsoft.Extensions.Options.IOptions<CodingAgentOptions>>().Value));
+        services.AddSingleton<IAgentLogins>(p => p.GetRequiredService<Microsoft.Extensions.Options.IOptions<CodingAgentOptions>>().Value is var o && !(o.Enabled && o.BuiltIn) ? new NoAgentLogins()
+            : o.Socket.Length > 0 ? new RemoteAgentLogins(o.Socket) : new LocalAgentLogins(o, p.GetRequiredService<IAgentProcesses>()));
         services.AddSingleton<IAgentProcesses>(p => p.GetRequiredService<Distributor>());
         services.AddSingleton<CodingAgents>();
         services.AddSingleton<ICodingAgents>(p => p.GetRequiredService<CodingAgents>());

@@ -161,6 +161,8 @@ public abstract class BrowserTest(RunningApp app)
                     if (isCut) continue;
                     // The input stays in view while the rest scrolls beneath it.
                     if (top?.closest('.talk-compose') && !e.closest('.talk-compose') && scrollY + innerHeight < document.documentElement.scrollHeight - 1) continue;
+                    // The same for the bar at the top of a phone, once the page is scrolled.
+                    if (top?.closest('.af-mobilebar') && scrollY > 0) continue;
                     if (top && !top.contains(t) && !e.contains(top)) { found.push(`${t.data.trim()} is covered by ${top.tagName} ${top.className}`); break; }
                   }
                 }
