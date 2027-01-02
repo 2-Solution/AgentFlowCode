@@ -37,6 +37,16 @@ public sealed class InMemoryRunPersistence : IRunPersistence
     public Task<IReadOnlyDictionary<Guid, (Guid TaskId, RunState? State)>> ListItemRunsAsync(
         IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+    public Task SetStartedByAsync(Guid taskId, string? startedBy, CancellationToken cancellationToken = default)
+    {
+        if (this.tasks.TryGetValue(taskId, out var task))
+        {
+            task.StartedBy = startedBy;
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task SetBaseBranchAsync(Guid taskId, string? branch, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task UpdateTaskStateAsync(Guid taskId, TaskItemState state, CancellationToken cancellationToken = default)

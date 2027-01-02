@@ -70,4 +70,30 @@ public sealed class DashboardTests : IDisposable
         cut.FindAll(".dash-row, .dash-project").ShouldBeEmpty();
         cut.FindAll(".dash-pair h2").Select(h => h.TextContent).ShouldBe(["Progress", "Stages"]);
     }
+
+    /// <summary>Issue #92: who works on what, who is free, and what waits.</summary>
+    [Fact]
+    public void Runners_ShowTheirWork_AndWhatWaits()
+    {
+        const string Run = $$$"""{"runId":"{{{Live}}}","taskId":"{{{Task}}}","title":"Cart loses items","project":"Shop","run":{"state":"Running","step":"Build","since":"2027-01-01T10:00:00Z"}}""";
+        this.Answer(string.Empty);
+        this.backend.Answers["GET api/dashboard"] = this.backend.Answers["GET api/dashboard"].Replace("\"projects\":", $$"""
+            "runners":[
+              {"id":null,"name":"Built-in runner","labels":["linux"],"state":"Ready","since":null,"work":[{"run":{{Run}},"workflow":"Ticket to pull request","since":"2027-01-01T10:00:00Z"}],"elsewhere":0,"isMissed":false},
+              {"id":"{{Shop}}","name":"office","labels":["windows"],"state":"Gone","since":"2027-01-01T10:00:00Z","work":[],"elsewhere":0,"isMissed":true}],
+            "waiting":[{"run":{{Run}},"workflow":null,"since":"2027-01-01T10:00:00Z","reason":"no connected runner has: windows"}],
+            "projects":
+            """);
+
+        var cut = this.context.Render<Dashboard>();
+
+        cut.Find("h2").TextContent.ShouldBe("Needs you 1");
+        cut.Find(".dash-row").TextContent.ShouldContain("office");
+        var runners = cut.FindAll(".dash-runner");
+        runners[0].ClassList.ShouldContain("is-busy");
+        runners[0].QuerySelector("a")!.GetAttribute("href").ShouldBe($"tasks/{Task}?run={Live}");
+        runners[0].TextContent.ShouldContain("Ticket to pull request \u00b7 Build");
+        runners[1].TextContent.ShouldContain("Not connected, last seen");
+        cut.FindAll(".dash-row").Last().TextContent.ShouldContain("waits: no connected runner has: windows");
+    }
 }

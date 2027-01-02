@@ -133,7 +133,7 @@ public sealed class RunnerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task AStep_GoesWhereItsNeedsAreMet_OrSaysThatNobodyCan()
+    public async Task AStep_GoesWhereItsNeedsAreMet_OrWaitsForSuchARunner()
     {
         await this.StartAsync("plain", _ => "plain");
         await this.StartAsync("special", _ => "special", "gpu");
@@ -143,7 +143,17 @@ public sealed class RunnerTests : IAsyncDisposable
         AgentRequest Needs(params string[] needs) => new(worktree.Path, Path.GetDirectoryName(Path.GetDirectoryName(worktree.GitDirectory))!, "claude", "x", true, true) { Needs = needs };
 
         (await distributor.RunAsync(Needs("GPU"), this.token)).Output.ShouldContain("special");
-        (await Should.ThrowAsync<InvalidOperationException>(() => distributor.RunAsync(Needs("windows"), this.token))).Message.ShouldContain("windows");
+
+        var waiting = distributor.RunAsync(Needs("big"), this.token); // Issue #92.
+        var work = distributor.Work.ShouldHaveSingleItem();
+        (work.Runner, work.Waits).ShouldBe((null, "no connected runner has: big"));
+        var board = (await this.api.GetFromJsonAsync<DashboardDto>("api/dashboard", this.token))!;
+        board.Runners.Select(r => (r.Name, r.State)).ShouldBe([("Built-in runner", "Ready"), ("plain", "Ready"), ("special", "Ready")]);
+        board.Runners.Select(r => r.Since is null).ShouldBe([true, true, false], "only the special one has worked");
+
+        await this.StartAsync("late", _ => "late", "big");
+        (await waiting).Output.ShouldContain("late");
+        distributor.Work.ShouldBeEmpty();
     }
 
     [Fact]

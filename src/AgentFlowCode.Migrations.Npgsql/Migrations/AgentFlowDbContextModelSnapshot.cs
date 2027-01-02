@@ -414,6 +414,21 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.ToTable("conversation_messages", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.EventMark", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("event_marks", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.InferenceSystem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1025,6 +1040,14 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("StartedBy")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.PrimitiveCollection<List<Guid>>("StartedByWorkflows")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
 
                     b.Property<string>("State")
                         .IsRequired()

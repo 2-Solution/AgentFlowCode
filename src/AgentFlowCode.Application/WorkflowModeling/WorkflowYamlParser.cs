@@ -29,6 +29,18 @@ public static class WorkflowYaml
     public sealed class Trigger
     {
         [YamlMember(Alias = "kind")] public string? Kind { get; set; }
+        [YamlMember(Alias = "events")] public List<EventDto>? Events { get; set; }
+    }
+
+    /// <summary>An event that starts the workflow, with its filter (ADR 0065).</summary>
+    public sealed class EventDto
+    {
+        [YamlMember(Alias = "on")] public string? On { get; set; }
+        [YamlMember(Alias = "type")] public string? Type { get; set; }
+        [YamlMember(Alias = "stage")] public string? Stage { get; set; }
+        [YamlMember(Alias = "repository")] public string? Repository { get; set; }
+        [YamlMember(Alias = "cron")] public string? Cron { get; set; }
+        [YamlMember(Alias = "zone")] public string? Zone { get; set; }
     }
 
     public sealed class ActionDto
@@ -177,6 +189,13 @@ public sealed class WorkflowYamlParser
 
         var id = RequireText(root.Id, "id", errors);
         var triggerKind = RequireText(root.Trigger?.Kind, "trigger.kind", errors);
+        var events = (root.Trigger?.Events ?? []).Select(e => new StartEvent { On = e.On?.Trim() ?? string.Empty, Type = e.Type, Stage = e.Stage, Repository = e.Repository, Cron = e.Cron, Zone = e.Zone }).ToList();
+        errors.AddRange(events.Select(EventKinds.WhyNot).OfType<string>().Select(e => $"trigger.events: {e}"));
+        if (events.Count > 0 && triggerKind == WorkflowSpec.OnBacklog)
+        {
+            errors.Add("trigger.events: a workflow for a whole backlog is started by a person, who chooses the tickets.");
+        }
+
         var inferenceDefault = OptionalText(root.Inference?.Default, "inference.default", errors);
         List<WorkflowYaml.ActionDto>? actions;
         if (root.Actions is { Count: > 0 })
@@ -235,7 +254,7 @@ public sealed class WorkflowYamlParser
             id!,
             root.Title ?? id!,
             root.Description ?? string.Empty,
-            new WorkflowTrigger(triggerKind!),
+            new WorkflowTrigger(triggerKind!) { Events = events },
             inferenceDefault,
             modelActions);
     }

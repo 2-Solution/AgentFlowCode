@@ -24,7 +24,11 @@ public static class WorkflowYamlWriter
             Id = spec.Id,
             Title = spec.Title,
             Description = spec.Description,
-            Trigger = new Trigger { Kind = spec.TriggerKind },
+            Trigger = new Trigger
+            {
+                Kind = spec.TriggerKind,
+                Events = [.. spec.Events.Select(e => new EventDto { On = e.On, Type = Text(e.Type), Stage = Text(e.Stage), Repository = Text(e.Repository), Cron = Text(e.Cron), Zone = Text(e.Zone) })],
+            },
             Inference = spec.InferenceDefault is null ? null : new Inference { Default = spec.InferenceDefault },
             Actions = [.. spec.Nodes.Select(ToAction)],
         };
@@ -39,7 +43,12 @@ public static class WorkflowYamlWriter
         model.Description,
         model.Trigger.Kind,
         model.InferenceDefault,
-        [.. model.Actions.Select(ToNode)]);
+        [.. model.Actions.Select(ToNode)])
+    {
+        Events = model.Trigger.Events,
+    };
+
+    private static string? Text(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private static WorkflowNodeSpec ToNode(WorkflowAction action)
     {
@@ -100,6 +109,17 @@ public static class WorkflowYamlWriter
     public sealed class Trigger
     {
         public string? Kind { get; set; }
+        public List<EventDto>? Events { get; set; }
+    }
+
+    public sealed class EventDto
+    {
+        public string? On { get; set; }
+        public string? Type { get; set; }
+        public string? Stage { get; set; }
+        public string? Repository { get; set; }
+        public string? Cron { get; set; }
+        public string? Zone { get; set; }
     }
 
     public sealed class Inference

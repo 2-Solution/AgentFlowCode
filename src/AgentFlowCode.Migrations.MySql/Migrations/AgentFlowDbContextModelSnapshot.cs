@@ -450,6 +450,23 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                     b.ToTable("conversation_messages", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.EventMark", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("longtext")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("event_marks", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.InferenceSystem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1124,6 +1141,15 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
 
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("char(36)");
+
+                    b.Property<string>("StartedBy")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.PrimitiveCollection<string>("StartedByWorkflows")
+                        .IsRequired()
+                        .HasColumnType("longtext");
 
                     b.Property<string>("State")
                         .IsRequired()

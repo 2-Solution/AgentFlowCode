@@ -87,7 +87,7 @@ public sealed class WorkflowCanvasComponentTests
 
         spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "implementer-2", "checks"]);
         chosen.ShouldBe("checks");
-        cut.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Count.ShouldBe(4);
+        cut.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Count.ShouldBe(4 + Ends);
         cut.FindAll(".canvas-node").Count.ShouldBe(4);
         cut.Find(".canvas-node.is-selected").TextContent.ShouldContain("Checks");
     }
@@ -107,6 +107,62 @@ public sealed class WorkflowCanvasComponentTests
         spec.Nodes[1].Question!.LoopTarget.ShouldBe("architect");
     }
 
+    /// <summary>The round nodes for start and end, each with one connection (issue #88).</summary>
+    internal const int Ends = 2;
+
+    [Fact]
+    public async Task Events_StandInTheChart_AsStartNodes()
+    {
+        var spec = Spec();
+        spec.Events = [new StartEvent { On = EventKinds.ReleaseFailed, Stage = "live" }, new StartEvent { On = EventKinds.RunFailed }];
+        using var context = NewContext();
+        string? chosen = null;
+        var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec).Add(p => p.SelectedNodeIdChanged, id => chosen = id));
+
+        cut.FindAll(".flow-end strong").Select(e => e.TextContent).ShouldBe(["By hand", "Release failed", "Run failed", "End"]);
+        cut.FindAll(".flow-end.is-start")[1].TextContent.ShouldContain("live");
+        cut.FindAll("g.diagram-link").Count.ShouldBe(1 + 3 + 1); // All of them lead to the first step.
+
+        var host = cut.FindComponent<FlowCanvasHost>().Instance;
+        foreach (var (id, left) in new[] { (FlowEnds.Start + "0", 1), (FlowEnds.Start, 1), (FlowEnds.End, 1) })
+        {
+            await cut.InvokeAsync(() =>
+            {
+                var (node, e) = (host.Diagram.Nodes.Single(n => n.Id == id), WorkflowCanvasInteractionTests.Pointer(10, 10));
+                host.Diagram.TriggerPointerDown(node, e);
+                host.Diagram.TriggerPointerUp(node, e);
+                host.Diagram.TriggerPointerClick(node, e);
+            });
+            chosen.ShouldBe(id);
+            await cut.Find(".canvas-surface").KeyDownAsync(new KeyboardEventArgs { Key = "Delete" });
+            spec.Events.Count.ShouldBe(left);
+            host = cut.FindComponent<FlowCanvasHost>().Instance;
+        }
+
+        spec.Events.Single().On.ShouldBe(EventKinds.RunFailed);
+        spec.Nodes.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void StartEvents_AreAddedAndFiltered()
+    {
+        var spec = Spec();
+        using var context = NewContext();
+        var cut = context.Render<StartEvents>(p => p.Add(s => s.Spec, spec));
+
+        cut.Find("button.btn").Click();
+        cut.Find("select").Change(EventKinds.TicketChanged);
+        cut.Find("input").Change("Bug");
+        spec.Events.ShouldBe([new StartEvent { On = EventKinds.TicketChanged, Type = "Bug" }]);
+
+        cut.Find("select").Change(EventKinds.Schedule);
+        cut.FindAll(".error-text").ShouldBeEmpty("a usual time is there already");
+        cut.FindAll("input")[0].Change("nonsense");
+        cut.Find(".error-text").TextContent.ShouldContain("needs 'cron'");
+        cut.Find("[aria-label='Remove this event']").Click();
+        spec.Events.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Drop_InsertsWhereTheCardLands()
     {
@@ -114,7 +170,7 @@ public sealed class WorkflowCanvasComponentTests
         using var context = NewContext();
         var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, spec));
         var host = cut.FindComponent<FlowCanvasHost>().Instance;
-        var second = host.Diagram.Nodes.Last();
+        var second = host.Diagram.Nodes.Single(n => n.Id == "implementer");
         var x = host.Pan.X + ((second.Position.X + 20) * host.Scale);
         var y = host.Pan.Y + ((second.Position.Y + 20) * host.Scale);
 
@@ -140,7 +196,7 @@ public sealed class WorkflowCanvasComponentTests
         spec.Nodes.Select(n => n.Id).ShouldBe(["implementer"]);
         // The diagram holds the new node set; the DOM refreshes on the next
         // render pass (the library's node renderers re-render themselves).
-        cut.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Count.ShouldBe(1);
+        cut.FindComponent<FlowCanvasHost>().Instance.Diagram.Nodes.Count.ShouldBe(1 + Ends);
     }
 
     [Fact]
@@ -206,7 +262,7 @@ public sealed class WorkflowCanvasComponentTests
         var fork = cut.FindAll(".canvas-node").Single(n => n.TextContent.Contains("Review fork"));
         fork.ClassList.ShouldContain("canvas-node-fork");
         // 1 edge into each of the 2 branch heads + 1 edge from each branch tail.
-        cut.FindAll("g.diagram-link").Count.ShouldBe(4);
+        cut.FindAll("g.diagram-link").Count.ShouldBe(4 + Ends);
     }
 
     /// <summary>
@@ -333,7 +389,7 @@ public sealed class WorkflowCanvasInteractionTests
         var cut = context.Render<WorkflowCanvas>(parameters => parameters
             .Add(p => p.Spec, WideSpec()).Add(p => p.SelectedNodeIdChanged, id => shown = id));
         var host = cut.FindComponent<FlowCanvasHost>().Instance;
-        var nodes = host.Diagram.Nodes.ToList();
+        var nodes = host.Diagram.Nodes.Where(n => !FlowEnds.Is(n.Id)).ToList();
         string[] Selected() => [.. host.Diagram.Nodes.Where(n => n.Selected).Select(n => n.Id)];
         void Press(int index, bool ctrl = false) => cut.InvokeAsync(() =>
         {
@@ -364,7 +420,7 @@ public sealed class WorkflowCanvasInteractionTests
         var cut = context.Render<WorkflowCanvas>(parameters => parameters.Add(p => p.Spec, WideSpec()));
         var host = cut.FindComponent<FlowCanvasHost>().Instance;
         cut.FindAll("button").Single(b => b.TextContent == "Select area").Click();
-        var (pan, second) = (host.Pan, host.Diagram.Nodes[1]);
+        var (pan, second) = (host.Pan, host.Diagram.Nodes.Single(n => n.Id == "n2"));
         var right = pan.X + ((second.Position.X + 20) * host.Scale);
 
         cut.InvokeAsync(() =>
@@ -375,11 +431,11 @@ public sealed class WorkflowCanvasInteractionTests
             host.Diagram.TriggerPointerClick(null, Pointer(right, 530));
         });
 
-        host.Diagram.Nodes.Where(n => n.Selected).Select(n => n.Id).ShouldBe(["n1", "n2"]);
+        host.Diagram.Nodes.Where(n => n.Selected).Select(n => n.Id).ShouldBe([FlowEnds.Start, "n1", "n2"]);
         host.Pan.ShouldBe(pan);
     }
 
-    private static Blazor.Diagrams.Core.Events.PointerEventArgs Pointer(double x, double y, bool ctrl = false) =>
+    internal static Blazor.Diagrams.Core.Events.PointerEventArgs Pointer(double x, double y, bool ctrl = false) =>
         new(x, y, 0, 1, ctrl, false, false, 1, 1, 1, 0.5f, 0, 0, "mouse", true);
 
     [Fact]
@@ -396,7 +452,7 @@ public sealed class WorkflowCanvasInteractionTests
         // measurement it frames the graph at the fallback viewport size.
         cut.FindAll("button").Single(b => b.TextContent == "Show all").Click();
 
-        cut.FindAll(".diagram-node").Count.ShouldBe(5);
+        cut.FindAll(".diagram-node").Count.ShouldBe(5 + WorkflowCanvasComponentTests.Ends);
     }
 
     private static WorkflowSpec WideSpec() => new(

@@ -23,6 +23,7 @@ public static class ConfigurationTools
     private static readonly ToolArgument Stage = new("stageId", "id", "Id of the stage, from list_stages.");
     private static readonly ToolArgument StageType = new("stageTypeId", "id", "Id of the stage type, from list_stage_types.");
     private static readonly ToolArgument Connection = new("connectionId", "id", "Id of the connection, from list_connections.");
+    private static readonly ToolArgument Runner = new("runnerId", "id", "Id of the runner, from list_runners.");
     private static readonly ToolArgument Model = new("modelId", "id", "Id of the inference server, from list_models.");
     private static readonly ToolArgument User = new("userId", "id", "Id of the person, from list_users.");
     private static readonly ToolArgument Workflow = new("workflowId", "id", "Id of the workflow, from list_workflows.");
@@ -155,6 +156,10 @@ public static class ConfigurationTools
                     ("projectIds", new JsonArray([.. (found["projects"]?.AsArray() ?? []).Select(p => p!["id"]!.DeepClone())])))
                 : null),
             [Connection, .. Optional(ConnectionFields), new("newToken", "boolean", "true: the person enters a new token.", true)]) with { PersonOnly = true, Secret = Token },
+        Set("connections", "change_runner", "Change a runner", "Its name, its labels, or whether it gets new steps.", "PUT", "api/runners/{runnerId}", "resources",
+            Listed("api/runners", null, "runnerId", "name", "labels", "isPaused"), [Runner,
+            .. Optional(new("name", "string", "Name."), new("labels", "strings", "What steps may ask for, such as gpu. All of them; its system is always there."), new("isPaused", "boolean", "true: gets no new steps."))]) with { PersonOnly = true },
+        Set("connections", "delete_runner", "Remove a runner", "Its steps start again on another one. The program on the machine is no longer let in.", "DELETE", "api/runners/{runnerId}", "resources", null, Runner) with { PersonOnly = true },
         Set("connections", "delete_connection", "Delete a connection", "Only when nothing uses it.", "DELETE", "api/connections/{connectionId}", "resources", null, Connection) with { PersonOnly = true },
 
         // -------------------------------------------------------------- models

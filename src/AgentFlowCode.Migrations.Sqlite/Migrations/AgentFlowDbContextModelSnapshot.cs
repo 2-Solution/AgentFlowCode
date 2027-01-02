@@ -406,6 +406,21 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.ToTable("conversation_messages", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.EventMark", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("event_marks", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.InferenceSystem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1016,6 +1031,14 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StartedBy")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("StartedByWorkflows")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("State")

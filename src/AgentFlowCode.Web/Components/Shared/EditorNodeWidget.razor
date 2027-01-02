@@ -9,6 +9,13 @@
    itself carries no click handlers — the canvas discriminates click from
    drag through the diagram's pointer events. *@
 
+@if (FlowEnds.Is(Node.Id))
+{
+    <div class="flow-end @(Node.Id == FlowEnds.End ? "is-end" : "is-start") @(Node.Selected ? "is-selected" : "")" title="@string.Join(' ', Node.Data.Meta.Prepend(Node.Data.Title))">
+        <i aria-hidden="true"></i><strong>@Node.Data.Title</strong>@foreach (var line in Node.Data.Meta) { <span>@line</span> }
+    </div>
+    return;
+}
 <div class="canvas-node @StepActors.Css(Node.Data.Actor) @Node.Id @(Node.Data.IsFork ? "canvas-node-fork" : "") @(Node.Selected ? "is-selected" : "") @(Node.Dimmed ? "is-dimmed" : "")"
      title="@string.Join('\n', Node.Data.Meta.Prepend(Node.Data.Title))">
     <div class="canvas-node-title"><StepIcon Type="@Node.StepType" Size="14" /> @Node.Data.Title</div>

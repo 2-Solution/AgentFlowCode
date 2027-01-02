@@ -130,6 +130,10 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<OrchestrationService>();
         services.AddSingleton<IOrchestrationService>(provider => provider.GetRequiredService<OrchestrationService>());
         services.AddHostedService<RunRecovery>();
+        services.AddSingleton<Application.Events.IEventMarkStore, EfEventMarkStore>();
+        services.AddSingleton<Application.Events.EventSources>();
+        services.AddSingleton<Application.Events.EventWatcher>();
+        services.AddHostedService<EventClock>();
         services.AddSingleton<IRunEventBroadcaster, SignalRunEventBroadcaster>();
 
         // Catalog stores (EF Core, ADR 0011).

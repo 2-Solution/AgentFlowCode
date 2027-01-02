@@ -139,7 +139,12 @@ else
                     {
                         <p class="hint">Choose a step to edit it here.</p>
                         @WorkflowFields(_spec)
+                        <StartEvents Spec="_spec" OnChanged="OnCanvasChanged" />
                         @Order
+                    }
+                    else if (Services.Graph.FlowEnds.Is(_canvasSelectedNode))
+                    {
+                        <StartEvents Spec="_spec" OnChanged="OnCanvasChanged" />
                     }
                     else if (_selectedNode is null || _selectedNode.Id != _canvasSelectedNode)
                     {

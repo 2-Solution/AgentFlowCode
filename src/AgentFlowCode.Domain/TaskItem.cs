@@ -33,6 +33,12 @@ public sealed class TaskItem
     /// <summary>Branch its work starts from and goes back to; null is the one of the repository.</summary>
     public string? BaseBranch { get; set; }
 
+    /// <summary>The event that started it, such as "release.failed"; null when a person or the backlog did (ADR 0065).</summary>
+    public string? StartedBy { get; set; }
+
+    /// <summary>The workflows whose runs led to that event: none of them is started by it again.</summary>
+    public List<Guid> StartedByWorkflows { get; set; } = [];
+
     /// <summary>Lifecycle state of the attached task (ADR 0023): Created
     /// until a run is started (StartMode Automatic or a manual start), then
     /// Started. Run progress lives in the run aggregate.</summary>

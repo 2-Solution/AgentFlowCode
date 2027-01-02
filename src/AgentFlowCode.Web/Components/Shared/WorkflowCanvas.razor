@@ -177,7 +177,8 @@
 
         // Layered layout over the same rules as the run canvas and the SVG
         // export: left-to-right ranks, never wraps.
-        _layout = GraphLayout.Compute(new GraphLayout.Input(nodes, [.. edges.Select(e => (From: e.From, To: e.To, IsLoop: e.IsLoop))]));
+        _layout = GraphLayout.Compute(new GraphLayout.Input([.. FlowEnds.Ids(Spec), .. nodes],
+            [.. FlowEnds.Edges(Spec, nodes, edges).Select(e => (From: e.From, To: e.To, IsLoop: false)), .. edges.Select(e => (From: e.From, To: e.To, IsLoop: e.IsLoop))]));
         _diagram = BuildDiagram();
     }
 
@@ -187,6 +188,7 @@
         .. Spec.Nodes.Concat(WorkflowCanvasMapper.BranchMembers(Spec))
             .Select(n => $"{n.Id}:{n.Title}:{n.AgentName}:{n.Role}:{n.Question is null}:{n.Question?.LoopTarget}:{n.Branches?.Count ?? 0}:{n.System?.Operation}:{n.Flow.Cases.Count}:{FlowLinks.IsEnd(n.Flow.Next) || n.Flow.Cases.Any(c => FlowLinks.IsEnd(c.To))}"),
         .. Edges.Select(e => $"{e.From}>{e.To}:{e.IsLoop}:{e.Label}"),
+        .. FlowEnds.Ids(Spec).Select(id => $"{id}:{FlowEnds.Text(Spec, id)}"),
     ]);
 
     private Blazor.Diagrams.BlazorDiagram BuildDiagram()
@@ -201,10 +203,10 @@
         var diagram = CanvasDiagramFactory.Build(
             _layout,
             id => CardOf(id, nodesById, loopSources),
-            new CanvasEdgeInput(WorkflowCanvasMapper.EdgesOf(Edges)),
+            new CanvasEdgeInput([.. WorkflowCanvasMapper.EdgesOf(Edges), .. FlowEnds.Edges(Spec, WorkflowCanvasMapper.NodeIdsOf(Spec, Edges), Edges)]),
             nodeOf: model =>
             {
-                model.Removable = true;
+                model.Removable = !FlowEnds.Is(model.Id);
                 model.LoopFrom = loopSources.GetValueOrDefault(model.Id);
                 model.StepType = TypeOf(model.Id)?.Key;
             });
@@ -218,6 +220,12 @@
     /// <summary>Card for one laid-out node id (top-level spec node or branch member).</summary>
     private NodeCard CardOf(string id, IReadOnlyDictionary<string, WorkflowNodeSpec> nodesById, IReadOnlyDictionary<string, string> loopSources)
     {
+        if (FlowEnds.Is(id))
+        {
+            var (title, only) = FlowEnds.Text(Spec, id);
+            return NodeCard.Empty(id) with { Title = title, Meta = only.Length > 0 ? [only] : [] };
+        }
+
         if (nodesById.TryGetValue(id, out var node))
         {
             return WorkflowCanvasMapper.EditorCardOf(node, removable: true);
@@ -294,6 +302,7 @@
     {
         foreach (var node in _diagram?.Nodes.OfType<CanvasNodeModel>() ?? [])
         {
+            if (FlowEnds.Is(node.Id)) { continue; }
             var next = _selection.Count == 1 && node.Id == Primary ? StepCatalog.NextFor(Spec, node.Id) : [];
             var dimmed = _dragged is not null && StepCatalog.NextFor(Spec, node.Id).All(t => t.Key != _dragged);
             if (!node.Next.SequenceEqual(next) || node.Dimmed != dimmed)
@@ -344,7 +353,7 @@
             || (n.Branches?.Any(b => b.Any(m => m.Id == nearest.Id)) ?? false));
         if (index < 0)
         {
-            return null;
+            return nearest.Id == FlowEnds.End ? LastBeforeDone() : null;
         }
 
         var inside = Spec.Nodes[index].Id != nearest.Id; // A card in a branch stands for its whole block.
@@ -466,6 +475,20 @@
 
     private async Task RemoveNodeClicked(string nodeId)
     {
+        if (FlowEnds.Is(nodeId))
+        {
+            if (FlowEnds.EventOf(nodeId) is not { } at)
+            {
+                return; // A person can always start it, and it always ends.
+            }
+
+            Spec.Events = [.. Spec.Events.Where((_, i) => i != at)];
+            await OnSelectionChanged([]);
+            Recompute();
+            await NotifyChanged();
+            return;
+        }
+
         WorkflowCanvasOps.RemoveNode(Spec, nodeId);
         _moved.Remove(nodeId);
         await OnSelectionChanged([.. _selection.Where(id => id != nodeId)]);
@@ -482,7 +505,7 @@
 
     private async Task OnNodeClick(string nodeId)
     {
-        if (_pendingFrom is { } from && from != nodeId)
+        if (_pendingFrom is { } from && from != nodeId && !FlowEnds.Is(nodeId))
         {
             var result = WorkflowCanvasOps.Connect(Spec, from, nodeId);
             _pendingFrom = null;

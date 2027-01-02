@@ -79,7 +79,11 @@ public sealed record WorkflowAction(
 /// <summary>
 /// Parsed trigger of a workflow definition.
 /// </summary>
-public sealed record WorkflowTrigger(string Kind);
+public sealed record WorkflowTrigger(string Kind)
+{
+    /// <summary>What starts it besides a person (ADR 0065).</summary>
+    public IReadOnlyList<StartEvent> Events { get; init; } = [];
+}
 
 /// <summary>
 /// Validated, provider-neutral model of a declarative workflow definition.
