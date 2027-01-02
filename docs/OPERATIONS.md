@@ -31,7 +31,8 @@ How to set up, update, go back and look for faults. Settings are explained in
 5. Connect the code host under "Resources" with a token that may write, and choose it at the
    repository of the project. Runs fetch, push and merge with it (ADR 0058).
 6. Optional files next to `compose.yaml`, both ignored by git: `stages.env` (credentials of
-   stages), `notifications.env` (channels of the step "Notify").
+   stages), `notifications.env` (e-mail for the step "Notify"; team
+   channels are connected under "Resources", ADR 0074).
 
 ## On several machines
 

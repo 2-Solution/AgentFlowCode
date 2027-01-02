@@ -368,6 +368,14 @@ public sealed class ApiClient
         return (await response.Content.ReadFromJsonAsync<PersonDto>(cancellationToken))!.Id;
     }
 
+    /// <summary>Posts a message into a channel to see whether it works.</summary>
+    public async Task TryChannelAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.PostAsync($"api/connections/{id}/try", null, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task DeleteConnectionAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var response = await http.DeleteAsync($"api/connections/{id}", cancellationToken);

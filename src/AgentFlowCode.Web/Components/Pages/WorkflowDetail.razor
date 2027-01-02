@@ -220,9 +220,9 @@ else
     </div>;
 
     /// <summary>One part of the picture of a step: a question, its answer in words, and behind it the fields (issue #48).</summary>
-    private static RenderFragment Part(string key, string question, string answer, RenderFragment? fields) => @<text>
+    private static RenderFragment Part(string key, string question, string answer, RenderFragment? fields, bool open = false) => @<text>
         @if (fields is null) { <div class="step-part is-plain" data-part="@key"><b>@question</b><span>@answer</span></div> }
-        else { <details class="step-part" data-part="@key"><summary><b>@question</b><span>@answer</span></summary><div class="step-part-fields">@fields</div></details> }
+        else { <details class="step-part" data-part="@key" open="@open"><summary><b>@question</b><span>@answer</span></summary><div class="step-part-fields">@fields</div></details> }
     </text>;
 
     private RenderFragment NodeFields(WorkflowNodeSpec node) => @<div @key="node" class="step-form">
@@ -230,7 +230,7 @@ else
         <input id="node-title" class="af-input" @bind="node.Title" />
         <div class="step-picture">
             @Part("in", L.T("Goes in"), GoesIn(node), null)
-            @Part("who", L.T("Who works"), WhoWorks(node), node.IsDecision || node.Branches is not null ? null : WhoFields(node))
+            @Part("who", L.T("Who works"), WhoWorks(node), node.IsDecision || node.Branches is not null ? null : WhoFields(node), open: node.System?.Uses is not null)
             @Part("may", L.T("What it may do"), WhatItMay(node), node.IsDecision || node.Branches is not null ? null : MayFields(node))
             @if (node.System is null && node.Branches is null && !node.IsDecision) { @Part("ask", L.T("Asks a person"), Asks(node), AskFields(node)) }
             @Part("out", L.T("Comes out"), ComesOut(node), FlowFields(node))
@@ -253,7 +253,7 @@ else
     private StepRow? RowOf(WorkflowNodeSpec node) => StepRows.Of(_spec!).FirstOrDefault(r => r.Id == node.Id);
 
     private string GoesIn(WorkflowNodeSpec node) => RowOf(node)?.Before is { Count: > 0 } before
-        ? L.T("The ticket, and what {0} handed on", string.Join(", ", before))
+        ? L.T("The ticket, and what {0} handed on", string.Join(", ", before.Select(b => StepRows.Of(_spec!).FirstOrDefault(r => r.Id == b)?.Title ?? b)))
         : _spec!.TriggerKind == WorkflowSpec.OnBacklog ? L.T("The backlog with its tickets") : L.T("The ticket");
 
     private string WhoWorks(WorkflowNodeSpec node)
@@ -339,7 +339,7 @@ else
                 }
                 @if (system.Operation == SystemOperation.Notify)
                 {
-                    <label class="af-label" for="system-channel">@L.T("Channel (set up on the server)")</label>
+                    <label class="af-label" for="system-channel">@L.T("Channel (from the resources)")</label>
                     <input id="system-channel" class="af-input" list="system-channels" value="@system.Channel" @onchange="e => node.System = system with { Channel = Text(e) }" />
                     <datalist id="system-channels">
                         @foreach (var channel in _channels)
@@ -349,7 +349,7 @@ else
                     </datalist>
                     @if (!_channels.Contains(system.Channel ?? string.Empty, StringComparer.OrdinalIgnoreCase))
                     {
-                        <p class="hint">@L.T("The server has no channel with this name. The run goes on without the message.")</p>
+                        <p class="hint">@L.T("There is no channel with this name. The run goes on without the message.")</p>
                     }
                     <label class="af-label" for="system-message">@L.T("Message")</label>
                     <textarea id="system-message" class="af-input" rows="3" maxlength="@SystemSpec.MaxMessage" value="@system.Message" @onchange="e => node.System = system with { Message = Text(e) }"></textarea>

@@ -26,7 +26,7 @@ public sealed class ConnectionContents(IHttpClientFactory clients)
     /// <summary>Null: this kind has nothing to list.</summary>
     public async Task<ConnectionContent?> ReadAsync(Connection connection, CancellationToken cancellationToken)
     {
-        if (connection.IsServer || connection.Kind is ConnectionKind.Webhook or ConnectionKind.Git or ConnectionKind.ServiceNow)
+        if (connection.IsServer || connection.IsChannel || connection.Kind is ConnectionKind.Webhook or ConnectionKind.Git or ConnectionKind.ServiceNow)
         {
             return null;
         }

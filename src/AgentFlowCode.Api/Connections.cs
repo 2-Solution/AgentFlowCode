@@ -99,6 +99,13 @@ public sealed class Connections(
             return (null, "It sends its tickets by itself; the last changes of its backlogs tell whether it does.", null);
         }
 
+        if (connection.IsChannel)
+        {
+            return Credentials.Read(connection.CredentialEnvVar) is null
+                ? (false, "Its address cannot be read any more; enter it again.", Duty.Access)
+                : (null, "Only a message shows whether it works; send one to try it.", null);
+        }
+
         if (connection.Kind == ConnectionKind.Git)
         {
             return (null, "Its repositories tell whether it answers.", null);

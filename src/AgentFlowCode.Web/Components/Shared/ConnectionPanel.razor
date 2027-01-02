@@ -12,17 +12,20 @@
                 <input id="connection-name" class="af-input" @bind="_name" />
                 @if (MayAccess)
                 {
-                    <label for="connection-address">@AddressLabel</label>
-                    <input id="connection-address" class="af-input mono" @bind="_address" @bind:event="oninput" placeholder="@AddressForm" />
-                    <label for="connection-credential">@(IsServer ? L.T("Key") : L.T("Token"))</label>
+                    @if (!IsChannel)
+                    {
+                        <label for="connection-address">@AddressLabel</label>
+                        <input id="connection-address" class="af-input mono" @bind="_address" @bind:event="oninput" placeholder="@AddressForm" />
+                    }
+                    <label for="connection-credential">@SecretName</label>
                     <select id="connection-credential" class="af-input" @bind="_credential">
-                        <option value="none">@L.T("None")</option>
+                        @if (!IsChannel) { <option value="none">@L.T("None")</option> }
                         @if (!IsServer) { <option value="token">@L.T("Enter it here, stored encrypted")</option> }
                         @if (IsAdministrator || _credential == "variable") { <option value="variable">@L.T("From a variable of the server")</option> }
                     </select>
                     @if (_credential == "token")
                     {
-                        <label for="connection-token">@(Connection?.Credential == "token" ? L.T("New token (empty keeps the stored one)") : L.T("Token"))</label>
+                        <label for="connection-token">@(Connection?.Credential == "token" ? L.T("New one (empty keeps what is stored)") : SecretName)</label>
                         @if (IsSshKey)
                         {
                             <textarea id="connection-token" class="af-input mono" rows="5" autocomplete="off" spellcheck="false" @bind="_token" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
@@ -35,7 +38,7 @@
                     }
                     else if (_credential == "variable")
                     {
-                        <label for="connection-variable">@L.T("Name of the variable") <span class="hint">@L.T("(not the {0})", (IsServer ? L.T("key") : L.T("token")))</span></label>
+                        <label for="connection-variable">@L.T("Name of the variable") <span class="hint">@L.T("(not what is in it)")</span></label>
                         <input id="connection-variable" class="af-input mono" @bind="_variable" readonly="@(!IsAdministrator)" />
                         @if (IsServer) { <p class="hint">@L.T("Set in the service \"stages\", which runs the commands.")</p> }
                     }
@@ -62,18 +65,20 @@
             <p class="net-state"><span class="led is-@(State?.IsHealthy switch { true => "good", false => "bad", _ => "unknown" })"></span>@(State?.Details ?? L.T("Not checked"))</p>
             <dl>
                 <dt>@L.T("Kind")</dt><dd>@KindName(Kind)</dd>
-                <dt>@L.T("Address")</dt><dd class="mono">@(Connection!.Address ?? L.T("the public service"))</dd>
-                <dt>@(IsServer ? L.T("Key") : L.T("Token"))</dt><dd>@(Connection.Credential switch { "token" => L.T("stored encrypted"), "variable" => L.T("variable {0}", Connection.CredentialVariable), _ => "none" })</dd>
+                @if (!IsChannel) { <dt>@L.T("Address")</dt><dd class="mono">@(Connection!.Address ?? L.T("the public service"))</dd> }
+                <dt>@SecretName</dt><dd>@(Connection!.Credential switch { "token" => L.T("stored encrypted"), "variable" => L.T("variable {0}", Connection.CredentialVariable), _ => L.T("None") })</dd>
                 <dt>@L.T("For")</dt><dd>@Surroundings.ScopeOf(Connection)</dd>
             </dl>
             @if (Connection.MayChangeAccess || Connection.MayChangeUse)
             {
                 <div class="side-actions">
                     <button type="button" class="btn btn-small" @onclick="Edit">@L.T("Edit")</button>
+                    @if (IsChannel) { <button type="button" class="btn btn-small" disabled="@_sending" @onclick="TryOutAsync">@L.T("Send a message to try it")</button> }
                     @if (IsAdministrator && Connection.Uses.Count == 0) { <button type="button" class="btn btn-small" @onclick="DeleteAsync">@(_deleting ? L.T("Really delete?") : L.T("Delete"))</button> }
                 </div>
             }
             <FormErrors Errors="Errors" />
+            @if (_tried is not null) { <p class="hint" role="status">@_tried</p> }
             @if (Kind == "Mcp") { <ToolChoice Connection="Connection" MayChange="IsAdministrator" OnChanged="OnChanged" /> }
             @ChildContent
         }
@@ -97,6 +102,13 @@
     [Parameter] public bool IsAdministrator { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool IsChannel => Surroundings.KindOf(Kind) == NodeKind.Channel;
+
+    private string SecretName => IsChannel ? L.T("Address of the channel") : IsServer ? L.T("Key") : L.T("Token");
+
+    private bool _sending;
+    private string? _tried;
 
     private bool IsServer => Surroundings.KindOf(Kind) == NodeKind.Stage;
 
@@ -154,6 +166,8 @@
         "Git" when IsSshKey => L.T("A private key without a passphrase, for this purpose alone."),
         "Git" => L.T("A token, or user:password."),
         "Mcp" => L.T("The token this server expects. Agents never see it."),
+        "Chat" => L.T("Create an incoming webhook for the channel and enter its address; whoever knows it can post."),
+        "Teams" => L.T("In Teams, add the workflow that posts to a channel when a webhook is called, and enter its address."),
         "Webhook" => L.T("Think up a long one and enter it in both systems."),
         _ => L.T("Cloud: mail:token. Own server: a personal access token."),
     };
@@ -180,6 +194,20 @@
         await Api.SaveConnectionAsync(new SaveConnectionRequest(_name, Kind, Text(_address), _credential, Text(_variable), Text(_token), _all, _projects), Connection?.Id);
         (_token, _form) = ("", false);
     });
+
+    /// <summary>Changes nothing, so the panel stays and says how it went.</summary>
+    private async Task TryOutAsync()
+    {
+        (_sending, _tried) = (true, null);
+        try
+        {
+            await Api.TryChannelAsync(Connection!.Id);
+            _tried = L.T("It was taken. Look into the channel.");
+        }
+        catch (WorkflowValidationException e) { _tried = string.Join(" ", e.Errors); }
+        catch (HttpRequestException) { _tried = L.T("The server does not answer."); }
+        finally { _sending = false; }
+    }
 
     private Task DeleteAsync()
     {

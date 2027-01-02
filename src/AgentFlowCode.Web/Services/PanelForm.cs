@@ -67,6 +67,8 @@ public abstract class PanelForm : ComponentBase
         "servicenow" => "ServiceNow",
         "webhook" => L.T("Other system"),
         "mcp" => L.T("Tool server (MCP)"),
+        "chat" => L.T("Slack, Mattermost or Google Chat"),
+        "teams" => "Microsoft Teams",
         "ssh" => L.T("Server by SSH"),
         "docker" => L.T("Docker host"),
         "kubernetes" => "Kubernetes",

@@ -15,6 +15,9 @@ public enum NodeKind
     /// <summary>A server with tools for agents.</summary>
     ToolServer,
 
+    /// <summary>Where people are told something (ADR 0074).</summary>
+    Channel,
+
     /// <summary>A thing somebody wrote down (ADR 0070).</summary>
     Device,
 }
@@ -133,6 +136,7 @@ public static class Surroundings
         "Ssh" or "Docker" or "Kubernetes" => NodeKind.Stage,
         "Jira" or "Linear" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" or "Webhook" => NodeKind.Tracker,
         "Mcp" => NodeKind.ToolServer,
+        "Chat" or "Teams" => NodeKind.Channel,
         _ => NodeKind.CodeHost,
     };
 
@@ -201,6 +205,7 @@ public static class Surroundings
             "Bitbucket" => "bitbucket.org",
             "Linear" => "linear.app",
             "Webhook" => L.T("sends to us"),
+            "Chat" or "Teams" => L.T("people read it"),
             _ => "dev.azure.com",
         },
     };

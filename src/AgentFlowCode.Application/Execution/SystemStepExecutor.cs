@@ -71,7 +71,7 @@ internal sealed class SystemStepExecutor(
         {
             // Nobody would want a run to fail because a chat is down.
             var problem = notifier is null ? "the server has no channels" : await notifier.SendAsync(
-                spec.Channel!, dossier.Title, dossier.PullRequest is { } pull ? $"{spec.Message}\n\n{pull.Url}" : spec.Message!, dossier.TaskId, cancellationToken);
+                dossier.ProjectId, spec.Channel!, dossier.Title, dossier.PullRequest is { } pull ? $"{spec.Message}\n\n{pull.Url}" : spec.Message!, dossier.TaskId, cancellationToken);
             return new Outcome(problem is null ? $"Told '{spec.Channel}'." : $"'{spec.Channel}' was not told: {problem}.");
         }
 
