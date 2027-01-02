@@ -62,6 +62,7 @@ public sealed class EventTests : IDisposable
     public async Task ASchedule_RunsWhenItIsDue_AndMakesUpOnce()
     {
         var (project, _) = await this.ProjectAsync();
+        this.clock.Now = new DateTimeOffset(this.clock.Now.UtcDateTime.Date.AddHours(this.clock.Now.UtcDateTime.Hour - 1), TimeSpan.Zero).AddMinutes(30); // No full hour between two looks.
         var workflow = await this.WorkflowAsync(project, "- on: schedule\n      cron: 0 * * * *");
         await this.LookAsync();
         this.clock.Now = this.clock.Now.AddHours(5);
