@@ -23,6 +23,12 @@ control and runner; this one says how control and runner work together.
 - **Labels** say what a runner has; its system (`linux`, `windows`) is always one. A step names what
   it needs (`needs: [windows, gpu]`). If nobody connected has it, the step waits, and the dashboard
   says for what. Everything else that is missing ends the step with the reason.
+- **Three parts, one version.** `install/install.sh` and `install/install.ps1` install `control`, `ui` or
+  `runner`, each in Docker or as a service (systemd, Windows). They build from the source of the
+  version, so nothing has to be published. An installed control does no steps itself
+  (`CodingAgents:BuiltIn=false`); `compose.yaml` keeps all parts on one machine with the built-in runner.
+- As a service the control runs the commands of stages itself, so its process has their
+  credentials. In Docker they stay in a container of their own (ADR 0043).
 - Runners are Linux containers by default. Directly on Windows there is no sandbox; the installer and
   the page say so.
 

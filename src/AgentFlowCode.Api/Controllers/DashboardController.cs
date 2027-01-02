@@ -78,7 +78,7 @@ public sealed class DashboardController(IRunPersistence runs, IProjectStore proj
 
         return
         [
-            Of(null, "Built-in runner", ["linux"], distributor.WhyNotBuiltIn is null ? "Ready" : "Off", distributor.FreeSince(Guid.Empty)),
+            .. distributor.HasBuiltIn ? [Of(null, "Built-in runner", ["linux"], distributor.WhyNotBuiltIn is null ? "Ready" : "Off", distributor.FreeSince(Guid.Empty))] : Array.Empty<DashboardRunnerDto>(),
             .. (await runners.ListAsync(cancellationToken)).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).Select(r => distributor.StateOf(r.Id).IsConnected || r.IsPaused
                 ? Of(r.Id, r.Name, [.. Distributor.Labels(r)], r.IsPaused ? "Paused" : "Ready", distributor.FreeSince(r.Id))
                 : Of(r.Id, r.Name, [.. Distributor.Labels(r)], "Gone", r.LastSeenAt)),

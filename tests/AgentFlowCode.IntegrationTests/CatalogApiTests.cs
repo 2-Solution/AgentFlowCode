@@ -318,6 +318,21 @@ public sealed class CatalogApiTests : IClassFixture<AgentFlowWebApplicationFacto
     }
 
     [Fact]
+    public async Task CreateProject_KeepsTheWorkflowOfItsBacklog()
+    {
+        var client = this.factory.CreateClient();
+        var workflow = (await client.GetFromJsonAsync<JsonElement>("/api/workflows"))[0].GetProperty("id").GetGuid();
+
+        var created = await client.PostAsJsonAsync("/api/projects", new
+        {
+            name = $"Project {Guid.NewGuid():N}", description = string.Empty,
+            backlog = new { name = "Ideas", sourceType = "Local", defaultWorkflowId = workflow },
+        });
+
+        (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("backlogs")[0].GetProperty("defaultWorkflowId").GetGuid().ShouldBe(workflow);
+    }
+
+    [Fact]
     public async Task CreateBacklog_HonorsTheDefaultWorkflowId()
     {
         // Regression (issue #7): the create form offers the ADR 0013 fallback

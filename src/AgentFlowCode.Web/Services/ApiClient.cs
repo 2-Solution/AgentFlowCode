@@ -308,6 +308,9 @@ public sealed class ApiClient
     public async Task<IReadOnlyList<RunnerDto>> ListRunnersAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<RunnerDto>>("api/runners", cancellationToken) ?? [];
 
+    public Task<BuiltInRunnerDto?> GetBuiltInRunnerAsync(CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<BuiltInRunnerDto>("api/runners/built-in", cancellationToken);
+
     public async Task<RunnerCodeDto> CreateRunnerCodeAsync(CancellationToken cancellationToken = default)
     {
         var response = await http.PostAsync("api/runners/codes", null, cancellationToken);

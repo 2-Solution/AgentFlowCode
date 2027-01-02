@@ -49,7 +49,7 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
 
     /// <summary>The runner that came with the control: the container next to it, or this process.</summary>
     public static IAgentProcesses BuiltIn(CodingAgentOptions options) =>
-        options.Socket.Length > 0 ? new RemoteAgentProcesses(options.Socket) : new LocalAgentProcesses(options);
+        !options.BuiltIn ? new NoAgentProcesses() : options.Socket.Length > 0 ? new RemoteAgentProcesses(options.Socket) : new LocalAgentProcesses(options);
 
     /// <summary>Everything else of our environment, such as connection strings, stays out.</summary>
     internal static readonly string[] BasicEnvironment =
@@ -253,6 +253,20 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         program.StartsWith("/home/", StringComparison.Ordinal) || program.StartsWith("/tmp/", StringComparison.Ordinal)
             ? [Path.GetDirectoryName(program)!]
             : [];
+}
+
+/// <summary>The control alone: every step needs a runner that registered.</summary>
+internal sealed class NoAgentProcesses : IAgentProcesses
+{
+    private const string Reason = "no connected runner can do it, and the built-in one is switched off.";
+
+    public string? WhyUnavailable(string? harness, AgentConnection? connection = null) => Reason;
+
+    public Task<string?> ProbeAsync(AgentConnection connection, CancellationToken cancellationToken) => Task.FromResult<string?>("no connected runner reaches it.");
+
+    public Task<Dictionary<string, List<string>>> SignInsAsync(CancellationToken cancellationToken) => Task.FromResult(new Dictionary<string, List<string>>());
+
+    public Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken) => throw new InvalidOperationException(Reason);
 }
 
 /// <summary>Starts a process with a chosen environment and collects what it prints.</summary>

@@ -7,6 +7,9 @@ public sealed record RunnerDto(
     Guid Id, string Name, string System, string Version, IReadOnlyList<string> Labels, bool IsPaused, bool IsConnected, int Steps, int Slots,
     IReadOnlyList<string> Agents, DateTimeOffset CreatedAt, DateTimeOffset? LastSeenAt);
 
+/// <param name="IsThere">False where only runners that registered do the work.</param>
+public sealed record BuiltInRunnerDto(bool IsThere);
+
 public sealed record SaveRunnerRequest(string Name, List<string>? Labels, bool IsPaused);
 
 public sealed record RunnerCodeDto(string Code, DateTimeOffset ExpiresAt);

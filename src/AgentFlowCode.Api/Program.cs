@@ -10,6 +10,8 @@ public partial class Program
     public static async Task Main(string[] args)
     {
         await Host.CreateDefaultBuilder(args)
+            .UseSystemd()
+            .UseWindowsService()
             .UseSerilog((context, services, loggerConfiguration) => loggerConfiguration
                 .ReadFrom.Configuration(context.Configuration)
                 .ReadFrom.Services(services)

@@ -48,6 +48,9 @@ public sealed partial class RunnersController(IRunnerStore store, Distributor di
     public async Task<IReadOnlyList<RunnerDto>> List(CancellationToken cancellationToken) =>
         [.. (await store.ListAsync(cancellationToken)).Select(this.Map)];
 
+    [HttpGet("built-in")]
+    public BuiltInRunnerDto BuiltIn() => new(distributor.HasBuiltIn);
+
     [HttpPost("codes")]
     [Authorize(Roles = SessionAuthenticationHandler.AdminRole)]
     public RunnerCodeDto Code() => codes.Create();

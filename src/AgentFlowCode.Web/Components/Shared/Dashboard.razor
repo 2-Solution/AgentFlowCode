@@ -24,6 +24,10 @@ else
         {
             <section class="dash-part"><h2>Running <span class="hint">@_data.Running.Count</span></h2>@foreach (var run in _data.Running.Take(20)) { @Row(run) }</section>
         }
+        @if (_data.Runners.Count == 0)
+        {
+            <section class="dash-part"><h2><a href="resources">Runners</a></h2><p class="hint">None yet. Agents and checks need one: <a href="resources">add a runner</a>.</p></section>
+        }
         @if (_data.Runners.Count > 0)
         {
             <section class="dash-part">

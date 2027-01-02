@@ -54,6 +54,9 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
     /// <summary>Since when a runner has nothing to do; unknown before its first step after a start.</summary>
     public DateTimeOffset? FreeSince(Guid runner) => this.freeSince.TryGetValue(runner, out var since) ? since : null;
 
+    /// <summary>False where only runners that registered do the work.</summary>
+    public bool HasBuiltIn => options.Value.BuiltIn;
+
     /// <summary>Why the built-in runner does nothing, or null.</summary>
     public string? WhyNotBuiltIn => this.builtIn.WhyUnavailable(null);
 

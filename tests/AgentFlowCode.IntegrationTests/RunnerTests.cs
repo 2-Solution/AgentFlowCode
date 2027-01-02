@@ -42,8 +42,7 @@ public sealed class RunnerTests : IAsyncDisposable
             .UseSetting("CodingAgents:WorktreeRoot", Path.Combine(this.root, "trees"))
             .UseSetting("CodingAgents:CloneRoot", Path.Combine(this.root, "clones"))
             .UseSetting("CodingAgents:HomeRoot", Path.Combine(this.root, "homes"))
-            .UseSetting("CodingAgents:UseBubblewrap", "false")
-            .UseSetting("CodingAgents:CheckUserId", "1")
+            .UseSetting("CodingAgents:BuiltIn", "false")
             .UseSetting("Filesystem:Root", this.root));
         this.api = this.control.CreateClient();
     }
@@ -148,8 +147,8 @@ public sealed class RunnerTests : IAsyncDisposable
         var work = distributor.Work.ShouldHaveSingleItem();
         (work.Runner, work.Waits).ShouldBe((null, "no connected runner has: big"));
         var board = (await this.api.GetFromJsonAsync<DashboardDto>("api/dashboard", this.token))!;
-        board.Runners.Select(r => (r.Name, r.State)).ShouldBe([("Built-in runner", "Ready"), ("plain", "Ready"), ("special", "Ready")]);
-        board.Runners.Select(r => r.Since is null).ShouldBe([true, true, false], "only the special one has worked");
+        board.Runners.Select(r => (r.Name, r.State)).ShouldBe([("plain", "Ready"), ("special", "Ready")]);
+        board.Runners.Select(r => r.Since is null).ShouldBe([true, false], "only the special one has worked");
 
         await this.StartAsync("late", _ => "late", "big");
         (await waiting).Output.ShouldContain("late");

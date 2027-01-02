@@ -43,6 +43,10 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
 
     public DbSet<RunEvent> RunEvents => this.Set<RunEvent>();
 
+    /// <summary>Without it a change inside the list would not be seen.</summary>
+    private static readonly Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<string>> Lines = new(
+        (a, b) => a == b || (a != null && b != null && a.SequenceEqual(b)), v => v.Aggregate(0, HashCode.Combine), v => v.ToList());
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<WorkflowDefinition>(entity =>
@@ -73,7 +77,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(i => i.DefaultModel).HasMaxLength(200).IsRequired();
             entity.Property(i => i.Models).HasConversion(
                 v => string.Join('\n', v),
-                v => v.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList());
+                v => v.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList(), Lines);
             entity.Property(i => i.ApiKeyEnvVar).HasMaxLength(200);
             entity.Property(i => i.Notes).HasMaxLength(2000);
             entity.HasIndex(i => i.Name).IsUnique();
@@ -412,7 +416,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(r => r.Version).HasMaxLength(40);
             entity.Property(r => r.Labels).HasMaxLength(1000).HasConversion(
                 v => string.Join('\n', v),
-                v => v.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList());
+                v => v.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList(), Lines);
             entity.HasIndex(r => r.KeyHash).IsUnique();
             entity.HasIndex(r => r.Name).IsUnique();
         });

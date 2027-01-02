@@ -243,6 +243,7 @@ else
     private ResponsibilitiesResponse? _duties;
     private IReadOnlyList<ConnectionDto> _connections = [];
     private IReadOnlyList<RunnerDto> _runners = [];
+    private bool _hasBuiltIn = true;
     private IReadOnlyList<InferenceSystemDto> _systems = [];
     private IReadOnlyList<WorkflowSummaryDto> _workflows = [];
     private readonly Dictionary<Guid, StageStateDto?> _connectionStates = [], _stageStates = [];
@@ -375,8 +376,8 @@ else
             [
                 new("part:web", "UI", "web", NodeState.Good, "pages", "The pages in the browser. They know only the control."),
                 new("part:api", "Control", "api", NodeState.Good, "runs, tickets, code hosts", "Walks through the workflows, asks people and talks to trackers and code hosts. Only it holds the tokens and the database."),
-                new("part:distributor", "Distributor", "api", NodeState.Good, _runners.Count == 0 ? "1 runner" : $"{_runners.Count + 1} runners", "Chooses the runner of a step: one that is connected, has what the step needs and the least to do. A run stays where it began."),
-                new("part:agents", "Runner", "agents", _agents.Count == 0 ? NodeState.Unknown : off ? NodeState.Bad : NodeState.Good, off ? "not available" : "agents, checks", "Runs the coding agents and the commands of checks, in a container of its own without tokens and with a list of allowed hosts."),
+                new("part:distributor", "Distributor", "api", NodeState.Good, (_runners.Count + (_hasBuiltIn ? 1 : 0)) is 1 ? "1 runner" : $"{_runners.Count + (_hasBuiltIn ? 1 : 0)} runners", "Chooses the runner of a step: one that is connected, has what the step needs and the least to do. A run stays where it began."),
+                .. _hasBuiltIn ? [new Part("part:agents", "Runner", "agents", _agents.Count == 0 ? NodeState.Unknown : off ? NodeState.Bad : NodeState.Good, off ? "not available" : "agents, checks", "Runs the coding agents and the commands of checks, in a container of its own without tokens and with a list of allowed hosts.")] : Array.Empty<Part>(),
                 new("part:stages", "Stage runner", "stages", NodeState.Unknown, "deploys", "Runs the commands that bring software to a stage. Only it holds the keys of the servers, and no agent runs here."),
                 .. _runners.Select(r => new Part($"runner:{r.Id}", r.Name, "runner", r.IsPaused ? NodeState.Unknown : r.IsConnected ? NodeState.Good : NodeState.Bad, RunnerPanel.StateOf(r), string.Empty)),
             ];
@@ -524,6 +525,7 @@ else
             var agents = QuietAsync<IReadOnlyList<AgentSignInDto>>(async () => await Api.ListAgentsAsync());
             var connections = Api.ListConnectionsAsync();
             var duties = Api.ListResponsibilitiesAsync();
+            var builtIn = QuietAsync<BuiltInRunnerDto>(async () => await Api.GetBuiltInRunnerAsync());
             var runners = QuietAsync<IReadOnlyList<RunnerDto>>(async () => await Api.ListRunnersAsync());
             var workflows = QuietAsync<IReadOnlyList<WorkflowSummaryDto>>(async () => await Api.ListWorkflowsAsync());
             var projects = await Task.WhenAll((await Api.ListProjectsAsync()).Select(async p =>
@@ -531,6 +533,7 @@ else
             _setups = [.. projects.Where(p => p.Project is not null).Select(p => new ProjectSetup(p.Project!, p.Stages))];
             (_agents, _systems, _duties, _workflows) = (await agents ?? [], await systems, await duties, await workflows ?? []);
             (_connections, _mayConnect) = await connections is { } found ? (found.Connections, found.IsAdministrator) : ([], false);
+            _hasBuiltIn = (await builtIn)?.IsThere ?? true;
             _runners = [.. (await runners ?? []).OrderBy(r => r.Name)];
             // What is set up shows at once; whether it answers follows.
             Draw();
