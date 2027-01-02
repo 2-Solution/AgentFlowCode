@@ -90,7 +90,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
             {
                 // The run goes on after a restart. What an interrupted step left
                 // behind stays; the step that is repeated finds it.
-                var common = (await GitAsync(source, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim();
+                var common = Path.GetFullPath((await GitAsync(source, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim());
                 await this.PrepareTreeAsync(path, cancellationToken);
                 return this.worktrees[repository.RunId] = new RunWorktree(
                     path, $"agentflow/{name}", (await GitAsync(source, cancellationToken, "rev-parse", "--verify", BaseRef(name))).Trim(), baseBranch)
