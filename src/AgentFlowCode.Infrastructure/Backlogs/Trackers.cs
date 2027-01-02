@@ -15,10 +15,13 @@ using AgentFlowCode.Domain;
 /// </summary>
 public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
 {
-    public ITracker For(ProjectBacklog backlog)
+    public ITracker For(ProjectBacklog backlog) => this.With(backlog, TrackerToken.Of(backlog)
+        ?? throw new InvalidOperationException("Writing to the tracker needs a token: name its environment variable at the backlog, and set it."));
+
+    public ITracker ForReading(ProjectBacklog backlog) => this.With(backlog, TrackerToken.Of(backlog) ?? string.Empty);
+
+    private ITracker With(ProjectBacklog backlog, string token)
     {
-        var token = TrackerToken.Of(backlog)
-            ?? throw new InvalidOperationException("Writing to the tracker needs a token: name its environment variable at the backlog, and set it.");
         var http = httpClients.CreateClient(TrackerToken.HttpClientName);
         return backlog.SourceType switch
         {
@@ -34,7 +37,7 @@ public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
 
     private abstract class Client(HttpClient http, Action<HttpRequestHeaders> authorize)
     {
-        protected async Task<JsonNode> SendAsync(HttpMethod method, string url, object? content, CancellationToken cancellationToken, string? type = null, bool readsAnswer = true)
+        protected async Task<JsonNode> SendAsync(HttpMethod method, string url, object? content, CancellationToken cancellationToken, string? type = null, bool readsAnswer = true, bool isOptional = false)
         {
             using var request = new HttpRequestMessage(method, url)
             {
@@ -46,6 +49,11 @@ public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
+                if (isOptional && response.StatusCode is (HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.Forbidden))
+                {
+                    return new JsonObject();
+                }
+
                 throw new InvalidOperationException(
                     $"{request.RequestUri!.Host} answered {(int)response.StatusCode} to {method}: {(text.Length > 300 ? text[..300] : text)}");
             }
@@ -66,8 +74,8 @@ public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
                 ? number : throw new InvalidOperationException($"'{externalId}' is no number of a ticket.");
     }
 
-    private sealed class GitHub(HttpClient http, string issues, string token)
-        : Client(http, h => h.Authorization = new AuthenticationHeaderValue("Bearer", token)), ITracker
+    private sealed partial class GitHub(HttpClient http, string issues, string token)
+        : Client(http, h => h.Authorization = token.Length == 0 ? null : new AuthenticationHeaderValue("Bearer", token)), ITracker
     {
         public Task CommentAsync(string externalId, string text, CancellationToken cancellationToken) =>
             this.SendAsync(HttpMethod.Post, $"{issues}/{Number(externalId)}/comments", new { body = text }, cancellationToken);
@@ -104,7 +112,7 @@ public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
         public Task<bool> OrderAsync(IReadOnlyList<string> externalIds, CancellationToken cancellationToken) => Task.FromResult(false);
     }
 
-    private sealed class GitLab(HttpClient http, string issues, string token) : Client(http, h => h.Add("PRIVATE-TOKEN", token)), ITracker
+    private sealed partial class GitLab(HttpClient http, string issues, string token) : Client(http, h => { if (token.Length > 0) { h.Add("PRIVATE-TOKEN", token); } }), ITracker
     {
         public Task CommentAsync(string externalId, string text, CancellationToken cancellationToken) =>
             this.SendAsync(HttpMethod.Post, $"{issues}/{Number(externalId)}/notes", new { body = text }, cancellationToken);
@@ -145,7 +153,7 @@ public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
         }
     }
 
-    private sealed class Jira(HttpClient http, string rest, string token) : Client(http, h => h.Authorization = JiraBacklogSource.Authorization(token)), ITracker
+    private sealed partial class Jira(HttpClient http, string rest, string token) : Client(http, h => h.Authorization = token.Length == 0 ? null : JiraBacklogSource.Authorization(token)), ITracker
     {
         private const int RankAtOnce = 50;
 
@@ -190,8 +198,8 @@ public sealed partial class Trackers(IHttpClientFactory httpClients) : ITrackers
         private string Issue(string key) => $"{rest}/api/2/issue/{Uri.EscapeDataString(key)}";
     }
 
-    private sealed class AzureDevOps(HttpClient http, string api, string token)
-        : Client(http, h => h.Authorization = AzureDevOpsBacklogSource.Authorization(token)), ITracker
+    private sealed partial class AzureDevOps(HttpClient http, string api, string token)
+        : Client(http, h => h.Authorization = token.Length == 0 ? null : AzureDevOpsBacklogSource.Authorization(token)), ITracker
     {
         private const string Version = "api-version=7.1";
 
