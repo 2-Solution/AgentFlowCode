@@ -102,7 +102,8 @@ try_on_copy() {
     local trial=$project-trial image after
     docker rm -f "$trial" > /dev/null 2>&1 < /dev/null || true
     docker network rm "$trial" > /dev/null 2>&1 < /dev/null || true
-    trap 'docker rm -f "$project-trial" > /dev/null 2>&1 < /dev/null; docker network rm "$project-trial" > /dev/null 2>&1 < /dev/null' EXIT
+    # The name is filled in now: at the end of the script this function is long over.
+    trap "docker rm -f '$trial' > /dev/null 2>&1 < /dev/null; docker network rm '$trial' > /dev/null 2>&1 < /dev/null" EXIT
     docker network create --internal "$trial" > /dev/null < /dev/null
     image=$(docker inspect -f '{{.Image}}' "$database")
     docker run -d --name "$trial" --network "$trial" --tmpfs /var/lib/postgresql -e POSTGRES_DB=agentflow -e POSTGRES_USER=agentflow -e POSTGRES_PASSWORD=trial "$image" > /dev/null < /dev/null
