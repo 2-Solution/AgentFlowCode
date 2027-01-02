@@ -45,18 +45,6 @@
     }
 </nav>
 @Foot(Configuration)
-@if (_project is { } chosen)
-{
-    @* The choice stands in the header, on every page (issue #109); MainLayout says where. *@
-    <SectionContent SectionName="project">
-        <details class="af-project">
-            <summary title="@L.T("Choose the project, now {0}", chosen.Name)"><span class="af-project-mark" aria-hidden="true">@char.ToUpperInvariant(chosen.Name.Trim().Append('?').First())</span><span class="af-project-name">@chosen.Name</span><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M5 7.500l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
-            <nav class="af-projects" aria-label="@L.T("Projects")">
-                @foreach (var other in _projects) { <a href="@($"projects/{other.Id}{_section}")" aria-current="@(other.Id == chosen.Id ? "true" : null)">@other.Name</a> }
-            </nav>
-        </details>
-    </SectionContent>
-}
 
 @code {
     /// <summary>What stands below the menu, with the way to the configuration in it (issue #97).</summary>
@@ -71,10 +59,8 @@
         </nav>;
 
     private const string Cookie = "af.project";
-    private static readonly string[] Sections = ["backlog", "process", "repositories", "pull-requests", "runs", "stages", "settings"];
     private IReadOnlyList<ProjectSummaryDto> _projects = [];
     private ProjectSummaryDto? _project;
-    private string _section = string.Empty;
     private bool _loaded, _settings;
 
     [CascadingParameter] private HttpContext? Http { get; set; }
@@ -89,13 +75,7 @@
     {
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Split('/');
         var id = path is ["projects", var p, ..] && Guid.TryParse(p, out var inPath) ? inPath : (Guid?)null;
-        _section = path is ["projects", _, var section] && Sections.Contains(section) ? "/" + section : string.Empty;
         _settings = path is ["workflows" or "processes" or "resources" or "stage-types" or "step-types" or "ai" or "agents" or "inference-systems", ..] or ["projects"] or ["projects", _, "settings", ..];
-        if (_settings)
-        {
-            _section = path is ["projects", _, "settings", "repositories" or "backlogs" or "recurring" or "stages"] ? "/settings/" + path[3] : "/settings"; // Who sets something up goes on with that.
-        }
-
         Remember(id);
         try
         {

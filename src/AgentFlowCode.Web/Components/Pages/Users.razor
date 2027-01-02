@@ -6,9 +6,14 @@
 @* Who may sign in, for administrators (ADR 0040, issue #110). Forms open on request. *@
 
 <PageTitle>@L.T("Users")</PageTitle>
-<div class="ops account">
+<div class="ops is-wide">
     <PageHead Title="@L.T("Users")" Note="@L.T("Who may sign in")">
-        @if (_users is not null) { <button class="btn btn-primary page-sub-end" type="button" @onclick="@(() => Open("new"))">@L.T("Add user")</button> }
+        @if (_users is not null)
+        {
+            <input class="af-input" type="search" placeholder="@L.T("Search")" aria-label="@L.T("Search the users")" @bind="_search" @bind:event="oninput" />
+            <span class="hint" role="status">@L.T("{0} of {1}", Found.Count, _users.Count)</span>
+            <button class="btn btn-primary page-sub-end" type="button" @onclick="@(() => Open("new"))">@L.T("Add user")</button>
+        }
     </PageHead>
     @if (_me is { IsAdmin: false }) { <p class="hint">@L.T("Administrators manage the users.")</p> }
     @if (_error is not null && _open is null) { <p class="error-text" role="alert">@_error</p> }
@@ -16,16 +21,25 @@
 
     @if (_users is not null)
     {
-        <div class="people">
-            @foreach (var user in _users)
-            {
-                <button type="button" class="person @(user.IsDisabled ? "is-off" : null)" @key="user.Id" disabled="@(user.Id == _me?.Id)" @onclick="() => Open(user.Id.ToString())">
-                    @Face(user.DisplayName)
-                    <strong>@user.DisplayName</strong>
-                    <span class="hint">@(user.Id == _me?.Id ? L.T("You") : user.IsDisabled ? L.T("Disabled") : user.IsLocked ? L.T("Locked for a while") : user.IsAdmin ? L.T("Administrator") : L.T("Member"))</span>
-                </button>
-            }
-        </div>
+        @if (Found.Count == 0) { <p>@L.T("No user matches the search.")</p> }
+        else
+        {
+            <table class="af-table users">
+                <thead><tr><th>@L.T("Name")</th><th>@L.T("User name")</th><th>@L.T("Role")</th><th>@L.T("State")</th><th>@L.T("Last sign-in")</th></tr></thead>
+                <tbody>
+                    @foreach (var user in Found)
+                    {
+                        <tr @key="user.Id" class="@(user.IsDisabled ? "is-off" : null)">
+                            <td><span class="user-name">@Face(user.DisplayName)@if (user.Id == _me?.Id) { <strong>@user.DisplayName</strong> <span class="hint">@L.T("You")</span> } else { <button type="button" @onclick="() => Open(user.Id.ToString())">@user.DisplayName</button> }</span></td>
+                            <td class="mono">@user.UserName</td>
+                            <td>@(user.IsAdmin ? L.T("Administrator") : L.T("Member"))</td>
+                            <td>@(user.IsDisabled ? L.T("Disabled") : user.IsLocked ? L.T("Locked for a while") : L.T("Active"))</td>
+                            <td>@(user.LastSignInAt?.ToLocalTime().ToString("g") ?? L.T("never"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
     }
 </div>
 
@@ -88,8 +102,10 @@ else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
     private UserDto? _me;
     private IReadOnlyList<UserDto>? _users;
     private string? _open, _error, _done;
-    private string _resetPassword = "", _newDisplay = "", _newUser = "", _newPassword = "";
+    private string _resetPassword = "", _newDisplay = "", _newUser = "", _newPassword = "", _search = "";
     private bool _newAdmin, _resetting;
+
+    private IReadOnlyList<UserDto> Found => [.. _users!.Where(u => $"{u.DisplayName}\n{u.UserName}".Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)).OrderBy(u => u.DisplayName, StringComparer.CurrentCultureIgnoreCase)];
 
     private RenderFragment Problem => @<text>@if (_error is not null) { <p class="error-text" role="alert">@_error</p> }</text>;
 

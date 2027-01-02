@@ -80,17 +80,20 @@ public sealed class AiAndConversationTests : IDisposable
     {
         const string Me = """{"id":"00000000-0000-0000-0000-000000000001","userName":"mia","displayName":"Mia","source":"local","isAdmin":true,"isDisabled":false,"isLocked":false}""";
         this.backend.Answers["GET api/auth/me"] = Me;
-        this.backend.Answers["GET api/users"] = $"[{Me}]";
+        this.backend.Answers["GET api/users"] = $"[{Me},{Me.Replace("0001", "0002", StringComparison.Ordinal).Replace("mia", "noa", StringComparison.Ordinal).Replace("Mia", "Noa", StringComparison.Ordinal)}]";
         var cut = this.context.Render<Account>();
 
         cut.FindAll(".side").ShouldBeEmpty();
-        cut.FindAll(".person").ShouldBeEmpty(); // The users have a page of their own (issue #110).
+        cut.FindAll(".users").ShouldBeEmpty(); // The users have a page of their own (issue #110).
         cut.Find("[aria-label=Password] .btn").Click();
         cut.FindAll("input[type=password]").Count.ShouldBe(2);
 
         var users = this.context.Render<Users>();
-        users.FindAll(".person").Count.ShouldBe(1);
+        users.FindAll(".users tbody tr").Count.ShouldBe(2);
         users.FindAll(".side").ShouldBeEmpty();
+        users.Find("input[type=search]").Input("NO"); // A list that can be searched (issue #130).
+        users.Find(".users tbody tr").TextContent.ShouldContain("Noa");
+        users.FindAll(".users tbody tr").Count.ShouldBe(1);
         users.Find(".page-sub .btn").Click();
         users.FindAll("input[type=password]").Count.ShouldBe(1);
     }

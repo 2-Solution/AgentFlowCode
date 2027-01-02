@@ -1,6 +1,7 @@
 namespace AgentFlowCode.Web.Tests;
 
 using AgentFlowCode.Web.Components.Layout;
+using AgentFlowCode.Web.Components.Shared;
 using AgentFlowCode.Web.Services;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -46,7 +47,7 @@ public sealed class SidebarNavigationTests : IDisposable
         cut.FindAll(".af-wordmark").Count.ShouldBeGreaterThanOrEqualTo(1);
         cut.Find(".af-sidebar .af-wordmark").TextContent.ShouldBe("AgentFlow Code");
         cut.Find(".af-sidebar a.af-brand").GetAttribute("href").ShouldBe("/"); // Issue #86: no entry of its own.
-        cut.FindAll(".af-sidebar .af-version").ShouldBeEmpty();
+        cut.Find(".af-sidebar .af-brand .af-version").TextContent.ShouldBe(AppVersion.Value); // Below the name (issue #130).
         cut.Find(".af-nav").GetAttribute("aria-label").ShouldNotBeNullOrEmpty();
     }
 
@@ -60,11 +61,29 @@ public sealed class SidebarNavigationTests : IDisposable
         cut.FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(
             ["TODOs", "Dashboard", "Backlog", "Process", "Repositories", "Pull requests", "Stages", "Runs"]);
         cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
-        cut.Find(".af-top .af-project summary").TextContent.ShouldContain("Shop");
-        cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty(); // Chosen in the header only (issue #109).
+        cut.FindAll(".af-project").ShouldBeEmpty(); // Chosen in the sub header of the page (issue #130).
         cut.Find(".af-sidebar-footer a").GetAttribute("href").ShouldBe($"projects/{Shop}/settings"); // At the very bottom (issue #97).
-        cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog"]);
     }
+
+    /// <summary>The choice of the project leads to the same page of the other one (issues #109, #130).</summary>
+    [Theory]
+    [InlineData($"projects/{Shop}", "")]
+    [InlineData($"projects/{Shop}/backlog?view=board", "/backlog")]
+    [InlineData($"projects/{Shop}/settings", "/settings")]
+    [InlineData($"projects/{Shop}/settings/stages", "/settings/stages")]
+    public void SubHeader_OffersTheSamePageOfAnotherProject(string page, string section)
+    {
+        this.context.Services.GetRequiredService<NavigationManager>().NavigateTo(page);
+        var cut = this.context.Render<PageHead>(p => p.Add(h => h.Title, "A page").Add(h => h.ProjectId, Guid.Parse(Shop)).Add(h => h.ProjectName, "Shop"));
+
+        cut.Find(".page-sub .af-project summary").TextContent.ShouldContain("Shop");
+        cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}{section}", $"projects/{Shop}{section}"]);
+        cut.Find(".af-projects a[aria-current]").TextContent.ShouldBe("Shop");
+    }
+
+    [Fact]
+    public void SubHeader_OffersNoProject_WhereItWouldChangeNothing() =>
+        this.context.Render<PageHead>(p => p.Add(h => h.Title, "Users")).FindAll(".af-project, .page-sub").ShouldBeEmpty();
 
     [Fact]
     public void Menu_WithoutAProject_LeadsToTheFirst_AndStaysWithoutAnApi()
@@ -96,8 +115,6 @@ public sealed class SidebarNavigationTests : IDisposable
         entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Projects", "Project settings", "Connected repositories", "Connected backlogs", "Recurring work", "Stages", "Workflows", "Processes", "Resources", "Stage types", "Step types", "AI"]);
         entries[0].GetAttribute("title")!.ShouldStartWith("Back to ");
         cut.Find(".af-nav > a.active").GetAttribute("title").ShouldBe(chosen);
-        cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty();
-        cut.Find(".af-top .af-projects a").GetAttribute("href").ShouldStartWith($"projects/{Blog}/settings"); // Who sets something up goes on with that.
         cut.Find(".af-sidebar-footer a").ClassList.ShouldContain("active");
     }
 
@@ -106,13 +123,14 @@ public sealed class SidebarNavigationTests : IDisposable
     {
         var cut = this.RenderLayout(); // Issue #36, #80.
 
-        cut.Find(".af-main .af-version").TextContent.ShouldBe(AppVersion.Value); // Issue #105.
+        cut.FindAll(".af-main .af-version").ShouldBeEmpty();
         cut.Find(".af-main .af-help").GetAttribute("aria-label").ShouldBe("Help");
         cut.Find(".af-main .af-user-name").TextContent.ShouldContain("Tess Tester");
         cut.Find(".af-avatar").TextContent.ShouldBe("TT");
         cut.Find(".af-main .af-user-name").GetAttribute("href").ShouldBe("account"); // Issue #110: the own settings.
         cut.Find(".af-user-menu form[action='/sign-out'] button").TextContent.ShouldBe("Log out");
-        cut.FindAll(".af-user-menu a").ShouldBeEmpty("users are for administrators");
+        cut.FindAll(".af-user-menu a").Select(a => a.GetAttribute("href")).ShouldBe(["account/appearance", "account/api-keys"], "users are for administrators");
+        cut.Find(".af-top .af-language select[data-language]").GetAttribute("aria-label").ShouldBe("Language"); // Issue #130.
     }
 
     [Fact]

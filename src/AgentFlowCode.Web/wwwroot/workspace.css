@@ -51,7 +51,7 @@ body:has(.talk, .ops, .sign-in-page) { font-family: "Inter Variable", Inter, sys
 .talk .btn:not(.btn-small), .ops .btn { box-sizing: border-box; min-height: 44px; border-radius: 999px; padding-inline: 20px; }
 
 /* ---------------------------------------- resources: things in a place */
-.page-head { position: sticky; top: 0; z-index: 24; display: flex; align-items: center; gap: 12px; height: var(--head); margin: 0 calc(-1 * var(--space-6)); padding: 0 300px 0 var(--space-6); background: var(--bg); } html.af-talk-beside .page-head { padding-right: 340px; }
+.page-head { position: sticky; top: 0; z-index: 24; display: flex; align-items: center; gap: 12px; height: var(--head); margin: 0 calc(-1 * var(--space-6)); padding: 0 390px 0 var(--space-6); background: var(--bg); } html.af-page-narrow .page-head { padding-right: 300px; } html.af-talk-beside .page-head { padding-right: 340px; }
 .page-head h1 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 22px; line-height: 1.3; font-weight: 700; letter-spacing: -.02em; outline: none; } .page-head > :not(h1, p) { flex: none; }
 .page-head p { flex: 1 1 0; min-width: 0; margin: 3px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text-muted); }
 .page-sub { position: sticky; top: var(--head); z-index: 23; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: var(--sub); box-sizing: border-box; margin: 0 calc(-1 * var(--space-6)) 20px; padding: 6px var(--space-6) 10px; background: var(--bg); border-bottom: 1px solid var(--border); font-size: 13px; } .page-sub:not(:has(*)) { display: none; } .page-head:not(:has(+ .page-sub > *)) { margin-bottom: 20px; border-bottom: 1px solid var(--border); }
@@ -223,11 +223,9 @@ html.af-talk-beside .af-page-bar { display: flex; }
 .mcp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 20px; } .ops .mcp-keys { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } .ops .pick { background: none; border: 1px dashed var(--border); justify-content: center; }
 .mcp-key { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px; border-radius: 18px; background: var(--surface); } .key-new { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; } .key-new > .btn { align-self: flex-start; }
 .mcp-ring { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(var(--flow-local) var(--left), var(--border) 0); } .mcp-ring > span { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); font-size: 12px; }
-.face { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; } .account > :not(.page-head, .page-sub) { max-width: 860px; } .me { align-items: center; flex-wrap: wrap; justify-content: flex-start; gap: 16px; } .me > div { flex: 1; min-width: 200px; } .me > .face { width: 60px; height: 60px; font-size: 24px; }
-.people-head { align-items: center; margin-top: 40px; } .people-head h2 { margin: 0; font-size: 19px; }
-.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; } .person { display: grid; align-items: center; line-height: 1.35; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; padding: 14px; border: 0; border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; } .person .face { grid-row: 1 / 3; } .person:not(:disabled):hover { background: var(--surface-raised); } .person:disabled { cursor: default; } .person.is-off { opacity: .55; }
+.face { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; } .account > :not(.page-head, .page-sub) { max-width: 860px; }
 .part-live { padding: 14px 16px; }
-:is(.flow-exec, .flow-source, .net-node, .net-row, .net-service, .net-host-head, .pick, .person, .ops-switch button, .side-close):focus-visible { outline: 3px solid var(--accent-text); outline-offset: 2px; }
+:is(.flow-exec, .flow-source, .net-node, .net-row, .net-service, .net-host-head, .pick, .ops-switch button, .side-close):focus-visible { outline: 3px solid var(--accent-text); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .side, .flow-packets, .net-wires path { animation: none !important; } }
 /* Connections and who takes care of them (ADR 0055) */
 .net-scope { grid-column: 3; grid-row: 2; justify-self: start; max-width: 130px; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; line-height: 17px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -245,12 +243,10 @@ html.af-talk-beside .af-page-bar { display: flex; }
 /* ------------------------------------------------ menu: the project, and what is set up */
 .af-nav-head { margin: 14px 0 2px; padding: 14px var(--space-3) 2px; border-top: 1px solid var(--border); font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
 .af-sidebar .af-sidebar-footer .af-nav { flex: none; overflow: visible; } .af-nav > a[title^="Back to"] { color: var(--text); font-weight: 600; }
-/* The choice of the project: the first thing in every header, always as wide, so that titles begin at one place (issue #109). */
-:root { --project: 200px; } html.af-page-narrow { --project: 150px; }
-.af-project { pointer-events: auto; flex: none; width: var(--project); margin-right: auto; }
-.page-head, html.af-talk-beside .page-head { padding-left: var(--space-6); } .af-main:has(.af-project) .page-head { padding-left: calc(var(--space-6) + var(--project) + 16px); } @media (min-width: 768px) { .af-main:has(.af-todo) .page-head { padding-right: 460px; } html.af-talk-beside .af-main:has(.af-todo) .page-head { padding-right: 500px; } }
-@media (max-width: 767.98px) { .af-main:has(.af-project) .page-head { padding: 62px var(--space-6) 8px; } }
-.af-project summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; } .af-project summary::-webkit-details-marker { display: none; }
+/* The choice of the project: the first thing in the sub header of its pages (issue #130). */
+.af-project { flex: none; max-width: 100%; } .af-project summary { max-width: 240px; box-sizing: border-box; }
+@media (min-width: 768px) { .af-main:has(.af-todo) .page-head { padding-right: 500px; } html.af-page-narrow .af-main:has(.af-todo) .page-head { padding-right: 400px; } }
+.af-project summary { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px 0 6px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; } .af-project summary::-webkit-details-marker { display: none; }
 .af-project summary:hover, .af-project[open] summary { background: var(--surface-raised); } .af-project summary .af-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .af-project summary svg { flex: none; }
 .af-project-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 700; }
 .af-projects { position: absolute; z-index: 45; width: 240px; max-height: 60vh; overflow-y: auto; margin-top: 6px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); box-shadow: 0 12px 40px var(--overlay); }
@@ -352,7 +348,7 @@ html.af-page-narrow .dash-project { grid-template-columns: minmax(0, 1fr) minmax
 .af-user-menu { position: relative; margin-left: -6px; }
 .af-user-menu summary { display: grid; place-items: center; width: 30px; height: 36px; border-radius: 999px; color: var(--text-muted); list-style: none; cursor: pointer; } .af-user-menu summary::-webkit-details-marker { display: none; }
 .af-user-menu summary:hover, .af-user-menu[open] summary { background: var(--surface-raised); color: var(--text); }
-.af-user-list { position: absolute; right: 0; top: 42px; z-index: 45; width: 170px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); box-shadow: 0 12px 40px var(--overlay); }
+.af-user-list { position: absolute; right: 0; top: 42px; z-index: 45; width: 220px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); box-shadow: 0 12px 40px var(--overlay); }
 .af-user-list form { margin: 0; } .af-user-list :is(a, button) { box-sizing: border-box; display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; text-decoration: none; cursor: pointer; } .af-user-list :is(a, button):hover { background: var(--surface); }
 .own { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px 32px; align-items: start; padding: 24px 0; border-bottom: 1px solid var(--border); } .own:last-child { border-bottom: 0; }
 .own h2 { margin: 0; font-size: 16px; font-weight: 600; } .own h2 + p { margin: 2px 0 0; }
@@ -361,6 +357,7 @@ html.af-page-narrow .dash-project { grid-template-columns: minmax(0, 1fr) minmax
 .own-code { align-self: center; width: 216px; padding: 10px; border-radius: 14px; background: #fff; } .own-code svg { display: block; width: 100%; height: auto; }
 @media (max-width: 767.98px) { .own { grid-template-columns: minmax(0, 1fr); } }
 .af-user-menu:not([open]) .af-user-list { display: none; }
+.users { margin: 0; } .users .user-name { display: flex; align-items: center; gap: 10px; } .users .user-name button { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; } .users tr { position: relative; } .users .user-name button::after { content: ""; position: absolute; inset: 0; } .users .user-name button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; } .users .face { width: 28px; height: 28px; font-size: 12px; } .users .hint { margin: 0; } .users .is-off { opacity: .55; }
 .own-row > .hint { flex: 1 1 220px; margin: 0; }
 @media (max-width: 767.98px) { .own .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .own .theme { box-sizing: border-box; width: auto; font-size: 13px; } }
 
@@ -426,7 +423,7 @@ html.af-page-narrow .dash-project { grid-template-columns: minmax(0, 1fr) minmax
 .agent-hosts { margin-top: 28px; } .agent-hosts summary { cursor: pointer; color: var(--text-muted); }
 
 /* The language (issue #84) */
-.language { width: auto; min-width: 180px; max-width: 100%; }
+.language { justify-self: start; width: auto; min-width: 180px; max-width: 100%; }
 .sign-in-language { margin-top: 20px; } .sign-in-language .language { min-width: 0; border-color: transparent; background-color: transparent; color: var(--text-muted); font-size: 13px; }
 
 /* Pictures instead of lists (issue #48). What waits and what works. */

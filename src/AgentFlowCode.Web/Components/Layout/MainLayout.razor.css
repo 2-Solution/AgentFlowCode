@@ -142,7 +142,7 @@
         padding-inline: 0;
     }
 
-    html.af-nav-collapsed .af-sidebar ::deep .af-wordmark,
+    html.af-nav-collapsed .af-sidebar ::deep .af-name,
     html.af-nav-collapsed .af-sidebar ::deep .af-nav-label {
         position: absolute;
         width: 1px;
@@ -253,14 +253,50 @@
     pointer-events: auto;
 }
 
-.af-version {
+/* Where the page has little room its title goes first. */
+html.af-page-narrow .af-language > span {
+    display: none;
+}
+
+/* The list of the browser lies unseen over the sign. */
+.af-language {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding-inline: 9px;
+    border-radius: var(--radius-pill);
     color: var(--text-muted);
-    font-size: 11.5px;
-    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.af-language:hover {
+    color: var(--text);
+    background: var(--surface-raised);
+}
+
+.af-language:focus-within {
+    outline: 2px solid var(--accent);
+}
+
+.af-language ::deep select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    font-size: 14px;
+    cursor: pointer;
 }
 
 @media (max-width: 767.98px) {
-    .af-version {
+    .af-language {
         display: none;
     }
 }

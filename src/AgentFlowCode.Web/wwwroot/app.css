@@ -1071,6 +1071,18 @@ h1 + .card:has(> .section-disclosure:only-child) {
     white-space: nowrap;
 }
 
+.af-name {
+    display: grid;
+    line-height: 1.2;
+}
+
+.af-version {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: normal;
+}
+
 .af-wordmark > span {
     color: var(--accent-text);
 }

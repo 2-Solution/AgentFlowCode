@@ -20,9 +20,9 @@ who had. With agents that push and merge this is no longer acceptable.
   group decides, and names are managed there.
 - Passwords: at least 12 characters, hashed by ASP.NET Core Identity. Five wrong
   ones in a row lock an own user for 15 minutes.
-- The name in the header leads to the own settings (name, colours, password,
-  two-factor sign-in, access keys); the menu beside it to the users, for
-  administrators, and to log out (issue #110). Second factor: ADR 0064.
+- The name in the header leads to the own settings (name, password,
+  two-factor sign-in); the menu beside it to colours and language, to the API
+  keys, to the users, for administrators, and to log out (issues #110, #130). Second factor: ADR 0064.
 - An answer in a run carries the name of the person.
 
 ## Configuration (API; `Oidc` also for the UI)

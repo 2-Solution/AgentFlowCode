@@ -14,7 +14,7 @@ choice of the person: several people with different languages work in one instal
 - **The English text in the code is the key**, as with gettext: `L.T("Remove {0}", name)`, `L.N(count, "{0} file",
   "{0} files")`. Code stays readable, and a text nobody translated yet appears in English and not as a name.
 - **One file per language** in `src/AgentFlowCode.Web/Languages`, built into the program. A file more is a
-  language more; the choice under "Your settings" finds it by itself.
+  language more; the choice in the header and under "Colours and language" finds it by itself.
 - **The API speaks English.** Its English sentence is the code of a message: the pages find the pattern again and put
   the values into the sentence of the person's language (`L.Of`). So programs over REST and MCP keep one
   language, and there is no second list of error codes that has to be kept in step.

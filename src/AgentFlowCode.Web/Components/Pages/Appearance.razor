@@ -1,0 +1,10 @@
+@page "/account/appearance"
+@rendermode InteractiveServer
+@* How the app looks and speaks in this browser, for everybody who is signed in (issue #130). *@
+
+<PageTitle>@L.T("Colours and language")</PageTitle>
+<div class="ops account">
+    <PageHead Title="@L.T("Colours and language")" Note="@L.T("In this browser")" />
+    <section class="own" aria-label="@L.T("Colours")"><h2>@L.T("Colours")</h2><ThemeChoice /></section>
+    <section class="own" aria-label="@L.T("Language")"><h2>@L.T("Language")</h2><LanguageChoice /></section>
+</div>
