@@ -31,6 +31,15 @@ public sealed record SystemSpec(string Operation, IReadOnlyList<string> Commands
 
     public string? Message { get; init; }
 
+    /// <summary>An own step type and its version, such as changelog@3 (ADR 0066).</summary>
+    public string? Uses { get; init; }
+
+    /// <summary>The values of its form.</summary>
+    public IReadOnlyDictionary<string, string>? With { get; init; }
+
+    /// <summary>An own step type for an agent: who does it.</summary>
+    public string? Harness { get; init; }
+
     public const int MaxMessage = 2000;
     public const int DefaultLimit = 2;
     public const int MaxLimit = 20;
@@ -94,6 +103,9 @@ public static class SystemOperation
 
     /// <summary>Tells people something over a channel of the server.</summary>
     public const string Notify = "notify";
+
+    /// <summary>A step of an own type; written as kind: Step (ADR 0066).</summary>
+    public const string Own = "step";
 
     public static bool IsOnBacklog(string? operation) => operation is UpdateTicket or ApplyPlan or StartWaves;
 

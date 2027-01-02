@@ -42,6 +42,7 @@ internal sealed class DecisionExecutor(string id, StepFlow flow, RunDossier doss
                 DecisionSubject.Findings => Same(message.Review is { } review ? review.Blocking.Any() || review.IsIncomplete ? "blocking" : "none" : "blocking", value),
                 DecisionSubject.Label => dossier.Item?.Labels.Contains(value, StringComparer.OrdinalIgnoreCase) ?? false,
                 DecisionSubject.Type => Same(dossier.Item?.Type, value),
+                DecisionSubject.Result => value.Split('=', 2) is [var name, var expected] && StepValue.Same(dossier.StepResults.GetValueOrDefault(name.Trim()), expected),
                 DecisionSubject.Files => (await FilesAsync()).Any(f => Fits(value, f)),
                 DecisionSubject.OnlyFiles => await FilesAsync() is { Count: > 0 } all && all.All(f => Fits(value, f)),
                 DecisionSubject.Size => (await FilesAsync()).Sum(f => f.Lines) >= int.Parse(value, System.Globalization.CultureInfo.InvariantCulture),

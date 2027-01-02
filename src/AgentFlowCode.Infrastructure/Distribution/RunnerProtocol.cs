@@ -51,7 +51,7 @@ public sealed record RunnerHello(int Slots, List<Guid> Active, string Version, L
 /// <param name="Commit">What the branch of the run stands at.</param>
 /// <param name="State">A commit with the files as they are now, also those nobody committed.</param>
 /// <param name="Place">The worktree at the control; where the text names it, the runner puts its own.</param>
-public sealed record StepOrder(string Run, string Commit, string State, string Place, string? Harness, string Text, bool MayWrite, bool MayUseShell, AgentConnection? Connection);
+public sealed record StepOrder(string Run, string Commit, string State, string Place, string? Harness, string Text, bool MayWrite, bool MayUseShell, AgentConnection? Connection, IReadOnlyList<string>? Keys = null);
 
 /// <param name="State">A commit with the files afterwards, when the step may write and did.</param>
 /// <param name="Refusal">Why it did not run at all.</param>

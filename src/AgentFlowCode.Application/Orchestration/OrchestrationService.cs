@@ -24,7 +24,8 @@ public sealed class OrchestrationService(
     IRunEventBroadcaster broadcaster,
     ILogger<OrchestrationService> logger,
     IRunResults? results = null,
-    BacklogServices? backlogs = null) : IOrchestrationService
+    BacklogServices? backlogs = null,
+    IStepTypeStore? stepTypes = null) : IOrchestrationService
 {
     private readonly ConcurrentDictionary<Guid, RunContext> _runs = new();
     private readonly SemaphoreSlim resumeGate = new(1, 1);
@@ -191,6 +192,7 @@ public sealed class OrchestrationService(
             RunId = runId,
             Results = results,
             Backlog = backlog,
+            StepTypes = await OwnStepTypes.ForAsync(stepTypes, new WorkflowYamlParser().Parse(yaml), cancellationToken),
             Journal = new RunJournal(runId, steps, step => this.stopping
                 ? throw new OperationCanceledException("The process ends; the step is done again after the restart.")
                 : persistence.AddStepAsync(step)),

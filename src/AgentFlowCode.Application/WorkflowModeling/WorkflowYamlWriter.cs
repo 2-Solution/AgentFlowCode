@@ -135,6 +135,9 @@ public static class WorkflowYamlWriter
         public AgentDto? Agent { get; set; }
         public QuestionDto? Question { get; set; }
         public string? Run { get; set; }
+        public string? Uses { get; set; }
+        public Dictionary<string, string>? With { get; set; }
+        public string? Harness { get; set; }
         public string? Stage { get; set; }
         public string? State { get; set; }
         public int? Limit { get; set; }
@@ -241,10 +244,13 @@ public static class WorkflowYamlWriter
         {
             return new ActionDto
             {
-                Kind = "System",
+                Kind = system.Uses is null ? "System" : "Step",
                 Id = node.Id,
                 Title = node.Title,
-                Run = system.Operation,
+                Run = system.Uses is null ? system.Operation : null,
+                Uses = system.Uses,
+                With = system.With is { Count: > 0 } with ? new(with.Where(w => !string.IsNullOrWhiteSpace(w.Value))) : null,
+                Harness = system.Harness,
                 Stage = system.Stage,
                 State = system.State is { } state ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(state.ToString()) : null,
                 Limit = system.Limit,
@@ -258,6 +264,7 @@ public static class WorkflowYamlWriter
                 OnFailure = system.OnFailure,
                 MaxLoops = system.OnFailure is null ? null : system.MaxLoops,
                 OnGiveUp = node.Flow.OnGiveUp,
+                TimeoutMinutes = system.Uses is null ? null : node.Flow.TimeoutMinutes,
                 Needs = node.Flow.Needs.Count == 0 ? null : [.. node.Flow.Needs],
                 Next = node.Flow.Next,
             };

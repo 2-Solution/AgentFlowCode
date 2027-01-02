@@ -211,7 +211,7 @@ public sealed class Distributor(IOptions<CodingAgentOptions> options, IRunnerSto
         var state = await CodeParcel.SnapshotAsync(git, request.Worktree, cancellationToken);
         var commit = (await CodingAgents.GitAsync(request.Worktree, cancellationToken, $"--git-dir={git}", "rev-parse", "HEAD")).Trim();
         var order = new Order(request.GitDirectory, state, CloudEvent.Of("/distributor", RunnerProtocol.StepRequested, Guid.NewGuid(), new StepOrder(
-            run, commit, state, Path.TrimEndingDirectorySeparator(request.Worktree), request.Harness, request.Text, request.MayWrite, request.MayUseShell, request.Connection)))
+            run, commit, state, Path.TrimEndingDirectorySeparator(request.Worktree), request.Harness, request.Text, request.MayWrite, request.MayUseShell, request.Connection, request.Keys)))
         {
             OnGiven = () => this.work[id] = new StepAtWork(run, session.Runner.Id, DateTimeOffset.UtcNow, null, request.Needs),
         };

@@ -705,7 +705,7 @@ public sealed partial class ProjectsController(
         {
             try
             {
-                (model, graph) = workflowLoader.Validate(request.Yaml);
+                (model, graph) = await workflowLoader.CheckAsync(request.Yaml, id, cancellationToken);
             }
             catch (WorkflowParseException ex)
             {

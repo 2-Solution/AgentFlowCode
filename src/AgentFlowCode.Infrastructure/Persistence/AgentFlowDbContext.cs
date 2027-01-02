@@ -360,6 +360,15 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.HasOne<ConversationMessage>().WithMany().HasForeignKey(s => s.MessageId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<StepTypeVersion>(entity =>
+        {
+            entity.ToTable("step_types");
+            entity.HasKey(v => v.Id);
+            entity.Property(v => v.Key).HasMaxLength(40).IsRequired();
+            entity.Property(v => v.CreatedBy).HasMaxLength(200);
+            entity.HasIndex(v => new { v.Key, v.Number }).IsUnique();
+        });
+
         modelBuilder.Entity<StageType>(entity =>
         {
             entity.ToTable("stage_types");

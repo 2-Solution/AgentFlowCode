@@ -26,7 +26,7 @@ public static class WorkflowCanvasMapper
         }
         else
         {
-            meta.Add($"{node.AgentName} / {node.Role}");
+            meta.Add($"{node.System?.Uses ?? node.AgentName} / {node.Role}");
         }
 
         if (node.Question?.LoopTarget is { Length: > 0 } loopTarget)

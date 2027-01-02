@@ -59,32 +59,32 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
         var system = this.SystemPrompt(message.MayAsk);
         var user = this.dossier?.BriefFor(this.Id, message) ?? message.Content;
         var content = this.dossier is null
-            ? await this.AskAsync(system, user, cancellationToken)
-            : await this.dossier.RunStepAsync(this.Id, $"{system}\n\n{user}", () => this.AskAsync(system, user, cancellationToken));
+            ? await AskAsync(this.system, this.httpClient, this.Id, system, user, cancellationToken)
+            : await this.dossier.RunStepAsync(this.Id, $"{system}\n\n{user}", () => AskAsync(this.system, this.httpClient, this.Id, system, user, cancellationToken));
         return await AgentAnswer.ReadAsync(this.Id, content, message, this.proposesChoices, this.reviews, this.role, this.dossier, cancellationToken);
     }
 
-    private async Task<string> AskAsync(string system, string user, CancellationToken cancellationToken)
+    internal static async Task<string> AskAsync(InferenceSystem server, HttpClient client, string nodeId, string system, string user, CancellationToken cancellationToken)
     {
-        var apiKey = this.system.ApiKeyEnvVar is null
+        var apiKey = server.ApiKeyEnvVar is null
             ? null
-            : Environment.GetEnvironmentVariable(this.system.ApiKeyEnvVar);
+            : Environment.GetEnvironmentVariable(server.ApiKeyEnvVar);
 
-        if (this.system.ApiKeyEnvVar is not null && string.IsNullOrEmpty(apiKey))
+        if (server.ApiKeyEnvVar is not null && string.IsNullOrEmpty(apiKey))
         {
             throw new InvalidOperationException(
-                $"Environment variable '{this.system.ApiKeyEnvVar}' (API key of inference server '{this.system.Name}') is not set; cannot execute node '{this.Id}'.");
+                $"Environment variable '{server.ApiKeyEnvVar}' (API key of inference server '{server.Name}') is not set; cannot execute node '{nodeId}'.");
         }
 
         // HttpClient treats the base URL's last segment as the "file"; join
         // with an explicit slash so a base like http://host/v1 keeps its path.
-        var endpoint = new Uri(new Uri(this.system.BaseUrl.TrimEnd('/') + "/"), "chat/completions");
+        var endpoint = new Uri(new Uri(server.BaseUrl.TrimEnd('/') + "/"), "chat/completions");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = new StringContent(JsonSerializer.Serialize(new
             {
-                model = this.system.DefaultModel,
+                model = server.DefaultModel,
                 messages = new object[]
                 {
                     new { role = "system", content = system },
@@ -98,31 +98,31 @@ internal sealed class InferenceAgentExecutor : Executor<FlowMessage, FlowMessage
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         }
 
-        using var response = await this.SendAsync(request, cancellationToken);
+        using var response = await SendAsync(server, client, nodeId, request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             throw new InvalidOperationException(
-                $"Inference server '{this.system.Name}' answered HTTP {(int)response.StatusCode} for node '{this.Id}'.");
+                $"Inference server '{server.Name}' answered HTTP {(int)response.StatusCode} for node '{nodeId}'.");
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         var completion = await JsonSerializer.DeserializeAsync<ChatCompletionDto>(stream, JsonOptions, cancellationToken)
-            ?? throw new InvalidOperationException($"Inference server '{this.system.Name}' returned an empty completion for node '{this.Id}'.");
+            ?? throw new InvalidOperationException($"Inference server '{server.Name}' returned an empty completion for node '{nodeId}'.");
 
         return completion.Choices?.FirstOrDefault()?.Message?.Content
-            ?? throw new InvalidOperationException($"Inference server '{this.system.Name}' returned no message content for node '{this.Id}'.");
+            ?? throw new InvalidOperationException($"Inference server '{server.Name}' returned no message content for node '{nodeId}'.");
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private static async Task<HttpResponseMessage> SendAsync(InferenceSystem server, HttpClient client, string nodeId, HttpRequestMessage request, CancellationToken cancellationToken)
     {
         try
         {
-            return await this.httpClient.SendAsync(request, cancellationToken);
+            return await client.SendAsync(request, cancellationToken);
         }
         catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {
             throw new InvalidOperationException(
-                $"Inference server '{this.system.Name}' did not answer within {this.httpClient.Timeout.TotalMinutes:0.#} minutes for node '{this.Id}'.", e);
+                $"Inference server '{server.Name}' did not answer within {client.Timeout.TotalMinutes:0.#} minutes for node '{nodeId}'.", e);
         }
     }
 

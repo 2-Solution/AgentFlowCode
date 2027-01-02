@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Infrastructure.Agents;
 
+using System.Text;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using AgentFlowCode.Application.Execution;
@@ -372,7 +373,8 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
     public async Task<CommandResult> RunCommandsAsync(RunWorktree worktree, IReadOnlyList<string> commands, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(this.options.StepTimeoutMinutes));
+        timeout.CancelAfter(TimeSpan.FromMinutes(worktree.Minutes ?? this.options.StepTimeoutMinutes));
+        var printed = new StringBuilder();
         foreach (var command in commands)
         {
             var name = command.Contains('\n') ? "The commands" : $"`{command}`";
@@ -380,20 +382,22 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
             {
                 // The commands run code an agent wrote, so they get no more than it.
                 var (code, output, error) = await this.processes.RunAsync(
-                    new AgentRequest(worktree.Path, await CommonDirectoryAsync(worktree, cancellationToken), null, command, MayWrite: true, MayUseShell: true) { Needs = worktree.Needs },
+                    new AgentRequest(worktree.Path, await CommonDirectoryAsync(worktree, cancellationToken), null, command, MayWrite: true, MayUseShell: true) { Needs = worktree.Needs, Keys = worktree.Keys },
                     timeout.Token);
                 if (code != 0)
                 {
                     return new CommandResult(false, $"{name} ended with code {code}:\n{Tail(output + "\n" + error, 6000)}");
                 }
+
+                printed.AppendJoin('\n', output.Trim(), error.Trim()).Append('\n');
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return new CommandResult(false, $"{name}: stopped after {this.options.StepTimeoutMinutes} minutes.");
+                return new CommandResult(false, $"{name}: stopped after {worktree.Minutes ?? this.options.StepTimeoutMinutes} minutes.");
             }
         }
 
-        return new CommandResult(true, string.Empty);
+        return new CommandResult(true, Tail(printed.ToString(), 20_000));
     }
 
     public async Task<string> CheckpointAsync(RunWorktree worktree, string message, CancellationToken cancellationToken)
@@ -484,6 +488,16 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         finally
         {
             this.gitLock.Release();
+        }
+    }
+
+    public async Task RemoveRunAsync(RunWorktree run, CancellationToken cancellationToken)
+    {
+        var common = await CommonDirectoryAsync(run, cancellationToken);
+        await this.RemovePackageAsync(run, run, cancellationToken);
+        if (this.options.CloneRoot.Length > 0 && Path.GetFileName(common) == Path.GetFileName(run.Path) + ".git")
+        {
+            OwnFiles.DeleteFolder(common); // The copy was made for this run alone.
         }
     }
 

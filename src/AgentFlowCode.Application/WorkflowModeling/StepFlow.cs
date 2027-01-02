@@ -59,7 +59,10 @@ public static class DecisionSubject
     /// <summary>At least this many changed lines.</summary>
     public const string Size = "size";
 
-    public static readonly IReadOnlyList<string> All = [Type, Label, Answer, Findings, Files, OnlyFiles, Size];
+    /// <summary>A result of an own step: step.name=value (ADR 0066).</summary>
+    public const string Result = "result";
+
+    public static readonly IReadOnlyList<string> All = [Type, Label, Answer, Findings, Files, OnlyFiles, Size, Result];
 }
 
 public enum FlowLinkKind

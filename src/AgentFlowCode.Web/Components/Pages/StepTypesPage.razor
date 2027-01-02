@@ -1,0 +1,59 @@
+@page "/step-types"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@using AgentFlowCode.Web.Services.RunView
+@inject ApiClient Api
+@* The step types people made (ADR 0066). *@
+<PageTitle>Step types</PageTitle>
+<div class="ops is-wide">
+    <PageHead Title="Step types" Note="Your own steps for workflows">
+        @if (_data?.MayChange == true) { <a class="btn btn-primary page-sub-end" href="step-types/new">New step type</a> }
+    </PageHead>
+    @if (_failed) { <p class="validation-errors">The step types could not be loaded.</p> }
+    else if (_data is null) { <p class="hint" role="status">Loading ...</p> }
+    else if (_data.Types.Count == 0)
+    {
+        <p class="hint">@(_data.MayChange ? "There are none yet. A new one appears in the designer, in the group “Own”." : "There are none yet. An administrator can let you make some.")</p>
+    }
+    else
+    {
+        <div class="step-types">
+            @foreach (var (type, step) in _types)
+            {
+                <a class="step-type" href="step-types/@type.Key" @key="type.Key">
+                    <span class="step-type-icon"><StepIcon Step="step" Size="22" /></span>
+                    <strong>@step.Title</strong>
+                    <span class="hint">@step.Description</span>
+                    <span class="step-type-foot"><ActorMark Kind="@(step.IsAgent ? RunCardKind.Agent : RunCardKind.System)" />@if (step.AsksModel) { <span>asks a model</span> }<span>version @type.Versions[0].Number</span><span>@Used(type)</span></span>
+                </a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private StepTypesResponse? _data;
+    private List<(StepTypeDto, StepDefinition)> _types = [];
+    private bool _failed;
+
+    private static string Used(StepTypeDto type) => type.UsedBy.Select(u => u.WorkflowId).Distinct().Count() switch { 0 => "not used", 1 => "in 1 workflow", var n => $"in {n} workflows" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _data = await Api.GetStepTypesAsync();
+            _types = [.. (_data?.Types ?? []).Select(t => (t, Read(t))).OrderBy(t => t.Item2.Title, StringComparer.CurrentCultureIgnoreCase)];
+        }
+        catch (HttpRequestException) { _failed = true; }
+    }
+
+    /// <summary>One that this version cannot read is still listed by its key.</summary>
+    private static StepDefinition Read(StepTypeDto type)
+    {
+        try { return StepDefinition.Parse(type.Versions[0].Yaml); }
+        catch (WorkflowParseException) { return new StepDefinition { Id = type.Key, Title = type.Key, Description = "This file cannot be read.", Script = "" }; }
+    }
+}

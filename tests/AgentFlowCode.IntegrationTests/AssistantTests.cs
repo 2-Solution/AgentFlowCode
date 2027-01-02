@@ -172,6 +172,7 @@ public sealed class AssistantTests : IDisposable
         ["PUT api/tasks/{}/runs/{}/plan"] = "a table a person goes through; page of the run",
         ["PUT api/workflows/{}/layout"] = "where the boxes stand; designer",
         ["PUT api/workflows/{}/spec"] = "change_workflow does it with YAML",
+        ["POST api/step-types/try"] = "changes nothing; page of the step type",
         ["POST api/workflows/render"] = "changes nothing; designer",
         ["POST api/projects/{}/workflow"] = "create_workflow and use_workflow do it",
         ["POST api/projects/{}/repositories/{}/workflow-preview"] = "changes nothing; its page",

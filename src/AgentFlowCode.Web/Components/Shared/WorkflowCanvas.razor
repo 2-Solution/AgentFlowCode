@@ -57,6 +57,17 @@
             </button>
         }
     }
+    @if (Own.Newest.Count > 0)
+    {
+        <div class="step-palette-group">@StepDefinition.Group</div>
+        @foreach (var own in Own.Newest)
+        {
+            <button type="button" draggable="true" title="@($"{own.Type.Description} Drag it onto the canvas, or click to add it behind the chosen step.")"
+                    @key="own.Key" @ondragstart="() => StartDrag(own.Key)" @ondragend="EndDrag" @onclick="() => AddStep(own.Key, Primary ?? LastBeforeDone())">
+                <StepIcon Step="own.Type" /> <span>@own.Type.Title</span> <ActorMark Kind="@(own.Type.IsAgent ? RunCardKind.Agent : RunCardKind.System)" IconOnly="true" />
+            </button>
+        }
+    }
 </div>
 <div class="canvas-surface" tabindex="0" @onkeydown="OnSurfaceKeyDown" @ondragover:preventDefault="true" @ondrop="OnDrop" @ondrop:preventDefault="true">
     <FlowCanvasHost @ref="_host" Diagram="_diagram" NodeActions="_actions"
@@ -77,6 +88,9 @@
     [Parameter] public string? SelectedNodeId { get; set; }
 
     [Parameter] public EventCallback<string> SelectedNodeIdChanged { get; set; }
+
+    /// <summary>The step types people made (ADR 0066).</summary>
+    [CascadingParameter] public OwnSteps Own { get; set; } = OwnSteps.None;
 
     private FlowCanvasHost? _host;
 
@@ -186,7 +200,7 @@
     private string Signature() => string.Join(';',
     [
         .. Spec.Nodes.Concat(WorkflowCanvasMapper.BranchMembers(Spec))
-            .Select(n => $"{n.Id}:{n.Title}:{n.AgentName}:{n.Role}:{n.Question is null}:{n.Question?.LoopTarget}:{n.Branches?.Count ?? 0}:{n.System?.Operation}:{n.Flow.Cases.Count}:{FlowLinks.IsEnd(n.Flow.Next) || n.Flow.Cases.Any(c => FlowLinks.IsEnd(c.To))}"),
+            .Select(n => $"{n.Id}:{n.Title}:{n.AgentName}:{n.Role}:{n.Question is null}:{n.Question?.LoopTarget}:{n.Branches?.Count ?? 0}:{n.System?.Operation}:{n.System?.Uses}:{n.System?.Harness}:{n.Flow.Cases.Count}:{FlowLinks.IsEnd(n.Flow.Next) || n.Flow.Cases.Any(c => FlowLinks.IsEnd(c.To))}"),
         .. Edges.Select(e => $"{e.From}>{e.To}:{e.IsLoop}:{e.Label}"),
         .. FlowEnds.Ids(Spec).Select(id => $"{id}:{FlowEnds.Text(Spec, id)}"),
     ]);
@@ -304,7 +318,7 @@
         {
             if (FlowEnds.Is(node.Id)) { continue; }
             var next = _selection.Count == 1 && node.Id == Primary ? StepCatalog.NextFor(Spec, node.Id) : [];
-            var dimmed = _dragged is not null && StepCatalog.NextFor(Spec, node.Id).All(t => t.Key != _dragged);
+            var dimmed = _dragged is not null && Own.Find(_dragged) is null && StepCatalog.NextFor(Spec, node.Id).All(t => t.Key != _dragged);
             if (!node.Next.SequenceEqual(next) || node.Dimmed != dimmed)
             {
                 node.Next = next;
@@ -367,8 +381,9 @@
     {
         // A card in a branch stands for its whole block here, too.
         after = Spec.Nodes.FirstOrDefault(n => n.Id == after || (n.Branches?.Any(b => b.Any(m => m.Id == after)) ?? false))?.Id;
-        var fits = StepCatalog.NextFor(Spec, after).Any(t => t.Key == key);
-        var node = StepCatalog.Insert(Spec, key, after);
+        var own = Own.Find(key); // These fit everywhere.
+        var fits = own is not null || StepCatalog.NextFor(Spec, after).Any(t => t.Key == key);
+        var node = own is not null ? StepCatalog.Insert(Spec, own.Type, own.Version, after) : StepCatalog.Insert(Spec, key, after);
         _message = $"{node.Title} added {(after is null ? "at the start" : $"behind {after}")}."
             + (fits ? string.Empty : " This order is unusual.");
         await Select(node.Id);

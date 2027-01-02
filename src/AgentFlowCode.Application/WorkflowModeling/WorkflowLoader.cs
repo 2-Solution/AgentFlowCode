@@ -22,9 +22,12 @@ public sealed record WorkflowLoadResult(
 /// </summary>
 public sealed class WorkflowLoader
 {
-    public WorkflowLoader(IMafWorkflowFactory workflowFactory)
+    private readonly IStepTypeStore? stepTypes;
+
+    public WorkflowLoader(IMafWorkflowFactory workflowFactory, IStepTypeStore? stepTypes = null)
     {
         this.WorkflowFactory = workflowFactory;
+        this.stepTypes = stepTypes;
     }
 
     /// <summary>The factory used to build the executable MAF workflow.</summary>
@@ -45,5 +48,14 @@ public sealed class WorkflowLoader
     {
         var model = new WorkflowYamlParser().Parse(yaml);
         return (model, WorkflowGraphBuilder.Build(model));
+    }
+
+    /// <summary>Like <see cref="Validate"/>, and whether the own step types it uses are there and fit (ADR 0066).</summary>
+    public async Task<(WorkflowDefinitionModel Model, WorkflowGraph Graph)> CheckAsync(string yaml, Guid? projectId, CancellationToken cancellationToken)
+    {
+        var found = this.Validate(yaml);
+        var results = found.Model.Actions.Any(a => a.System?.Uses is not null || a.Flow.Cases.Any(c => c.When == DecisionSubject.Result));
+        return results && this.stepTypes is not null && OwnStepTypes.Check(found.Model, await this.stepTypes.ListAsync(cancellationToken), projectId) is { Count: > 0 } errors
+            ? throw new WorkflowParseException(errors) : found;
     }
 }

@@ -170,9 +170,9 @@ public sealed class ApiClient
         response.EnsureSuccessStatusCode();
     }
 
-    public async Task<WorkflowValidationDto> ValidateWorkflowAsync(string yaml, CancellationToken cancellationToken = default)
+    public async Task<WorkflowValidationDto> ValidateWorkflowAsync(string yaml, Guid? projectId = null, CancellationToken cancellationToken = default)
     {
-        var response = await http.PostAsJsonAsync("api/workflows/validate", new ValidateWorkflowRequest(yaml), cancellationToken);
+        var response = await http.PostAsJsonAsync(projectId is { } p ? $"api/workflows/validate?projectId={p}" : "api/workflows/validate", new ValidateWorkflowRequest(yaml), cancellationToken);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<WorkflowValidationDto>(cancellationToken)
             ?? throw new InvalidOperationException("Empty validation response.");
@@ -384,6 +384,30 @@ public sealed class ApiClient
 
     public async Task<StageStateDto?> GetStageStateAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StageStateDto>($"api/projects/{projectId}/stages/{stageId}/state", cancellationToken);
+
+    public Task<StepTypesResponse?> GetStepTypesAsync(CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<StepTypesResponse>("api/step-types", cancellationToken);
+
+    public async Task<StepTypeDto> SaveStepTypeAsync(string key, SaveStepTypeRequest request)
+    {
+        var response = await http.PutAsJsonAsync($"api/step-types/{Uri.EscapeDataString(key)}", request);
+        await EnsureNotValidationProblemAsync(response);
+        return (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<StepTypeDto>())!;
+    }
+
+    public async Task DeleteStepTypeAsync(string key)
+    {
+        var response = await http.DeleteAsync($"api/step-types/{Uri.EscapeDataString(key)}");
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<StepTrialDto> TryStepTypeAsync(TryStepTypeRequest request, CancellationToken cancellationToken)
+    {
+        var response = await http.PostAsJsonAsync("api/step-types/try", request, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        return (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<StepTrialDto>(cancellationToken))!;
+    }
 
     public Task<StageTypesResponse?> GetStageTypesAsync(CancellationToken cancellationToken = default) =>
         http.GetFromJsonAsync<StageTypesResponse>("api/stage-types", cancellationToken);

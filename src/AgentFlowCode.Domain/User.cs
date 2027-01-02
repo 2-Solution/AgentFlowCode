@@ -32,6 +32,9 @@ public sealed class User
 
     public bool IsAdmin { get; set; }
 
+    /// <summary>May make step types, which means: may let programs run on the runners (ADR 0066).</summary>
+    public bool MayWriteSteps { get; set; }
+
     public bool IsDisabled { get; set; }
 
     public int FailedSignIns { get; set; }

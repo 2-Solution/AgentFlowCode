@@ -2,6 +2,7 @@ namespace AgentFlowCode.Infrastructure.Agents;
 
 using System.Runtime.InteropServices;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Application.WorkflowModeling;
 using AgentFlowCode.Domain;
 
 /// <summary>A program to run in a worktree: a coding agent, or a command of a check step.</summary>
@@ -13,6 +14,9 @@ public sealed record AgentRequest(string Worktree, string GitDirectory, string? 
 {
     /// <summary>Labels the runner must have.</summary>
     public IReadOnlyList<string> Needs { get; init; } = [];
+
+    /// <summary>NAMES of variables an own step asks for (ADR 0066).</summary>
+    public IReadOnlyList<string> Keys { get; init; } = [];
 }
 
 /// <summary>The access a person chose (ADR 0053); null leaves it to the settings of the server.</summary>
@@ -167,6 +171,22 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
             throw new InvalidOperationException($"'{request.Harness ?? "checks"}' cannot run: {reason}");
         }
 
+        if (request.Keys.Count == 0)
+        {
+            return await this.StartAsync(request, cancellationToken);
+        }
+
+        // Checked where the variables are: whatever asks, it gets none that is not meant for steps.
+        var values = request.Keys.Select(k => StepDefinition.KeyName.IsMatch(k) && request.Harness is null && Environment.GetEnvironmentVariable(k) is { Length: > 0 } value
+            ? value : throw new InvalidOperationException($"the variable {k} is not set where the step runs.")).ToList();
+        var result = await this.StartAsync(request, cancellationToken);
+        string Hide(string text) => values.Aggregate(text, (t, v) => t.Replace(v, "***", StringComparison.Ordinal));
+        return result with { Output = Hide(result.Output), Error = Hide(result.Error) };
+    }
+
+    private async Task<ProcessResult> StartAsync(AgentRequest request, CancellationToken cancellationToken)
+    {
+
         var harness = request.Harness is null ? null : With(options.Harnesses[request.Harness], request.Connection);
         var command = harness is null
             ? new HarnessCommand(["-c", request.Text], null, output => output)
@@ -175,7 +195,7 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
                 harness.Model, contained: !options.UseBubblewrap, harness.Arguments,
                 string.IsNullOrWhiteSpace(harness.BaseUrl) ? null : new OwnServer(harness.BaseUrl, harness.BaseUrlKeyVariable));
         var program = harness?.Command ?? "/bin/sh";
-        string[] environment = [.. BasicEnvironment, .. harness?.PassEnvironment ?? [],
+        string[] environment = [.. BasicEnvironment, .. request.Keys, .. harness?.PassEnvironment ?? [],
             .. string.IsNullOrWhiteSpace(harness?.BaseUrl) || string.IsNullOrWhiteSpace(harness.BaseUrlKeyVariable) ? Array.Empty<string>() : [harness.BaseUrlKeyVariable]];
         var secrets = command.Secrets.ToDictionary(
             s => s.Key, s => s.Value is { Length: > 0 } source && Environment.GetEnvironmentVariable(source) is { Length: > 0 } value ? value : "none");

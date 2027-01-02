@@ -53,6 +53,9 @@ public static class WorkflowYaml
 
         /// <summary>Operation of a System action (ADR 0035).</summary>
         [YamlMember(Alias = "run")] public string? Run { get; set; }
+        [YamlMember(Alias = "uses")] public string? Uses { get; set; }
+        [YamlMember(Alias = "with")] public Dictionary<string, string?>? With { get; set; }
+        [YamlMember(Alias = "harness")] public string? Harness { get; set; }
         [YamlMember(Alias = "stage")] public string? Stage { get; set; }
         [YamlMember(Alias = "state")] public string? State { get; set; }
         [YamlMember(Alias = "channel")] public string? Channel { get; set; }
@@ -309,9 +312,32 @@ public sealed class WorkflowYamlParser
             return ParseSystem(action, actionId, errors) is { } system ? system with { Flow = flow } : null;
         }
 
+        if (string.Equals(action.Kind, "Step", StringComparison.OrdinalIgnoreCase))
+        {
+            if (StepUse.Parse(action.Uses) is null)
+            {
+                errors.Add($"step '{actionId}'.uses names an own step type and its version, such as changelog@3.");
+            }
+
+            if (action.MaxLoops is < 1)
+            {
+                errors.Add($"step '{actionId}'.maxLoops must be at least 1.");
+            }
+
+            return actionId is null ? null : new WorkflowAction("Step", actionId, action.Title ?? actionId, action.Harness is null ? new AgentSpec(SystemOperation.Own, "system", "system") : new AgentSpec(action.Uses ?? "?", "assistant", action.Harness), null)
+            {
+                Flow = flow,
+                System = new SystemSpec(SystemOperation.Own, [], OptionalText(action.OnFailure, "onFailure", errors), action.MaxLoops ?? 3)
+                {
+                    Uses = action.Uses?.Trim(), Harness = OptionalText(action.Harness, "harness", errors),
+                    With = (action.With ?? []).Where(w => !string.IsNullOrWhiteSpace(w.Value)).ToDictionary(w => w.Key, w => w.Value!),
+                },
+            };
+        }
+
         if (!string.Equals(action.Kind, "InvokeAgent", StringComparison.OrdinalIgnoreCase))
         {
-            errors.Add($"action '{actionId}' has unsupported kind '{action.Kind}'; only 'InvokeAgent', 'Parallel', 'System' and 'Decision' are supported.");
+            errors.Add($"action '{actionId}' has unsupported kind '{action.Kind}'; only 'InvokeAgent', 'Parallel', 'System', 'Step' and 'Decision' are supported.");
             return null;
         }
 
@@ -444,9 +470,10 @@ public sealed class WorkflowYamlParser
             }
 
             if ((when == DecisionSubject.Size && !(int.TryParse(dto.Is, out var lines) && lines > 0))
-                || (when == DecisionSubject.Findings && dto.Is.Trim().ToLowerInvariant() is not ("blocking" or "none")))
+                || (when == DecisionSubject.Findings && dto.Is.Trim().ToLowerInvariant() is not ("blocking" or "none"))
+                || (when == DecisionSubject.Result && !(dto.Is.Split('=', 2) is [var result, _] && result.Contains('.'))))
             {
-                errors.Add($"decision '{actionId}': '{dto.Is}' does not fit 'when: {when}' (size takes a number of lines, findings takes blocking or none).");
+                errors.Add($"decision '{actionId}': '{dto.Is}' does not fit 'when: {when}' (size takes a number of lines, findings takes blocking or none, result takes step.name=value).");
             }
 
             cases.Add(new FlowCase(when, dto.Is.Trim(), dto.To.Trim()));
@@ -481,7 +508,7 @@ public sealed class WorkflowYamlParser
             }
 
             if (flow.Needs.Count > 0 && (flow.Needs.Any(n => n is not { Length: > 0 and <= 40 } || !n.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
-                || !(action.System is { } work ? SystemOperation.HasCommands(work.Operation) : action.Agent is not null && !action.IsDecision && action.Branches is null)))
+                || !(action.System is { } work ? SystemOperation.HasCommands(work.Operation) || work.Operation == SystemOperation.Own : action.Agent is not null && !action.IsDecision && action.Branches is null)))
             {
                 errors.Add($"step '{action.Id}': 'needs' lists labels of a runner, such as windows, for an agent or a step with commands.");
             }

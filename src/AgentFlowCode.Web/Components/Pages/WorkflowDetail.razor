@@ -90,11 +90,12 @@ else
         }
         else
         {
+            <CascadingValue Value="_own">
             <div class="wf-body wf-body-canvas">
                 <div class="wf-canvas">
                     @if (_mode == EditorMode.Canvas)
                     {
-                    <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
+                    <WorkflowCanvas Spec="_spec" SelectedNodeId="@_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
                                     Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" OnUndo="Undo" />
                     }
                     else
@@ -115,6 +116,10 @@ else
                                 @foreach (var type in StepCatalog.All)
                                 {
                                     <option value="@type.Key">@type.Title</option>
+                                }
+                                @foreach (var own in _own.Newest)
+                                {
+                                    <option value="@own.Key">@own.Type.Title (own)</option>
                                 }
                             </select>
                             <details class="wf-edges">
@@ -157,6 +162,7 @@ else
                     }
                 </aside>
             </div>
+            </CascadingValue>
         }
     </div>
 }
@@ -228,7 +234,16 @@ else
                     <input id="node-agent" class="af-input" @bind="node.AgentName" />
                 }
             </div>
-            @if (node.System is { } system)
+            @if (node.System is { Uses: not null })
+            {
+                <OwnStepFields Node="node" Workflow="_spec!" OnChanged="OnCanvasChanged" />
+                <div>
+                    @Needs(node)
+                    @StepChoice(node, "system-failure", "On failure go to", node.System.OnFailure, "(the run fails)", to => node.System = node.System with { OnFailure = to }, earlier: true)
+                    @Number("system-loops", "Rounds at most", node.System.MaxLoops, n => node.System = node.System with { MaxLoops = Math.Max(1, n) })
+                </div>
+            }
+            else if (node.System is { } system)
             {
             <div>
                 <label class="af-label" for="system-run">System step</label>
@@ -448,12 +463,16 @@ else
                         <option value="@DecisionSubject.Files">A changed file fits</option>
                         <option value="@DecisionSubject.OnlyFiles">All changed files fit</option>
                         <option value="@DecisionSubject.Size">Changed lines, at least</option>
+                        <option value="@DecisionSubject.Result">Result of an own step is</option>
                     </select>
-                    <input class="af-input" aria-label="Value" value="@way.Is" @onchange="e => Set(way with { Is = Text(e) ?? string.Empty })" />
+                    <input class="af-input" aria-label="Value" value="@way.Is" placeholder="@(way.When == DecisionSubject.Result ? "step.result=value" : null)" list="@(way.When == DecisionSubject.Result ? "own-results" : null)" @onchange="e => Set(way with { Is = Text(e) ?? string.Empty })" />
                     @StepChoice(node, $"case-{index}", "Go on with", way.To, "(choose)", to => Set(way with { To = to ?? string.Empty }))
                     <button type="button" class="btn btn-small" @onclick="() => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases.Where((_, n) => n != index)] }">Remove this way</button>
                 </div>
             }
+            <datalist id="own-results">
+                @foreach (var step in _spec!.Nodes) { @foreach (var result in _own.Of(step.System)?.Type.Results ?? []) { <option value="@($"{step.Id}.{result.Name}=")"></option> } }
+            </datalist>
             <button type="button" class="btn btn-small" @onclick="() => node.Flow = node.Flow with { Cases = [.. node.Flow.Cases, new FlowCase(DecisionSubject.Label, string.Empty, StepFlow.End)] }">Add a way</button>
         }
         @StepChoice(node, "flow-next", node.IsDecision ? "Otherwise go on with" : "Then go on with", node.Flow.Next, "Next step of the list", to => node.Flow = node.Flow with { Next = to })
@@ -580,6 +599,15 @@ else
 
         try
         {
+            _own = OwnSteps.For(await Api.GetStepTypesAsync(), _workflow.ProjectId);
+        }
+        catch (HttpRequestException)
+        {
+            // The steps of the set are there without them.
+        }
+
+        try
+        {
             _spec = await Api.GetWorkflowSpecAsync(Id);
             _savedSpec = SpecText();
             SyncSelectedNode();
@@ -593,6 +621,7 @@ else
 
     private IReadOnlyDictionary<string, double[]>? _cardLayout;
     private IReadOnlyList<string> _channels = [];
+    private OwnSteps _own = OwnSteps.None;
 
     /// <summary>Moved cards are saved at once; they are no part of the definition (ADR 0032).</summary>
     private async Task SaveLayoutAsync(IReadOnlyDictionary<string, double[]> layout)
@@ -714,12 +743,12 @@ else
             return;
         }
 
-        _validation = await Api.ValidateWorkflowAsync(_yaml);
+        _validation = await Api.ValidateWorkflowAsync(_yaml, _workflow?.ProjectId);
     }
 
     private async Task ValidateAsync()
     {
-        _validation = await Api.ValidateWorkflowAsync(_yaml);
+        _validation = await Api.ValidateWorkflowAsync(_yaml, _workflow?.ProjectId);
     }
 
     private async Task SaveYamlAsync()
@@ -790,7 +819,7 @@ else
             return;
         }
 
-        var node = StepCatalog.Insert(_spec, key, _selectedNode?.Id);
+        var node = _own.Find(key) is { } own ? StepCatalog.Insert(_spec, own.Type, own.Version, _selectedNode?.Id) : StepCatalog.Insert(_spec, key, _selectedNode?.Id);
         SelectNode(_spec.Nodes.ToList().IndexOf(node));
     }
 

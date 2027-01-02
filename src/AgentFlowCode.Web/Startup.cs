@@ -17,7 +17,7 @@ public sealed class Startup(IConfiguration configuration)
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents().AddHubOptions(o => o.MaximumReceiveMessageSize = 512 * 1024);
 
         // Persist the Data Protection keys (antiforgery tokens, circuit
         // authentication) outside the container filesystem: without this,

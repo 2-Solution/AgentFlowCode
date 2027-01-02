@@ -57,6 +57,32 @@ public sealed class RunDossier(string title, string description)
     /// <summary>True when a step of the workflow works with several implementers.</summary>
     public bool SplitsWork { get; set; }
 
+    /// <summary>The own step types the workflow uses, by name and version (ADR 0066).</summary>
+    public IReadOnlyDictionary<string, WorkflowModeling.StepDefinition> StepTypes { get; init; } = new Dictionary<string, WorkflowModeling.StepDefinition>();
+
+    /// <summary>Results of own steps, as step.name.</summary>
+    public IReadOnlyDictionary<string, string> StepResults
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return new Dictionary<string, string>(this.stepResults, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    public void SetResults(string nodeId, IReadOnlyDictionary<string, string> results)
+    {
+        lock (this.gate)
+        {
+            foreach (var (name, value) in results)
+            {
+                this.stepResults[$"{nodeId}.{name}"] = value;
+            }
+        }
+    }
+
     /// <summary>How the orchestrator split the work.</summary>
     public IReadOnlyList<WorkPackage> Packages { get; set; } = [];
 
@@ -120,6 +146,7 @@ public sealed class RunDossier(string title, string description)
     }
 
     private readonly Lock gate = new();
+    private readonly Dictionary<string, string> stepResults = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string NodeId, string Question, string Answer)> answers = [];
     private readonly List<Entry> entries = [];
     private readonly List<(string NodeId, string Content)> plans = [];
