@@ -57,5 +57,19 @@ public sealed class BacklogItem
     /// <summary>A workflow for this item alone; it comes before every other wiring.</summary>
     public Guid? WorkflowId { get; set; }
 
+    /// <summary>The repository the work is done in; null takes the usual one of the backlog.</summary>
+    public Guid? RepositoryId { get; set; }
+
+    /// <summary>Its state in the process of the backlog (ADR 0068); null without one.</summary>
+    public string? Phase { get; set; }
+
+    public DateTimeOffset? PhaseSince { get; set; }
+
+    /// <summary>What <see cref="State"/> was when the process last looked; another one means that somebody moved it in the tracker.</summary>
+    public BacklogItemState? PhaseSeen { get; set; }
+
+    /// <summary>Why it does not go on.</summary>
+    public string? PhaseNote { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

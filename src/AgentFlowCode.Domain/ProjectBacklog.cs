@@ -29,6 +29,9 @@ public sealed class ProjectBacklog
     /// <summary>True lets steps change the tickets at the source; off unless somebody switched it on (ADR 0045).</summary>
     public bool WritesBack { get; set; }
 
+    /// <summary>The process its tickets go through (ADR 0068); null is none.</summary>
+    public Guid? ProcessId { get; set; }
+
     /// <summary>Workflow used when no mapping exists for a backlog item's type (ADR 0013).</summary>
     public Guid? DefaultWorkflowId { get; set; }
 

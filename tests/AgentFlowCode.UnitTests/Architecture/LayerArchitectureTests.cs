@@ -92,6 +92,14 @@ public sealed class LayerArchitectureTests
         Check(Types().That().Are(typeof(Infrastructure.Distribution.Distributor)).Should().NotDependOnAny(Types().That().Are(typeof(Infrastructure.Distribution.RunnerService))));
     }
 
+    /// <summary>A process leads any kind of work; what code needs brings its own rules (ADR 0068).</summary>
+    [Fact]
+    public void Processes_KnowNothingOfCode()
+    {
+        Check(Types().That().ResideInNamespace(@"AgentFlowCode\.Application\.Processes(\..*)?").And().AreNot(typeof(Application.Processes.RecurringDesk)) // It works per repository.
+            .Should().NotDependOnAny(Types().That().ResideInNamespace(@"AgentFlowCode\.Application\.(Stages|Execution)(\..*)?").Or().Are(typeof(Domain.ProjectRepository), typeof(Domain.ProjectStage), typeof(Domain.StageRecord))));
+    }
+
     private const string NsDomain = @"AgentFlowCode\.Domain(\..*)?";
     private const string NsApplication = @"AgentFlowCode\.Application(\..*)?";
     private const string NsInfrastructure = @"AgentFlowCode\.Infrastructure(\..*)?";

@@ -1,0 +1,18 @@
+kind: Process
+id: specification-first
+title: Specification first
+description: What is wanted is written down and agreed before anything is built. A person approves each result.
+states:
+  - { id: idea, title: Idea, is: open }
+  - { id: specify, title: Specify, is: inProgress, by: person }
+  - { id: agreed, title: Agreed, is: inProgress, by: person }
+  - { id: build, title: Build, is: inProgress, limit: 2, by: workflow, then: accept }
+  - { id: accept, title: Accept, is: inProgress, by: person }
+  - { id: done, title: Done, is: done }
+moves:
+  - { from: idea, to: specify }
+  - { from: specify, to: agreed, rules: [described, approved] }
+  - { from: agreed, to: specify }
+  - { from: agreed, to: build, rules: [approved, dependencies-done] }
+  - { from: accept, to: done, rules: [approved, children-done] }
+  - { from: accept, to: specify, rules: [approved] }

@@ -47,6 +47,17 @@ public sealed class EfBacklogItemStore(IDbContextFactory<AgentFlowDbContext> con
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task SavePhaseAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        if (await db.Set<BacklogItem>().FirstOrDefaultAsync(i => i.Id == item.Id, cancellationToken) is { } tracked)
+        {
+            (tracked.Phase, tracked.PhaseSince, tracked.PhaseSeen, tracked.PhaseNote) = (item.Phase, item.PhaseSince, item.PhaseSeen, item.PhaseNote);
+            db.AddRange(changes);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
     public async Task UpdateAsync(BacklogItem item, IReadOnlyCollection<BacklogChange> changes, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);

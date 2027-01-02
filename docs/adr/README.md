@@ -70,6 +70,9 @@ gets one; cross-reference them instead of repeating.
 | [0063](0063-stage-types.md) | Stage types of all projects |
 | [0064](0064-two-factor-sign-in.md) | Two-factor sign-in with an authenticator app |
 | [0065](0065-events-start-workflows.md) | Events start workflows |
+| [0066](0066-own-step-types.md) | Step types of your own |
+| [0067](0067-tools-of-agents.md) | Tools of agents: tickets and tool servers |
+| [0068](0068-processes.md) | Processes above the workflows, and recurring work |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

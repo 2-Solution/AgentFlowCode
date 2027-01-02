@@ -176,6 +176,7 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
         tracked.ConnectionId = backlog.ConnectionId;
         tracked.DefaultWorkflowId = backlog.DefaultWorkflowId;
         tracked.WritesBack = backlog.WritesBack;
+        tracked.ProcessId = backlog.ProcessId;
         await db.SaveChangesAsync(cancellationToken);
     }
 

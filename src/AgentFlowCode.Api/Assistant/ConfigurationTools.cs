@@ -2,6 +2,7 @@ namespace AgentFlowCode.Api.Assistant;
 
 using System.Text.Json.Nodes;
 using AgentFlowCode.Application.Execution;
+using AgentFlowCode.Application.Processes;
 using AgentFlowCode.Domain;
 
 /// <summary>
@@ -10,7 +11,7 @@ using AgentFlowCode.Domain;
 /// </summary>
 public static class ConfigurationTools
 {
-    public static readonly IReadOnlyList<string> Areas = ["projects", "backlogs", "stages", "connections", "models", "people", "workflows"];
+    public static readonly IReadOnlyList<string> Areas = ["projects", "backlogs", "stages", "connections", "models", "people", "workflows", "processes"];
 
     private const string Projects = "api/projects/{projectId}";
     private const string Backlogs = Projects + "/backlogs/{backlogId}";
@@ -27,6 +28,10 @@ public static class ConfigurationTools
     private static readonly ToolArgument Model = new("modelId", "id", "Id of the inference server, from list_models.");
     private static readonly ToolArgument User = new("userId", "id", "Id of the person, from list_users.");
     private static readonly ToolArgument Workflow = new("workflowId", "id", "Id of the workflow, from list_workflows.");
+    private static readonly ToolArgument Process = new("processId", "id", "Id of the process, from list_processes.");
+    private static readonly ToolArgument ProcessFile = new("yaml", "string", "The file, as the templates of list_processes show it, with the rules named there.");
+    private static readonly ToolArgument OnlyProject = new("projectId", "id", "Only for this project; without it for all.", true);
+    private static readonly ToolArgument Recurring = new("recurringId", "id", "Id of the recurring work, from list_recurring_work.");
     private static readonly ToolArgument Harness = new("harness", "string", "The coding agent.", OneOf: CodingHarness.All);
 
     private static readonly ToolArgument[] RepositoryFields =
@@ -47,6 +52,7 @@ public static class ConfigurationTools
         new("repositoryIds", "ids", "The repositories its tickets are about.", true),
         new("writesBack", "boolean", "Whether changes of state go back into that system.", true),
         new("defaultWorkflowId", "id", $"Workflow for tickets without a rule; {None} takes it away.", true),
+        new("processId", "id", $"The process its tickets go through, from list_processes; {None} takes it away.", true),
     ];
 
     private static readonly ToolArgument[] StageFields =
@@ -65,6 +71,21 @@ public static class ConfigurationTools
         new("needsApproval", "boolean", "Whether a person has to agree to a release.", true),
         new("approverIds", "ids", "Who may agree, from list_people; nobody named means everybody.", true),
         new("needsPreviousStage", "boolean", "Whether the same state must have passed the stage before.", true),
+    ];
+
+    private static readonly ToolArgument[] RecurringFields =
+    [
+        new("title", "string", "Title."),
+        new("description", "string", "What to do each time; the text of each ticket."),
+        new("backlogId", "id", "Where the tickets go; only a Local backlog."),
+        new("workflowId", "id", "The workflow that does it, from list_workflows."),
+        new("repositoryIds", "ids", "The repositories; without them every one of the project.", true),
+        new("on", "string", "What makes it due.", OneOf: RecurringDesk.Triggers),
+        new("cron", "string", "For schedule: minute, hour, day, month, weekday.", true),
+        new("zone", "string", "Time zone of the schedule, such as Europe/Berlin; else UTC.", true),
+        new("checkStep", "string", "Id of a step type that says without AI whether there is work, from list_recurring_work (templates) or list_step_types.", true),
+        new("checkWith", "object", "The fields of the check, by name.", true),
+        new("isOn", "boolean", "Whether it is switched on."),
     ];
 
     private static readonly ToolArgument[] ConnectionFields =
@@ -203,6 +224,16 @@ public static class ConfigurationTools
                 + "changesFiles, timeoutMinutes, needs (labels of the runner).")) with { PersonOnly = true },
         Set("workflows", "delete_step_type", "Delete a step type", "Only when no workflow uses it.", "DELETE", "api/step-types/{key}", "step-types", null, new ToolArgument("key", "string", "Its id.")) with { PersonOnly = true },
         Set("workflows", "delete_workflow", "Delete a workflow", "Runs of it keep their copy.", "DELETE", "api/workflows/{workflowId}", null, null, Workflow) with { PersonOnly = true },
+
+        // ------------------------------------------------------------ processes
+        Set("processes", "add_process", "Add a process", "The way tickets take: states, rules, who works where. Begin with a template from list_processes.", "POST", "api/processes", "processes", null, ProcessFile, OnlyProject),
+        Set("processes", "change_process", "Change a process", "Saves a process anew. Tickets stay where they are.", "PUT", "api/processes/{processId}", "processes",
+            Listed("api/processes", "processes", "processId", "yaml", "projectId", "revision"), [Process, .. Optional(ProcessFile, OnlyProject)]),
+        Set("processes", "delete_process", "Delete a process", "Only when no backlog uses it.", "DELETE", "api/processes/{processId}", "processes", null, Process) with { PersonOnly = true },
+        Set("processes", "add_recurring_work", "Add recurring work", "Work that comes again and again: each time it is due, each repository gets a ticket, unless a check finds nothing to do.", "POST", Projects + "/recurring", "recurring", null, [Project, .. RecurringFields]),
+        Set("processes", "change_recurring_work", "Change recurring work", "What, when, where, or switched off.", "PUT", Projects + "/recurring/{recurringId}", "recurring",
+            Listed(Projects + "/recurring", "work", "recurringId", [.. RecurringFields.Select(f => f.Name)]), [Project, Recurring, .. Optional(RecurringFields)]),
+        Set("processes", "delete_recurring_work", "Delete recurring work", "Its tickets stay.", "DELETE", Projects + "/recurring/{recurringId}", "recurring", null, Project, Recurring) with { PersonOnly = true },
     ];
 
     private static AppTool Set(

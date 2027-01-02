@@ -1,0 +1,90 @@
+@page "/projects/{Id:guid}/settings/recurring"
+@rendermode InteractiveServer
+@inherits ProjectPage
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@* Work that comes again and again (issue #69, ADR 0068). *@
+
+<ProjectFrame Title="Recurring work" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions>@if (_data?.Work.Count > 0) { <button type="button" class="btn btn-primary page-sub-end" @onclick="() => Open(null, null)">New recurring work</button> }</Actions>
+    <ChildContent>
+        @if (_data is null) { <p class="hint" role="status">Loading ...</p> }
+        else
+        {
+            @foreach (var work in _data.Work)
+            {
+                <section class="recurring" @key="work.Id">
+                    <div class="recurring-head">
+                        <div><h2>@work.Title</h2><p class="hint">@(work.IsOn ? RecurringText.When(work) : "Switched off"), then @(Project!.Backlogs.FirstOrDefault(b => b.Id == work.BacklogId)?.Name ?? "a backlog that is gone")@(work.CheckStep is { } check ? $", if {Title(check)} says so" : "")</p></div>
+                        <button type="button" class="btn btn-small" disabled="@(!work.IsOn || _busy)" @onclick="() => NowAsync(work)">Do it now</button>
+                        <button type="button" class="btn btn-small" @onclick="() => Open(work, null)">Edit</button>
+                        <button type="button" class="btn btn-small" disabled="@_busy" @onclick="() => DeleteAsync(work)">Delete</button>
+                    </div>
+                    <LiveArea Arrived="Arrived" Class="recurring-turns">
+                        @foreach (var repository in Project!.Repositories.Where(r => work.RepositoryIds.Count == 0 || work.RepositoryIds.Contains(r.Id)).OrderBy(r => r.Name, StringComparer.Ordinal))
+                        {
+                            var turn = work.Turns.FirstOrDefault(t => t.RepositoryId == repository.Id);
+                            <div class="recurring-turn" @key="repository.Id" data-live="@($"{work.Id}{repository.Id}")" data-mark="@turn?.Note">
+                                <strong>@repository.Name</strong><span>@(turn?.Note ?? "Not yet.") @if (turn?.ItemId is { } item) { <a href="projects/@Id/backlog/@item">See the ticket</a> }</span>
+                                @if (turn is not null) { <time class="hint" datetime="@turn.At.ToString("O")">@When.Ago(turn.At)</time> }
+                            </div>
+                        }
+                    </LiveArea>
+                </section>
+            }
+            @if (_data.Work.Count == 0)
+            {
+                <p>Work that comes again and again makes a ticket for each repository when it is due, unless a check finds nothing to do.</p>
+                <div class="process-cards">
+                    @foreach (var template in _data.Templates) { <button type="button" class="process-card" @onclick="() => Open(null, template)" @key="template.CheckId"><strong>@template.Title</strong><span class="hint">@template.Description.Split(". ")[0].TrimEnd('.').</span></button> }
+                    <button type="button" class="process-card is-template" @onclick="() => Open(null, null)"><strong>Something else</strong><span class="hint">Say what, when and where yourself.</span></button>
+                </div>
+            }
+            @if (_open) { <RecurringPanel Project="Project!" Work="_edit" Template="_template" Templates="_data.Templates" Triggers="_data.Triggers" Workflows="_workflows" StepTypes="_types" OnClose="() => _open = false" OnChanged="SavedAsync" @key="@($"{_edit?.Id}{_template?.CheckId}")" /> }
+        }
+    </ChildContent>
+</ProjectFrame>
+
+@code {
+    private RecurringResponse? _data;
+    private IReadOnlyList<WorkflowSummaryDto> _workflows = [];
+    private IReadOnlyList<StepTypeDto> _types = [];
+    private RecurringDto? _edit;
+    private RecurringTemplateDto? _template;
+    private bool _open, _busy;
+
+    protected override TimeSpan? Rhythm => TimeSpan.FromSeconds(3);
+
+    private string Title(string check) => RecurringText.Of(_types.FirstOrDefault(t => t.Key == check)?.Versions[0].Yaml)?.Title is { } title ? $"“{title}”" : check;
+
+    private void Open(RecurringDto? work, RecurringTemplateDto? template) => (_open, _edit, _template) = (true, work, template);
+
+    protected override async Task LoadAsync()
+    {
+        _workflows = await Api.ListWorkflowsAsync();
+        _types = (await Api.GetStepTypesAsync())?.Types ?? [];
+        await FollowAsync(default);
+    }
+
+    protected override async Task FollowAsync(CancellationToken cancellationToken) => _data = await Api.GetRecurringAsync(Id, cancellationToken);
+
+    private async Task SavedAsync()
+    {
+        _open = false;
+        await TryAsync(LoadAsync);
+    }
+
+    private async Task NowAsync(RecurringDto work)
+    {
+        _busy = true;
+        await TryAsync(async () => { await Api.DoRecurringNowAsync(Id, work.Id); await FollowAsync(default); });
+        _busy = false;
+    }
+
+    private async Task DeleteAsync(RecurringDto work)
+    {
+        _busy = true;
+        await TryAsync(async () => { await Api.DeleteRecurringAsync(Id, work.Id); await FollowAsync(default); });
+        _busy = false;
+    }
+}

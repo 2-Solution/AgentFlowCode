@@ -69,7 +69,7 @@ public sealed record AppTool(
     }
 }
 
-/// <param name="Type">"id", "string", "integer", "boolean", or "ids" and "strings" for several.</param>
+/// <param name="Type">"id", "string", "integer", "boolean", "ids" and "strings" for several, or "object" for texts by name.</param>
 public sealed record ToolArgument(string Name, string Type, string Description, bool IsOptional = false, IReadOnlyList<string>? OneOf = null);
 
 /// <param name="Route">Address that tells how it is now.</param>
@@ -119,6 +119,9 @@ public static class AppTools
         Read("list_runners", "See the runners", "The runners that registered: system, labels, whether they are there and what they do.", "api/runners"),
         Read("list_rules", "See the workflows by type of ticket", "Which workflow the types of tickets of a backlog follow.", "api/projects/{projectId}/backlogs/{backlogId}/mappings", Project, Backlog),
         Read("list_step_types", "See the own step types", "The step types people made, each version as its YAML file, and the workflows that use them.", "api/step-types"),
+        Read("list_processes", "See the processes", "The ways tickets take, each as its YAML file with the backlogs that use it; templates to begin with; and the rules there are.", "api/processes"),
+        Read("list_recurring_work", "See the recurring work", "What comes again and again in a project, how it stands in each repository, and templates.", "api/projects/{projectId}/recurring", Project),
+        Read("list_moves", "See where a ticket can go", "Where a ticket can go in its process, and what is missing.", "api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/moves", Project, Backlog, Ticket),
         Read("list_stage_types", "See the stage types", "The stage types of all projects.", "api/stage-types"),
         Read("list_people", "See who is responsible", "The people, and who is responsible for which connection or inference server.", "api/responsibilities"),
         Read("list_users", "See who may sign in", "For administrators: everybody who may sign in.", "api/users"),
@@ -130,6 +133,9 @@ public static class AppTools
             Project, Backlog, new("title", "string", "Short title."), new("description", "string", "What is wanted.")),
         Change("start_ticket", "Start work on a ticket", "Starts the workflow for a ticket that exists.", "POST", "api/tasks",
             Project, new("backlogItemId", "id", "Id of the ticket."), new("title", "string", "Title of the ticket."), new("description", "string", "Text of the ticket.")),
+        Change("move_ticket", "Move a ticket in its process", "Moves a ticket of a backlog with a process. This is also how a person agrees to a result.", "POST", "api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/moves",
+            Project, Backlog, Ticket, new("to", "string", "Id of the state, from list_moves.")) with { PersonOnly = true },
+        Change("do_recurring_work_now", "Do recurring work now", "Makes it due at once.", "POST", "api/projects/{projectId}/recurring/{recurringId}/now", Project, new("recurringId", "id", "Id of the recurring work, from list_recurring_work.")),
         Change("set_ticket_state", "Change the state of a ticket", "Changes the state of a ticket.", "PUT", "api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/state",
             Project, Backlog, Ticket, new("state", "string", "The new state.")),
         Change(AnswerQuestion, "Answer a question", "Answers the open question of a run, only with what the person said.", "POST", "api/tasks/{taskId}/runs/{runId}/questions/{questionId}/answer",

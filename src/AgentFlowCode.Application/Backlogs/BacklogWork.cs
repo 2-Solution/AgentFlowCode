@@ -85,7 +85,7 @@ public sealed class BacklogWork(
         }
 
         var problem = await services.Desk.UpdateTicketAsync(
-            backlog, item, state, comment, new BacklogActor(StepCatalog.UpdateTicket, stepId, runId, items), cancellationToken);
+            backlog, item, backlog.ProcessId is null ? state : null /* the process moves it (ADR 0068) */, comment, new BacklogActor(StepCatalog.UpdateTicket, stepId, runId, items), cancellationToken);
         return problem is null ? $"{BacklogPlan.KeyOf(item)} is up to date." : $"{BacklogPlan.KeyOf(item)} was not fully updated: {problem}.";
     }
 

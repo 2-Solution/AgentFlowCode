@@ -1,0 +1,13 @@
+kind: Process
+id: kanban
+title: Continuous flow
+description: Work flows without cycles. A limit keeps the number of open tickets small, because the people who review are the narrow place.
+states:
+  - { id: ready, title: Ready, is: open }
+  - { id: build, title: In work, is: inProgress, limit: 3, by: workflow, then: review }
+  - { id: review, title: Review, is: inProgress, limit: 5, by: person }
+  - { id: done, title: Done, is: done }
+moves:
+  - { from: ready, to: build, rules: [described, dependencies-done], auto: true }
+  - { from: review, to: done, rules: [approved] }
+  - { from: review, to: build, rules: [approved] }

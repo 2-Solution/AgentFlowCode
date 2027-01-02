@@ -59,7 +59,7 @@ public sealed class BacklogTaskAutomation(
             var outcomes = new List<BacklogItemAutomationOutcome>(items.Count);
             foreach (var item in items)
             {
-                outcomes.Add(await this.ProcessItemAsync(project, item, cancellationToken));
+                outcomes.Add(await this.ProcessItemAsync(project, backlog, item, cancellationToken));
             }
 
             return outcomes;
@@ -73,7 +73,7 @@ public sealed class BacklogTaskAutomation(
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Turns = [];
 
     private async Task<BacklogItemAutomationOutcome> ProcessItemAsync(
-        Project project, BacklogItem item, CancellationToken cancellationToken)
+        Project project, ProjectBacklog backlog, BacklogItem item, CancellationToken cancellationToken)
     {
         var existingTask = await persistence.GetTaskForBacklogItemAsync(item.Id, cancellationToken);
         if (existingTask is not null)
@@ -86,6 +86,11 @@ public sealed class BacklogTaskAutomation(
         if (item.WorkedBy == BacklogWorker.Person)
         {
             return new BacklogItemAutomationOutcome(item, null, null, false, "done_by_a_person");
+        }
+
+        if (backlog.ProcessId is not null)
+        {
+            return new BacklogItemAutomationOutcome(item, null, null, false, "process"); // The process says when (ADR 0068).
         }
 
         if (!project.AutoCreateTasks)

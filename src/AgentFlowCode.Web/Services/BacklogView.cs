@@ -1,6 +1,9 @@
 namespace AgentFlowCode.Web.Services;
 
 using AgentFlowCode.Api.Contracts;
+using AgentFlowCode.Application.Processes;
+using AgentFlowCode.Application.WorkflowModeling;
+using AgentFlowCode.Domain;
 
 /// <summary>An item as a line of the list.</summary>
 /// <param name="Parts">How many items are directly below it.</param>
@@ -24,6 +27,23 @@ public sealed record BacklogView(string? Search = null, string State = BacklogVi
         "InProgress" => "InProgress",
         _ => item.Run is null ? "Open" : "InProgress",
     };
+
+    /// <summary>The process of a backlog, or null when there is none that can be read.</summary>
+    public static ProcessDefinition? Read(ProcessDto? process)
+    {
+        try
+        {
+            return process is null ? null : ProcessDefinition.Parse(process.Yaml);
+        }
+        catch (WorkflowParseException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The state of an item in its process.</summary>
+    public static ProcessState PhaseOf(ProcessDefinition process, BacklogItemDto item) =>
+        process.Find(item.Phase) ?? process.FirstFor(Enum.TryParse<BacklogItemState>(item.State, out var state) ? state : BacklogItemState.Open);
 
     public static string KeyOf(BacklogItemDto item) => item.ExternalId ?? "L-" + item.Id.ToString("N")[..8];
 

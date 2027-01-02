@@ -1,0 +1,218 @@
+@page "/processes/{Key}"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.Processes
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Domain
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@* One process: its chart, and below it the form or the same as a file (issue #54, ADR 0068). *@
+<PageTitle>@Name</PageTitle>
+<div class="ops is-wide step-edit">
+    <PageHead Title="@Name">
+        <Beside>@if (_stored is not null) { <span class="hint">@(_stored.UsedBy.Count == 0 ? "Not used yet" : "Used by " + string.Join(", ", _stored.UsedBy.Select(u => $"{u.Project} / {u.Backlog}")))</span> }</Beside>
+        <ChildContent>
+            @if (_draft is not null)
+            {
+                <div class="wf-tabs" role="group" aria-label="View">
+                    <button type="button" class="btn btn-small @(_asFile ? "" : "is-active")" aria-pressed="@(_asFile ? "false" : "true")" @onclick="ToForm">Form</button>
+                    <button type="button" class="btn btn-small @(_asFile ? "is-active" : "")" aria-pressed="@(_asFile ? "true" : "false")" @onclick="ToFile">YAML file</button>
+                </div>
+                <div class="wf-actions page-sub-end">
+                    @if (_stored is { UsedBy.Count: 0 }) { <button type="button" class="btn btn-small" @onclick="DeleteAsync">Delete</button> }
+                    <button type="button" class="btn btn-small btn-primary" disabled="@_busy" @onclick="SaveAsync">@(_stored is null ? "Create" : "Save")</button>
+                </div>
+            }
+        </ChildContent>
+    </PageHead>
+    @if (_errors.Count > 0) { <div class="validation-errors" role="alert">@foreach (var error in _errors) { <div>@error</div> }</div> }
+    @if (_notice is not null) { <div class="validation-ok" role="status">@_notice</div> }
+    @if (_gone) { <p>There is no such process. <a href="processes">All processes</a></p> }
+    else if (_draft is null) { <p class="hint" role="status">Loading ...</p> }
+    else
+    {
+        @if (_draft.States.Count > 0 && !_asFile) { <ProcessMap Process="_draft.ToDefinition()" RuleNames="@_rules.ToDictionary(r => r.Key, r => r.Title)" /> }
+        @if (_asFile) { <textarea class="af-input mono" rows="34" spellcheck="false" aria-label="YAML of the process" @bind="_yaml"></textarea> }
+        else
+        {
+            <div class="step-edit-main">
+                <section>
+                    <div class="process-basics">
+                        <div><label class="af-label" for="process-title">Name</label><input id="process-title" class="af-input" maxlength="200" @bind="_draft.Title" /></div>
+                        <div><label class="af-label" for="process-only">For</label>
+                            <select id="process-only" class="af-input" value="@(_only?.ToString() ?? "")" @onchange="@(e => _only = Guid.TryParse((string?)e.Value, out var id) ? id : null)">
+                                <option value="">All projects</option>
+                                @foreach (var project in _projects) { <option value="@project.Id">Only @project.Name</option> }
+                            </select></div>
+                    </div>
+                    <label class="af-label" for="process-text">Description</label>
+                    <input id="process-text" class="af-input" maxlength="500" @bind="_draft.Description" />
+                </section>
+                <section>
+                    <h2>States</h2>
+                    <table class="step-fields process-states">
+                        <thead><tr><th>Name</th><th>In the tracker</th><th>Who works here</th><th title="How many tickets at once">Limit</th><th><span class="sr-only">Order</span></th></tr></thead>
+                        <tbody>@foreach (var state in _draft.States)
+                        {
+                            <tr @key="state">
+                                <td><input class="af-input" aria-label="Name" maxlength="60" @bind="state.Title" /></td>
+                                <td><select class="af-input" aria-label="In the tracker" @bind="state.Is">@foreach (var (key, text) in Trackers) { <option value="@key">@text</option> }</select></td>
+                                <td><select class="af-input" aria-label="Who works here" @bind="state.By"><option value="@ProcessWorker.Nobody">Nobody, it waits</option><option value="@ProcessWorker.Person">A person</option><option value="@ProcessWorker.Workflow">A workflow</option></select>
+                                    @if (state.By == ProcessWorker.Workflow)
+                                    {
+                                        <div class="process-work">
+                                            <label>Workflow<select class="af-input" @bind="state.Workflow"><option value="">The usual one of the ticket</option>
+                                                @foreach (var name in _workflows.Append(state.Workflow).Where(n => n.Length > 0).Distinct()) { <option value="@name">@name</option> }</select></label>
+                                            <label>When done<select class="af-input" @bind="state.Then"><option value="">(choose)</option>@States(state)</select></label>
+                                            <label>When it fails<select class="af-input" @bind="state.Otherwise"><option value="">Stay and wait for a person</option>@States(state)</select></label>
+                                            @if (state.PerType.Count > 0) { <p class="hint">@string.Join(", ", state.PerType.Select(w => $"{w.Key}: {w.Value}"))</p> }
+                                        </div>
+                                    }</td>
+                                <td><input class="af-input" type="number" min="1" aria-label="Limit" placeholder="none" @bind="state.Limit" /></td>
+                                <td class="process-order"><button type="button" class="btn btn-small" aria-label="@($"Move {state.Title} up")" @onclick="() => _draft.Shift(state, -1)">↑</button><button type="button" class="btn btn-small" aria-label="@($"Move {state.Title} down")" @onclick="() => _draft.Shift(state, 1)">↓</button><button type="button" class="btn btn-small" aria-label="@($"Remove {state.Title}")" @onclick="() => _draft.Remove(state)">×</button></td>
+                            </tr>
+                        }</tbody>
+                    </table>
+                    <button type="button" class="btn btn-small" @onclick="_draft.AddState">Add a state</button>
+                </section>
+                <section>
+                    <h2>Ways</h2>
+                    <p class="hint">A ticket takes a way only when every rule on it is true. A person moves it, unless the way is taken by itself.</p>
+                    @foreach (var move in _draft.Moves)
+                    {
+                        <div class="process-move" @key="move">
+                            <div class="process-move-ends"><select class="af-input" aria-label="From" @bind="move.From"><option value="">(from)</option>@States(null)</select><span aria-hidden="true">→</span><select class="af-input" aria-label="To" @bind="move.To"><option value="">(to)</option>@States(null)</select>
+                                <label class="af-check"><input type="checkbox" @bind="move.IsAutomatic" /> By itself</label>
+                                <button type="button" class="btn btn-small" aria-label="Remove this way" @onclick="() => _draft.Moves.Remove(move)">×</button></div>
+                            <div class="process-rules">
+                                @foreach (var rule in _rules)
+                                {
+                                    <label><input type="checkbox" checked="@move.Rules.ContainsKey(rule.Key)" @onchange="e => { move.Rules.Remove(rule.Key); if ((bool)e.Value!) { move.Rules[rule.Key] = string.Empty; } }" /><span>@rule.Title</span></label>
+                                    @if (rule.Takes is { } takes && move.Rules.TryGetValue(rule.Key, out var value)) { <input class="af-input" aria-label="@($"{rule.Title}: {takes}")" placeholder="@takes" value="@value" @onchange="e => move.Rules[rule.Key] = ((string?)e.Value ?? string.Empty).Trim()" /> }
+                                }
+                            </div>
+                        </div>
+                    }
+                    <button type="button" class="btn btn-small" @onclick="() => _draft.Moves.Add(new ProcessDraft.Move())">Add a way</button>
+                </section>
+                <section>
+                    <h2>Rhythm</h2>
+                    <label class="af-check"><input type="checkbox" @bind="_draft.HasRhythm" /> Work in cycles, such as sprints. The wave of a ticket is its cycle.</label>
+                    @if (_draft.HasRhythm)
+                    {
+                        <div class="process-basics">
+                            <div><label class="af-label" for="process-days">Days of a cycle</label><input id="process-days" class="af-input" type="number" min="1" max="366" @bind="_draft.Days" /></div>
+                            <div><label class="af-label" for="process-starts">The first one starts</label><input id="process-starts" class="af-input" type="date" @bind="_draft.Starts" /></div>
+                        </div>
+                    }
+                </section>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private static readonly (BacklogItemState, string)[] Trackers = [(BacklogItemState.Open, "To do"), (BacklogItemState.InProgress, "In progress"), (BacklogItemState.Done, "Done"), (BacklogItemState.Closed, "Closed")];
+
+    private ProcessDto? _stored;
+    private ProcessDraft? _draft;
+    private IReadOnlyList<ProcessRuleDto> _rules = [];
+    private IReadOnlyList<ProjectSummaryDto> _projects = [];
+    private IReadOnlyList<string> _workflows = [];
+    private IReadOnlyList<string> _errors = [];
+    private string _yaml = string.Empty;
+    private string? _notice, _loaded;
+    private Guid? _only;
+    private bool _asFile, _busy, _gone;
+
+    [Parameter] public string Key { get; set; } = string.Empty;
+
+    [SupplyParameterFromQuery] private string? From { get; set; }
+
+    [SupplyParameterFromQuery] private bool Saved { get; set; }
+
+    private string Name => _draft is { Title.Length: > 0 } draft ? draft.Title : "Process";
+
+    private RenderFragment States(ProcessDraft.State? without) => @<text>@foreach (var state in _draft!.States.Where(s => s != without)) { <option value="@state.Id">@state.Title</option> }</text>;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The form comes with the first render that reacts; what is typed before would be lost.
+        if (_loaded == Key || !RendererInfo.IsInteractive) { return; }
+        _loaded = Key;
+        try
+        {
+            var all = (await Api.GetProcessesAsync())!;
+            _rules = all.Rules;
+            _projects = await Api.ListProjectsAsync();
+            _workflows = [.. (await Api.ListWorkflowsAsync()).Where(w => !w.IsForBacklog).Select(w => w.Name).Order(StringComparer.CurrentCultureIgnoreCase)];
+            if (Key == "new")
+            {
+                _draft = ProcessDraft.Of(all.Templates.Select(t => ProcessDefinition.Parse(t)).FirstOrDefault(t => t.Id == From) ?? ProcessDefinition.Parse(all.Templates[0]));
+                return;
+            }
+
+            _stored = all.Processes.FirstOrDefault(p => p.Id.ToString() == Key);
+            _gone = _stored is null;
+            if (_stored is not null)
+            {
+                (_yaml, _only) = (_stored.Yaml, _stored.ProjectId);
+                if (!ReadFile()) { (_asFile, _draft) = (true, new ProcessDraft()); }
+                if (Saved) { _notice = "Saved."; }
+            }
+        }
+        catch (HttpRequestException) { _errors = ["The process could not be loaded."]; }
+    }
+
+    private bool ReadFile()
+    {
+        try
+        {
+            _draft = ProcessDraft.Of(ProcessDefinition.Parse(_yaml));
+            return true;
+        }
+        catch (WorkflowParseException e)
+        {
+            _errors = [.. e.Errors];
+            return false;
+        }
+    }
+
+    private void ToFile()
+    {
+        if (!_asFile) { _yaml = _draft!.ToDefinition().ToYaml(); }
+        (_asFile, _errors, _notice) = (true, [], null);
+    }
+
+    private void ToForm()
+    {
+        (_errors, _notice) = ([], null);
+        if (_asFile && ReadFile()) { _asFile = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        (_errors, _notice, _busy) = ([], null, true);
+        try
+        {
+            var saved = await Api.SaveProcessAsync(_stored?.Id, new SaveProcessRequest(_asFile ? _yaml : _draft!.ToDefinition().ToYaml(), _only, _stored?.Revision ?? 0));
+            if (_stored is null) { Navigation.NavigateTo($"processes/{saved.Id}?saved=true", replace: true); }
+            (_stored, _notice) = (saved, "Saved.");
+        }
+        catch (WorkflowValidationException e) { _errors = [.. e.Errors]; }
+        catch (HttpRequestException) { _errors = ["It could not be saved."]; }
+        finally { _busy = false; }
+    }
+
+    private async Task DeleteAsync()
+    {
+        try
+        {
+            await Api.DeleteProcessAsync(_stored!.Id);
+            Navigation.NavigateTo("processes");
+        }
+        catch (WorkflowValidationException e) { _errors = [.. e.Errors]; }
+        catch (HttpRequestException) { _errors = ["It could not be deleted."]; }
+    }
+}

@@ -397,6 +397,39 @@ public sealed class ApiClient
     public async Task<StageStateDto?> GetStageStateAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StageStateDto>($"api/projects/{projectId}/stages/{stageId}/state", cancellationToken);
 
+    public Task<ProcessesResponse?> GetProcessesAsync(CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<ProcessesResponse>("api/processes", cancellationToken);
+
+    /// <param name="id">Null makes a new one.</param>
+    public Task<ProcessDto> SaveProcessAsync(Guid? id, SaveProcessRequest request) =>
+        ReadAsync<ProcessDto>(id is null ? http.PostAsJsonAsync("api/processes", request) : http.PutAsJsonAsync($"api/processes/{id}", request));
+
+    public async Task DeleteProcessAsync(Guid id)
+    {
+        var response = await http.DeleteAsync($"api/processes/{id}");
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<IReadOnlyList<PossibleMoveDto>> ListMovesAsync(Guid projectId, Guid backlogId, Guid itemId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<PossibleMoveDto>>($"api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/moves", cancellationToken) ?? [];
+
+    public Task<BacklogItemDto> MoveItemAsync(Guid projectId, Guid backlogId, Guid itemId, string to) =>
+        ReadAsync<BacklogItemDto>(http.PostAsJsonAsync($"api/projects/{projectId}/backlogs/{backlogId}/items/{itemId}/moves", new MoveItemRequest(to)));
+
+    public Task<RecurringResponse?> GetRecurringAsync(Guid projectId, CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<RecurringResponse>($"api/projects/{projectId}/recurring", cancellationToken);
+
+    /// <param name="id">Null makes a new one.</param>
+    public Task<RecurringDto> SaveRecurringAsync(Guid projectId, Guid? id, SaveRecurringRequest request) =>
+        ReadAsync<RecurringDto>(id is null ? http.PostAsJsonAsync($"api/projects/{projectId}/recurring", request) : http.PutAsJsonAsync($"api/projects/{projectId}/recurring/{id}", request));
+
+    public Task<RecurringDto> DoRecurringNowAsync(Guid projectId, Guid id) =>
+        ReadAsync<RecurringDto>(http.PostAsync($"api/projects/{projectId}/recurring/{id}/now", null));
+
+    public async Task DeleteRecurringAsync(Guid projectId, Guid id) =>
+        (await http.DeleteAsync($"api/projects/{projectId}/recurring/{id}")).EnsureSuccessStatusCode();
+
     public Task<StepTypesResponse?> GetStepTypesAsync(CancellationToken cancellationToken = default) =>
         http.GetFromJsonAsync<StepTypesResponse>("api/step-types", cancellationToken);
 

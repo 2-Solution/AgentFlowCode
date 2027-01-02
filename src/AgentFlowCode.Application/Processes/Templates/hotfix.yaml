@@ -1,0 +1,13 @@
+kind: Process
+id: hotfix
+title: Hotfix
+description: The short way for what is broken. Work begins at once; the review stays.
+states:
+  - { id: reported, title: Reported, is: open }
+  - { id: fix, title: Fix, is: inProgress, by: workflow, then: review }
+  - { id: review, title: Review, is: inProgress, by: person }
+  - { id: done, title: Fixed, is: done }
+moves:
+  - { from: reported, to: fix, rules: [described], auto: true }
+  - { from: review, to: done, rules: [approved, run-succeeded] }
+  - { from: review, to: fix, rules: [approved] }

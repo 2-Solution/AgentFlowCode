@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2-Solution/AgentFlowCode/blob/main/docs/schemas/process.schema.json",
+  "title": "Process of AgentFlowCode",
+  "description": "The way of a ticket through its states (ADR 0068).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "id",
+    "states"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Process"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,59}$"
+    },
+    "title": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "states": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "is"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,59}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "is": {
+            "enum": [
+              "open",
+              "inProgress",
+              "done",
+              "closed"
+            ],
+            "description": "What the trackers call it."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many tickets may be in it at once."
+          },
+          "by": {
+            "enum": [
+              "nobody",
+              "person",
+              "workflow"
+            ],
+            "default": "nobody",
+            "description": "Who works here."
+          },
+          "workflows": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Names of workflows by ticket type, * for the others. Without it the usual one of the ticket."
+          },
+          "then": {
+            "type": "string",
+            "description": "Where a ticket goes when the workflow is done."
+          },
+          "otherwise": {
+            "type": "string",
+            "description": "Where it goes when the workflow failed; without it, it stays."
+          }
+        }
+      }
+    },
+    "moves": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "examples": [
+                "described",
+                "approved",
+                "dependencies-done",
+                "children-done",
+                "run-succeeded",
+                "in-cycle",
+                "merged",
+                "released:Production"
+              ]
+            },
+            "description": "What must be true."
+          },
+          "auto": {
+            "type": "boolean",
+            "default": false,
+            "description": "Happens as soon as the rules are true."
+          }
+        }
+      }
+    },
+    "rhythm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "days",
+        "starts"
+      ],
+      "properties": {
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 366
+        },
+        "starts": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,119 @@
+@page "/projects/{Id:guid}/process"
+@rendermode InteractiveServer
+@inherits ProjectPage
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.Processes
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@inject NavigationManager Navigation
+@* The process of a project: as planned, and where its tickets are now (issue #54, ADR 0068). *@
+
+<ProjectFrame Title="Process" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions>
+        @if (_used.Count > 0)
+        {
+            <div class="ops-switch" role="group" aria-label="View">
+                <button type="button" aria-pressed="@(IsPlan ? "false" : "true")" @onclick="@(() => Show(null))">Live</button>
+                <button type="button" aria-pressed="@(IsPlan ? "true" : "false")" @onclick="@(() => Show("plan"))">Plan</button>
+            </div>
+        }
+    </Actions>
+    <ChildContent>
+        @if (!_read) { <p class="hint" role="status">Loading ...</p> }
+        else if (_used.Count == 0)
+        {
+            <p>No backlog of this project has a process. Without one, tickets start as the rules of the project say.</p>
+            <p><a class="btn btn-primary" href="projects/@Id/settings/backlogs">Choose a process for a backlog</a> <a class="btn" href="processes">See the processes</a></p>
+        }
+        @foreach (var (stored, process, backlogs) in _used)
+        {
+            <section class="process" @key="stored.Id">
+                <div class="process-head"><h2><a href="processes/@stored.Id">@process.Title</a></h2>@if (CycleNow(process) is { } cycle) { <span class="hint">@cycle</span> }</div>
+                @if (IsPlan)
+                {
+                    <ProcessMap Process="process" RuleNames="_rules" Counts="@process.States.ToDictionary(s => s.Id, s => backlogs.Sum(b => In(b, process, s).Count))" />
+                    @if (process.Description.Length > 0) { <p class="hint">@process.Description</p> }
+                }
+                else
+                {
+                    <LiveArea Arrived="Arrived" Class="process-live">
+                        <div class="process-grid" style="--states: @process.States.Count" role="table" aria-label="Tickets of @process.Title">
+                            <div class="process-row is-head" role="row"><span role="columnheader">Backlog</span>
+                                @foreach (var state in process.States)
+                                {
+                                    var count = backlogs.Sum(b => In(b, process, state).Count);
+                                    <span role="columnheader" class="@(state.Limit is { } most && backlogs.Any(b => In(b, process, state).Count >= most) ? "is-full" : "")">@state.Title <span class="hint">@count@(state.Limit is { } limit ? $" of {limit}" : "")</span></span>
+                                }
+                            </div>
+                            @foreach (var backlog in backlogs)
+                            {
+                                <div class="process-row" role="row" @key="backlog.Id"><span role="rowheader"><a href="projects/@Id/backlog?view=board&backlog=@backlog.Id">@backlog.Name</a></span>
+                                    @foreach (var state in process.States)
+                                    {
+                                        var here = In(backlog, process, state);
+                                        <div role="cell" @key="state.Id">
+                                            @foreach (var item in here.Take(Most))
+                                            {
+                                                <a class="process-ticket @(item.PhaseNote is not null ? "is-stuck" : item.Run?.State is "Running" or "WaitingForUser" ? "is-active" : "")" href="projects/@Id/backlog/@item.Id" @key="item.Id" data-live="@item.Id" data-lane="@state.Id" data-mark="@($"{item.Phase} {item.Run?.State} {item.PhaseNote}")" title="@(item.PhaseNote ?? item.Title)">
+                                                    <span>@item.Title</span>@if (item.Run is not null && state.By == ProcessWorker.Workflow) { <TaskStateBadge Run="item.Run" /> } else if (item.PhaseSince is { } since) { <time class="hint" datetime="@since.ToString("O")">@When.Ago(since)</time> }
+                                                </a>
+                                            }
+                                            @if (here.Count > Most) { <a class="hint" href="projects/@Id/backlog?view=board&backlog=@backlog.Id">@(here.Count - Most) more</a> }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </LiveArea>
+                }
+            </section>
+        }
+    </ChildContent>
+</ProjectFrame>
+
+@code {
+    private const int Most = 6;
+    private readonly Dictionary<Guid, IReadOnlyList<BacklogItemDto>> _items = [];
+    private List<(ProcessDto Stored, ProcessDefinition Process, List<ProjectBacklogDto> Backlogs)> _used = [];
+    private Dictionary<string, string> _rules = [];
+    private bool _read;
+
+    [SupplyParameterFromQuery(Name = "view")] private string? ViewName { get; set; }
+
+    private bool IsPlan => ViewName == "plan";
+
+    protected override TimeSpan? Rhythm => TimeSpan.FromSeconds(3);
+
+    private void Show(string? view) => Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("view", view), replace: true);
+
+    private List<BacklogItemDto> In(ProjectBacklogDto backlog, ProcessDefinition process, ProcessState state) =>
+        [.. _items.GetValueOrDefault(backlog.Id, []).Where(i => BacklogView.PhaseOf(process, i).Id == state.Id)];
+
+    private static string? CycleNow(ProcessDefinition process)
+    {
+        if (process.Rhythm is not { } rhythm) { return null; }
+        var number = rhythm.CycleOf(DateOnly.FromDateTime(DateTime.UtcNow));
+        var (first, last) = rhythm.Cycle(Math.Max(1, number));
+        return number == 0 ? $"The first cycle starts on {first:yyyy-MM-dd}" : $"Cycle {number}, {first:yyyy-MM-dd} to {last:yyyy-MM-dd}";
+    }
+
+    protected override async Task LoadAsync()
+    {
+        var all = await Api.GetProcessesAsync();
+        _rules = all!.Rules.ToDictionary(r => r.Key, r => r.Title);
+        _used = [];
+        foreach (var stored in all.Processes)
+        {
+            var backlogs = Project!.Backlogs.Where(b => b.ProcessId == stored.Id).OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            if (backlogs.Count > 0 && BacklogView.Read(stored) is { } process) { _used.Add((stored, process, backlogs)); }
+        }
+
+        await FollowAsync(default);
+        _read = true;
+    }
+
+    protected override async Task FollowAsync(CancellationToken cancellationToken)
+    {
+        foreach (var backlog in _used.SelectMany(u => u.Backlogs)) { _items[backlog.Id] = await Api.ListKeptItemsAsync(Id, backlog.Id, cancellationToken); }
+    }
+}

@@ -116,7 +116,8 @@ public sealed record ProjectBacklogDto(
     IReadOnlyList<Guid> RepositoryIds,
     Guid? DefaultWorkflowId = null,
     bool WritesBack = false,
-    Guid? ConnectionId = null);
+    Guid? ConnectionId = null,
+    Guid? ProcessId = null);
 
 public sealed record CreateProjectRequest(
     string Name,
@@ -143,7 +144,8 @@ public sealed record SaveBacklogRequest(
     IReadOnlyList<Guid>? RepositoryIds,
     Guid? DefaultWorkflowId = null,
     bool? WritesBack = null,
-    Guid? ConnectionId = null);
+    Guid? ConnectionId = null,
+    Guid? ProcessId = null);
 
 public sealed record BacklogItemDto(
     Guid Id,
@@ -164,7 +166,10 @@ public sealed record BacklogItemDto(
     TaskRunDto? Run = null,
     Guid? ParentId = null,
     IReadOnlyList<Guid>? Related = null,
-    string? Url = null);
+    string? Url = null,
+    string? Phase = null,
+    DateTimeOffset? PhaseSince = null,
+    string? PhaseNote = null);
 
 public sealed record CreateBacklogItemRequest(string Title, string? Description, string? ItemTypeName = null, Guid? ParentId = null);
 
@@ -303,7 +308,8 @@ public static class CatalogMapper
         backlog.Repositories.Select(r => r.Id).ToList(),
         backlog.DefaultWorkflowId,
         backlog.WritesBack,
-        backlog.ConnectionId);
+        backlog.ConnectionId,
+        backlog.ProcessId);
 
     public static ProjectDetailDto ToDto(Domain.Project project) => new(
         project.Id,
@@ -352,7 +358,8 @@ public static class CatalogMapper
         WorkflowId: item.WorkflowId,
         DependsOn: item.DependsOn,
         Labels: item.Labels,
-        ParentId: item.ParentId);
+        ParentId: item.ParentId,
+        Phase: item.Phase, PhaseSince: item.PhaseSince, PhaseNote: item.PhaseNote);
 }
 
 /// <summary>Validate-YAML request (no persistence).</summary>
