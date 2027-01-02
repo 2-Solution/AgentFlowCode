@@ -68,7 +68,7 @@ public sealed class TicketReadingTests : IDisposable
         BacklogSourceType.OpenProject => ("https://op.example", "shop", "#7",
         [
             ("/work_packages/7/activities", """{"_embedded":{"elements":[{"createdAt":"2026-01-01T00:00:00Z","comment":{"raw":"first"},"_links":{"user":{"title":"ada"}}},{"createdAt":"2026-01-01T10:00:00Z","comment":{"raw":""}},{"createdAt":"2026-01-02T00:00:00Z","comment":{"raw":"second"},"_links":{"user":{"title":"mia"}}}]}}"""),
-            ("/work_packages/7/relations", """{"_embedded":{"elements":[{"type":"blocks","reverseType":"blocked","_links":{"from":{"href":"/api/v3/work_packages/9","title":"First this"},"to":{"href":"/api/v3/work_packages/7"}}}]}}"""),
+            ("/relations?filters=", """{"_embedded":{"elements":[{"type":"blocks","reverseType":"blocked","_links":{"from":{"href":"/api/v3/work_packages/9","title":"First this"},"to":{"href":"/api/v3/work_packages/7"}}}]}}"""),
             ("/work_packages/7", """{"id":7,"subject":"Pay","description":{"raw":"Full text"},"_links":{"type":{"title":"Bug"},"status":{"title":"Closed"},"parent":{"href":"/api/v3/work_packages/1","title":"Big"},"children":[{"href":"/api/v3/work_packages/8","title":"Small"}]}}"""),
         ]),
         BacklogSourceType.Redmine => ("https://rm.example", "shop", "#7",

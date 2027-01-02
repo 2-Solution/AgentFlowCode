@@ -295,7 +295,8 @@ public sealed partial class Trackers
             static TicketLink? Link(string kind, JsonNode? other) => Text(other?["href"]) is { } href ? new TicketLink(kind, "#" + href.Split('/')[^1], Text(other!["title"])) : null;
             var me = Number(externalId).ToString(CultureInfo.InvariantCulture);
             var links = ticket["_links"];
-            var relations = List((await this.SendAsync(HttpMethod.Get, $"{at}/relations", null, cancellationToken, isOptional: true))["_embedded"]?["elements"]);
+            var filter = new JsonArray(new JsonObject { ["involved"] = new JsonObject { ["operator"] = "=", ["values"] = new JsonArray(me) } }).ToJsonString();
+            var relations = List((await this.SendAsync(HttpMethod.Get, $"{api}/relations?filters={Uri.EscapeDataString(filter)}", null, cancellationToken, isOptional: true))["_embedded"]?["elements"]);
             return new Ticket(
                 $"#{ticket["id"]}", Text(ticket["subject"]) ?? string.Empty, Text(links?["type"]?["title"]) ?? "Task", Text(links?["status"]?["title"]), Text(ticket["description"]?["raw"]), [],
                 Links(
