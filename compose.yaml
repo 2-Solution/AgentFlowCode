@@ -21,6 +21,7 @@ services:
       start_period: 10s
 
   api:
+    image: ${COMPOSE_PROJECT_NAME:-agentflowcode}-api:${VERSION:-latest}
     build:
       context: .
       dockerfile: src/AgentFlowCode.Api/Dockerfile
@@ -75,7 +76,7 @@ services:
     group_add:
       - "1700" # Group of the worktrees.
     ports:
-      - "5100:8080"
+      - "${API_PORT:-5100}:8080"
     networks:
       - default
       # Reach the platform's LocalAI engine (inference system "aipc").
@@ -91,6 +92,7 @@ services:
       start_period: 15s
 
   web:
+    image: ${COMPOSE_PROJECT_NAME:-agentflowcode}-web:${VERSION:-latest}
     build:
       context: .
       dockerfile: src/AgentFlowCode.Web/Dockerfile
@@ -111,7 +113,7 @@ services:
     volumes:
       - web-keys:/var/lib/agentflow/keys
     ports:
-      - "5152:8080"
+      - "${WEB_PORT:-5152}:8080"
     depends_on:
       api:
         condition: service_healthy
@@ -127,6 +129,7 @@ services:
   # An agent needs no account: choose one of your inference servers for it on the page AI.
   # Sign in with one: docker compose exec agents agent-login claude|codex|copilot|gemini|opencode
   agents:
+    image: ${COMPOSE_PROJECT_NAME:-agentflowcode}-agents:${VERSION:-latest}
     build:
       context: .
       dockerfile: docker/agents/Dockerfile
@@ -174,6 +177,7 @@ services:
   # Deploys by ssh, docker and kubernetes. It alone has the credentials of the
   # stages, from the file stages.env next to this one; no agent runs here.
   stages:
+    image: ${COMPOSE_PROJECT_NAME:-agentflowcode}-stages:${VERSION:-latest}
     build:
       context: .
       dockerfile: docker/stages/Dockerfile
@@ -195,6 +199,7 @@ services:
     init: true
 
   agent-proxy:
+    image: ${COMPOSE_PROJECT_NAME:-agentflowcode}-agent-proxy:${VERSION:-latest}
     build:
       context: .
       dockerfile: docker/agents/proxy.Dockerfile

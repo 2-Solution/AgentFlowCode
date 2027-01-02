@@ -9,7 +9,7 @@ public partial class Program
 {
     public static async Task Main(string[] args)
     {
-        await Host.CreateDefaultBuilder(args)
+        var host = Host.CreateDefaultBuilder(args)
             .UseSystemd()
             .UseWindowsService()
             .UseSerilog((context, services, loggerConfiguration) => loggerConfiguration
@@ -18,7 +18,14 @@ public partial class Program
                 .Enrich.FromLogContext()
                 .WriteTo.Console())
             .ConfigureWebHostDefaults(webBuilder => webBuilder.UseStartup<Startup>())
-            .Build()
-            .RunAsync();
+            .Build();
+        if (args.Contains("--migrate-only"))
+        {
+            // A deploy tries the migration on a copy of the database first (ADR 0075); nothing else starts.
+            Startup.Migrate(host.Services);
+            return;
+        }
+
+        await host.RunAsync();
     }
 }

@@ -240,7 +240,7 @@ public sealed class Startup(IConfiguration configuration)
         // Apply the EF migrations at startup (ADR 0005): the schema lives in
         // the migrations under the per-provider migrations assemblies, so
         // SQLite and PostgreSQL stay on one definition.
-        this.MigrateDatabase(app);
+        Migrate(app.ApplicationServices);
         app.ApplicationServices.GetRequiredService<Connections>().StartAsync(CancellationToken.None).GetAwaiter().GetResult();
 
         app.ApplicationServices.GetRequiredService<SignInService>().AnnounceSetupAsync(CancellationToken.None).GetAwaiter().GetResult();
@@ -268,9 +268,9 @@ public sealed class Startup(IConfiguration configuration)
         });
     }
 
-    private void MigrateDatabase(IApplicationBuilder app)
+    internal static void Migrate(IServiceProvider services)
     {
-        using var scope = app.ApplicationServices.CreateScope();
+        using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AgentFlowDbContext>();
         db.Database.Migrate();
     }
