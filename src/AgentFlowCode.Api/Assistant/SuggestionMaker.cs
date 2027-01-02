@@ -134,7 +134,6 @@ public sealed partial class SuggestionMaker(ToolRunner runner)
         ["userId"] = ("Person", "api/users", null, "displayName"),
         ["userIds"] = ("People", "api/responsibilities", "people", "name"),
         ["approverIds"] = ("Who may agree", "api/responsibilities", "people", "name"),
-        ["helpRuleId"] = ("Rule", "api/help/rules", null, "text"),
         ["deviceId"] = ("Device", "api/devices", null, "name"),
         ["connectedWith"] = ("Connected with", "api/devices", null, "name"),
         ["questionId"] = ("Question", "api/tasks/{taskId}/runs/latest", "questions", "prompt"),

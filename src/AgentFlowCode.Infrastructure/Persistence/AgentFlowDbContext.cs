@@ -451,47 +451,6 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.HasIndex(t => new { t.WorkId, t.RepositoryId }).IsUnique();
         });
 
-        modelBuilder.Entity<HelpRule>(entity =>
-        {
-            entity.ToTable("help_rules");
-            entity.Property(r => r.Key).HasMaxLength(40).IsRequired();
-            entity.Property(r => r.Text).HasMaxLength(500).IsRequired();
-            entity.Property(r => r.Before).HasMaxLength(500);
-            entity.HasIndex(r => new { r.UserId, r.Key }).IsUnique();
-            entity.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<Hint>(entity =>
-        {
-            entity.ToTable("hints");
-            entity.Property(h => h.Signal).HasMaxLength(100).IsRequired();
-            entity.Property(h => h.Page).HasMaxLength(200).IsRequired();
-            entity.Property(h => h.Rule).HasMaxLength(500).IsRequired();
-            entity.Property(h => h.Text).HasMaxLength(600).IsRequired();
-            entity.Property(h => h.Tool).HasMaxLength(64);
-            entity.Property(h => h.Weight).HasConversion<string>().HasMaxLength(16);
-            entity.Property(h => h.State).HasConversion<string>().HasMaxLength(16);
-            entity.HasIndex(h => h.UserId);
-            entity.HasOne<User>().WithMany().HasForeignKey(h => h.UserId).OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<HelpLook>(entity =>
-        {
-            entity.ToTable("help_looks");
-            entity.HasKey(l => l.UserId);
-            entity.Property(l => l.Model).HasMaxLength(200);
-            entity.HasOne<User>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<KnownFact>(entity =>
-        {
-            entity.ToTable("known_facts");
-            entity.Property(f => f.Text).HasMaxLength(500).IsRequired();
-            entity.Property(f => f.Source).HasMaxLength(300).IsRequired();
-            entity.Property(f => f.SavedBy).HasMaxLength(200);
-            entity.HasOne<User>().WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Cascade);
-        });
-
         modelBuilder.Entity<Device>(entity =>
         {
             entity.ToTable("devices");

@@ -17,20 +17,14 @@ for **coding**: resources, stages and models matter as far as a project needs th
 3. **Relieve, do not overload.** Show what needs the person now. When the AI needs
    several answers, say how many are left ("1 of 3"), and only when it needs them, never
    to hand out information bit by bit.
-4. **Not everything the AI knows is shown.** Its own context stays quiet but can be
-   found. What the person needs as shared truth is visible and can be changed.
-5. **The AI speaks up by itself, rarely.** When a workflow is risky or incomplete for a
-   project, when something contradicts what is recorded, when something can be removed.
-6. **Rules are sentences, not code.** What is helpful differs by person. The system
-   collects facts ("not reachable for three weeks, was there daily before"), judges them
-   by readable rules of that person, and learns from yes, no and "no, because". Absent
-   for a day is not gone.
-7. **One mould, different pictures.** Type, colours and buttons are shared, the main
+4. **The AI answers when it is asked.** It does not speak up by itself and keeps nothing about a person or a
+   project (ADR 0078). What does not go on without a person, the system says on the page "Needs you".
+5. **One mould, different pictures.** Type, colours and buttons are shared, the main
    picture of a page is its own. The line drawing of the run page fits work that cannot
    be seen; it is not the style of every page (ADR 0051).
-8. **Pictures before property lists,** detail on request, in the exact
+6. **Pictures before property lists,** detail on request, in the exact
    terms engineers use.
-9. **Calm pages.** A page shows the state; what is not set up is offered under "Add", details
+7. **Calm pages.** A page shows the state; what is not set up is offered under "Add", details
    and forms open at the side when asked for (ADR 0053).
 
 ## How work is done

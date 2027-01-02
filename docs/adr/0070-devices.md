@@ -14,9 +14,8 @@ added, a stage repeated the address of its server, and "does not answer" had no 
   with, and maybe an address. It is not a connection (ADR 0055): it holds no credential and gives no right.
 - A **stage can run on a device**. Then only the path is kept; when the device moves, its stages move with it.
 - Every five minutes (`Reach:Minutes`, 0 switches it off) the server asks stages, connections and devices whether
-  they answer. It keeps the last answer, since when there is none, and on how many days there was one. Of a
-  device it only tries whether the port opens.
-- Whether something away is worth a word, the rules of the person say (ADR 0069), as does when to remove it.
+  they answer. It keeps the last answer and since when there is none. Of a device it only tries whether the
+  port opens.
 - Only administrators write devices, because the server knocks where they say.
 
 ## Not chosen

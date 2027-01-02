@@ -1,6 +1,6 @@
 namespace AgentFlowCode.Infrastructure.Persistence;
 
-using AgentFlowCode.Application.Hints;
+using AgentFlowCode.Application.Devices;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Domain;
 using Microsoft.EntityFrameworkCore;

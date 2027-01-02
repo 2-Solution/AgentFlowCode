@@ -147,9 +147,6 @@ public sealed class AssistantTests : IDisposable
     /// <summary>What the API can change and the conversation cannot, and why (issue #102).</summary>
     private static readonly Dictionary<string, string> NotByTalking = new()
     {
-        ["POST api/help/hints/{}/accept"] = "the yes to a hint",
-        ["POST api/help/hints/{}/decline"] = "the no to a hint",
-        ["PUT api/help"] = "whether the AI may speak up at all, is not for the AI to say",
         ["POST api/auth/sign-in"] = "signing in",
         ["POST api/auth/sign-in/oidc"] = "signing in",
         ["POST api/auth/sign-in/two-factor"] = "signing in",
