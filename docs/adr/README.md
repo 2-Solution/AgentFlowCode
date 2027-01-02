@@ -76,6 +76,7 @@ gets one; cross-reference them instead of repeating.
 | [0069](0069-the-ai-speaks-up.md) | The AI speaks up by itself, by rules of the person, and both share what they know |
 | [0070](0070-devices.md) | Devices are written down, and the server remembers since when something is away |
 | [0071](0071-project-boards.md) | A project board of GitHub is a backlog |
+| [0072](0072-agents-without-a-shell.md) | Agents are signed in and let out on the page |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

@@ -30,12 +30,13 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends acl curl git openssh-client \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*' \
-    && mkdir -p /work/trees /work/repos /work/socket /work/stages /work/results /var/lib/agentflow/keys \
+    && mkdir -p /work/trees /work/repos /work/socket /work/stages /work/results /work/hosts /var/lib/agentflow/keys \
     && chown app:app /var/lib/agentflow/keys && chmod 700 /var/lib/agentflow/keys \
     && chown app:1700 /work/trees && chmod 2711 /work/trees \
     && chown app:app /work/repos && chmod 711 /work/repos \
     && chown 0:app /work/socket && chmod 2750 /work/socket \
-    && chown app:app /work/stages /work/results && chmod 750 /work/stages /work/results
+    && chown app:app /work/stages /work/results && chmod 750 /work/stages /work/results \
+    && chown app:app /work/hosts && chmod 755 /work/hosts
 # No user step: the aspnet image already ships a non-root 'app' user (uid 1654).
 WORKDIR /app
 COPY --from=build --chown=app:app /app/publish .

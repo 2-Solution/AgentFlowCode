@@ -1,0 +1,25 @@
+#!/bin/sh
+# Starts the proxy, and lets it read anew when an administrator allowed a host on the
+# page (ADR 0072). The list has one "http|https host port" per line; anything else is skipped.
+hosts=/etc/squid/hosts/hosts.txt
+write() {
+    last=$(cksum < "$hosts" 2>/dev/null)
+    { cat "$hosts" 2>/dev/null || true; } | awk '
+        /^https? [A-Za-z0-9][A-Za-z0-9.-]* [0-9]+$/ && $3 > 0 && $3 < 65536 {
+            n++
+            printf "acl host%d dstdomain -n %s\nacl port%d port %s\nhttp_access allow %s host%d port%d\n", n, $2, n, $3, ($1 == "https" ? "tunnel" : "!tunnel"), n, n
+        }' > /tmp/hosts.new && mv /tmp/hosts.new /tmp/hosts.conf
+}
+write
+squid -N -f /etc/squid/squid.conf &
+squid=$!
+trap 'kill "$squid" 2>/dev/null' TERM INT
+while kill -0 "$squid" 2>/dev/null; do
+    sleep 2 &
+    wait $!
+    if [ "$(cksum < "$hosts" 2>/dev/null)" != "$last" ]; then
+        write
+        squid -k parse -f /etc/squid/squid.conf 2>/dev/null && kill -HUP "$squid"
+    fi
+done
+wait "$squid"

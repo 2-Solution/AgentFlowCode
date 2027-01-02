@@ -12,7 +12,8 @@ cd /work/trees || exit 1
 case "$1" in
     claude) as claude claude auth login ;;
     codex) as codex codex login --device-auth ;;
-    copilot) as copilot copilot login ;;
+    # The other way waits for the browser at an address inside this container.
+    copilot) as copilot copilot login --device-code ;;
     # Shows an address and asks for the code; leave with /quit afterwards.
     gemini) as gemini env NO_BROWSER=true AGENTFLOW_GEMINI_AUTH=oauth-personal \
         GEMINI_CLI_SYSTEM_SETTINGS_PATH=/usr/local/share/agentflowcode/gemini/settings.json gemini --skip-trust ;;

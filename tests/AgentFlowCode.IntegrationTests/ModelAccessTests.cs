@@ -57,10 +57,7 @@ public sealed class ModelAccessTests : IDisposable
             (await this.PutAsync(harness, request)).StatusCode.ShouldBe(HttpStatusCode.BadRequest, $"{harness} {request}");
         }
 
-        await this.admin.PostAsJsonAsync("/api/users", new CreateUserRequest("mia", "Mia", AgentFlowWebApplicationFactory.Password, false), this.token);
-        using var member = this.factory.CreateClient();
-        var session = await (await member.PostAsJsonAsync("/api/auth/sign-in", new SignInRequest("mia", AgentFlowWebApplicationFactory.Password), this.token)).Content.ReadFromJsonAsync<SessionDto>(this.token);
-        member.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.Token);
+        using var member = await this.MemberAsync();
         // Issue #107: who names the variable of a key and the address it goes to must be an administrator.
         var server = new SaveInferenceSystemRequest("Mine", "openai-compatible", "http://localhost/v1", "m", [], "SOME_KEY", null, false);
         (await member.PostAsJsonAsync("/api/inference-systems", server, this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -103,6 +100,32 @@ public sealed class ModelAccessTests : IDisposable
     private async Task<Guid> AddAsync(string url) =>
         (await (await this.admin.PostAsJsonAsync("/api/inference-systems", new SaveInferenceSystemRequest("Models", "openai-compatible", url, "m", [], null, null, true), this.token))
             .Content.ReadFromJsonAsync<InferenceSystemDto>(this.token))!.Id;
+
+    [Fact]
+    public async Task HostsAndSignIns_AreForAdministratorsOnly()
+    {
+        using var member = await this.MemberAsync();
+        (await member.PostAsJsonAsync("/api/agent-hosts", new AgentHostRequest("http://llm.lan:8080"), this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await member.DeleteAsync("/api/agent-hosts?address=http%3A%2F%2Fllm.lan%3A8080", this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await member.PostAsync("/api/agents/claude/sign-in", null, this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await member.GetAsync("/api/agents/claude/sign-in", this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await member.PostAsJsonAsync("/api/agents/claude/sign-in/input", new AgentLoginInput("x"), this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        // No agents and no proxy run beside the tests, and both say so.
+        (await this.admin.GetFromJsonAsync<AgentHostsDto>("/api/agent-hosts", this.token))!.IsManaged.ShouldBeFalse();
+        (await this.admin.PostAsJsonAsync("/api/agent-hosts", new AgentHostRequest("http://llm.lan:8080"), this.token)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await this.admin.PostAsync("/api/agents/claude/sign-in", null, this.token)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await this.admin.PostAsJsonAsync("/api/agents/claude/sign-in/input", new AgentLoginInput("a\nb"), this.token)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    private async Task<HttpClient> MemberAsync()
+    {
+        await this.admin.PostAsJsonAsync("/api/users", new CreateUserRequest("mia", "Mia", AgentFlowWebApplicationFactory.Password, false), this.token);
+        var member = this.factory.CreateClient();
+        var session = await (await member.PostAsJsonAsync("/api/auth/sign-in", new SignInRequest("mia", AgentFlowWebApplicationFactory.Password), this.token)).Content.ReadFromJsonAsync<SessionDto>(this.token);
+        member.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.Token);
+        return member;
+    }
 
     private Task<HttpResponseMessage> PutAsync(string harness, SaveAgentAccessRequest request) => this.admin.PutAsJsonAsync($"/api/agents/{harness}/access", request, this.token);
 

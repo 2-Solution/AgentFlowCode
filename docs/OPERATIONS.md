@@ -139,6 +139,12 @@ each way, and who works where (ADR 0068). A backlog chooses one in its form; wit
 agents run, so a host they ask, such as `api.github.com` or the address of the original of a fork, must
 be in `docker/agents/allowed-hosts.txt`. A check that fails makes no ticket and says what happened.
 
+## Sign-in and hosts of the agents
+
+- An administrator signs an agent in on the page **AI** (ADR 0072). The command does the same on the server:
+  `docker compose exec agents agent-login claude`. OpenCode needs the command.
+- Hosts allowed on the page are in the volume `agent-hosts`; the proxy reads them within seconds.
+
 ## Hints of the AI and devices
 
 - The AI looks at facts by itself while somebody has the app open, at most every 15 minutes and only when
@@ -154,7 +160,7 @@ be in `docker/agents/allowed-hosts.txt`. A check that fails makes no ticket and 
 |---|---|
 | Forms fail after a restart of `web` | volume `web-keys` missing: the keys for forms are new each time |
 | The AI says the key was refused | variable empty in the container, or the name in the registry is another one |
-| An agent cannot reach its model | host missing in `allowed-hosts.txt`; plain HTTP needs a line in `squid.conf` |
+| An agent cannot reach its model | the agent on the page AI offers to let it through (ADR 0072), or add the host to `allowed-hosts.txt` |
 | Codex fails with its sandbox | it runs inside a second sandbox; agents belong into the container `agents` |
 | OpenCode is refused in a reading step | the repository brings plugins in `.opencode`, which would run (ADR 0049) |
 | "nothing checked" when merging | the code host has no checks; add a step "checks" with the commands of the project |

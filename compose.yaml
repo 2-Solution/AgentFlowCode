@@ -50,6 +50,8 @@ services:
       CodingAgents__Socket: /work/socket/agents.sock
       CodingAgents__WorktreeRoot: /work/trees
       CodingAgents__CloneRoot: /work/repos
+      # Hosts an administrator allows the agents on the page; the proxy reads them (ADR 0072).
+      CodingAgents__HostsFile: /work/hosts/hosts.txt
       # Commands on stages run in the service "stages" (ADR 0043).
       Stages__Socket: /work/stages/stages.sock
       Results__Root: /work/results
@@ -68,6 +70,7 @@ services:
       - agent-socket:/work/socket
       - stage-socket:/work/stages
       - run-results:/work/results
+      - agent-hosts:/work/hosts
       - api-keys:/var/lib/agentflow/keys
     group_add:
       - "1700" # Group of the worktrees.
@@ -195,6 +198,8 @@ services:
     build:
       context: .
       dockerfile: docker/agents/proxy.Dockerfile
+    volumes:
+      - agent-hosts:/etc/squid/hosts:ro
     networks:
       - agents
       - agent-egress
@@ -210,6 +215,7 @@ volumes:
   agent-repos:
   agent-socket:
   agent-homes:
+  agent-hosts:
   stage-socket:
   stage-state:
   run-results:

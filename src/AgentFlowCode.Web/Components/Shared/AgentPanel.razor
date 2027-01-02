@@ -10,12 +10,25 @@
         {
             <p class="net-state"><span class="led is-@(Agent.Problem is not null ? "bad" : Agent.SignedInBy is null ? "unknown" : "good")"></span>@(Agent.Problem is not null ? "Cannot run" : Agent.SignedInBy is null ? "Has no access to a model yet" : "Ready")</p>
             @if (Agent.Problem is not null) { <div class="validation-errors">@Agent.Problem</div> }
+            @if (Agent.Blocked is { } blocked)
+            {
+                <p>Agents reach only the hosts on a list. Add <span class="mono">@Surroundings.Authority(blocked)</span>? Everything agents run may reach it then, not only this one.</p>
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => AllowAsync(blocked)">@(_busy ? "Adding ..." : "Let the agents reach it")</button>
+                @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
+            }
             <dl>
                 <dt>Model access</dt><dd>@(Agent.Endpoint is not null ? $"Inference server {Agent.Endpoint}" : Agent.Access switch { "apiKey" => "API key", "subscription" => "Account", _ => Agent.SignedInBy is { } by ? $"{by}, found on the server" : "none" })</dd>
                 @if (Agent.Model is not null) { <dt>Model</dt><dd class="mono">@Agent.Model</dd> }
             </dl>
             @if (Agent is { Problem: null, SignedInBy: null, Access: "subscription" }) { @SignIn }
             @ChildContent
+            @if (_hosts.Count > 0)
+            {
+                <details class="agent-hosts">
+                    <summary>Hosts somebody allowed the agents</summary>
+                    <ul class="fact-list">@foreach (var host in _hosts) { <li @key="host"><p class="mono">@host</p><button type="button" class="btn btn-small" disabled="@_busy" aria-label="Remove @host" @onclick="() => TryAsync(() => Api.RemoveAgentHostAsync(host))">Remove</button></li> }</ul>
+                </details>
+            }
             <div class="side-actions"><button type="button" class="btn btn-small" @onclick="Edit">Change access</button></div>
         }
         else
@@ -70,6 +83,7 @@
     private string _model = "";
     private Guid _endpoint;
     private bool _form, _busy;
+    private IReadOnlyList<string> _hosts = [];
 
     [Parameter, EditorRequired] public AgentSignInDto Agent { get; set; } = null!;
 
@@ -89,7 +103,14 @@
 
     private string Placeholder => _access == "endpoint" ? Models.FirstOrDefault(m => m.Id == _endpoint)?.DefaultModel ?? "" : Agent.Harness == "opencode" ? "anthropic/claude-sonnet-5-6" : "default of the program";
 
-    private RenderFragment SignIn => @<div><p>Sign in once, on the server in the folder of <span class="mono">compose.yaml</span>:</p><CopyText Text="@($"docker compose exec agents agent-login {Agent.Harness}")" /></div>;
+    private RenderFragment SignIn => @<AgentLoginBox Harness="@Agent.Harness" OnEnded="OnChanged" />;
+
+    /// <summary>The proxy reads the list anew within seconds; then the agent is asked again.</summary>
+    private Task AllowAsync(string address) => TryAsync(async () =>
+    {
+        await Api.AllowAgentHostAsync(address);
+        await Task.Delay(TimeSpan.FromSeconds(4));
+    });
 
     private bool Has(string way) => Agent.Ways?.Contains(way) ?? Agent.SignedInBy == way;
 
@@ -98,6 +119,14 @@
     protected override void OnInitialized()
     {
         if (!Agent.IsSetUp) { Edit(); }
+    }
+
+    protected override Task OnInitializedAsync() => LoadHostsAsync();
+
+    private async Task LoadHostsAsync()
+    {
+        try { _hosts = (await Api.GetAgentHostsAsync())?.Hosts ?? []; }
+        catch (HttpRequestException) { } // Only an extra; the rest of the panel stands without it.
     }
 
     private void Edit()
@@ -116,6 +145,7 @@
         try
         {
             await action();
+            await LoadHostsAsync();
             await OnChanged.InvokeAsync();
             _form = false;
         }

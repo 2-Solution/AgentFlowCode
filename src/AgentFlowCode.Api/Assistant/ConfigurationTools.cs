@@ -245,6 +245,8 @@ public static class ConfigurationTools
         Set("workflows", "delete_step_type", "Delete a step type", "Only when no workflow uses it.", "DELETE", "api/step-types/{key}", "step-types", null, new ToolArgument("key", "string", "Its id.")) with { PersonOnly = true },
         Set("workflows", "delete_workflow", "Delete a workflow", "Runs of it keep their copy.", "DELETE", "api/workflows/{workflowId}", null, null, Workflow) with { PersonOnly = true },
 
+        Set("models", "allow_agent_host", "Let agents reach a host", "Adds it to the list of hosts the agents reach, such as that of an inference server.", "POST", "api/agent-hosts", "ai", null, new ToolArgument("address", "string", "Address with http or https, host and port.")) with { PersonOnly = true },
+
         // ------------------------------------------------------------ devices
         Set("connections", "add_device", "Write down a device", "A server, computer, phone or service that is there, also when nothing is set up with it.", "POST", "api/devices", "resources", null, DeviceFields) with { PersonOnly = true },
         Set("connections", "change_device", "Change a device", "Name, kind, address, how to get to it, and what it is connected with.", "PUT", "api/devices/{deviceId}", "resources",

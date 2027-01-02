@@ -77,6 +77,15 @@ app.MapPost("/probe", async (AgentQuestion question, CancellationToken cancellat
 
 app.MapGet("/sign-ins", (CancellationToken cancellationToken) => processes.SignInsAsync(cancellationToken));
 
+// A person signs a program in on the page (ADR 0072).
+var logins = new LocalAgentLogins(options, processes);
+app.Lifetime.ApplicationStopping.Register(logins.Dispose);
+static IResult Seen(AgentLogin? login) => login is null ? Results.NotFound() : Results.Ok(login);
+app.MapPost("/login/{harness}", async (string harness, CancellationToken cancellationToken) => Seen(await logins.StartAsync(harness, cancellationToken)));
+app.MapGet("/login/{harness}", async (string harness, CancellationToken cancellationToken) => Seen(await logins.ReadAsync(harness, cancellationToken)));
+app.MapPost("/login/{harness}/input", (string harness, LoginInput input, CancellationToken cancellationToken) => logins.WriteAsync(harness, input.Text, cancellationToken));
+app.MapDelete("/login/{harness}", (string harness, CancellationToken cancellationToken) => logins.StopAsync(harness, cancellationToken));
+
 // What the agent of a step asks its tools; the control fetches it and brings the answer.
 var relay = new ToolRelay();
 app.MapGet("/tools/{step:guid}", async (Guid step, CancellationToken cancellationToken) =>
