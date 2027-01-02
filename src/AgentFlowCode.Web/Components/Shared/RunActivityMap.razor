@@ -45,14 +45,14 @@
             }
             @if (you)
             {
-                @Text("am-name", dock.GlyphX - 24, dock.Y + 4, "end", 12, dock.Station.Name)
-                @Text("am-second", dock.GlyphX + 24, dock.Y + 4, "start", 9.5, dock.Second)
+                @Text("am-name", dock.GlyphX - 24, dock.Y + 4, "end", Fit(12, dock.Station.Name, YouRoom), dock.Station.Name)
+                @Text("am-second", dock.GlyphX + 24, dock.Y + 4, "start", Fit(9.5, dock.Second, YouRoom), dock.Second)
             }
             else
             {
                 var x = dock.Station.Side < 0 ? dock.X + 10 : dock.GlyphX + 20;
-                @Text("am-name", x, dock.Y + (dock.Second.Length > 0 ? -2 : 4), "start", 11.5, dock.Station.Name)
-                @Text("am-second", x, dock.Y + 11, "start", 9, dock.Second)
+                @Text("am-name", x, dock.Y + (dock.Second.Length > 0 ? -2 : 4), "start", Fit(11.5, dock.Station.Name, DockRoom), dock.Station.Name)
+                @Text("am-second", x, dock.Y + 11, "start", Fit(9, dock.Second, DockRoom), dock.Second)
             }
         </g>
     }
@@ -83,6 +83,11 @@
     private const double Reach = Half + 9;
     private const double Pad = 12;
     private const double DockWidth = 105;
+    private const double YouWidth = 170;
+
+    // What a name has beside the glyph of its dock.
+    private const double DockRoom = DockWidth - 42;
+    private const double YouRoom = (YouWidth / 2) - 36;
 
     private static readonly double[] Rows = [90, 152, 214, 276];
 
@@ -123,7 +128,7 @@
         var errors = own.Count(e => e.Failed);
         if (station.Side == 0)
         {
-            return new(station, Cx - 75, 28, 150, Cx, Invariant($"M{Cx} {Cy - Reach}L{Cx} 43"), own.Count, errors, active, second);
+            return new(station, Cx - (YouWidth / 2), 28, YouWidth, Cx, Invariant($"M{Cx} {Cy - Reach}L{Cx} 43"), own.Count, errors, active, second);
         }
 
         var side = station.Side;
@@ -142,6 +147,13 @@
     private static string Tones(ActivityStation station) => $"--main:var(--act-{station.Tone});--hot:var(--act-{station.Tone}-hot)";
 
     private static string N(double value) => Invariant($"{value:0.#}");
+
+    /// <summary>The size at which a word fits its dock: some languages need more letters, others wider ones.</summary>
+    private static double Fit(double size, string text, double room)
+    {
+        var width = size * text.Sum(c => char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.NonSpacingMark ? 0 : c >= 0x1100 ? 1 : 0.6);
+        return width <= room ? size : size * room / width;
+    }
 
     // Razor reads <text> as its own tag, so SVG text is written as markup.
     private static MarkupString Text(string css, double x, double y, string anchor, double size, string text) => new(

@@ -473,6 +473,7 @@ body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c
 .nowline .l1 { font-size: 13.5px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nowline .l2 { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nowline .l2.bad { color: var(--danger); }
+.nowline.is-wait .l2 { white-space: normal; }
 .nowline .tm { font-family: var(--mono); font-size: 19px; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.1; white-space: nowrap; }
 .nowline .tm small { display: block; font-family: var(--font); font-size: 10px; color: var(--muted); margin-top: 2px; }
 .nowline.is-run { --tone: var(--live); }
