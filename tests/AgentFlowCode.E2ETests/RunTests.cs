@@ -26,13 +26,13 @@ public sealed class RunTests(RunningApp app) : BrowserTest(app)
         await page.GetByText("Request changes…").ClickAsync();
         await page.Locator(".question-dialog textarea").FillAsync("Cover refunds too");
         await page.Keyboard.PressAsync("Enter");
-        await Expect(Node("architect", "RUNNING")).ToBeVisibleAsync(patient);
-        await Expect(Node("requirements-approval", "WAITING_FOR_APPROVAL")).ToBeVisibleAsync(patient);
+        // Waits for the second round, not for a state that may be over before anyone looks.
+        await Expect(Node("requirements-approval", "WAITING_FOR_APPROVAL").Filter(new() { HasText = "iter 2" })).ToBeVisibleAsync(patient);
         await Node("requirements-approval", "WAITING_FOR_APPROVAL").Locator("button.success").ClickAsync();
 
         // The first review finds something, so the implementer works twice.
         await Expect(Node("consolidate", "COMPLETED")).ToBeVisibleAsync(patient);
-        await Expect(Node("implementer", "RUNNING")).ToBeVisibleAsync(patient);
+        await Expect(page.Locator("[data-node=implementer]").Filter(new() { HasText = "iter 2" })).ToBeVisibleAsync(patient);
 
         // The same run as a table, live, decided there; the page does not scroll, and the choice is kept.
         await page.GetByRole(AriaRole.Button, new() { Name = "Table", Exact = true }).ClickAsync();

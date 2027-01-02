@@ -74,13 +74,14 @@
     </div>
     <FormErrors Errors="Errors" />
     <div class="side-actions">
-        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@Busy">@(Busy ? L.T("Saving...") : Stage is null ? L.T("Add stage") : L.T("Save stage"))</button>
+        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@(Busy || _loading)">@(Busy ? L.T("Saving...") : Stage is null ? L.T("Add stage") : L.T("Save stage"))</button>
         <button type="button" class="btn" @onclick="OnClose">@L.T("Cancel")</button>
     </div>
 </SidePanel>
 
 @code {
     private StagesResponse? _data;
+    private bool _loading = true; // Who is quick must not save a form without its type.
     private IReadOnlyList<StageTypeDto> _types = [];
     private Form _edit = new();
     private IReadOnlyList<DeviceDto> _devices = [];
@@ -95,16 +96,22 @@
         if (Stage is not null) { _edit = new Form(Stage); }
         try
         {
-            _data = await Api.GetStagesAsync(ProjectId);
-            _types = (await Api.GetStageTypesAsync())?.Types ?? [];
-            _devices = [.. (await Api.ListDevicesAsync()).Where(d => d.Address?.StartsWith("http", StringComparison.OrdinalIgnoreCase) == true)];
-            if (Stage is null) { _edit.TypeId = _types.FirstOrDefault(t => _data?.Stages.All(s => s.TypeId != t.Id) == true && !t.IsProduction)?.Id; }
-            if (Stage is null) { _edit.Order = (_data?.Stages.Select(s => s.Order).DefaultIfEmpty(0).Max() ?? 0) + 1; }
+            var data = await Api.GetStagesAsync(ProjectId);
+            var types = (await Api.GetStageTypesAsync())?.Types ?? [];
+            var devices = (await Api.ListDevicesAsync()).Where(d => d.Address?.StartsWith("http", StringComparison.OrdinalIgnoreCase) == true).ToList();
+            (_data, _types, _devices) = (data, types, devices);
+            if (Stage is null)
+            {
+                _edit.TypeId = types.FirstOrDefault(t => data?.Stages.All(s => s.TypeId != t.Id) == true && !t.IsProduction)?.Id;
+                _edit.Order = (data?.Stages.Select(s => s.Order).DefaultIfEmpty(0).Max() ?? 0) + 1;
+            }
         }
         catch (HttpRequestException)
         {
             _data = null; // Saving says what is wrong.
         }
+
+        _loading = false;
     }
 
     /// <summary>The address of the device counts from now on.</summary>

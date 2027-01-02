@@ -19,7 +19,7 @@ public sealed class RunsNowTests : IDisposable
         this.context.JSInterop.Mode = JSRuntimeMode.Loose;
         this.context.Services.AddSingleton(new ApiClient(new HttpClient(this.backend) { BaseAddress = new Uri("http://localhost/") }));
         this.backend.Answers["GET api/runs"] = $$"""
-            {"runs":[{"runId":"{{Run}}","taskId":"{{Task}}","title":"Cart loses items","workflow":"w","startedAt":"2027-01-01T10:00:00Z","number":1,"of":1,"run":{"state":"WaitingForUser","step":"Architect","since":"2027-01-01T10:00:00Z"}}],"found":1,"all":1,"states":{},"projects":[],"workflows":[]}
+            {"runs":[{"runId":"{{Run}}","taskId":"{{Task}}","title":"Cart loses items","workflow":"w","startedAt":"2027-01-01T10:00:00Z","number":1,"of":1,"run":{"state":"WaitingForUser","step":"Architect","since":"2027-01-01T10:00:00Z"} }],"found":1,"all":1,"states":{},"projects":[],"workflows":[]}
             """;
         this.backend.Answers[$"GET api/tasks/{Task}/runs/{Run}"] = RunWith("OnTaskCreated");
     }
@@ -64,7 +64,7 @@ public sealed class RunsNowTests : IDisposable
             """;
         this.backend.Answers[$"GET api/tasks/{Task}/runs/{Run}/steps"] = "[]";
         this.backend.Answers["POST api/conversation"] = "{}";
-        var run = await this.context.Services.GetRequiredService<ApiClient>().GetRunAsync(Guid.Parse(Task), Guid.Parse(Run), TestContext.Current.CancellationToken);
+        var run = await this.context.Services.GetRequiredService<ApiClient>().GetRunAsync(Guid.Parse(Task), Guid.Parse(Run), Xunit.TestContext.Current.CancellationToken);
         var cut = this.context.Render<ChangeView>(p => p.Add(c => c.Run, run!));
 
         cut.Find(".change-line.is-added button").Click();

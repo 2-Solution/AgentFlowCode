@@ -92,7 +92,7 @@
     private async Task<List<(RunListItemDto, RunDto)>> RunsAsync(IEnumerable<RunListItemDto> items)
     {
         var found = new List<(RunListItemDto, RunDto)>();
-        foreach (var item in items.Take(Shown))
+        foreach (var item in items.DistinctBy(i => i.RunId).Take(Shown)) // A run can change its state between two questions.
         {
             // Only a run that moved on is read again.
             if (!_known.TryGetValue(item.RunId, out var known) || known.State != item.Run)
