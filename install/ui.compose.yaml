@@ -1,0 +1,26 @@
+# The UI on a machine of its own (ADR 0060). It keeps nothing but the keys of its cookies.
+name: agentflowcode-ui
+services:
+  web:
+    image: agentflowcode-ui
+    build:
+      context: ${SOURCE:-..}
+      dockerfile: src/AgentFlowCode.Web/Dockerfile
+    env_file: [ui.env]
+    environment:
+      DataProtection__Path: /var/lib/agentflow/keys
+    volumes: ["keys:/var/lib/agentflow/keys"]
+    ports: ["${LISTEN:-0.0.0.0}:${PORT:-5152}:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/sign-in"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+
+volumes:
+  keys:

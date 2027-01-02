@@ -33,6 +33,33 @@ How to set up, update, go back and look for faults. Settings are explained in
 6. Optional files next to `compose.yaml`, both ignored by git: `stages.env` (credentials of
    stages), `notifications.env` (channels of the step "Notify").
 
+## On several machines
+
+UI, control and runners can stand on machines of their own (ADR 0060); everything keeps the same
+version. On Linux as root, on Windows (`install.ps1`, parameters as `-Control`) in a PowerShell
+as an administrator:
+
+```sh
+S=https://raw.githubusercontent.com/2-Solution/AgentFlowCode/main/install/install.sh
+curl -fsSL $S | sh -s -- control                                  # shows the setup code
+curl -fsSL $S | sh -s -- ui --control http://server:5100
+curl -fsSL $S | sh -s -- runner --control http://server:5100 --code CODE   # code: page Resources
+```
+
+- Docker is the default, `--service` makes it a service of the system (needs the .NET SDK 10).
+  A runner that is a service **on Windows has no sandbox**: only for builds that need Windows, on a
+  machine that is only for this.
+- The same command again updates a part and keeps its settings. Control first, then the others.
+  `--remove` stops it; what it stored stays. Before an update dump the database.
+- Control with a database of its own machine: `DATABASE_CONNECTION=... install.sh control --database Postgres`.
+- Keys stand in `keys.env` (and `stages.env`) in `/opt/agentflowcode-PART` or `C:\ProgramData\AgentFlowCode\PART`.
+- All parts speak http. Put a server with a certificate before the control and the UI as soon as they
+  are reached over a network you do not trust; a runner refuses http to a public address.
+- A step names what it needs (`needs: [windows]`); without such a runner it waits, and the
+  dashboard says for what.
+- Workflows that start by events look every 30 seconds, at other servers every two minutes.
+  `Events__Seconds` changes that; `0` switches them off (ADR 0065).
+
 ## Programs over MCP
 
 The own settings (click on your name) create an access key and shows the command for Claude Code. Address:

@@ -1,0 +1,62 @@
+# A runner on a machine of its own (ADR 0060). install.sh and install.ps1 fill in
+# runner.env and start it. Nothing connects to it: it opens every connection itself.
+name: agentflowcode-runner
+services:
+  runner:
+    image: agentflowcode-runner
+    build:
+      context: ${SOURCE:-..}
+      dockerfile: docker/agents/Dockerfile
+      target: runner
+    env_file: [runner.env, keys.env]
+    environment:
+      HTTP_PROXY: http://proxy:3128
+      HTTPS_PROXY: http://proxy:3128
+      http_proxy: http://proxy:3128
+      https_proxy: http://proxy:3128
+      NO_PROXY: localhost,127.0.0.1
+      NODE_USE_ENV_PROXY: "1"
+    volumes:
+      - trees:/work/trees
+      - repos:/work/repos
+      - homes:/homes
+      - state:/var/lib/agentflow-runner
+    networks: [inside]
+    group_add: ["1700"]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL] # Change into the user of an agent, and end it.
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 2048
+    init: true
+    restart: unless-stopped
+    depends_on: [proxy]
+
+  # The only way out, for the agents as for the runner: allowed-hosts.txt and the control.
+  proxy:
+    image: agentflowcode-runner-proxy
+    build:
+      context: ${SOURCE:-..}
+      dockerfile: docker/agents/proxy.Dockerfile
+    volumes:
+      - ./control.conf:/etc/squid/conf.d/control.conf:ro
+      - ./allowed-hosts.txt:/etc/squid/allowed-hosts.txt:ro
+    networks: [inside, outside]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  trees:
+  repos:
+  homes:
+  state:
+
+networks:
+  inside:
+    internal: true
+  outside:

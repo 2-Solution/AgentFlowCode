@@ -64,6 +64,9 @@ dotnet run --project src/AgentFlowCode.Web   # UI on http://localhost:5052
 
 First start, updates, going back and faults: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
+Everything on one machine is `compose.yaml`; for UI, control and runners on
+several machines, also Windows, there are [installers](docs/OPERATIONS.md#on-several-machines).
+
 The stack is `compose.yaml` at the repository root: PostgreSQL 18, the API, the
 Blazor UI, the coding agents with their proxy and the stages; ports of the host
 (5000/5052 are occupied by other services; the stack uses **5100/5152**).

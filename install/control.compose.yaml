@@ -1,0 +1,89 @@
+# The control on a machine of its own (ADR 0060): API and distributor, its database, and
+# the container that reaches the stages. It runs no agents; install a runner for that.
+# install.sh and install.ps1 write control.env and .env next to it and start it.
+name: agentflowcode-control
+services:
+  api:
+    image: agentflowcode-control
+    build:
+      context: ${SOURCE:-..}
+      dockerfile: src/AgentFlowCode.Api/Dockerfile
+    env_file: [control.env, keys.env]
+    environment:
+      CodingAgents__Enabled: "true"
+      CodingAgents__BuiltIn: "false"
+      CodingAgents__WorktreeRoot: /work/trees
+      CodingAgents__CloneRoot: /work/repos
+      Stages__Socket: /work/stages/stages.sock
+      Results__Root: /work/results
+      DataProtection__Path: /var/lib/agentflow/keys
+    volumes:
+      - trees:/work/trees
+      - repos:/work/repos
+      - stage-socket:/work/stages
+      - results:/work/results
+      - keys:/var/lib/agentflow/keys
+    group_add: ["1700"] # Group of the worktrees.
+    ports: ["${LISTEN:-0.0.0.0}:${PORT:-5100}:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false # Left out with a database of your own.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+
+  # Deploys by ssh, docker and kubernetes; it alone has the credentials of the stages (ADR 0043).
+  stages:
+    image: agentflowcode-stages-own
+    build:
+      context: ${SOURCE:-..}
+      dockerfile: docker/stages/Dockerfile
+    env_file: [stages.env]
+    volumes:
+      - trees:/work/trees:ro
+      - repos:/work/repos:ro
+      - stage-socket:/work/stages
+      - stage-state:/state
+    networks: [stages]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    restart: unless-stopped
+
+  postgres:
+    profiles: [database]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: agentflow
+      POSTGRES_USER: agentflow
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-}
+    volumes: ["database:/var/lib/postgresql"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentflow -d agentflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  trees:
+  repos:
+  stage-socket:
+  stage-state:
+  results:
+  keys:
+  database:
+
+networks:
+  default:
+  stages:

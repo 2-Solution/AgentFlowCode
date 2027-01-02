@@ -56,7 +56,7 @@ else
                     <span class="task-head__meta muted">
                         @if (_task is { ProjectId: { } project, BacklogItemId: { } item }) { <a class="task-head__ticket" href="@($"projects/{project}/backlog/{item}")">@_task.Title</a> }
                         else { <span class="task-head__ticket">@_task?.Title</span> }
-                        @(_task is null ? "" : " · ")<span class="mono branch">run @_run.Id.ToString()[..8]</span>
+                        @(_task is null ? "" : " · ")<span class="mono branch">run @_run.Id.ToString()[..8]</span>@(_task?.StartedBy is { } by ? $" · started by: {AgentFlowCode.Application.WorkflowModeling.EventKinds.Find(by)?.Title ?? by}" : "")
                         · iteration @(cards.Max(c => c.Iteration) + 1)
                         · <ElapsedTime Since="_run.StartedAt" Until="@(IsOver ? _run.CompletedAt ?? _run.StartedAt : null)" />
                     </span>

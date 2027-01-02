@@ -29,6 +29,18 @@ public static class WorkflowYaml
     public sealed class Trigger
     {
         [YamlMember(Alias = "kind")] public string? Kind { get; set; }
+        [YamlMember(Alias = "events")] public List<EventDto>? Events { get; set; }
+    }
+
+    /// <summary>An event that starts the workflow, with its filter (ADR 0065).</summary>
+    public sealed class EventDto
+    {
+        [YamlMember(Alias = "on")] public string? On { get; set; }
+        [YamlMember(Alias = "type")] public string? Type { get; set; }
+        [YamlMember(Alias = "stage")] public string? Stage { get; set; }
+        [YamlMember(Alias = "repository")] public string? Repository { get; set; }
+        [YamlMember(Alias = "cron")] public string? Cron { get; set; }
+        [YamlMember(Alias = "zone")] public string? Zone { get; set; }
     }
 
     public sealed class ActionDto
@@ -54,6 +66,9 @@ public static class WorkflowYaml
         [YamlMember(Alias = "maxLoops")] public int? MaxLoops { get; set; }
         [YamlMember(Alias = "onGiveUp")] public string? OnGiveUp { get; set; }
         [YamlMember(Alias = "timeoutMinutes")] public int? TimeoutMinutes { get; set; }
+
+        /// <summary>Labels of the runner (ADR 0060).</summary>
+        [YamlMember(Alias = "needs")] public List<string>? Needs { get; set; }
 
         /// <summary>The step that follows, when it is not the next one of the list (ADR 0042).</summary>
         [YamlMember(Alias = "next")] public string? Next { get; set; }
@@ -174,6 +189,13 @@ public sealed class WorkflowYamlParser
 
         var id = RequireText(root.Id, "id", errors);
         var triggerKind = RequireText(root.Trigger?.Kind, "trigger.kind", errors);
+        var events = (root.Trigger?.Events ?? []).Select(e => new StartEvent { On = e.On?.Trim() ?? string.Empty, Type = e.Type, Stage = e.Stage, Repository = e.Repository, Cron = e.Cron, Zone = e.Zone }).ToList();
+        errors.AddRange(events.Select(EventKinds.WhyNot).OfType<string>().Select(e => $"trigger.events: {e}"));
+        if (events.Count > 0 && triggerKind == WorkflowSpec.OnBacklog)
+        {
+            errors.Add("trigger.events: a workflow for a whole backlog is started by a person, who chooses the tickets.");
+        }
+
         var inferenceDefault = OptionalText(root.Inference?.Default, "inference.default", errors);
         List<WorkflowYaml.ActionDto>? actions;
         if (root.Actions is { Count: > 0 })
@@ -232,7 +254,7 @@ public sealed class WorkflowYamlParser
             id!,
             root.Title ?? id!,
             root.Description ?? string.Empty,
-            new WorkflowTrigger(triggerKind!),
+            new WorkflowTrigger(triggerKind!) { Events = events },
             inferenceDefault,
             modelActions);
     }
@@ -264,6 +286,7 @@ public sealed class WorkflowYamlParser
             Cases = ParseCases(action, actionId, errors),
             OnGiveUp = OptionalText(action.OnGiveUp, "onGiveUp", errors),
             TimeoutMinutes = action.TimeoutMinutes,
+            Needs = action.Needs ?? [],
         };
         if (string.Equals(action.Kind, "Decision", StringComparison.OrdinalIgnoreCase))
         {
@@ -455,6 +478,12 @@ public sealed class WorkflowYamlParser
             if ((flow.OnFailure is not null || flow.TimeoutMinutes is not null) && (action.Agent is null || action.System is not null || action.IsDecision || action.Question is not null))
             {
                 errors.Add($"step '{action.Id}': onFailure and timeoutMinutes belong to an agent step without a question.");
+            }
+
+            if (flow.Needs.Count > 0 && (flow.Needs.Any(n => n is not { Length: > 0 and <= 40 } || !n.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+                || !(action.System is { } work ? SystemOperation.HasCommands(work.Operation) : action.Agent is not null && !action.IsDecision && action.Branches is null)))
+            {
+                errors.Add($"step '{action.Id}': 'needs' lists labels of a runner, such as windows, for an agent or a step with commands.");
             }
 
             if (flow.TimeoutMinutes is < 1)

@@ -21,6 +21,8 @@ public interface IRunPersistence
     Task<TaskItem?> GetTaskForBacklogItemAsync(Guid backlogItemId, CancellationToken cancellationToken = default);
 
     /// <summary>Persists the task's lifecycle state (ADR 0023).</summary>
+    Task SetStartedByAsync(Guid taskId, string? startedBy, CancellationToken cancellationToken = default);
+
     Task SetBaseBranchAsync(Guid taskId, string? branch, CancellationToken cancellationToken = default);
 
     Task UpdateTaskStateAsync(Guid taskId, TaskItemState state, CancellationToken cancellationToken = default);

@@ -35,7 +35,7 @@ internal sealed class FanInExecutor(string id, string forkId, int branchCount) :
             var content = new StringBuilder();
             foreach (var part in this.received)
             {
-                content.AppendLine(part.Content);
+                content.Append(part.Content).Append('\n');
             }
 
             var combined = new FlowMessage(forkId, content.ToString().TrimEnd())

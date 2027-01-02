@@ -24,7 +24,11 @@ public static class WorkflowYamlWriter
             Id = spec.Id,
             Title = spec.Title,
             Description = spec.Description,
-            Trigger = new Trigger { Kind = spec.TriggerKind },
+            Trigger = new Trigger
+            {
+                Kind = spec.TriggerKind,
+                Events = [.. spec.Events.Select(e => new EventDto { On = e.On, Type = Text(e.Type), Stage = Text(e.Stage), Repository = Text(e.Repository), Cron = Text(e.Cron), Zone = Text(e.Zone) })],
+            },
             Inference = spec.InferenceDefault is null ? null : new Inference { Default = spec.InferenceDefault },
             Actions = [.. spec.Nodes.Select(ToAction)],
         };
@@ -39,7 +43,12 @@ public static class WorkflowYamlWriter
         model.Description,
         model.Trigger.Kind,
         model.InferenceDefault,
-        [.. model.Actions.Select(ToNode)]);
+        [.. model.Actions.Select(ToNode)])
+    {
+        Events = model.Trigger.Events,
+    };
+
+    private static string? Text(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private static WorkflowNodeSpec ToNode(WorkflowAction action)
     {
@@ -100,6 +109,17 @@ public static class WorkflowYamlWriter
     public sealed class Trigger
     {
         public string? Kind { get; set; }
+        public List<EventDto>? Events { get; set; }
+    }
+
+    public sealed class EventDto
+    {
+        public string? On { get; set; }
+        public string? Type { get; set; }
+        public string? Stage { get; set; }
+        public string? Repository { get; set; }
+        public string? Cron { get; set; }
+        public string? Zone { get; set; }
     }
 
     public sealed class Inference
@@ -128,6 +148,7 @@ public static class WorkflowYamlWriter
         public int? MaxLoops { get; set; }
         public string? OnGiveUp { get; set; }
         public int? TimeoutMinutes { get; set; }
+        public List<string>? Needs { get; set; }
         public string? Next { get; set; }
         public List<CaseDto>? Cases { get; set; }
         public string? Else { get; set; }
@@ -237,6 +258,7 @@ public static class WorkflowYamlWriter
                 OnFailure = system.OnFailure,
                 MaxLoops = system.OnFailure is null ? null : system.MaxLoops,
                 OnGiveUp = node.Flow.OnGiveUp,
+                Needs = node.Flow.Needs.Count == 0 ? null : [.. node.Flow.Needs],
                 Next = node.Flow.Next,
             };
         }
@@ -248,6 +270,7 @@ public static class WorkflowYamlWriter
             Next = node.Flow.Next,
             OnFailure = node.Flow.OnFailure,
             TimeoutMinutes = node.Flow.TimeoutMinutes,
+            Needs = node.Flow.Needs.Count == 0 ? null : [.. node.Flow.Needs],
             Agent = new AgentDto
             {
                 Name = node.AgentName,

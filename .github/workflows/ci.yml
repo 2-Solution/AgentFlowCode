@@ -45,6 +45,52 @@ jobs:
           path: tests/AgentFlowCode.E2ETests/bin/Debug/net10.0/TestResults/e2e
           retention-days: 7
 
+  # The same tests on Windows (ADR 0060).
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [UnitTests, Web.Tests, IntegrationTests, E2ETests]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet test --project tests/AgentFlowCode.${{ matrix.project }}
+
+  # Installs the three parts as a person would and lets a runner do a step.
+  installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux Docker, os: ubuntu-24.04 }
+          - { name: Linux service, os: ubuntu-24.04, service: --service }
+          - { name: Windows service, os: windows-2025 }
+    name: installers (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - if: matrix.service
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - if: runner.os == 'Linux'
+        run: tools/try-install.sh ${{ matrix.service }}
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: tools/try-install.ps1
+
   databases:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

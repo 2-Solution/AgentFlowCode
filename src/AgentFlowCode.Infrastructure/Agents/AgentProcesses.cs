@@ -9,7 +9,11 @@ using AgentFlowCode.Domain;
 /// <param name="GitDirectory">Git directory of the repository, readable for the program.</param>
 /// <param name="Harness">The coding agent; null for a command.</param>
 /// <param name="Text">The briefing of the agent, or the command line for the shell.</param>
-public sealed record AgentRequest(string Worktree, string GitDirectory, string? Harness, string Text, bool MayWrite, bool MayUseShell, AgentConnection? Connection = null);
+public sealed record AgentRequest(string Worktree, string GitDirectory, string? Harness, string Text, bool MayWrite, bool MayUseShell, AgentConnection? Connection = null)
+{
+    /// <summary>Labels the runner must have.</summary>
+    public IReadOnlyList<string> Needs { get; init; } = [];
+}
 
 /// <summary>The access a person chose (ADR 0053); null leaves it to the settings of the server.</summary>
 /// <param name="BaseUrl">Address of the endpoint, for <see cref="AccessBy.Endpoint"/>.</param>
@@ -43,15 +47,23 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
 {
     private const int NoGroup = 65534;
 
+    /// <summary>The runner that came with the control: the container next to it, or this process.</summary>
+    public static IAgentProcesses BuiltIn(CodingAgentOptions options) =>
+        !options.BuiltIn ? new NoAgentProcesses() : options.Socket.Length > 0 ? new RemoteAgentProcesses(options.Socket) : new LocalAgentProcesses(options);
+
     /// <summary>Everything else of our environment, such as connection strings, stays out.</summary>
     internal static readonly string[] BasicEnvironment =
     [
         "PATH", "HOME", "USER", "LANG", "LC_ALL", "TERM", "TMPDIR", "XDG_RUNTIME_DIR",
         "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "PLAYWRIGHT_BROWSERS_PATH", "http_proxy", "https_proxy", "no_proxy", "NODE_USE_ENV_PROXY",
+        // Without these no program starts on Windows; other systems do not have them.
+        "SystemRoot", "SystemDrive", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+        "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
     ];
 
     public string? WhyUnavailable(string? harness, AgentConnection? connection = null) =>
-        !Path.IsPathFullyQualified(options.HomeRoot) ? "CodingAgents:HomeRoot must be a full path."
+        OperatingSystem.IsWindows() ? this.WhyUnavailableOnWindows(harness, connection)
+        : !Path.IsPathFullyQualified(options.HomeRoot) ? "CodingAgents:HomeRoot must be a full path."
         : options.UseBubblewrap && !File.Exists(Bubblewrap.Program) ? "the sandbox program bubblewrap is not installed."
         : !options.UseBubblewrap && options.CheckUserId is null ? "without bubblewrap CodingAgents:CheckUserId must name a system user."
         : harness is null ? null
@@ -62,6 +74,18 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         : harness.Equals(CodingHarness.Gemini, StringComparison.OrdinalIgnoreCase) ? GeminiCommand.WhyUnavailable(contained: !options.UseBubblewrap)
         : harness.Equals(CodingHarness.OpenCode, StringComparison.OrdinalIgnoreCase) ? OpenCodeCommand.WhyUnavailable(With(entry, connection))
         : null;
+
+    /// <summary>The steps are written for a shell; git brings one along.</summary>
+    internal static string WindowsShell { get; } = new[] { "ProgramW6432", "ProgramFiles" }
+        .Select(v => Path.Combine(Environment.GetEnvironmentVariable(v) ?? @"C:\Program Files", "Git", "bin", "bash.exe")).FirstOrDefault(File.Exists) ?? string.Empty;
+
+    private string? WhyUnavailableOnWindows(string? harness, AgentConnection? connection) =>
+        WindowsShell.Length == 0 ? "Git for Windows is not installed."
+        : harness is null ? null
+        : !options.Harnesses.TryGetValue(harness, out var entry) || entry.Command.Length == 0 ? $"CodingAgents:Harnesses:{harness}:Command is not set."
+        : !File.Exists(entry.Command) || !entry.Command.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? $"'{entry.Command}' is not an .exe file."
+        : harness.Equals(CodingHarness.Gemini, StringComparison.OrdinalIgnoreCase) || harness.Equals(CodingHarness.OpenCode, StringComparison.OrdinalIgnoreCase) ? "it is kept in its bounds on Linux only."
+        : WhyNoEndpoint(harness, connection);
 
     private static string? WhyNoEndpoint(string harness, AgentConnection? connection) =>
         connection is not { By: AccessBy.Endpoint } ? null
@@ -158,6 +182,14 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         var settings = new Dictionary<string, string>(command.Environment.Concat(secrets));
         var home = Path.Combine(options.HomeRoot, request.Harness?.ToLowerInvariant() ?? "checks");
 
+        if (OperatingSystem.IsWindows())
+        {
+            // No sandbox: the machine itself is the boundary (ADR 0060).
+            return await ProcessRunner.RunAsync(
+                harness is null ? WindowsShell : program, harness is null ? ["-l", "-c", "cd \"$0\" && eval \"$1\"", request.Worktree, request.Text] : command.Arguments,
+                request.Worktree, command.StandardInput, environment, cancellationToken, settings);
+        }
+
         if (!options.UseBubblewrap)
         {
             var prefix = Identity(request, harness?.UserId ?? options.CheckUserId!.Value, options.WriteGroupId);
@@ -221,6 +253,20 @@ public sealed partial class LocalAgentProcesses(CodingAgentOptions options) : IA
         program.StartsWith("/home/", StringComparison.Ordinal) || program.StartsWith("/tmp/", StringComparison.Ordinal)
             ? [Path.GetDirectoryName(program)!]
             : [];
+}
+
+/// <summary>The control alone: every step needs a runner that registered.</summary>
+internal sealed class NoAgentProcesses : IAgentProcesses
+{
+    private const string Reason = "no connected runner can do it, and the built-in one is switched off.";
+
+    public string? WhyUnavailable(string? harness, AgentConnection? connection = null) => Reason;
+
+    public Task<string?> ProbeAsync(AgentConnection connection, CancellationToken cancellationToken) => Task.FromResult<string?>("no connected runner reaches it.");
+
+    public Task<Dictionary<string, List<string>>> SignInsAsync(CancellationToken cancellationToken) => Task.FromResult(new Dictionary<string, List<string>>());
+
+    public Task<ProcessResult> RunAsync(AgentRequest request, CancellationToken cancellationToken) => throw new InvalidOperationException(Reason);
 }
 
 /// <summary>Starts a process with a chosen environment and collects what it prints.</summary>

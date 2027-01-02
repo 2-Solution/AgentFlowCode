@@ -1,5 +1,6 @@
 namespace AgentFlowCode.IntegrationTests;
 
+using AgentFlowCode.Application.Execution;
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -36,6 +37,7 @@ public sealed class RealRunTests : IDisposable
             esac
 
             """);
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the agent of this test is a shell script in the sandbox of Linux");
         File.SetUnixFileMode(agent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         this.api = this.factory.WithWebHostBuilder(b => b
             .UseSetting("CodingAgents:Enabled", "true")
@@ -51,7 +53,7 @@ public sealed class RealRunTests : IDisposable
     {
         this.api.Dispose();
         this.factory.Dispose();
-        Directory.Delete(this.root, recursive: true);
+        OwnFiles.DeleteFolder(this.root);
     }
 
     /// <summary>The same repository once as what it is, and once as any other git server.</summary>

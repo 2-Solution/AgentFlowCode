@@ -8,7 +8,9 @@ using AgentFlowCode.Infrastructure.Backlogs;
 using AgentFlowCode.Infrastructure.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using AgentFlowCode.Api.Controllers;
 using AgentFlowCode.Infrastructure.Agents;
+using AgentFlowCode.Infrastructure.Distribution;
 using AgentFlowCode.Api.Filesystem;
 using AgentFlowCode.Api.Hubs;
 using AgentFlowCode.Api.Services;
@@ -79,6 +81,11 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IGitRemotes>(p => p.GetRequiredService<PullRequests>());
         services.AddSingleton<IRepositoryReader, RepositoryReader>();
         services.AddSingleton<IAgentAccessStore, EfAgentAccessStore>();
+        // Who does the work, and where: the built-in runner or one that registered (ADR 0060).
+        services.AddSingleton<IRunnerStore, EfRunnerStore>();
+        services.AddSingleton<RunnerCodes>();
+        services.AddSingleton<Distributor>();
+        services.AddSingleton<IAgentProcesses>(p => p.GetRequiredService<Distributor>());
         services.AddSingleton<CodingAgents>();
         services.AddSingleton<ICodingAgents>(p => p.GetRequiredService<CodingAgents>());
         services.AddSingleton<IRepositoryBranches>(p => p.GetRequiredService<CodingAgents>());
@@ -123,6 +130,10 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<OrchestrationService>();
         services.AddSingleton<IOrchestrationService>(provider => provider.GetRequiredService<OrchestrationService>());
         services.AddHostedService<RunRecovery>();
+        services.AddSingleton<Application.Events.IEventMarkStore, EfEventMarkStore>();
+        services.AddSingleton<Application.Events.EventSources>();
+        services.AddSingleton<Application.Events.EventWatcher>();
+        services.AddHostedService<EventClock>();
         services.AddSingleton<IRunEventBroadcaster, SignalRunEventBroadcaster>();
 
         // Catalog stores (EF Core, ADR 0011).

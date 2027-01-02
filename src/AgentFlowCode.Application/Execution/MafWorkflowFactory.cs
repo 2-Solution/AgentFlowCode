@@ -323,7 +323,7 @@ public sealed class MafWorkflowFactory(IInferenceClientFactory inferenceClients,
             }
 
             return new CodingAgentExecutor(
-                action.Id, agent.Role, agent.Harness, tools, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents, agent.Instructions, agent.Parallel);
+                action.Id, agent.Role, agent.Harness, tools, proposesChoices, reviews, dossier ?? new RunDossier(model.Title ?? model.Id, string.Empty), codingAgents, agent.Instructions, agent.Parallel, action.Flow.Needs);
         }
 
         var inferenceSystem = ResolveSystem(action, model, inference);

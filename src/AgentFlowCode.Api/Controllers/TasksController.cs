@@ -185,6 +185,7 @@ public sealed class TasksController(
         try
         {
             run = await orchestration.StartRunAsync(taskId, cancellationToken);
+            await persistence.SetStartedByAsync(taskId, null, cancellationToken); // A person did it this time.
         }
         catch (Exception ex) when (ex is WorkflowInferenceException or InvalidOperationException)
         {

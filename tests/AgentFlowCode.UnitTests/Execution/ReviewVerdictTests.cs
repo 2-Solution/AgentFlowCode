@@ -17,7 +17,7 @@ public sealed class ReviewVerdictTests
         content.ShouldBe("Looks mostly fine.");
         verdict.IsIncomplete.ShouldBeFalse();
         verdict.Blocking.Single().Title.ShouldBe("Race");
-        verdict.Describe().ShouldBe($"- [blocking] Race: Two writers.{Environment.NewLine}- [note] Naming");
+        verdict.Describe().ShouldBe($"- [blocking] Race: Two writers.\n- [note] Naming");
     }
 
     [Theory]

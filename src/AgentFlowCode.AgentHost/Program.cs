@@ -1,4 +1,5 @@
 using AgentFlowCode.Infrastructure.Agents;
+using AgentFlowCode.Infrastructure.Distribution;
 using AgentFlowCode.Infrastructure.Stages;
 
 // The service in the container of the agents (ADR 0038). It runs one program
@@ -36,6 +37,25 @@ if (builder.Configuration.GetSection(StageOptions.SectionName).Get<StageOptions>
 }
 
 var options = builder.Configuration.GetSection(CodingAgentOptions.SectionName).Get<CodingAgentOptions>() ?? new CodingAgentOptions();
+
+// With an address of the control it is a runner of its own: it asks there for
+// steps, and nothing connects to it (ADR 0060).
+if (builder.Configuration.GetSection(RunnerOptions.SectionName).Get<RunnerOptions>() is { Control.Length: > 0 } runner)
+{
+    if (RunnerService.WhyNot(runner, options) is { } reason)
+    {
+        throw new InvalidOperationException(reason);
+    }
+
+    var alone = Host.CreateApplicationBuilder(args);
+    alone.Services.AddSystemd();
+    alone.Services.AddWindowsService(o => o.ServiceName = "AgentFlowCode Runner");
+    alone.Services.AddHostedService(p => new RunnerService(
+        runner, options, new LocalAgentProcesses(options), new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }), p.GetRequiredService<ILogger<RunnerService>>()));
+    await alone.Build().RunAsync();
+    return;
+}
+
 if (!Path.IsPathFullyQualified(options.Socket) || !Path.IsPathFullyQualified(options.WorktreeRoot))
 {
     throw new InvalidOperationException("CodingAgents:Socket and CodingAgents:WorktreeRoot must be full paths.");

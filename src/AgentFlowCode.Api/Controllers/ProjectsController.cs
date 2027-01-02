@@ -90,6 +90,10 @@ public sealed partial class ProjectsController(
         var backlog = request.Backlog is null
             ? new ProjectBacklog { Name = $"{project.Name} backlog", SourceType = BacklogSourceType.Local }
             : ToDomain(request.Backlog);
+        if (request.Backlog?.DefaultWorkflowId is { } workflowId && workflowId != Guid.Empty)
+        {
+            backlog.DefaultWorkflowId = workflowId;
+        }
 
         project.Backlogs.Add(backlog);
         if (repository is not null)

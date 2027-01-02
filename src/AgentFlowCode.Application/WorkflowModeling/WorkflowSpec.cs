@@ -37,6 +37,9 @@ public sealed record WorkflowSpec
 
     public string TriggerKind { get; set; } = "OnTaskCreated";
 
+    /// <summary>What starts it besides a person (ADR 0065).</summary>
+    public IReadOnlyList<StartEvent> Events { get; set; } = [];
+
     /// <summary>Workflow-level <c>inference.default</c> binding, if any.</summary>
     public string? InferenceDefault { get; set; }
 

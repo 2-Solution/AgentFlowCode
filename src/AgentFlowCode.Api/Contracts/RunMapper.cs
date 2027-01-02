@@ -49,7 +49,9 @@ public sealed record TaskDto(
     string State = "Created",
     Guid? BacklogId = null,
     TaskRunDto? Run = null,
-    string? BaseBranch = null);
+    string? BaseBranch = null,
+    /// <summary>What started it, when no person did (ADR 0065).</summary>
+    string? StartedBy = null);
 
 /// <summary>Where the latest run of a task stands.</summary>
 public sealed record TaskRunDto(string State, string? Step, DateTimeOffset Since);
@@ -183,7 +185,8 @@ public static class RunMapper
         task.Workflow?.Title,
         task.State.ToString(),
         task.BacklogId,
-        BaseBranch: task.BaseBranch);
+        BaseBranch: task.BaseBranch,
+        StartedBy: task.StartedBy);
 
     public static RunDto ToRunDto(WorkflowRun run, WorkflowGraph graph)
     {

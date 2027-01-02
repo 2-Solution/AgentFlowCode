@@ -26,6 +26,9 @@ public sealed record RunWorktree(string Path, string Branch, string BaseCommit, 
 {
     /// <summary>Git directory of the worktree; an agent cannot change it.</summary>
     public string? GitDirectory { get; init; }
+
+    /// <summary>Labels the runner must have for the step that is done in it (ADR 0060).</summary>
+    public IReadOnlyList<string> Needs { get; init; } = [];
 }
 
 /// <summary>One step for a coding agent.</summary>

@@ -81,6 +81,17 @@ public sealed class LayerArchitectureTests
                 typeof(Application.Stores.IConnectionStore), typeof(Connection), typeof(Application.Credentials), typeof(Infrastructure.Agents.PullRequests))));
     }
 
+    /// <summary>The control asks for a step; who does it, only the distributor knows (ADR 0060).</summary>
+    [Fact]
+    public void Control_KnowsNoDistributor_AndRunnerAndDistributorShareOnlyWhatTheySay()
+    {
+        var distributor = Types().That().Are(typeof(Infrastructure.Distribution.Distributor));
+        Check(Types().That().ResideInNamespace(NsApplication).Or().ResideInNamespace(@"AgentFlowCode\.Infrastructure\.(Agents|Stages|Persistence)(\..*)?")
+            .Should().NotDependOnAny(Types().That().ResideInNamespace(@"AgentFlowCode\.Infrastructure\.Distribution(\..*)?")));
+        Check(Types().That().Are(typeof(Infrastructure.Distribution.RunnerService)).Should().NotDependOnAny(distributor));
+        Check(Types().That().Are(typeof(Infrastructure.Distribution.Distributor)).Should().NotDependOnAny(Types().That().Are(typeof(Infrastructure.Distribution.RunnerService))));
+    }
+
     private const string NsDomain = @"AgentFlowCode\.Domain(\..*)?";
     private const string NsApplication = @"AgentFlowCode\.Application(\..*)?";
     private const string NsInfrastructure = @"AgentFlowCode\.Infrastructure(\..*)?";

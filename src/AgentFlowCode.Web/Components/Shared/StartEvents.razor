@@ -1,0 +1,67 @@
+@using AgentFlowCode.Application.WorkflowModeling
+@* What starts a workflow besides a person (ADR 0065). *@
+<div class="start-events">
+    <div class="section-label">Starts</div>
+    <p class="hint">@(Spec.TriggerKind == WorkflowSpec.OnBacklog ? "When a person starts it for chosen tickets." : "When a person starts it, and by each of these events.")</p>
+    @for (var i = 0; i < Spec.Events.Count; i++)
+    {
+        var (at, e) = (i, Spec.Events[i]);
+        <fieldset class="start-event" @key="e">
+            <legend class="sr-only">Event @(at + 1)</legend>
+            <div class="start-event-head">
+                <select class="af-input" aria-label="Event" value="@e.On" @onchange="a => SetAsync(at, Fresh((string)a.Value!))">
+                    @foreach (var kind in EventKinds.All) { <option value="@kind.Key">@kind.Title</option> }
+                </select>
+                <button type="button" class="btn btn-small" aria-label="Remove this event" title="Remove" @onclick="() => RemoveAsync(at)">×</button>
+            </div>
+            @switch (EventKinds.Find(e.On)?.Filter)
+            {
+                case "cron":
+                    <select class="af-input" aria-label="How often" value="@(Usual.Any(u => u.Cron == e.Cron) ? e.Cron : "")" @onchange="a => SetAsync(at, e with { Cron = (string)a.Value! })">
+                        @foreach (var (cron, title) in Usual) { <option value="@cron">@title</option> }
+                        <option value="">Another time</option>
+                    </select>
+                    <input class="af-input mono" aria-label="Minute, hour, day, month, weekday" title="Minute, hour, day, month, weekday" placeholder="0 6 * * 1-5" value="@e.Cron" @onchange="a => SetAsync(at, e with { Cron = (string?)a.Value })" />
+                    <input class="af-input" aria-label="Time zone" placeholder="Time zone, UTC without one" value="@e.Zone" @onchange="a => SetAsync(at, e with { Zone = (string?)a.Value })" />
+                    break;
+                case "type":
+                    <input class="af-input" aria-label="Only this type" placeholder="Every type, or only: Bug" value="@e.Type" @onchange="a => SetAsync(at, e with { Type = (string?)a.Value })" />
+                    break;
+                case "stage":
+                    <input class="af-input" aria-label="Only this stage" placeholder="Every stage, or only: Production" value="@e.Stage" @onchange="a => SetAsync(at, e with { Stage = (string?)a.Value })" />
+                    break;
+                case "repository":
+                    <input class="af-input" aria-label="Only this repository" placeholder="Every repository, or only one by name" value="@e.Repository" @onchange="a => SetAsync(at, e with { Repository = (string?)a.Value })" />
+                    break;
+            }
+            @if (EventKinds.WhyNot(e) is { } problem) { <p class="error-text">@problem</p> }
+        </fieldset>
+    }
+    @if (Spec.TriggerKind != WorkflowSpec.OnBacklog) { <button type="button" class="btn btn-small" @onclick="AddAsync">Add event</button> }
+    @if (Spec.Events.Count > 0) { <p class="hint">They count in projects that own or use this workflow, from the moment it is saved.</p> }
+</div>
+
+@code {
+    private static readonly (string Cron, string Title)[] Usual =
+    [
+        ("0 6 * * *", "Every day at 6"), ("0 6 * * 1-5", "Monday to Friday at 6"), ("0 6 * * 1", "Every Monday at 6"), ("0 6 1 * *", "On the 1st of each month at 6"), ("0 * * * *", "Every hour"),
+    ];
+
+    [Parameter, EditorRequired] public WorkflowSpec Spec { get; set; } = null!;
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private static StartEvent Fresh(string on) => new() { On = on, Cron = on == EventKinds.Schedule ? Usual[1].Cron : null };
+
+    private Task SetAsync(int at, StartEvent e) => ChangeAsync([.. Spec.Events.Select((old, i) => i == at ? e : old)]);
+
+    private Task RemoveAsync(int at) => ChangeAsync([.. Spec.Events.Where((_, i) => i != at)]);
+
+    private Task AddAsync() => ChangeAsync([.. Spec.Events, Fresh(EventKinds.TicketCreated)]);
+
+    private Task ChangeAsync(IReadOnlyList<StartEvent> events)
+    {
+        Spec.Events = events;
+        return OnChanged.InvokeAsync();
+    }
+}

@@ -154,7 +154,7 @@ public sealed class StagesApiTests : IDisposable
         finally
         {
             client.Dispose();
-            Directory.Delete(root, recursive: true);
+            OwnFiles.DeleteFolder(root);
         }
     }
 

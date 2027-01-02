@@ -7,6 +7,9 @@ public sealed class CodingAgentOptions
 
     public bool Enabled { get; set; }
 
+    /// <summary>False: no step runs beside the control, only on runners that registered (ADR 0060).</summary>
+    public bool BuiltIn { get; set; } = true;
+
     /// <summary>Directory for the worktrees, one per run.</summary>
     public string WorktreeRoot { get; set; } = string.Empty;
 
@@ -43,13 +46,13 @@ public sealed class CodingAgentOptions
     /// <summary>Without bubblewrap: group that may write the worktrees.</summary>
     public int? WriteGroupId { get; set; }
 
-    /// <summary>A step that runs longer is stopped.</summary>
     /// <summary>Answers "status" with a line "name: signed in" per agent.</summary>
     public string LoginProgram { get; set; } = "/usr/local/bin/agent-login";
 
     /// <summary>Without bubblewrap: starts a program so that it cannot signal those of other runs (ADR 0050).</summary>
     public string ConfineProgram { get; set; } = "/usr/local/bin/confine";
 
+    /// <summary>A step that runs longer is stopped.</summary>
     public int StepTimeoutMinutes { get; set; } = 60;
 
     /// <summary>Program per harness; a harness without an entry is not available.</summary>

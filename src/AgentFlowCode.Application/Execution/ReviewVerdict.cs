@@ -73,7 +73,7 @@ public sealed partial record ReviewVerdict(IReadOnlyList<ReviewFinding> Findings
         foreach (var finding in this.Findings.OrderByDescending(f => f.Blocking == true))
         {
             text.Append(finding.Blocking == true ? "- [blocking] " : "- [note] ").Append(finding.Title)
-                .AppendLine(string.IsNullOrWhiteSpace(finding.Detail) ? string.Empty : $": {finding.Detail}");
+                .Append(string.IsNullOrWhiteSpace(finding.Detail) ? string.Empty : $": {finding.Detail}").Append('\n');
         }
 
         return text.ToString().TrimEnd();

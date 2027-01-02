@@ -37,7 +37,15 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
 
     public DbSet<RunStep> RunSteps => this.Set<RunStep>();
 
+    public DbSet<EventMark> EventMarks => this.Set<EventMark>();
+
+    public DbSet<Runner> Runners => this.Set<Runner>();
+
     public DbSet<RunEvent> RunEvents => this.Set<RunEvent>();
+
+    /// <summary>Without it a change inside the list would not be seen.</summary>
+    private static readonly Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<string>> Lines = new(
+        (a, b) => a == b || (a != null && b != null && a.SequenceEqual(b)), v => v.Aggregate(0, HashCode.Combine), v => v.ToList());
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -69,7 +77,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(i => i.DefaultModel).HasMaxLength(200).IsRequired();
             entity.Property(i => i.Models).HasConversion(
                 v => string.Join('\n', v),
-                v => v.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList());
+                v => v.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList(), Lines);
             entity.Property(i => i.ApiKeyEnvVar).HasMaxLength(200);
             entity.Property(i => i.Notes).HasMaxLength(2000);
             entity.HasIndex(i => i.Name).IsUnique();
@@ -192,6 +200,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             task.Property(t => t.Title).HasMaxLength(300).IsRequired();
             task.Property(t => t.Description).HasMaxLength(2000);
             task.Property(t => t.BaseBranch).HasMaxLength(200);
+            task.Property(t => t.StartedBy).HasMaxLength(40);
             // Lifecycle of the attached task (ADR 0023) and the one-task-per-
             // backlog-item invariant: manual tasks have no item (NULL is
             // distinct in the unique index of both providers).
@@ -389,6 +398,27 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(s => s.NodeId).HasMaxLength(200).IsRequired();
             entity.HasOne<WorkflowRun>().WithMany().HasForeignKey(s => s.RunId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(s => new { s.RunId, s.NodeId, s.Number }).IsUnique();
+        });
+
+        modelBuilder.Entity<EventMark>(entity =>
+        {
+            entity.ToTable("event_marks");
+            entity.HasKey(m => m.Key);
+            entity.Property(m => m.Key).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<Runner>(entity =>
+        {
+            entity.ToTable("runners");
+            entity.Property(r => r.Name).HasMaxLength(100).IsRequired();
+            entity.Property(r => r.KeyHash).HasMaxLength(64);
+            entity.Property(r => r.System).HasMaxLength(16);
+            entity.Property(r => r.Version).HasMaxLength(40);
+            entity.Property(r => r.Labels).HasMaxLength(1000).HasConversion(
+                v => string.Join('\n', v),
+                v => v.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList(), Lines);
+            entity.HasIndex(r => r.KeyHash).IsUnique();
+            entity.HasIndex(r => r.Name).IsUnique();
         });
 
         modelBuilder.Entity<RunEvent>(entity =>

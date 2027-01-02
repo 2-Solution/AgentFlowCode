@@ -357,3 +357,15 @@ html.af-page-narrow .dash-project { grid-template-columns: minmax(0, 1fr) minmax
 .af-user-menu:not([open]) .af-user-list { display: none; }
 .own-row > .hint { flex: 1 1 220px; margin: 0; }
 @media (max-width: 767.98px) { .own .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .own .theme { box-sizing: border-box; width: auto; font-size: 13px; } }
+
+/* ------------------------------- runners on the dashboard (issue #92) */
+.dash-runners { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin: 4px 0 10px; }
+.dash-runner { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; line-height: 20px; } .dash-runner.is-busy { background: var(--surface); } .dash-runner .hint { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.dash-runner header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; } .dash-step { display: flex; flex-direction: column; color: var(--text); overflow-wrap: anywhere; } .dash-step:hover > :first-child { color: var(--accent-text); }
+
+/* ------------------------------- start and end of a workflow, its events (issue #88) */
+.flow-end { position: relative; width: 180px; height: 74px; color: var(--text-muted); font-size: 12px; line-height: 15px; text-align: center; cursor: pointer; }
+.flow-end i { position: absolute; left: calc(50% - 17px); top: calc(50% - 17px); box-sizing: border-box; width: 34px; height: 34px; border: 2px solid var(--accent-text); border-radius: 50%; background: var(--surface); } .flow-end.is-end i { border-width: 5px; border-color: var(--text-muted); } .flow-end.is-selected i { box-shadow: 0 0 0 3px var(--accent-text); }
+.flow-end::before { content: ""; position: absolute; top: calc(50% - 1px); left: calc(50% + 17px); right: 0; height: 2px; background: var(--border); } .flow-end.is-end::before { left: 0; right: calc(50% + 17px); }
+.flow-end strong, .flow-end span { position: absolute; top: calc(50% + 21px); left: 0; right: 0; } .flow-end strong { color: var(--text); font-weight: 600; } .flow-end span { top: calc(50% + 36px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-events { margin-top: 20px; } .start-event { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; } .start-event-head { display: flex; gap: 8px; } .start-event-head select { flex: 1; min-width: 0; } .start-event p { margin: 0; }

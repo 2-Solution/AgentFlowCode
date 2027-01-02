@@ -30,7 +30,10 @@ public sealed record StepFlow
     /// <summary>An agent step: it fails when it takes longer.</summary>
     public int? TimeoutMinutes { get; init; }
 
-    public bool IsDefault => this is { Next: null, Cases.Count: 0, OnFailure: null, OnGiveUp: null, TimeoutMinutes: null };
+    /// <summary>Labels the runner must have that does the step, such as "windows" (ADR 0060).</summary>
+    public IReadOnlyList<string> Needs { get; init; } = [];
+
+    public bool IsDefault => this is { Next: null, Cases.Count: 0, OnFailure: null, OnGiveUp: null, TimeoutMinutes: null, Needs.Count: 0 };
 }
 
 /// <summary>What a decision can look at.</summary>

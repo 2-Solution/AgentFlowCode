@@ -94,7 +94,7 @@ else
                 <div class="wf-canvas">
                     @if (_mode == EditorMode.Canvas)
                     {
-                    <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
+                    <WorkflowCanvas Spec="_spec" SelectedNodeId="@_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
                                     Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" OnUndo="Undo" />
                     }
                     else
@@ -139,7 +139,12 @@ else
                     {
                         <p class="hint">Choose a step to edit it here.</p>
                         @WorkflowFields(_spec)
+                        <StartEvents Spec="_spec" OnChanged="OnCanvasChanged" />
                         @Order
+                    }
+                    else if (Services.Graph.FlowEnds.Is(_canvasSelectedNode))
+                    {
+                        <StartEvents Spec="_spec" OnChanged="OnCanvasChanged" />
                     }
                     else if (_selectedNode is null || _selectedNode.Id != _canvasSelectedNode)
                     {
@@ -304,6 +309,7 @@ else
                     <label class="af-label" for="system-commands">Commands (one per line)</label>
                     <textarea id="system-commands" class="af-input mono" rows="4" value="@string.Join('\n', system.Commands)"
                         @onchange="e => node.System = system with { Commands = Lines(e.Value) }"></textarea>
+                    @Needs(node)
                 }
                 @if (system.Operation != SystemOperation.Notify)
                 {
@@ -461,6 +467,7 @@ else
             <label class="af-label" for="flow-timeout">Time limit in minutes</label>
             <input id="flow-timeout" class="af-input" type="number" min="1" value="@node.Flow.TimeoutMinutes" placeholder="(none)"
                 @onchange="e => node.Flow = node.Flow with { TimeoutMinutes = int.TryParse((string?)e.Value, out var m) && m > 0 ? m : null }" />
+            @Needs(node)
         }
     </div>;
 
@@ -509,6 +516,14 @@ else
 
     private static string[] Lines(object? text) =>
         ((string?)text ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static readonly char[] NeedSeparators = [(char)44, (char)32];
+
+    private RenderFragment Needs(WorkflowNodeSpec node) => @<div>
+        <label class="af-label" for="step-needs">Runner must have</label>
+        <input id="step-needs" class="af-input" value="@string.Join(", ", node.Flow.Needs)" placeholder="(any runner), or labels such as windows, gpu"
+            @onchange="e => node.Flow = node.Flow with { Needs = ((string?)e.Value ?? string.Empty).Split(NeedSeparators, StringSplitOptions.RemoveEmptyEntries) }" />
+    </div>;
 
     private static IReadOnlyList<string> ToolsOf(WorkflowNodeSpec node) => node.Tools ?? AgentTool.DefaultFor(node.Role);
 

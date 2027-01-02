@@ -1,5 +1,6 @@
 namespace AgentFlowCode.Infrastructure.Stages;
 
+using AgentFlowCode.Application.Execution;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using AgentFlowCode.Domain;
@@ -57,7 +58,7 @@ public sealed partial class LocalStageCommands(StageOptions options) : IStageCom
             throw new InvalidOperationException($"The variable '{name}' with the credential of '{command.Stage}' is not set where the stages are reached from.");
         }
 
-        var home = Directory.CreateTempSubdirectory("stage-").FullName; // Mode 0700.
+        var home = Directory.CreateTempSubdirectory("stage-").FullName.Replace('\\', '/'); // Mode 0700.
         try
         {
             var variables = new Dictionary<string, string>
@@ -102,13 +103,16 @@ public sealed partial class LocalStageCommands(StageOptions options) : IStageCom
                     throw new InvalidOperationException($"'{command.Stage}' is not reached by a command.");
             }
 
-            var result = await ProcessRunner.RunAsync(
+            // On Windows the shell of git knows ssh and /bin/sh.
+            var result = OperatingSystem.IsWindows()
+                ? await ProcessRunner.RunAsync(LocalAgentProcesses.WindowsShell, ["-l", "-c", "cd \"$0\" && exec \"$@\"", directory, .. arguments], directory, null, LocalAgentProcesses.BasicEnvironment, cancellationToken, variables)
+                : await ProcessRunner.RunAsync(
                 "/usr/bin/setsid", ["--wait", .. arguments], directory, null, LocalAgentProcesses.BasicEnvironment, cancellationToken, variables, killGroup: true);
             return credential is null ? result : result with { Output = Hide(result.Output, credential), Error = Hide(result.Error, credential) };
         }
         finally
         {
-            Directory.Delete(home, recursive: true);
+            OwnFiles.DeleteFolder(home);
         }
     }
 
@@ -119,13 +123,13 @@ public sealed partial class LocalStageCommands(StageOptions options) : IStageCom
         {
             "Host *", "BatchMode yes", "ConnectTimeout 15", "ServerAliveInterval 30",
             // The first key a server shows is kept; another one later is refused.
-            "StrictHostKeyChecking accept-new", $"UserKnownHostsFile {Path.Combine(state, "known_hosts")}",
+            "StrictHostKeyChecking accept-new", $"UserKnownHostsFile {Path.Combine(state, "known_hosts").Replace('\\', '/')}",
         };
         if (key is not null)
         {
             var file = Path.Combine(home, "key");
             await WriteSecretAsync(file, key.Replace("\\n", "\n", StringComparison.Ordinal).TrimEnd() + "\n", cancellationToken);
-            lines.AddRange([$"IdentityFile {file}", "IdentitiesOnly yes"]);
+            lines.AddRange([$"IdentityFile {file.Replace('\\', '/')}", "IdentitiesOnly yes"]);
         }
 
         var config = Path.Combine(home, "ssh_config");
@@ -135,10 +139,7 @@ public sealed partial class LocalStageCommands(StageOptions options) : IStageCom
 
     private static async Task WriteSecretAsync(string path, string text, CancellationToken cancellationToken)
     {
-        await using var file = new FileStream(path, new FileStreamOptions
-        {
-            Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-        });
+        await using var file = OwnFiles.Create(path);
         await file.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), cancellationToken);
     }
 

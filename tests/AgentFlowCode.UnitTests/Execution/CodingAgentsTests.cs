@@ -37,6 +37,7 @@ public sealed class CodingAgentsTests : IDisposable
     [InlineData("opencode", """echo '{"type":"step_start"}'; echo '{"type":"text","part":{"text":"first"}}'; echo '{"type":"step_start"}'; echo '{"type":"text","part":{"text":"done"}}'""")]
     public async Task Implementer_WorksInItsOwnWorktree_AndIsCommitted(string harness, string print)
     {
+        NeedsLinux();
         var agents = this.Agents(harness, $"cat > /dev/null; echo changed > login.py; echo new > added.py; {print}");
         var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, "main"), this.token);
 
@@ -71,6 +72,7 @@ public sealed class CodingAgentsTests : IDisposable
     [Fact]
     public async Task Reviewer_CannotChangeAFile()
     {
+        NeedsLinux();
         var agents = this.Agents("copilot", "echo changed 2>/dev/null > login.py; cat login.py");
         var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
 
@@ -80,6 +82,7 @@ public sealed class CodingAgentsTests : IDisposable
     [Fact]
     public async Task Agent_DoesNotSeeOurEnvironment_ExceptWhatIsNamed()
     {
+        NeedsLinux();
         Environment.SetEnvironmentVariable("AFC_TEST_SECRET", "hidden");
         Environment.SetEnvironmentVariable("AFC_TEST_NAMED", "named");
         var agents = this.Agents("copilot", "echo \"[$AFC_TEST_SECRET][$AFC_TEST_NAMED]\"", "AFC_TEST_NAMED");
@@ -96,6 +99,7 @@ public sealed class CodingAgentsTests : IDisposable
     [InlineData("touch {repo}/stolen")]
     public async Task Agent_CanReadGit_ButNotChangeIt(string attempt)
     {
+        NeedsLinux();
         var agents = this.Agents("copilot", $"{attempt.Replace("{repo}", this.Repo, StringComparison.Ordinal)} 2>/dev/null && echo changed || git log --format=%s");
         var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
 
@@ -106,6 +110,7 @@ public sealed class CodingAgentsTests : IDisposable
     [Fact]
     public async Task Agent_DoesNotSeeTheHomeOfTheUser_NorTheDockerSocket()
     {
+        NeedsLinux();
         var user = Environment.GetEnvironmentVariable("HOME")!;
         var agents = this.Agents("copilot", $"ls -A {user} 2>/dev/null | grep -c . ; ls /run/docker.sock 2>/dev/null; echo $HOME");
         var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
@@ -181,8 +186,11 @@ public sealed class CodingAgentsTests : IDisposable
             .Message.ShouldContain("quota");
 
     [Fact]
-    public void Gemini_NeedsTheContainer() =>
+    public void Gemini_NeedsTheContainer()
+    {
+        NeedsLinux();
         this.Agents("gemini", "echo").WhyUnavailable("gemini").ShouldNotBeNull().ShouldContain("only in the container");
+    }
 
     [Theory]
     [InlineData(true, true)]
@@ -285,6 +293,7 @@ public sealed class CodingAgentsTests : IDisposable
     [Fact]
     public void OpenCode_AFolderWeMayNotRead_IsNoFolderWithoutPlugins()
     {
+        NeedsLinux();
         // Regression: after the runs were separated, "may not look" read as "no plugin".
         var worktree = Directory.CreateTempSubdirectory().FullName;
         var hidden = Directory.CreateDirectory(Path.Combine(worktree, ".opencode")).FullName;
@@ -296,7 +305,7 @@ public sealed class CodingAgentsTests : IDisposable
         finally
         {
             File.SetUnixFileMode(hidden, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            Directory.Delete(worktree, true);
+            OwnFiles.DeleteFolder(worktree);
         }
     }
 
@@ -309,6 +318,7 @@ public sealed class CodingAgentsTests : IDisposable
     [InlineData("opencode.jsonc", "{ // comment\n\"theme\":\"x\",}", false)]
     public async Task OpenCode_RunsNoPluginOfTheRepository_ForAStepWithoutShell(string file, string text, bool refused)
     {
+        NeedsLinux();
         // Regression: version 1.19.6 runs them even with --pure.
         var agents = this.Agents("opencode", """cat > /dev/null; echo '{"type":"text","part":{"text":"done"}}'""");
         var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
@@ -351,6 +361,7 @@ public sealed class CodingAgentsTests : IDisposable
     [Fact]
     public async Task FailingAgent_ReportsItsError()
     {
+        NeedsLinux();
         var agents = this.Agents("codex", "echo 'Not logged in' >&2; exit 3");
         var worktree = await agents.OpenWorktreeAsync(new RunRepository(Guid.NewGuid(), this.Repo, null), this.token);
 
@@ -396,6 +407,7 @@ public sealed class CodingAgentsTests : IDisposable
     [Fact]
     public async Task Clone_LeavesTheRepositoryUntouched_AndGitIgnoresAForgedLink()
     {
+        NeedsLinux();
         // ADR 0038: in the container an agent may replace the link to the
         // repository; our git must not follow it to settings that run programs.
         var agents = this.Agents("copilot", "echo changed > login.py; echo done", clone: true);
@@ -452,6 +464,7 @@ public sealed class CodingAgentsTests : IDisposable
     [Fact]
     public async Task SignIns_TellSubscriptionKeyAndMissingProgram()
     {
+        NeedsLinux();
         var login = Path.Combine(this.root, "agent-login");
         File.WriteAllText(login, "#!/bin/sh\necho 'claude: signed in'\necho 'codex: not signed in'\n");
         File.SetUnixFileMode(login, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -596,7 +609,10 @@ public sealed class CodingAgentsTests : IDisposable
         new CodingAgents(Options.Create(new CodingAgentOptions()), NullLogger<CodingAgents>.Instance)
             .WhyUnavailable("claude").ShouldNotBeNull().ShouldContain("switched off");
 
-    public void Dispose() => Directory.Delete(this.root, recursive: true);
+    public void Dispose() => OwnFiles.DeleteFolder(this.root);
+
+    private static void NeedsLinux() =>
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the agents of this test are shell scripts in the sandbox of Linux");
 
     private CodingAgents Agents(string harness, string script, params string[] environment) =>
         this.Agents(harness, script, false, environment);
@@ -605,7 +621,11 @@ public sealed class CodingAgentsTests : IDisposable
     {
         var program = Path.Combine(this.root, harness);
         File.WriteAllText(program, "#!/bin/sh\n" + script + "\n");
-        File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
         return new CodingAgents(
             Options.Create(new CodingAgentOptions
             {

@@ -97,7 +97,7 @@ public static class AppTools
     private static readonly ToolArgument TaskId = new("taskId", "id", "Id of the task.");
     private static readonly ToolArgument Run = new("runId", "id", "Id of the run, from get_task.");
     private static readonly ToolArgument Workflow = new("workflowId", "id", "Id of the workflow, from list_workflows.");
-    private static readonly ToolArgument Yaml = new("yaml", "string", "The complete workflow as YAML.");
+    private static readonly ToolArgument Yaml = new("yaml", "string", "The complete workflow as YAML. What starts it besides a person stands in trigger.events, each with 'on' (" + string.Join(", ", AgentFlowCode.Application.WorkflowModeling.EventKinds.All.Select(k => k.Key)) + ") and a filter: type, stage, repository, or cron and zone.");
 
     public const string StartWork = "start_work";
     public const string AnswerQuestion = "answer_question";
@@ -116,6 +116,7 @@ public static class AppTools
         Read("list_models", "See the models", "The inference servers with their models.", "api/inference-systems"),
         Read("list_connections", "See the connections", "Code hosts, trackers and servers that are connected, and what uses them.", "api/connections"),
         Read("get_connection_content", "See what a connection reaches", "The repositories and projects a connection reaches, to connect one of them.", "api/connections/{connectionId}/content", new ToolArgument("connectionId", "id", "Id of the connection, from list_connections.")),
+        Read("list_runners", "See the runners", "The runners that registered: system, labels, whether they are there and what they do.", "api/runners"),
         Read("list_rules", "See the workflows by type of ticket", "Which workflow the types of tickets of a backlog follow.", "api/projects/{projectId}/backlogs/{backlogId}/mappings", Project, Backlog),
         Read("list_stage_types", "See the stage types", "The stage types of all projects.", "api/stage-types"),
         Read("list_people", "See who is responsible", "The people, and who is responsible for which connection or inference server.", "api/responsibilities"),

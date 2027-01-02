@@ -13,12 +13,10 @@ using Microsoft.Extensions.Options;
 /// done here; the programs run where <see cref="IAgentProcesses"/> puts them
 /// (ADR 0038). Prompts and answers are never logged.
 /// </summary>
-public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger, IAgentAccessStore? access = null, IGitRemotes? remotes = null) : ICodingAgents, IRepositoryBranches
+public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, ILogger<CodingAgents> logger, IAgentAccessStore? access = null, IGitRemotes? remotes = null, IAgentProcesses? distributor = null) : ICodingAgents, IRepositoryBranches
 {
     private readonly CodingAgentOptions options = options.Value;
-    private readonly IAgentProcesses processes = options.Value.Socket.Length > 0
-        ? new RemoteAgentProcesses(options.Value.Socket)
-        : new LocalAgentProcesses(options.Value);
+    private readonly IAgentProcesses processes = distributor ?? LocalAgentProcesses.BuiltIn(options.Value);
     private readonly SemaphoreSlim gitLock = new(1, 1);
     private readonly ConcurrentDictionary<Guid, RunWorktree> worktrees = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> sources = new();
@@ -92,7 +90,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
             {
                 // The run goes on after a restart. What an interrupted step left
                 // behind stays; the step that is repeated finds it.
-                var common = (await GitAsync(source, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim();
+                var common = Path.GetFullPath((await GitAsync(source, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim());
                 await this.PrepareTreeAsync(path, cancellationToken);
                 return this.worktrees[repository.RunId] = new RunWorktree(
                     path, $"agentflow/{name}", (await GitAsync(source, cancellationToken, "rev-parse", "--verify", BaseRef(name))).Trim(), baseBranch)
@@ -107,7 +105,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
             return this.worktrees[repository.RunId] = new RunWorktree(path, $"agentflow/{name}", commit, baseBranch)
             {
                 // Asked before an agent can touch the link in the worktree.
-                GitDirectory = (await GitAsync(path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim(),
+                GitDirectory = Path.GetFullPath((await GitAsync(path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim()),
             };
         }
         finally
@@ -195,7 +193,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
     {
         if (!Directory.Exists(source))
         {
-            Directory.CreateDirectory(source, RunGate.Owner); // Closed for good: it may hold more than a run should see.
+            OwnFiles.CreateFolder(source); // Closed for good: it may hold more than a run should see.
             await GitAsync(source, cancellationToken, "init", "-q", "--bare");
         }
     }
@@ -268,10 +266,10 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
 
         if (Directory.Exists(clone))
         {
-            Directory.Delete(clone, recursive: true); // Not finished before a restart.
+            OwnFiles.DeleteFolder(clone); // Not finished before a restart.
         }
 
-        Directory.CreateDirectory(clone, RunGate.Owner);
+        OwnFiles.CreateFolder(clone);
         await GitAsync(this.CopyRoot, cancellationToken, "clone", "-q", "--mirror", "--local", source, clone);
         if (adopt)
         {
@@ -279,7 +277,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         }
         else if (Directory.Exists(path))
         {
-            Directory.Delete(path, recursive: true); // Not finished either: no step ran in it.
+            OwnFiles.DeleteFolder(path); // Not finished either: no step ran in it.
         }
 
         return clone;
@@ -309,7 +307,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         File.Delete(link); // An agent may have made something else of it.
         await File.WriteAllTextAsync(link, $"gitdir: {own}\n", cancellationToken);
         await GitAsync(path, cancellationToken, $"--git-dir={own}", $"--work-tree={path}", "reset", "-q");
-        Directory.Delete(old, recursive: true); // Last: until here it is done again after a restart.
+        OwnFiles.DeleteFolder(old); // Last: until here it is done again after a restart.
     }
 
     public async Task<string> RunAsync(CodingStep step, CancellationToken cancellationToken)
@@ -339,7 +337,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         {
             result = await this.processes.RunAsync(
                 new AgentRequest(step.Worktree.Path, await CommonDirectoryAsync(step.Worktree, cancellationToken), step.Harness, step.Prompt, step.MayWrite, step.MayUseShell,
-                    await this.ConnectionAsync(step.Harness, cancellationToken)),
+                    await this.ConnectionAsync(step.Harness, cancellationToken)) { Needs = step.Worktree.Needs },
                 timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -382,7 +380,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
             {
                 // The commands run code an agent wrote, so they get no more than it.
                 var (code, output, error) = await this.processes.RunAsync(
-                    new AgentRequest(worktree.Path, await CommonDirectoryAsync(worktree, cancellationToken), null, command, MayWrite: true, MayUseShell: true),
+                    new AgentRequest(worktree.Path, await CommonDirectoryAsync(worktree, cancellationToken), null, command, MayWrite: true, MayUseShell: true) { Needs = worktree.Needs },
                     timeout.Token);
                 if (code != 0)
                 {
@@ -422,7 +420,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         {
             await this.PrepareTreeAsync(package.Path, cancellationToken);
             await GitAsync(await CommonDirectoryAsync(run, cancellationToken), cancellationToken, "worktree", "add", "-q", "-b", package.Branch, package.Path, package.BaseCommit);
-            return package with { GitDirectory = (await GitAsync(package.Path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim() };
+            return package with { GitDirectory = Path.GetFullPath((await GitAsync(package.Path, cancellationToken, "rev-parse", "--absolute-git-dir")).Trim()) };
         }
         finally
         {
@@ -467,7 +465,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
             {
                 try
                 {
-                    Directory.Delete(rest, recursive: true);
+                    OwnFiles.DeleteFolder(rest);
                 }
                 catch (DirectoryNotFoundException)
                 {
@@ -525,7 +523,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         (await GitAsync(worktree, null, cancellationToken, "diff", "--stat", worktree.BaseCommit)).TrimEnd();
 
     private static async Task<string> CommonDirectoryAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
-        (await GitAsync(worktree, null, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim();
+        Path.GetFullPath((await GitAsync(worktree, null, cancellationToken, "rev-parse", "--path-format=absolute", "--git-common-dir")).Trim());
 
     /// <summary>Branch and commit; only the system moves them.</summary>
     private static async Task<string> PositionAsync(RunWorktree worktree, CancellationToken cancellationToken) =>
@@ -557,8 +555,9 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
     internal static async Task<string> GitAsync(
         string directory, IReadOnlyDictionary<string, string>? secrets, CancellationToken cancellationToken, params string[] arguments)
     {
+        // Git for Windows would give files other line ends than they have for a runner on Linux.
         var (code, output, error) = await ProcessRunner.RunAsync(
-            "git", arguments, directory, null, LocalAgentProcesses.BasicEnvironment, cancellationToken, secrets);
+            "git", ["-c", "core.autocrlf=false", .. arguments], directory, null, LocalAgentProcesses.BasicEnvironment, cancellationToken, secrets);
         return code == 0 ? output : throw new InvalidOperationException($"git {arguments.First(a => !a.StartsWith('-'))} failed: {Tail(error)}");
     }
 

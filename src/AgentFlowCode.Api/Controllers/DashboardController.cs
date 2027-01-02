@@ -6,13 +6,14 @@ using AgentFlowCode.Application.Backlogs;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Domain;
+using AgentFlowCode.Infrastructure.Distribution;
 using Microsoft.AspNetCore.Mvc;
 
 /// <summary>What matters now (issue #87). Only from what is kept here: no other server is asked.</summary>
 [ApiController]
 [Route("api/dashboard")]
 [Produces("application/json")]
-public sealed class DashboardController(IRunPersistence runs, IProjectStore projects, IBacklogItemStore items, IStageStore stages) : ControllerBase
+public sealed class DashboardController(IRunPersistence runs, IProjectStore projects, IBacklogItemStore items, IStageStore stages, IRunnerStore runners, Distributor distributor) : ControllerBase
 {
     private const int Days = 14;
 
@@ -50,6 +51,37 @@ public sealed class DashboardController(IRunPersistence runs, IProjectStore proj
             [.. needsYou.OrderByDescending(r => r.State == RunState.WaitingForUser).Select(ToDto)], [.. running.Select(ToDto)], [.. done.Select(ToDto)],
             [.. Enumerable.Range(0, Days).Select(n => first.AddDays(n)).Select(d => new DashboardDayDto(
                 d, ended[d].Count(r => r.State == RunState.Completed), ended[d].Count(r => r.State == RunState.Failed)))],
-            shown));
+            shown)
+        {
+            Runners = await this.RunnersAsync(running, ToDto, cancellationToken),
+            Waiting = [.. WorkOf(distributor.Work.Where(w => w.Waits is not null), running, ToDto)],
+        });
+    }
+
+    private static IEnumerable<DashboardWorkDto> WorkOf(IEnumerable<StepAtWork> steps, List<RunListEntry> running, Func<RunListEntry, DashboardRunDto> toDto) =>
+        from step in steps
+        let run = running.FirstOrDefault(r => r.RunId.ToString("N").StartsWith(step.Run, StringComparison.Ordinal))
+        where run is not null
+        select new DashboardWorkDto(toDto(run), run.Workflow, step.Since, step.Waits);
+
+    private async Task<IReadOnlyList<DashboardRunnerDto>> RunnersAsync(List<RunListEntry> running, Func<RunListEntry, DashboardRunDto> toDto, CancellationToken cancellationToken)
+    {
+        var work = distributor.Work;
+        DashboardRunnerDto Of(Guid? id, string name, IReadOnlyList<string> labels, string state, DateTimeOffset? since)
+        {
+            var steps = work.Where(w => w.Waits is null && w.Runner == (id ?? Guid.Empty)).ToList();
+            var own = WorkOf(steps, running, toDto).ToList();
+            return new DashboardRunnerDto(
+                id, name, labels, state, since, own, steps.Count - own.Count,
+                state == "Gone" && work.Any(w => w.Runner is null && w.Needs.All(n => labels.Contains(n, StringComparer.OrdinalIgnoreCase))));
+        }
+
+        return
+        [
+            .. distributor.HasBuiltIn ? [Of(null, "Built-in runner", ["linux"], distributor.WhyNotBuiltIn is null ? "Ready" : "Off", distributor.FreeSince(Guid.Empty))] : Array.Empty<DashboardRunnerDto>(),
+            .. (await runners.ListAsync(cancellationToken)).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).Select(r => distributor.StateOf(r.Id).IsConnected || r.IsPaused
+                ? Of(r.Id, r.Name, [.. Distributor.Labels(r)], r.IsPaused ? "Paused" : "Ready", distributor.FreeSince(r.Id))
+                : Of(r.Id, r.Name, [.. Distributor.Labels(r)], "Gone", r.LastSeenAt)),
+        ];
     }
 }
