@@ -1,0 +1,131 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Domain
+@using AgentFlowCode.Web.Services.RunView
+@* A run as a table (issue #93): one row for each step, and in the row what happened in it. Steps at work are open by themselves. *@
+<LiveArea Class="step-table is-run" Arrived="Run.Events.Count">
+    <table aria-label="Steps of the run">
+        <thead><tr><th scope="col">Step</th><th scope="col">State</th><th scope="col">Activity</th><th scope="col" class="when">Started</th><th scope="col" class="took">Took</th><th scope="col" class="round">Round</th></tr></thead>
+        @foreach (var row in StepRows.Of(Run.Graph))
+        {
+            var card = Cards.First(c => c.Id == row.Id);
+            var events = EventsOf(row.Id);
+            var rounds = events.Where(e => e.Type == RunEventTypes.NodeStarted).Select(e => e.Timestamp).Order().ToList(); // A step keeps one record for all its rounds.
+            var open = events.Count > 0 && IsOpen(card);
+            <tbody @key="row.Id">
+                <tr class="is-clickable @(row.Id == SelectedId ? "is-active" : "") @(row.IsTogether ? "is-together" : "") @card.State" data-step="@row.Id"
+                    data-live="@row.Id" data-mark="@($"{card.State} {rounds.Count}")" @onclick="() => OnSelect.InvokeAsync(row.Id)">
+                    <td>
+                        <span class="step-first">
+                            <button type="button" class="step-open" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Activity of {row.Title}")" disabled="@(events.Count == 0)"
+                                    @onclick="() => _open[row.Id] = !open" @onclick:stopPropagation="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.500l4.500 4.500l-4.500 4.500" /></svg></button>
+                            <span><button type="button" class="step-name" aria-pressed="@(row.Id == SelectedId ? "true" : "false")">@row.Title</button>
+                            <small><ActorMark Kind="row.Kind" />@if (row.Kind == RunCardKind.Agent) { <text> · @card.Subtitle</text> }@if (row.IsTogether) { <span class="sr-only">, at the same time as others</span> }</small></span>
+                        </span>
+                    </td>
+                    <td><span class="badge @card.State">@(RunCardState.IsWaiting(card.State) ? "WAITING" : card.Badge)</span></td>
+                    <td class="what @(card.Error is null ? "" : "is-bad")"><span title="@What(row, card)">@What(row, card)</span>
+                        @if (card.Choices.Count > 0)
+                        {
+                            <div class="step-decide" @onclick:stopPropagation="true">
+                                @foreach (var choice in card.Choices)
+                                {
+                                    <button type="button" class="sm @(choice == card.Choices[0] ? "success" : "")" disabled="@_busy" @onclick="() => AnswerAsync(row.Id, choice)">@(char.ToUpperInvariant(choice[0]) + choice[1..])</button>
+                                }
+                                @if (card.AcceptsFeedback) { <button type="button" class="sm" disabled="@_busy" @onclick="() => OnWrite.InvokeAsync(row.Id)">Request changes…</button> }
+                            </div>
+                        }
+                    </td>
+                    <td class="when">@(card.StartedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "–")</td>
+                    <td class="took">@if (card.StartedAt is null) { <text>–</text> } else { <ElapsedTime Since="card.StartedAt" Until="@(RunCardState.IsLive(card.State) ? null : card.EndedAt ?? card.StartedAt)" /> }</td>
+                    <td class="round">@(rounds.Count == 0 ? "–" : rounds.Count)</td>
+                </tr>
+                @if (open)
+                {
+                    <tr class="step-activity"><td colspan="6">
+                        @if (rounds.Count < 2)
+                        {
+                            @Activity(events)
+                        }
+                        else
+                        {
+                            @for (var i = rounds.Count - 1; i >= 0; i--)
+                            {
+                                var from = i == 0 ? DateTimeOffset.MinValue : rounds[i];
+                                var until = i == rounds.Count - 1 ? DateTimeOffset.MaxValue : rounds[i + 1];
+                                <h4>Round @(i + 1)</h4>
+                                @Activity([.. events.Where(e => e.Timestamp >= from && e.Timestamp < until)])
+                            }
+                        }
+                    </td></tr>
+                }
+            </tbody>
+        }
+        @if (EventsOf(null) is { Count: > 0 } own)
+        {
+            <tbody><tr class="step-activity"><td colspan="6"><h4>The run itself</h4>@Activity(own)</td></tr></tbody>
+        }
+    </table>
+</LiveArea>
+
+@code {
+    [Parameter, EditorRequired] public RunDto Run { get; set; } = null!;
+
+    [Parameter, EditorRequired] public IReadOnlyList<RunCard> Cards { get; set; } = [];
+
+    [Parameter] public string? SelectedId { get; set; }
+
+    [Parameter] public EventCallback<string?> OnSelect { get; set; }
+
+    [Parameter] public EventCallback<(string NodeId, string Choice)> OnAnswer { get; set; }
+
+    [Parameter] public EventCallback<string> OnWrite { get; set; }
+
+    // What the person opened or closed; the others follow the run.
+    private readonly Dictionary<string, bool> _open = [];
+    private bool _busy;
+
+    private bool IsOpen(RunCard card) => _open.TryGetValue(card.Id, out var open) ? open : RunCardState.IsLive(card.State) || card.State == RunCardState.Failed;
+
+    private List<RunEventDto> EventsOf(string? step) => [.. Run.Events.Where(e => string.IsNullOrEmpty(e.NodeId) ? step is null : e.NodeId == step).OrderByDescending(e => e.Timestamp)];
+
+    private string What(StepRow row, RunCard card) => card switch
+    {
+        { Error: { } error } => error,
+        _ when RunCardState.IsWaiting(card.State) => RunCardMapper.OpenQuestion(row.Id, Run.Questions)?.Prompt ?? "Waits for your answer",
+        { State: RunCardState.Pending } => row.Before.Select(id => Cards.FirstOrDefault(c => c.Id == id)).OfType<RunCard>().Where(c => c.State != RunCardState.Completed).Select(c => c.Title).ToList() is { Count: > 0 } open && Run.State is not ("Completed" or "Failed")
+            ? $"Waits for {string.Join(" and ", open)}" : "Not started",
+        { State: RunCardState.Completed, Message: { Length: > 0 } result } => result,
+        _ => EventsOf(row.Id).FirstOrDefault()?.Message ?? "",
+    };
+
+    private RenderFragment Activity(List<RunEventDto> events) => @<ol class="step-events">
+        @foreach (var evt in events)
+        {
+            <li @key="evt.Id" class="activity-row" data-live="@evt.Id">
+                <span class="dot @Tone(evt.Type)" aria-hidden="true"></span>
+                <span class="text">@evt.Message</span>
+                <time datetime="@evt.Timestamp.ToString("O")">@evt.Timestamp.ToLocalTime().ToString("HH:mm:ss")</time>
+            </li>
+        }
+    </ol>;
+
+    private static string Tone(string type) => type switch
+    {
+        RunEventTypes.NodeFailed or RunEventTypes.RunFailed => "error",
+        RunEventTypes.QuestionRaised or RunEventTypes.RunPaused => "warning",
+        _ => "",
+    };
+
+    private async Task AnswerAsync(string step, string choice)
+    {
+        _busy = true;
+        try
+        {
+            await OnAnswer.InvokeAsync((step, choice));
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

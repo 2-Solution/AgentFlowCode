@@ -35,7 +35,7 @@ How to set up, update, go back and look for faults. Settings are explained in
 
 ## Programs over MCP
 
-The page "AI" creates an access key and shows the command for Claude Code. Address:
+The own settings (click on your name) create an access key and shows the command for Claude Code. Address:
 `http://<host>:5100/mcp`. Outside a trusted network put HTTPS before it and set
 `API_PUBLIC_URL`. Keys last 90 days and read only unless allowed more (ADR 0052).
 

@@ -1,0 +1,97 @@
+@page "/projects/{Id:guid}/pull-requests"
+@rendermode InteractiveServer
+@inherits ProjectPage
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@* The pull requests of all repositories, as they change (ADR 0061). *@
+
+<ProjectFrame Title="Pull requests" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions>
+        @if (_answers?.Count(a => !a.HasNone) > 1)
+        {
+            <select class="af-input" aria-label="Repository" @bind="_only">
+                <option value="@Guid.Empty">All repositories</option>
+                @foreach (var answer in _answers.Where(a => !a.HasNone)) { <option value="@answer.RepositoryId">@answer.Repository</option> }
+            </select>
+        }
+    </Actions>
+    <ChildContent>
+        @if (Project!.Repositories.Count == 0) { <p>No repository yet. <a href="projects/@Id/settings/repositories">Connect one</a> to see its pull requests here.</p> }
+        else if (_answers is null) { <p class="hint" role="status">Reading the pull requests ...</p> }
+        else
+        {
+            @foreach (var answer in _answers.Where(a => a.Problem is not null)) { <p class="work-problem" role="status" @key="answer.RepositoryId">@answer.Repository cannot be read. <a href="projects/@Id/settings/repositories">Look at its connection</a> <span class="hint">@answer.Problem</span></p> }
+            @if (_answers.All(a => a.HasNone)) { <p>These repositories are on a plain git server, which knows no pull requests. Runs leave their work on a branch there: see <a href="projects/@Id/repositories">Repositories</a>.</p> }
+            else
+            {
+                <LiveArea Arrived="Arrived" Class="work-list">
+                    <h2>Open <span class="hint">@Shown.Count(p => p.Pull.State == "Open")</span></h2>
+                    @if (!Shown.Any(p => p.Pull.State == "Open")) { <p class="hint">Nothing waits for a merge.</p> }
+                    @foreach (var (repository, pull) in Shown.Where(p => p.Pull.State == "Open")) { @Row(repository, pull) }
+                    @if (Shown.Any(p => p.Pull.State != "Open"))
+                    {
+                        <h2>Closed lately</h2>
+                        @foreach (var (repository, pull) in Shown.Where(p => p.Pull.State != "Open").Take(_closed)) { @Row(repository, pull) }
+                    }
+                </LiveArea>
+                <MoreRows Shown="Math.Min(_closed, Closed)" Total="Closed" OnMore="() => _closed += MoreRows.Step" />
+            }
+        }
+    </ChildContent>
+</ProjectFrame>
+
+@code {
+    private IReadOnlyList<RepositoryPullRequestsDto>? _answers;
+    private Guid _only;
+    private int _closed = 20;
+
+    protected override TimeSpan? Rhythm => TimeSpan.FromSeconds(5);
+
+    protected override Task LoadAsync()
+    {
+        (_answers, _only) = (null, default);
+        Later(() => FollowAsync(CancellationToken.None));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>What was read before stays when a code host does not answer.</summary>
+    protected override async Task FollowAsync(CancellationToken cancellationToken) =>
+        _answers = [.. (await Api.ListPullRequestsAsync(Id, cancellationToken)).Select(a => a.Problem is null ? a
+            : a with { PullRequests = _answers?.FirstOrDefault(b => b.RepositoryId == a.RepositoryId)?.PullRequests ?? [] })];
+
+    private IEnumerable<(RepositoryPullRequestsDto Repository, PullRequestDto Pull)> Shown =>
+        _answers!.Where(a => _only == default || a.RepositoryId == _only).SelectMany(a => a.PullRequests.Select(p => (a, p))).OrderByDescending(p => p.p.Changed);
+
+    private int Closed => Shown.Count(p => p.Pull.State != "Open");
+
+    private RenderFragment Row(RepositoryPullRequestsDto repository, PullRequestDto pull) =>
+        @<div class="work-row" @key="@($"{repository.RepositoryId}#{pull.Id}")" data-live="@($"{repository.RepositoryId}#{pull.Id}")" data-lane="@pull.State"
+              data-mark="@($"{pull.State} {pull.Checks} {pull.Review} {pull.HasConflicts} {pull.IsDraft} {pull.Changed?.ToUnixTimeSeconds()}")">
+            <div class="work-main">
+                <a class="work-name" href="@pull.Url" target="_blank" rel="noopener">@pull.Title</a>
+                @if (pull.IsDraft) { <span class="work-tag">Draft</span> }
+                <span class="work-sub"><span>@repository.Repository #@pull.Id</span> <span class="mono">@pull.From &rarr; @pull.To</span></span>
+            </div>
+            <div class="work-side">
+                @if (pull.State == "Open")
+                {
+                    @if (pull.HasConflicts == true) { <span class="badge badge-failed">Conflicts</span> }
+                    @if (Checks(pull) is var (checks, tone)) { <span class="badge @tone" title="@pull.ChecksText">@checks</span> }
+                    @if (Review(pull) is var (review, reviewTone)) { <span class="badge @reviewTone" title="@string.Join(", ", pull.Reviewers ?? [])">@review</span> }
+                }
+                else { <span class="badge @(pull.State == "Merged" ? "badge-completed" : "badge-pending")">@pull.State</span> }
+                <WorkRunLink Run="pull.Run" />
+            </div>
+            <div class="work-who"><span>@pull.Author</span>@if (pull.Changed is { } at) { <time datetime="@at.ToString("O")" title="@at.ToLocalTime().ToString("g")">@When.Ago(at)</time> }</div>
+        </div>;
+
+    private static (string, string)? Checks(PullRequestDto pull) => pull.Checks switch
+    {
+        "Passed" => ("Checks passed", "badge-completed"), "Failed" => ("Checks failed", "badge-failed"), "Pending" => ("Checks running", "badge-running"), _ => null,
+    };
+
+    private static (string, string)? Review(PullRequestDto pull) => pull.Review switch
+    {
+        "Approved" => ("Approved", "badge-completed"), "ChangesRequested" => ("Changes wanted", "badge-failed"), "Waiting" => ("Review missing", "badge-waiting"), _ => null,
+    };
+}

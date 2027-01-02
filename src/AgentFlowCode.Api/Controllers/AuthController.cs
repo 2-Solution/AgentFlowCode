@@ -23,9 +23,25 @@ public sealed class AuthController(SignInService signIn, ILdapDirectory ldap, IU
     [HttpPost("sign-in")]
     [AllowAnonymous]
     public async Task<IActionResult> SignIn([FromBody] SignInRequest request, CancellationToken cancellationToken) =>
-        await signIn.SignInAsync(request.UserName ?? string.Empty, request.Password ?? string.Empty, cancellationToken) is { } token
-            ? this.Ok(new SessionDto(token))
+        await signIn.SignInAsync(request.UserName ?? string.Empty, request.Password ?? string.Empty, cancellationToken) is { } session
+            ? this.Ok(session)
             : this.Unauthorized(new ValidationProblemDto(["Name or password is wrong, or the user is locked for a while."]));
+
+    /// <summary>The second part for who has an authenticator app (ADR 0064). 400: the password is needed again.</summary>
+    [HttpPost("sign-in/two-factor")]
+    [AllowAnonymous]
+    public async Task<IActionResult> SignInTwoFactor([FromBody] TwoFactorSignInRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(request.Challenge))
+        {
+            return this.Unauthorized(new ValidationProblemDto(["Sign in with name and password first."]));
+        }
+
+        var (isInTime, token) = await signIn.SignInWithNumberAsync(request.Challenge, request.Code ?? string.Empty, cancellationToken);
+        return token is not null ? this.Ok(new SessionDto(token))
+            : isInTime ? this.Unauthorized(new ValidationProblemDto(["This number is wrong or used already, or the user is locked for a while."]))
+            : this.BadRequest(new ValidationProblemDto(["That took too long. Sign in again."]));
+    }
 
     [HttpPost("sign-in/oidc")]
     [AllowAnonymous]
@@ -47,6 +63,54 @@ public sealed class AuthController(SignInService signIn, ILdapDirectory ldap, IU
     [HttpGet("me")]
     public async Task<IActionResult> Me(CancellationToken cancellationToken) =>
         await users.GetAsync(this.UserId, cancellationToken) is { } user ? this.Ok(UserDto.Of(user)) : this.Unauthorized();
+
+    /// <summary>Changes the own name; from a directory or provider it comes from there.</summary>
+    [HttpPut("me")]
+    public async Task<IActionResult> ChangeMe([FromBody] ChangeMeRequest request, CancellationToken cancellationToken)
+    {
+        var name = request.DisplayName?.Trim() ?? string.Empty;
+        if (name.Length is 0 or > 200 || await users.GetAsync(this.UserId, cancellationToken) is not { Source: UserSource.Local } user)
+        {
+            return this.BadRequest(new ValidationProblemDto([name.Length is 0 or > 200 ? "A name is required, with at most 200 characters." : "Your name is managed where your account comes from."]));
+        }
+
+        user.DisplayName = name;
+        await users.UpdateAsync(user, cancellationToken);
+        return this.Ok(UserDto.Of(user));
+    }
+
+    /// <summary>Gives a key for an authenticator app; nothing changes until a number of it is confirmed.</summary>
+    [HttpPost("two-factor")]
+    public async Task<IActionResult> StartTwoFactor([FromBody] PasswordRequest request, CancellationToken cancellationToken) =>
+        await signIn.StartTwoFactorAsync(this.UserId, request.Password ?? string.Empty, cancellationToken) is { } key
+            ? this.Ok(key)
+            : this.BadRequest(new ValidationProblemDto(["The password is wrong, or two-factor sign-in is on already."]));
+
+    /// <summary>Turns it on; every other session of the user ends.</summary>
+    [HttpPost("two-factor/confirm")]
+    public async Task<IActionResult> ConfirmTwoFactor([FromBody] TwoFactorCodeRequest request, CancellationToken cancellationToken)
+    {
+        if (await signIn.ConfirmTwoFactorAsync(this.UserId, request.Code ?? string.Empty, cancellationToken) is not { } codes)
+        {
+            return this.BadRequest(new ValidationProblemDto(["This number is wrong. Is the clock of the device right?"]));
+        }
+
+        await users.RemoveSessionsAsync(this.UserId, this.User.FindFirstValue("session"), cancellationToken);
+        return this.Ok(new EmergencyCodesDto(codes));
+    }
+
+    [HttpPost("two-factor/off")]
+    public async Task<IActionResult> EndTwoFactor([FromBody] PasswordRequest request, CancellationToken cancellationToken)
+    {
+        if (await signIn.CheckPasswordAsync(this.UserId, request.Password ?? string.Empty, cancellationToken) is not { } user)
+        {
+            return this.BadRequest(new ValidationProblemDto(["The password is wrong."]));
+        }
+
+        SignInService.ForgetTwoFactor(user);
+        await users.UpdateAsync(user, cancellationToken);
+        return this.NoContent();
+    }
 
     [HttpPost("sign-out")]
     public async Task<IActionResult> SignOutSession(CancellationToken cancellationToken)
@@ -133,6 +197,11 @@ public sealed class UsersController(SignInService signIn, IUserStore users) : Co
 
             user.PasswordHash = SignInService.HashPassword(user, password);
             (user.FailedSignIns, user.LockedUntil) = (0, null);
+        }
+
+        if (request.WithoutTwoFactor == true)
+        {
+            SignInService.ForgetTwoFactor(user);
         }
 
         user.DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? user.DisplayName : request.DisplayName.Trim();

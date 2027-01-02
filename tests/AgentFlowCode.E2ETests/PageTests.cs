@@ -14,7 +14,7 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
     public Task EveryPage_IsReadable_WithoutErrors(int width, int height) => this.InBrowserAsync(async page =>
     {
         var (project, name, _) = await this.App.ProjectAsync();
-        foreach (var path in new[] { "/", "/tasks", "/projects", $"/projects/{project}", $"/projects/{project}/backlog", $"/projects/{project}/repositories", $"/projects/{project}/runs", $"/projects/{project}/stages", $"/projects/{project}/settings", "/workflows", "/resources", "/ai", "/account" })
+        foreach (var path in new[] { "/", "/dashboard", "/stage-types", "/account", "/users", "/tasks", "/projects", $"/projects/{project}", $"/projects/{project}/backlog", $"/projects/{project}/backlog?view=board", $"/projects/{project}/repositories", $"/projects/{project}/pull-requests", $"/projects/{project}/runs", $"/projects/{project}/settings/repositories", $"/projects/{project}/settings/backlogs", $"/projects/{project}/runs", $"/projects/{project}/stages", $"/projects/{project}/settings/stages", $"/projects/{project}/settings", "/workflows", "/resources", "/ai", "/account" })
         {
             await OpenAsync(page, path);
             await LooksRightAsync(page);
@@ -39,7 +39,7 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
         await page.ClickAsync(".af-collapse-toggle");
         await RestAsync(async () => (await BoxAsync(menu)).Width);
         (await BoxAsync(menu)).Width.ShouldBeLessThan(wide / 2);
-        await page.ClickAsync(".af-nav a[title=Resources]");
+        await SettingsAsync(page, "Resources");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
         await page.ReloadAsync();
         (await BoxAsync(menu)).Width.ShouldBeLessThan(wide / 2);
@@ -56,6 +56,10 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
         await page.ClickAsync(".af-hamburger[data-nav=menu]");
         (await Left()).ShouldBe(0);
         await page.Keyboard.PressAsync("Escape");
+        (await Left()).ShouldBeLessThan(0);
+        await page.ClickAsync(".af-hamburger[data-nav=menu]");
+        (await Left()).ShouldBe(0);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync(); // Issue #104.
         (await Left()).ShouldBeLessThan(0);
     }, 390, 844);
 
@@ -92,7 +96,8 @@ public sealed class PageTests(RunningApp app) : BrowserTest(app)
         await page.FillAsync("#user", RunningApp.Admin);
         await page.FillAsync("#password", RunningApp.Password);
         await page.ClickAsync("button[type=submit]");
-        await page.ClickAsync(".af-sign-out");
+        await page.ClickAsync(".af-user-menu summary"); // Issue #110.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Log out" }).ClickAsync();
         await Expect(page.Locator("#user")).ToBeVisibleAsync();
         await page.GotoAsync("/projects");
         await Expect(page.Locator("#user")).ToBeVisibleAsync();

@@ -8,6 +8,7 @@ using AgentFlowCode.Api.Security;
 using AgentFlowCode.Application.Assistant;
 using AgentFlowCode.Domain;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 /// <summary>The conversation of the signed-in person with the AI (ADR 0052).</summary>
 [ApiController]
@@ -26,8 +27,13 @@ public sealed class AssistantController(ConversationService conversation) : Cont
 
     /// <summary>The yes of the person: now it happens.</summary>
     [HttpPost("suggestions/{id:guid}/accept")]
-    public async Task<IActionResult> Accept(Guid id, CancellationToken cancellationToken) =>
-        await conversation.AcceptAsync(this.UserId, id, this.Token, cancellationToken) ? this.NoContent() : this.Decided();
+    public async Task<IActionResult> Accept(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AcceptRequest? request, CancellationToken cancellationToken) =>
+        await conversation.AcceptAsync(this.UserId, id, this.Token, request?.Secret, cancellationToken) switch
+        {
+            null => this.NoContent(),
+            "" => this.Decided(),
+            var problem => this.BadRequest(new ValidationProblemDto([problem])),
+        };
 
     [HttpPost("suggestions/{id:guid}/decline")]
     public async Task<IActionResult> Decline(Guid id, CancellationToken cancellationToken) =>

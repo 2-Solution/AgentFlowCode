@@ -21,7 +21,7 @@
         @if (_data.Stages.Count > 0)
         {
             <table class="af-table">
-                <thead><tr><th>Name</th><th>Kind</th><th>Reached by</th><th>State</th><th>Runs there</th><th>Rules</th><th></th></tr></thead>
+                <thead><tr><th>Name</th><th>Type</th><th>Reached by</th><th>State</th><th>Runs there</th><th>Rules</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var stage in _data.Stages)
                 {
@@ -29,7 +29,7 @@
                     var last = _data.Records.FirstOrDefault(r => r.StageId == stage.Id && r.Succeeded && r.Action is "Deploy" or "Rollback" && r.StageId == stage.Id);
                     <tr>
                         <td>@if (stage.Address is not null) { <a href="@stage.Address" target="_blank" rel="noopener">@stage.Name</a> } else { @stage.Name }</td>
-                        <td>@stage.Kind</td>
+                        <td>@(stage.Type ?? stage.Kind)</td>
                         <td>@stage.ReachedBy<br /><span class="mono">@stage.Target</span></td>
                         <td><ConnectionDot State="@(state is null ? null : state.IsHealthy switch { true => "connected", false => "unreachable", _ => "not_checked" })" /> <span class="hint">@state?.Details</span></td>
                         <td class="mono">@(Short(state?.Version) ?? Short(last?.Commit) ?? "-")</td>
@@ -49,29 +49,6 @@
         @foreach (var error in _errors)
         {
             <div class="validation-errors">@error</div>
-        }
-        @if (_data.Records.Count > 0)
-        {
-            <details style="margin-top: var(--space-3);">
-                <summary>What ran where (@_data.Records.Count)</summary>
-                <table class="af-table">
-                    <thead><tr><th>When</th><th>Stage</th><th>What</th><th>Commit</th><th>Result</th><th>Approved by</th><th>Run</th></tr></thead>
-                    <tbody>
-                    @foreach (var record in _data.Records)
-                    {
-                        <tr>
-                            <td>@record.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
-                            <td>@_data.Stages.FirstOrDefault(s => s.Id == record.StageId)?.Name</td>
-                            <td>@record.Action</td>
-                            <td class="mono">@Short(record.Commit)</td>
-                            <td title="@record.Details">@(record.Succeeded ? "ok" : "failed")</td>
-                            <td>@(record.ApprovedBy ?? "-")</td>
-                            <td><a href="tasks/@record.TaskId">@record.TaskTitle</a></td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-            </details>
         }
     }
 </div>

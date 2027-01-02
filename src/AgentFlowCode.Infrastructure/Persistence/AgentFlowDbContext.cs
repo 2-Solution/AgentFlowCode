@@ -150,6 +150,7 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(i => i.State).HasConversion<string>().HasMaxLength(16);
             entity.Property(i => i.WorkedBy).HasConversion<string>().HasMaxLength(16).HasDefaultValue(BacklogWorker.Agents);
             entity.Property(i => i.AssignedTo).HasMaxLength(200);
+            entity.Ignore(i => i.ParentKey);
             // Stable item identity for remote sources: one mirrored row per
             // (backlog, external id); NULL external ids (local items) are
             // distinct in both providers.
@@ -286,6 +287,8 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.Property(u => u.Subject).HasMaxLength(500).IsRequired();
             entity.Property(u => u.UserName).HasMaxLength(200).IsRequired();
             entity.Property(u => u.DisplayName).HasMaxLength(200);
+            entity.Property(u => u.TwoFactorKey).HasMaxLength(1000);
+            entity.Property(u => u.EmergencyCodes).HasMaxLength(1000);
             entity.HasIndex(u => new { u.Source, u.Subject }).IsUnique();
         });
 
@@ -350,8 +353,18 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.HasOne<ConversationMessage>().WithMany().HasForeignKey(s => s.MessageId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<StageType>(entity =>
+        {
+            entity.ToTable("stage_types");
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.Name).HasMaxLength(100).IsRequired();
+            entity.HasIndex(t => t.Name).IsUnique();
+            entity.Ignore(t => t.Kind);
+        });
+
         modelBuilder.Entity<ProjectStage>(entity =>
         {
+            entity.HasOne<StageType>().WithMany().HasForeignKey(s => s.TypeId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable("project_stages");
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Name).HasMaxLength(100).IsRequired();

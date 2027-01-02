@@ -12,13 +12,40 @@ public sealed record AppTool(
 {
     public JsonElement Schema { get; } = SchemaOf(Arguments);
 
+    /// <summary>Part of the configuration it belongs to; null for what the conversation has at hand all the time.</summary>
+    public string? Area { get; init; }
+
+    /// <summary>
+    /// Who may do what, where credentials go, which commands run, and what cannot be undone:
+    /// only with the yes of a person who sees it, never by a program over MCP.
+    /// </summary>
+    public bool PersonOnly { get; init; }
+
+    /// <summary>How it is now. What is not named in a change stays like that.</summary>
+    public ToolBase? Before { get; init; }
+
+    /// <summary>What the API wants to be told for a new thing, unless it is named.</summary>
+    public JsonObject? Defaults { get; init; }
+
+    /// <summary>A credential it needs; a person enters it, and no AI sees it.</summary>
+    public ToolSecret? Secret { get; init; }
+
+    /// <summary>What to show afterwards.</summary>
+    public string? Shows { get; init; }
+
     /// <summary>The schema of a tool; what is not named in it is refused.</summary>
     public static JsonElement SchemaOf(IReadOnlyList<ToolArgument> arguments)
     {
         var properties = new JsonObject();
         foreach (var argument in arguments)
         {
-            var property = new JsonObject { ["type"] = argument.Type == "id" ? "string" : argument.Type, ["description"] = argument.Description };
+            var isList = argument.Type is "ids" or "strings";
+            var property = new JsonObject { ["type"] = isList ? "array" : argument.Type == "id" ? "string" : argument.Type, ["description"] = argument.Description };
+            if (isList)
+            {
+                property["items"] = new JsonObject { ["type"] = "string" };
+            }
+
             if (argument.Type == "id")
             {
                 property["format"] = "uuid";
@@ -42,13 +69,25 @@ public sealed record AppTool(
     }
 }
 
-/// <param name="Type">"id", "string", "integer" or "boolean".</param>
+/// <param name="Type">"id", "string", "integer", "boolean", or "ids" and "strings" for several.</param>
 public sealed record ToolArgument(string Name, string Type, string Description, bool IsOptional = false, IReadOnlyList<string>? OneOf = null);
+
+/// <param name="Route">Address that tells how it is now.</param>
+/// <param name="Find">Finds it in the answer, in the form the change is sent in; null when it is not there.</param>
+public sealed record ToolBase(string Route, Func<JsonNode, JsonObject, JsonObject?> Find)
+{
+    /// <summary>Makes what is sent of what was and what changes; without it the change is laid over what was.</summary>
+    public Func<JsonObject, JsonObject, JsonNode>? Body { get; init; }
+}
+
+/// <param name="Field">Where the API takes it.</param>
+/// <param name="Name">What to call it for these arguments and how it was before, or null when none is needed.</param>
+public sealed record ToolSecret(string Field, Func<JsonObject, JsonObject?, string?> Name);
 
 /// <summary>
 /// Everything an AI can do in AgentFlowCode (ADR 0052). The conversation in the
-/// app and programs over MCP take the same list. What is missing here on purpose:
-/// deleting, users and keys, addresses of stages, repositories and models.
+/// app and programs over MCP take the same list; what only a person may do is marked.
+/// What is missing on purpose stands in the test that compares it with the API.
 /// </summary>
 public static class AppTools
 {
@@ -75,6 +114,12 @@ public static class AppTools
         Read("get_workflow", "See a workflow", "A workflow with its YAML and its revision.", "api/workflows/{workflowId}", Workflow),
         new("check_workflow", "Check a workflow", "Checks the YAML of a workflow without saving it. Do this before you save one.", "POST", "api/workflows/validate", [Yaml], false),
         Read("list_models", "See the models", "The inference servers with their models.", "api/inference-systems"),
+        Read("list_connections", "See the connections", "Code hosts, trackers and servers that are connected, and what uses them.", "api/connections"),
+        Read("get_connection_content", "See what a connection reaches", "The repositories and projects a connection reaches, to connect one of them.", "api/connections/{connectionId}/content", new ToolArgument("connectionId", "id", "Id of the connection, from list_connections.")),
+        Read("list_rules", "See the workflows by type of ticket", "Which workflow the types of tickets of a backlog follow.", "api/projects/{projectId}/backlogs/{backlogId}/mappings", Project, Backlog),
+        Read("list_stage_types", "See the stage types", "The stage types of all projects.", "api/stage-types"),
+        Read("list_people", "See who is responsible", "The people, and who is responsible for which connection or inference server.", "api/responsibilities"),
+        Read("list_users", "See who may sign in", "For administrators: everybody who may sign in.", "api/users"),
         Read("list_coding_agents", "See the coding agents", "The coding agents and whether they are signed in.", "api/agents"),
 
         Change(StartWork, "Start work", "Writes a ticket into the local backlog of a project and starts the workflow that is set for it there.", "POST", "",
@@ -98,6 +143,7 @@ public static class AppTools
             Workflow, new("basedOn", "integer", "The revision you read, from get_workflow."),
             new("name", "string", "Name."), new("description", "string", "What it is for."), new("version", "string", "Version."), Yaml),
         Change("use_workflow", "Use a workflow for a project", "Sets the workflow that the work of a project follows.", "PUT", "api/projects/{projectId}/workflow-assignment", Project, Workflow),
+        .. ConfigurationTools.All,
     ];
 
     public static AppTool? Find(string name) => All.FirstOrDefault(t => t.Name == name);

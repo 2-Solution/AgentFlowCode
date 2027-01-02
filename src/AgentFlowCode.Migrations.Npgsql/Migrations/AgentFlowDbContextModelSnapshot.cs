@@ -241,6 +241,13 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.PrimitiveCollection<List<string>>("LinkKeys")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
                     b.Property<int?>("Rank")
                         .HasColumnType("integer");
 
@@ -704,12 +711,17 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.Property<string>("Target")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("TypeId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("VersionAddress")
                         .HasColumnType("text");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ConnectionId");
+
+                    b.HasIndex("TypeId");
 
                     b.HasIndex("ProjectId", "Name")
                         .IsUnique();
@@ -913,6 +925,31 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.ToTable("stage_records", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.StageType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsProduction")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("stage_types", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.Suggestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1030,6 +1067,10 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("EmergencyCodes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<int>("FailedSignIns")
                         .HasColumnType("integer");
 
@@ -1057,6 +1098,16 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<string>("TwoFactorKey")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset?>("TwoFactorSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("TwoFactorStep")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("UserName")
                         .IsRequired()
@@ -1375,6 +1426,11 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("AgentFlowCode.Domain.StageType", null)
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.Responsibility", b =>

@@ -13,8 +13,8 @@ AgentFlowCode as well. Two ways in must not become two sets of rules.
 
 - **One list of tools** (`AppTools`). A tool is an action of our own API, called
   with the token of the person (`ToolRunner`). Checks, rights and the names in
-  histories are those of the app; nothing is written twice. Deleting, users,
-  keys, and the addresses of repositories, stages and models are not in it.
+  histories are those of the app; nothing is written twice. Since 2027-01-02
+  the configuration is in it as well (see the update at the end).
 - **The conversation** uses the default inference system. Reading happens at
   once. What changes something becomes a **suggestion**: the system, not the AI,
   writes what it would do, looks up what each id stands for, checks a workflow
@@ -64,5 +64,24 @@ AgentFlowCode as well. Two ways in must not become two sets of rules.
   after an answer to something said in that window. Later it may put another page in its place, but only
   while nobody touched the one it brought, and never while a text is half written.
 - A page can only be closed beside the conversation; otherwise nothing would be left.
+- A page chosen in the menu fades in and does not move (issue #70). When a page is closed, the talk waits
+  until the start page is there and turns into it on its way to the middle.
 - Opening and closing glides, except for people who asked their system for less motion. The layout
   changes at once and both parts then move from where they stood, so a page is laid out once.
+
+## Update 2027-01-02: everything can be set up by talking, and credentials stay out (issues #101, #102, #103)
+
+- **All of the configuration** is in the list of tools, also deleting. A test compares the API with the list;
+  what is missing stands there with its reason (signing in, access keys, the designer, approvals).
+- The model gets these actions in two steps, `configuration_actions` for an area and then `configure`, so that
+  forty descriptions do not fill every question, which smaller models in the house would feel.
+- **A change names only what becomes different.** The system reads how it is, lays the change over it, and shows
+  the person "old -> new". A change that changes nothing is not suggested.
+- **Over MCP** there is no person who says yes to each step. So who may do what, where credentials go, which
+  commands run on a stage, and everything that cannot be undone are not there.
+- **Credentials:** a suggestion that needs one has a field for it. The value goes with the yes straight to the
+  API and is part of no message, no prompt and no log. A stored token does not follow to another address: the
+  person enters it again. Messages with something that looks like a credential are not sent, and the page
+  offers the field instead; when the model asks for one, the field appears as well. This knows the usual forms
+  of tokens and "password: ...", not every possible one.
+- Beside a page the conversation names what it shows, as a link, instead of showing it a second time.

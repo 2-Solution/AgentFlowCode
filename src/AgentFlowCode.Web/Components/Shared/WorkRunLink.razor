@@ -1,0 +1,15 @@
+@using AgentFlowCode.Api.Contracts
+@* The run behind a branch or a pull request. *@
+@if (Run is { } run)
+{
+    <a class="work-run is-@run.State.ToLowerInvariant()" href="tasks/@run.TaskId" title="@run.Title"><i aria-hidden="true"></i>@Text</a>
+}
+
+@code {
+    [Parameter] public WorkRunDto? Run { get; set; }
+
+    private string Text => Run!.State switch
+    {
+        "Running" or "Pending" => "Run at work", "WaitingForUser" => "Run waits for you", "Paused" => "Run paused", "Failed" => "Run failed", _ => "Run",
+    };
+}

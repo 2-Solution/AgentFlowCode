@@ -86,17 +86,22 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<RunnerCodes>();
         services.AddSingleton<Distributor>();
         services.AddSingleton<IAgentProcesses>(p => p.GetRequiredService<Distributor>());
-        services.AddSingleton<ICodingAgents, CodingAgents>();
+        services.AddSingleton<CodingAgents>();
+        services.AddSingleton<ICodingAgents>(p => p.GetRequiredService<CodingAgents>());
+        services.AddSingleton<IRepositoryBranches>(p => p.GetRequiredService<CodingAgents>());
         services.Configure<PullRequestOptions>(this.Configuration.GetSection(PullRequestOptions.SectionName));
         services.Configure<ResultOptions>(this.Configuration.GetSection(ResultOptions.SectionName));
         services.AddSingleton<IRunResults, RunResults>();
         services.AddSingleton<PullRequests>();
         services.AddSingleton<IPullRequests>(p => p.GetRequiredService<PullRequests>());
         services.AddSingleton<IPipelines>(p => p.GetRequiredService<PullRequests>());
+        services.AddSingleton<IPullRequestList>(p => p.GetRequiredService<PullRequests>());
+        services.AddSingleton<PullRequestDesk>();
 
         // Stages (ADR 0043).
         services.Configure<StageOptions>(this.Configuration.GetSection(StageOptions.SectionName));
         services.AddSingleton<IStageStore, EfStageStore>();
+        services.AddSingleton<IStageTypeStore, EfStageTypeStore>();
         services.AddSingleton<IConnectionStore, EfConnectionStore>();
         services.AddSingleton<IResponsibilityStore, EfResponsibilityStore>();
         services.AddSingleton<Connections>();
@@ -106,6 +111,7 @@ public sealed class Startup(IConfiguration configuration)
             this.Configuration.GetValue<string>("DataProtection:Path") ?? Path.Combine(Path.GetTempPath(), "agentflowcode-api-keys")));
         services.AddSingleton<IStageAccess, StageAccess>();
         services.AddSingleton<StageTools>();
+        services.AddSingleton<StageReleases>();
         var stageOptions = this.Configuration.GetSection(StageOptions.SectionName).Get<StageOptions>() ?? new StageOptions();
         services.AddSingleton(SystemStepOptions.Default with { HealthTimeout = TimeSpan.FromMinutes(stageOptions.HealthMinutes) });
         services.AddHttpClient(StageAccess.HttpClientName, client =>

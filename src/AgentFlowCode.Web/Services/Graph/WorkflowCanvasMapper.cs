@@ -47,7 +47,7 @@ public static class WorkflowCanvasMapper
             QuestionText: node.Question is null ? null : "asks",
             Meta: meta,
             Output: null,
-            Error: null);
+            Error: null) { Actor = RunView.StepActors.Of(node) };
     }
 
     /// <summary>

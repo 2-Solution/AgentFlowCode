@@ -18,6 +18,18 @@ public sealed class User
     /// <summary>Only for local users; the others prove themselves at their source.</summary>
     public string? PasswordHash { get; set; }
 
+    /// <summary>Key of the authenticator app, encrypted; without <see cref="TwoFactorSince"/> it is not confirmed yet.</summary>
+    public string? TwoFactorKey { get; set; }
+
+    /// <summary>Since when signing in asks for a number as well; null when it does not.</summary>
+    public DateTimeOffset? TwoFactorSince { get; set; }
+
+    /// <summary>The last number used, as its step in time: none works twice.</summary>
+    public long TwoFactorStep { get; set; }
+
+    /// <summary>Hashes of the codes for an emergency that are left.</summary>
+    public string? EmergencyCodes { get; set; }
+
     public bool IsAdmin { get; set; }
 
     public bool IsDisabled { get; set; }

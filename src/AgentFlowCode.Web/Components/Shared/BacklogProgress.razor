@@ -28,6 +28,11 @@
     </section>
 }
 
+else if (_items is not null)
+{
+    <p class="muted">This run has no items yet. They are here once they are planned.</p>
+}
+
 @code {
     [Parameter, EditorRequired] public Guid TaskId { get; set; }
 

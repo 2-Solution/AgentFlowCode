@@ -50,7 +50,13 @@ public sealed class EfStageStore(IDbContextFactory<AgentFlowDbContext> contextFa
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var records = await db.Set<StageRecord>().AsNoTracking()
-            .Where(r => db.Set<ProjectStage>().Any(s => s.Id == r.StageId && s.ProjectId == projectId)).ToListAsync(cancellationToken);
+            .Where(r => db.Set<ProjectStage>().Any(s => s.Id == r.StageId && s.ProjectId == projectId))
+            .Select(r => new StageRecord
+            {
+                Id = r.Id, StageId = r.StageId, RunId = r.RunId, TaskId = r.TaskId, TaskTitle = r.TaskTitle, Action = r.Action, Commit = r.Commit, Succeeded = r.Succeeded,
+                // Read again every few seconds; the whole output stands in the run.
+                Details = r.Details == null ? null : r.Details.Substring(0, r.Details.Length < 300 ? r.Details.Length : 300), ApprovedBy = r.ApprovedBy, At = r.At,
+            }).ToListAsync(cancellationToken);
         return [.. records.OrderByDescending(r => r.At)]; // SQLite cannot sort by a time with offset.
     }
 }

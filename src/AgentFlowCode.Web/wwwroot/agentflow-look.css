@@ -7,7 +7,7 @@
    Z.Blazor.Diagrams. See NOTICE and licenses/AgentFlow-LICENSE.
 
    Everything is scoped to .af-look; outside of it app.css applies. Dark is
-   the default of the app, light follows the system setting.
+   the default of the app, light follows the choice of the person or the system.
    ========================================================================== */
 
 @font-face { font-family: "Inter Variable"; font-style: normal; font-display: swap; font-weight: 100 900; src: url("fonts/inter-latin-wght-normal.woff2") format("woff2"); }
@@ -16,7 +16,7 @@
 
 /* The navigation beside a run takes the same warm neutrals. */
 body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c18; --border: #2c2b25; --text: #f4f2ea; --text-muted: #a19d90; background: var(--bg); }
-@media (prefers-color-scheme: light) {
+:where(:root[data-scheme="light"]) {
     body:has(.run-page) { --bg: #f4f2ec; --surface: #ffffff; --surface-raised: #faf9f5; --border: #e0dccf; --text: #1c1b17; --text-muted: #6c6858; }
 }
 
@@ -156,7 +156,7 @@ body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-@media not all and (prefers-color-scheme: light) {
+:where(:root:not([data-scheme="light"])) {
   .af-look {
     --bg: #0e0e0c;
     --panel: #151513;
@@ -677,26 +677,34 @@ body:has(.run-page) { --bg: #0a0a09; --surface: #161613; --surface-raised: #1c1c
 .status-pill.running .pulse-dot, .status-pill.attention .pulse-dot { animation: af-beat 1.6s ease-in-out infinite; }
 @keyframes af-beat { 50% { opacity: 0.45; box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 22%, transparent); } }
 
-/* Header and canvas fill the window, less a strip where the list below peeks. */
-.task-fold { display: flex; flex-direction: column; min-height: calc(100dvh - var(--page-bar, var(--space-6)) - 4rem); }
-.task-head { display: flex; flex-wrap: wrap; gap: 1rem 1.25rem; align-items: flex-end; justify-content: space-between; margin-bottom: 1rem; }
-.task-head__text { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
-.task-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
-.task-head h1 { margin: 0; font-size: clamp(22px, 2.6vw, 30px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
+/* Header and run fill the window; what is longer scrolls in itself (issue #93). */
+.af-container:has(> .run-page) { padding-bottom: 1rem; }
+.task-fold { box-sizing: border-box; display: flex; flex-direction: column; height: calc(100dvh - 1rem); min-height: 480px; }
+@media (max-width: 767.98px) { .task-fold { height: calc(100dvh - 1rem - 63px); min-height: 640px; } } /* Less the bar with the menu. */
+.task-fold > :not(.task-layout) { flex: none; }
+.task-fold > .page-sub { margin-bottom: 1rem; }
 .task-head__meta { margin: 0; overflow-wrap: anywhere; }
+.task-head__ticket { color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; } a.task-head__ticket:hover { text-decoration: underline; }
 .task-head__meta .branch { color: var(--text); opacity: 0.85; }
 .task-head__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .task-head__actions button { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding-inline: 1.2rem; }
 
-.task-layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w, 450px); gap: 1rem; flex: 1 0 520px; }
+.task-layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w, 450px); grid-template-rows: minmax(0, 1fr); gap: 1rem; flex: 1 1 0; min-height: 0; }
 .task-layout .side { position: relative; min-width: 0; }
+.task-layout .side { width: auto; border: 0; background: none; box-shadow: none; animation: none; } /* Not the panel of forms, which has the same name. */
 .task-layout .side > .panel { position: absolute; inset: 0; padding: 0; overflow: auto; overscroll-behavior: contain; }
 .split-handle { position: absolute; top: 0; bottom: 0; left: -0.75rem; width: 0.5rem; cursor: col-resize; touch-action: none; border-radius: 4px; z-index: 2; }
 .split-handle:hover, .split-handle.resizing, .split-handle:focus-visible { background: var(--border-strong); outline: none; }
-html.af-page-narrow .task-fold { min-height: 0; }
-html.af-page-narrow .task-layout { grid-template-columns: minmax(0, 1fr); flex: none; }
-html.af-page-narrow .task-layout .flow-view { height: clamp(520px, 72vh, 820px); }
-html.af-page-narrow .task-layout .side > .panel { position: static; overflow: visible; }
+.task-layout.shows-items { grid-template-columns: minmax(0, 1fr); }
+.task-layout.shows-items .side { display: none; }
+.task-list { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--radius-lg); }
+.task-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); }
+.task-scroll > .panel.activity { margin: 0; border: 0; box-shadow: none; }
+.task-scroll > p { padding: 1.15rem 1.3rem; }
+/* Little room: one thing at a time, and the panel is one of them. */
+html:not(.af-page-narrow) .only-narrow { display: none; }
+html.af-page-narrow .task-layout { grid-template-columns: minmax(0, 1fr); }
+html.af-page-narrow .task-layout:not(.shows-step) .side, html.af-page-narrow .task-layout.shows-step > .flow-view { display: none; }
 html.af-page-narrow .split-handle { display: none; }
 
 .activity { margin-top: 1rem; }
@@ -716,7 +724,7 @@ html.af-page-narrow .split-handle { display: none; }
     border: 1px solid var(--border); border-radius: var(--radius-lg);
     background: radial-gradient(120% 90% at 50% -10%, var(--canvas-glow), transparent 65%), var(--canvas-panel);
 }
-.task-layout .flow-view { margin: 0; height: auto; min-height: 520px; }
+.task-layout .flow-view { margin: 0; height: auto; min-height: 0; }
 .canvas-ground {
     position: absolute; inset: 0; pointer-events: none;
     background-image: radial-gradient(circle, var(--canvas-dots) var(--dot), transparent calc(var(--dot) + 0.3px));
@@ -864,3 +872,51 @@ html.af-page-narrow .split-handle { display: none; }
     .is-unframed .diagram-html-layer, .is-unframed .diagram-svg-layer { visibility: visible; }
     .is-framing .diagram-html-layer, .is-framing .diagram-svg-layer { transition: none; }
 }
+
+/* ------------------------------------- steps as a table (issue #93) */
+
+.step-table { container-type: inline-size; min-width: 0; font-size: 14px; }
+.step-table table { width: 100%; border-collapse: collapse; }
+.step-table th { position: sticky; top: 0; z-index: 2; padding: 10px 12px; text-align: left; font-size: 12.5px; font-weight: 600; color: var(--text-muted); background: var(--surface); box-shadow: inset 0 -1px 0 var(--border); }
+.step-table td { padding: 8px 12px; vertical-align: top; line-height: 1.5; border-top: 1px solid var(--border); }
+.step-table thead + tbody > tr:first-child > td { border-top: 0; }
+.step-table small { display: block; font-size: 12.5px; color: var(--text-muted); }
+.step-table tr.is-clickable { cursor: pointer; }
+.step-table tr.is-clickable:hover { background: var(--surface-raised); }
+.step-table tr.is-active, .step-table tr.is-active:hover { background: var(--accent-soft); }
+.step-table tr.is-together > td:first-child { padding-left: 34px; background: linear-gradient(var(--border), var(--border)) 22px 0 / 2px 100% no-repeat; } /* A line holds together what runs at the same time. */
+.step-table button.step-name, .step-table button.step-name:hover:not(:disabled) { padding: 0; border: 0; background: none; color: inherit; font: inherit; transform: none; box-shadow: none; cursor: pointer; text-align: left; }
+.step-table .step-name { font-weight: 600; }
+.step-table .step-end { text-align: right; white-space: nowrap; }
+.step-table .step-first { display: flex; gap: 8px; }
+.step-table button.step-open, .step-table button.step-open:hover:not(:disabled) { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; margin-top: -1px; padding: 0; border: 0; background: none; color: var(--text-muted); transform: none; }
+.step-table button.step-open:disabled { opacity: 0; }
+.step-table .step-open svg { transition: transform .2s; }
+.step-table .step-open[aria-expanded=true] svg { transform: rotate(90deg); }
+.step-table.is-run td:first-child { width: 1%; white-space: nowrap; }
+.step-table .what { width: 70%; max-width: 0; }
+.step-decide { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.step-table .what > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.step-table .what.is-bad { color: var(--danger); }
+.step-table :is(.when, .took, .round) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.step-table tr.PENDING > td { color: var(--text-muted); }
+.step-table .step-activity > td, .step-table.is-run .step-activity > td:first-child { white-space: normal; }
+.step-table .step-activity > td { padding: 0 12px 10px 36px; border-top: 0; }
+.step-table .step-activity h4 { margin: 8px 0 2px 10px; font-size: 12.5px; color: var(--text-muted); }
+.step-events { margin: 0; padding: 0; list-style: none; }
+.step-events .activity-row { padding: 5px 10px; font-size: 13px; }
+.step-events .dot { width: 8px; height: 8px; }
+.wf-canvas > .step-table, .card > .step-table { flex: 0 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.card > .ops-switch { margin-bottom: var(--space-3); }
+.step-foot { flex: none; }
+@container (max-width: 860px) { .step-table .when { display: none; } }
+@container (max-width: 680px) { .step-table .round { display: none; } }
+@container (max-width: 560px) {
+    .step-table.is-run thead { display: none; }
+    .step-table.is-run tr:not(.step-activity) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+    .step-table.is-run tr:not(.step-activity) > td { padding: 0; border: 0; }
+    .step-table.is-run tr:not(.step-activity) > .what { width: auto; max-width: none; padding-left: 32px; } .step-table .took { text-align: right; }
+    .step-table.is-run tr.is-together:not(.step-activity) > td:first-child { padding-left: 16px; background-position: 4px 0; }
+    .step-table.is-run .step-activity { display: block; } .step-table.is-run .step-activity > td { display: block; }
+}
+@media (prefers-reduced-motion: reduce) { .step-table .step-open svg { transition: none; } }

@@ -82,8 +82,8 @@ public sealed class WorkflowCanvasComponentTests
             .Add(p => p.Spec, spec).Add(p => p.SelectedNodeId, "implementer").Add(p => p.SelectedNodeIdChanged, id => chosen = id));
 
         cut.FindAll(".step-palette button").Count.ShouldBe(StepCatalog.All.Count);
-        cut.FindAll(".step-palette button").Single(b => b.TextContent.Trim() == "Implementer").Click();
-        cut.FindAll(".step-palette button").Single(b => b.TextContent.Trim() == "Checks").Click();
+        cut.FindAll(".step-palette button").Single(b => b.Children[1].TextContent == "Implementer").Click();
+        cut.FindAll(".step-palette button").Single(b => b.Children[1].TextContent == "Checks").Click();
 
         spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "implementer", "implementer-2", "checks"]);
         chosen.ShouldBe("checks");
@@ -118,7 +118,7 @@ public sealed class WorkflowCanvasComponentTests
         var x = host.Pan.X + ((second.Position.X + 20) * host.Scale);
         var y = host.Pan.Y + ((second.Position.Y + 20) * host.Scale);
 
-        cut.FindAll(".step-palette button").Single(b => b.TextContent.Trim() == "Orchestrator").DragStart();
+        cut.FindAll(".step-palette button").Single(b => b.Children[1].TextContent == "Orchestrator").DragStart();
         await cut.Find(".canvas-surface").DropAsync(new DragEventArgs { ClientX = x, ClientY = y });
 
         spec.Nodes.Select(n => n.Id).ShouldBe(["architect", "orchestrator", "implementer"]);

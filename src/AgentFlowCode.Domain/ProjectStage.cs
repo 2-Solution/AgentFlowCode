@@ -13,6 +13,10 @@ public sealed class ProjectStage
     /// <summary>Position on the way to production, lowest first.</summary>
     public int Order { get; set; }
 
+    /// <summary>The type it shares with stages of other projects (ADR 0063).</summary>
+    public Guid? TypeId { get; set; }
+
+    /// <summary>Follows from the type; kept here because the rules ask for it.</summary>
     public StageKind Kind { get; set; } = StageKind.Test;
 
     public StageReach ReachedBy { get; set; } = StageReach.Address;
@@ -100,4 +104,20 @@ public sealed class StageRecord
     public string? ApprovedBy { get; set; }
 
     public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>A kind of stage that all projects share, such as development, test or production (ADR 0063).
+/// Projects that talk to each other do so on stages of the same type.</summary>
+public sealed class StageType
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Position on the way to production, lowest first.</summary>
+    public int Order { get; set; }
+
+    public bool IsProduction { get; set; }
+
+    public StageKind Kind => this.IsProduction ? StageKind.Production : StageKind.Test;
 }

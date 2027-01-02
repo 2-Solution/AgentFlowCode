@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace AgentFlowCode.Migrations.MySql.Migrations
 {
     [DbContext(typeof(AgentFlowDbContext))]
-    [Migration("20270101213150_Runners")]
+    [Migration("20270102000938_Runners")]
     partial class Runners
     {
         /// <inheritdoc />
@@ -265,6 +265,13 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                     b.PrimitiveCollection<string>("Labels")
                         .IsRequired()
                         .HasColumnType("longtext");
+
+                    b.PrimitiveCollection<string>("LinkKeys")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("char(36)");
 
                     b.Property<int?>("Rank")
                         .HasColumnType("int");
@@ -779,6 +786,9 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .HasColumnType("longtext")
                         .UseCollation("utf8mb4_bin");
 
+                    b.Property<Guid?>("TypeId")
+                        .HasColumnType("char(36)");
+
                     b.Property<string>("VersionAddress")
                         .HasColumnType("longtext")
                         .UseCollation("utf8mb4_bin");
@@ -786,6 +796,8 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ConnectionId");
+
+                    b.HasIndex("TypeId");
 
                     b.HasIndex("ProjectId", "Name")
                         .IsUnique();
@@ -1007,6 +1019,32 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                     b.ToTable("stage_records", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.StageType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("IsProduction")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("stage_types", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.Suggestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1134,6 +1172,11 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .HasColumnType("varchar(200)")
                         .UseCollation("utf8mb4_bin");
 
+                    b.Property<string>("EmergencyCodes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .UseCollation("utf8mb4_bin");
+
                     b.Property<int>("FailedSignIns")
                         .HasColumnType("int");
 
@@ -1164,6 +1207,17 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)")
                         .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("TwoFactorKey")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<DateTimeOffset?>("TwoFactorSince")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long>("TwoFactorStep")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("UserName")
                         .IsRequired()
@@ -1501,6 +1555,11 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("AgentFlowCode.Domain.StageType", null)
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.Responsibility", b =>

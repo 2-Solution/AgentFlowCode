@@ -1,5 +1,5 @@
 @* The mark of a step or an agent: the one of the program, a chip for a model, a
-   cube for a stub, a shield for a person's decision, lines for a system step
+   cube for a stub, a head for a person, a gear for the system
    (glyphs and marks from AgentFlow and Simple Icons, see NOTICE). *@
 @if (Kind == RunCardKind.Agent && Harness is not null && Marks.TryGetValue(Harness.Trim().ToLowerInvariant(), out var mark))
 {
@@ -9,8 +9,8 @@
 }
 else
 {
-    <span class="harness-logo @(Kind == RunCardKind.Agent ? "generic" : "gate")" title="@Title">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
+    <span class="harness-logo @(Kind == RunCardKind.Agent ? "generic" : Kind == RunCardKind.System ? "generic is-system" : "gate")" title="@Title">
+        <svg width="14" height="14" viewBox="@(Kind == RunCardKind.Agent ? "0 0 24 24" : "0 0 18 18")" fill="none" stroke="currentColor" stroke-width="@(Kind == RunCardKind.Agent ? "2.3" : "1.7")"
              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="@Glyph" />
         </svg>
@@ -36,8 +36,7 @@ else
 
     private string Glyph => Kind switch
     {
-        RunCardKind.Approval => "M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6zM9 12l2 2 4-4",
-        RunCardKind.System => "M4 6h16M4 12h16M4 18h10",
+        not RunCardKind.Agent => ActorMark.Glyph(Kind),
         _ when Harness == "inference" => "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
         _ => "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
     };

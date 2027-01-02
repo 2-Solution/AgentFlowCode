@@ -1,0 +1,73 @@
+@page "/projects/{Id:guid}/settings/backlogs"
+@rendermode InteractiveServer
+@inherits ProjectPage
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@* Where the work comes from. What is in a backlog is seen and done on the page "Backlog". *@
+
+<ProjectFrame Title="Connected backlogs" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
+    <Actions><button type="button" class="btn btn-primary" @onclick="() => (_adding, _edit) = (true, null)">New backlog</button></Actions>
+    <ChildContent>
+        <div class="card">
+            @if (Project!.Backlogs.Count == 0) { <p>No backlog yet. Add one of its own, or connect the tracker the team uses.</p> }
+            else
+            {
+                <table class="af-table">
+                    <thead><tr><th>Name</th><th>Kind</th><th>Key</th><th>Connection</th><th>State</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var backlog in Project.Backlogs)
+                    {
+                        <tr class="backlog-row" @key="backlog.Id">
+                            <td>@backlog.Name</td>
+                            <td>@PanelForm.KindName(backlog.SourceType)</td>
+                            <td class="mono">@(backlog.ProjectKey ?? "-")</td>
+                            <td>@if (_connections.FirstOrDefault(c => c.Id == backlog.ConnectionId) is { } connection) { <a href="resources?show=connection:@connection.Id">@connection.Name</a> } else { <text>-</text> }</td>
+                            <td><ConnectionDot State="@_states.GetValueOrDefault(backlog.Id)" /></td>
+                            <td class="row-actions">
+                                <button type="button" class="btn btn-small" @onclick="() => (_adding, _edit) = (false, backlog)">Edit</button>
+                                <button type="button" class="btn btn-small" @onclick="() => DeleteAsync(backlog)">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+        @if (_adding || _edit is not null) { <BacklogPanel ProjectId="Id" Backlog="_edit" Repositories="Project.Repositories" Workflows="_workflows" OnClose="Close" OnChanged="SavedAsync" @key="_edit" /> }
+    </ChildContent>
+</ProjectFrame>
+
+@code {
+    private readonly Dictionary<Guid, string?> _states = [];
+    private IReadOnlyList<ConnectionDto> _connections = [];
+    private IReadOnlyList<WorkflowSummaryDto> _workflows = [];
+    private ProjectBacklogDto? _edit;
+    private bool _adding;
+
+    protected override async Task LoadAsync()
+    {
+        _workflows = await Api.ListWorkflowsAsync();
+        _connections = await ConnectionsAsync();
+        Later(() => Task.WhenAll(Project!.Backlogs.Select(async backlog =>
+        {
+            try { _states[backlog.Id] = (await Api.ListBacklogItemsAsync(Id, backlog.Id))?.State; }
+            catch (HttpRequestException) { _states[backlog.Id] = "unreachable"; }
+            StateHasChanged();
+        })));
+    }
+
+    private void Close() => (_adding, _edit) = (false, null);
+
+    private async Task SavedAsync()
+    {
+        Close();
+        await ReloadAsync();
+        await TryAsync(LoadAsync);
+    }
+
+    private Task DeleteAsync(ProjectBacklogDto backlog) => TryAsync(async () =>
+    {
+        await Api.DeleteBacklogAsync(Id, backlog.Id);
+        await ReloadAsync();
+    });
+}

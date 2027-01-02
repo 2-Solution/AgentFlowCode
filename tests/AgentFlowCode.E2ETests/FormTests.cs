@@ -19,11 +19,13 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
             ("/tasks", new[] { "New run" }),
             ("/projects", ["New project"]),
             ("/workflows", ["New workflow"]),
-            ($"/projects/{project}/backlog", ["New backlog", "New item", "Edit"]),
-            ($"/projects/{project}/repositories", ["New repository"]),
-            ($"/projects/{project}/stages", ["New stage"]),
+            ($"/projects/{project}/backlog", ["New item"]),
+            ($"/projects/{project}/settings/backlogs", ["New backlog", "Edit"]),
+            ($"/projects/{project}/settings/repositories", ["New repository"]),
+            ($"/projects/{project}/settings/stages", ["New stage"]),
             ($"/projects/{project}/settings", ["Edit", "New wiring"]),
-            ("/account", ["Change password", "Add user"]),
+            ("/account", ["Change name", "Change password", "Turn on"]),
+            ("/users", ["Add user"]),
         })
         {
             await OpenAsync(page, path);
@@ -58,10 +60,11 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         await page.FillAsync("#item-description", "On the first page.");
         await page.ClickAsync(".side button[type=submit]");
         await Expect(page.Locator(".side")).ToHaveCountAsync(0);
-        await Expect(page.Locator(".backlog-items-block")).ToContainTextAsync("Show opening hours");
+        await Expect(page.Locator(".item-row")).ToContainTextAsync("Show opening hours");
 
-        await page.ClickAsync(".af-nav a[title='Project settings']");
+        await page.ClickAsync(".af-nav a[title=Configuration]");
         await page.Locator("#project-workflow").SelectOptionAsync(new SelectOptionValue { Label = "AgentFlow default workflow" });
+        await page.ClickAsync(".af-nav a[title^='Back to']");
         await page.ClickAsync(".af-nav a[title=Runs]");
         await page.GetByRole(AriaRole.Button, new() { Name = "New run" }).ClickAsync();
         await Expect(page.Locator("#task-project option:checked")).ToHaveTextAsync(name); // The project of the menu.
@@ -82,7 +85,7 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         await page.FillAsync("#wf-name", name);
         await page.ClickAsync(".side button[type=submit]");
         await page.WaitForURLAsync("**/workflows/*");
-        await Expect(page.Locator(".wf-title")).ToContainTextAsync(name);
+        await Expect(page.Locator("h1")).ToContainTextAsync(name);
         await Expect(page.Locator(".canvas-node").Nth(5)).ToBeVisibleAsync();
     });
 

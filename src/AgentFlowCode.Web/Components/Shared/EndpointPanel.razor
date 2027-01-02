@@ -5,7 +5,11 @@
 <SidePanel Title="@(_form ? Model is null ? "New inference server" : $"Edit {Model.Name}" : Model!.Name)" OnClose="OnClose">
     <Mark><HarnessLogo Harness="inference" /></Mark>
     <ChildContent>
-        @if (_form)
+        @if (Model is null && !_mayChange)
+        {
+            <p class="hint">An administrator adds inference servers.</p>
+        }
+        else if (_form)
         {
             <form @onsubmit="SaveAsync">
                 <label for="is-baseurl">Base URL</label>
@@ -45,7 +49,8 @@
             </dl>
             @if (Live is { Models.Count: > 1 }) { <details><summary>@Live.Models.Count models served</summary><p class="side-chips">@foreach (var model in Live.Models) { <span class="mono">@model</span> }</p></details> }
             @ChildContent
-            <div class="side-actions"><button type="button" class="btn btn-small" @onclick="Edit">Edit</button><button type="button" class="btn btn-small" @onclick="DeleteAsync">@(_deleting ? "Really delete?" : "Delete")</button></div>
+            @if (_mayChange) {<div class="side-actions"><button type="button" class="btn btn-small" @onclick="Edit">Edit</button><button type="button" class="btn btn-small" @onclick="DeleteAsync">@(_deleting ? "Really delete?" : "Delete")</button></div>}
+            else { <p class="hint">An administrator changes it.</p> }
             @if (_error is not null) { <div class="validation-errors" role="alert">@_error</div> }
         }
     </ChildContent>
@@ -69,8 +74,13 @@
 
     [Parameter] public EventCallback OnChanged { get; set; }
 
-    protected override void OnInitialized()
+    [CascadingParameter] private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? SignedIn { get; set; }
+
+    private bool _mayChange = true;
+
+    protected override async Task OnInitializedAsync()
     {
+        if (SignedIn is not null) { _mayChange = (await SignedIn).User.IsInRole(AgentFlowCode.Api.Security.SessionAuthenticationHandler.AdminRole); }
         if (Model is null) { (_form, _isDefault) = (true, IsFirst); }
     }
 

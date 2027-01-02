@@ -36,15 +36,16 @@ public sealed class SidebarNavigationTests : IDisposable
     private IRenderedComponent<MainLayout> RenderLayout() => this.context.Render<MainLayout>();
 
     [Fact]
-    public void Sidebar_ShowsNavLinksLogoAndVersion()
+    public void Sidebar_ShowsNavLinksAndTheLogo_ThatLeadsToTheStart()
     {
         var cut = this.RenderLayout();
 
-        cut.Markup.ShouldContain("Talk to the AI");
+        cut.Markup.ShouldContain("Open chat");
         cut.FindAll(".af-sidebar .af-logo").ShouldHaveSingleItem();
         cut.FindAll(".af-wordmark").Count.ShouldBeGreaterThanOrEqualTo(1);
-        cut.Markup.ShouldContain("AgentFlowCode");
-        cut.Find(".af-sidebar .af-version").TextContent.ShouldBe($"v{AppVersion.Value}");
+        cut.Find(".af-sidebar .af-wordmark").TextContent.ShouldBe("AgentFlow Code");
+        cut.Find(".af-sidebar a.af-brand").GetAttribute("href").ShouldBe("/"); // Issue #86: no entry of its own.
+        cut.FindAll(".af-sidebar .af-version").ShouldBeEmpty();
         cut.Find(".af-nav").GetAttribute("aria-label").ShouldNotBeNullOrEmpty();
     }
 
@@ -55,31 +56,62 @@ public sealed class SidebarNavigationTests : IDisposable
         this.context.Services.GetRequiredService<NavigationManager>().NavigateTo($"projects/{Shop}/backlog");
         var cut = this.RenderLayout();
 
-        cut.FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(
-            ["Start", "Overview", "Backlog", "Repositories", "Runs", "Stages", "Project settings", "Workflows", "Resources", "AI"]);
+        cut.FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(
+            ["Dashboard", "Overview", "Backlog", "Repositories", "Pull requests", "Stages", "Runs"]);
         cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
-        cut.Find(".af-project summary").TextContent.ShouldContain("Shop");
-        cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog", "projects", "tasks"]);
+        cut.Find(".af-top .af-project summary").TextContent.ShouldContain("Shop");
+        cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty(); // Chosen in the header only (issue #109).
+        cut.Find(".af-sidebar-footer a").GetAttribute("href").ShouldBe($"projects/{Shop}/settings"); // At the very bottom (issue #97).
+        cut.FindAll(".af-projects a").Select(a => a.GetAttribute("href")).ShouldBe([$"projects/{Blog}/backlog", $"projects/{Shop}/backlog", "tasks"]);
     }
 
     [Fact]
     public void Menu_WithoutAProject_LeadsToTheFirst_AndStaysWithoutAnApi()
     {
         this.backend.Answers["GET api/projects"] = "[]";
-        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Start", "Create a project", "Workflows", "Resources", "AI"]);
+        this.RenderLayout().FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(["Create a project"]);
 
         this.backend.Answers.Remove("GET api/projects");
-        this.RenderLayout().FindAll(".af-nav > a").Select(a => a.GetAttribute("title")).ShouldBe(["Start", "Workflows", "Resources", "AI"]);
+        this.context.DisposeComponentsAsync().GetAwaiter().GetResult(); // One page has one header.
+        this.RenderLayout().FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBeEmpty();
+    }
+
+    /// <summary>The settings take the place of the menu, and there is a way back (issue #71).</summary>
+    [Theory]
+    [InlineData("projects", "Projects")] // Issue #98.
+    [InlineData($"projects/{Shop}/settings", "Project settings")]
+    [InlineData($"projects/{Shop}/settings/repositories", "Connected repositories")]
+    [InlineData($"projects/{Shop}/settings/backlogs", "Connected backlogs")]
+    [InlineData($"projects/{Shop}/settings/stages", "Stages")]
+    [InlineData("workflows/00000000-0000-0000-0000-000000000009", "Workflows")]
+    [InlineData("resources?add=GitHub", "Resources")]
+    [InlineData("ai", "AI")]
+    public void Settings_HaveTheirOwnMenu(string page, string chosen)
+    {
+        this.context.Services.GetRequiredService<NavigationManager>().NavigateTo(page);
+        var cut = this.RenderLayout();
+
+        var entries = cut.FindAll("[aria-label='Main navigation'] > a");
+        entries.Skip(1).Select(a => a.GetAttribute("title")).ShouldBe(["Projects", "Project settings", "Connected repositories", "Connected backlogs", "Stages", "Workflows", "Resources", "Stage types", "AI"]);
+        entries[0].GetAttribute("title")!.ShouldStartWith("Back to ");
+        cut.Find(".af-nav > a.active").GetAttribute("title").ShouldBe(chosen);
+        cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty();
+        cut.Find(".af-top .af-projects a").GetAttribute("href").ShouldStartWith($"projects/{Blog}/settings"); // Who sets something up goes on with that.
+        cut.Find(".af-sidebar-footer a").ClassList.ShouldContain("active");
     }
 
     [Fact]
-    public void Sidebar_ShowsWhoIsSignedIn_AndOffersToSignOut()
+    public void Header_ShowsWhoIsSignedIn_AndOffersHelpAndToSignOut()
     {
-        var cut = this.RenderLayout(); // Issue #36.
+        var cut = this.RenderLayout(); // Issue #36, #80.
 
-        cut.Find(".af-user-name").TextContent.ShouldContain("Tess Tester");
+        cut.Find(".af-main .af-version").TextContent.ShouldBe(AppVersion.Value); // Issue #105.
+        cut.Find(".af-main .af-help").GetAttribute("aria-label").ShouldBe("Help");
+        cut.Find(".af-main .af-user-name").TextContent.ShouldContain("Tess Tester");
         cut.Find(".af-avatar").TextContent.ShouldBe("TT");
-        cut.Find("form[action='/sign-out'] button").GetAttribute("aria-label").ShouldBe("Sign out");
+        cut.Find(".af-main .af-user-name").GetAttribute("href").ShouldBe("account"); // Issue #110: the own settings.
+        cut.Find(".af-user-menu form[action='/sign-out'] button").TextContent.ShouldBe("Log out");
+        cut.FindAll(".af-user-menu a").ShouldBeEmpty("users are for administrators");
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public sealed class EfProjectStore(IDbContextFactory<AgentFlowDbContext> context
     public async Task<IReadOnlyList<Project>> ListAsync(CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var projects = await db.Projects.ToListAsync(cancellationToken);
+        var projects = await db.Projects.Include(p => p.Repositories).Include(p => p.Backlogs).AsSplitQuery().ToListAsync(cancellationToken);
         return projects.OrderByDescending(p => p.CreatedAt).ToList();
     }
 

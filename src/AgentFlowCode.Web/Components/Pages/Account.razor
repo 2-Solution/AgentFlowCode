@@ -3,38 +3,67 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
-@* The own account, and for administrators the users (ADR 0040). Forms open on request. *@
+@inject NavigationManager Navigation
+@* The own settings (ADR 0040, 0064, issue #110): what belongs to the person who is signed in, and nothing else. Forms open on request. *@
 
-<PageTitle>Account</PageTitle>
+<PageTitle>Your settings</PageTitle>
 <div class="ops account">
-    @if (_me is not null)
-    {
-        <header class="page-head me">
-            @Face(_me.DisplayName)
-            <div><h1>@_me.DisplayName</h1><p>@_me.UserName · @SourceName(_me.Source) · @(_me.IsAdmin ? "Administrator" : "Member")</p></div>
-            @if (_me.Source == "local") { <button class="btn" type="button" @onclick="@(() => Open("password"))">Change password</button> }
-        </header>
-    }
+    <PageHead Title="Your settings" Note="@(_me is null ? null : $"{_me.UserName} · {Users.SourceName(_me.Source)} · {(_me.IsAdmin ? "Administrator" : "Member")}")" />
     @if (_error is not null && _open is null) { <p class="error-text" role="alert">@_error</p> }
     @if (_done is not null) { <p class="hint" role="status">@_done</p> }
 
-    @if (_users is not null)
+    @if (_me is not null)
     {
-        <header class="page-head people-head"><h2>Users</h2><button class="btn" type="button" @onclick="@(() => Open("new"))">Add user</button></header>
-        <div class="people">
-            @foreach (var user in _users)
-            {
-                <button type="button" class="person @(user.IsDisabled ? "is-off" : null)" @key="user.Id" disabled="@(user.Id == _me?.Id)" @onclick="() => Open(user.Id.ToString())">
-                    @Face(user.DisplayName)
-                    <strong>@user.DisplayName</strong>
-                    <span class="hint">@(user.Id == _me?.Id ? "You" : user.IsDisabled ? "Disabled" : user.IsLocked ? "Locked for a while" : user.IsAdmin ? "Administrator" : "Member")</span>
-                </button>
-            }
-        </div>
+        <section class="own" aria-label="Name">
+            <div><h2>Name</h2><p class="hint">What others see</p></div>
+            <div class="own-row"><strong>@_me.DisplayName</strong>@if (IsLocal) { <button class="btn" type="button" @onclick="@(() => Open("name"))">Change name</button> } else { @Elsewhere }</div>
+        </section>
+    }
+    <section class="own" aria-label="Colours">
+        <div><h2>Colours</h2><p class="hint">In this browser</p></div>
+        <ThemeChoice />
+    </section>
+    @if (_me is not null)
+    {
+        <section class="own" aria-label="Password">
+            <div><h2>Password</h2></div>
+            <div class="own-row">@if (IsLocal) { <span class="hint">At least 12 characters. Changing it signs out other browsers.</span><button class="btn" type="button" @onclick="@(() => Open("password"))">Change password</button> } else { @Elsewhere }</div>
+        </section>
+        <section class="own" aria-label="Two-factor sign-in">
+            <div><h2>Two-factor sign-in</h2><p class="hint">A number from an app, besides the password</p></div>
+            <div class="own-row">
+                @if (!IsLocal) { @Elsewhere }
+                else if (_me.HasTwoFactor)
+                {
+                    <span class="net-state"><span class="led is-good"></span>On</span>
+                    <button class="btn" type="button" @onclick="@(() => Open("off"))">Turn off</button>
+                }
+                else
+                {
+                    <span class="net-state"><span class="led"></span>Off</span>
+                    <button class="btn" type="button" @onclick="@(() => Open("on"))">Turn on</button>
+                }
+            </div>
+        </section>
+        <section class="own" aria-label="Access for programs">
+            <div><h2>Access for programs</h2><p class="hint">Keys with your rights, for MCP</p></div>
+            <div class="own-wide"><AccessKeys /></div>
+        </section>
     }
 </div>
 
-@if (_open == "password")
+@if (_open == "name")
+{
+    <SidePanel Title="Change name" OnClose="Close" @key="_open">
+        <form @onsubmit="ChangeNameAsync">
+            <label for="own-name">Name</label>
+            <input id="own-name" class="af-input" autocomplete="name" maxlength="200" @bind="_name" />
+            @Problem
+            <div class="side-actions"><button class="btn btn-primary" type="submit">Save</button></div>
+        </form>
+    </SidePanel>
+}
+else if (_open == "password")
 {
     <SidePanel Title="Change password" OnClose="Close" @key="_open">
         <form @onsubmit="ChangePasswordAsync">
@@ -47,88 +76,91 @@
         </form>
     </SidePanel>
 }
-else if (_open == "new")
+else if (_open == "on")
 {
-    <SidePanel Title="New user" OnClose="Close" @key="_open">
-        <form @onsubmit="CreateAsync">
-            <label for="new-display">Name</label>
-            <input id="new-display" class="af-input" @bind="_newDisplay" />
-            <label for="new-user">User name</label>
-            <input id="new-user" class="af-input" autocomplete="off" @bind="_newUser" />
-            <label for="new-password">First password <span class="hint">(at least 12 characters)</span></label>
-            <input id="new-password" class="af-input" type="password" autocomplete="new-password" @bind="_newPassword" />
-            <label class="side-check"><input type="checkbox" @bind="_newAdmin" /> Administrator</label>
-            @Problem
-            <div class="side-actions"><button class="btn btn-primary" type="submit">Create user</button></div>
-        </form>
+    <SidePanel Title="Two-factor sign-in" OnClose="Close" @key="_open">
+        @if (_codes is not null)
+        {
+            <p><strong>It is on. Keep these codes in a safe place.</strong></p>
+            <p class="hint">Each signs you in once when the device is not at hand. You see them only now.</p>
+            <CopyText Text="@string.Join("\n", _codes)" />
+            <div class="side-actions"><button class="btn btn-primary" type="button" @onclick="Close">I have kept them</button></div>
+        }
+        else if (_key is not null)
+        {
+            <form @onsubmit="ConfirmAsync">
+                <p>Scan this with an authenticator app, or type the key into it.</p>
+                <div class="own-code" role="img" aria-label="Code for the authenticator app">@((MarkupString)_picture)</div>
+                <CopyText Text="@_key.Key" />
+                <label for="own-number">Number the app shows</label>
+                <input id="own-number" class="af-input mono" inputmode="numeric" autocomplete="one-time-code" maxlength="7" @bind="_number" />
+                @Problem
+                <div class="side-actions"><button class="btn btn-primary" type="submit">Turn on</button></div>
+            </form>
+        }
+        else
+        {
+            <form @onsubmit="StartAsync">
+                <p class="hint">Signing in then asks for a number from an authenticator app as well. Other browsers are signed out.</p>
+                @PasswordField
+                @Problem
+                <div class="side-actions"><button class="btn btn-primary" type="submit">Continue</button></div>
+            </form>
+        }
     </SidePanel>
 }
-else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
+else if (_open == "off")
 {
-    <SidePanel Title="@user.DisplayName" OnClose="Close" @key="_open">
-        <Mark>@Face(user.DisplayName)</Mark>
-        <ChildContent>
-            <dl>
-                <dt>User name</dt><dd class="mono">@user.UserName</dd>
-                <dt>From</dt><dd>@SourceName(user.Source)</dd>
-                <dt>Role</dt><dd>@(user.IsAdmin ? "Administrator" : "Member")</dd>
-                <dt>Last sign-in</dt><dd>@(user.LastSignInAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</dd>
-            </dl>
-            @if (_resetting)
-            {
-                <form @onsubmit="() => ResetAsync(user)">
-                    <label for="reset">New password <span class="hint">(at least 12 characters)</span></label>
-                    <input id="reset" class="af-input" type="password" autocomplete="new-password" @bind="_resetPassword" />
-                    <div class="side-actions"><button class="btn btn-primary" type="submit">Set password</button><button class="btn" type="button" @onclick="() => _resetting = false">Cancel</button></div>
-                </form>
-            }
-            else
-            {
-                <div class="side-actions">
-                    @if (user.Source == "local")
-                    {
-                        <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsAdmin: !user.IsAdmin))">@(user.IsAdmin ? "Make member" : "Make administrator")</button>
-                        <button class="btn btn-small" type="button" @onclick="() => _resetting = true">Set password</button>
-                    }
-                    <button class="btn btn-small" type="button" @onclick="() => UpdateAsync(user, new UpdateUserRequest(IsDisabled: !user.IsDisabled))">@(user.IsDisabled ? "Enable" : "Disable")</button>
-                </div>
-            }
+    <SidePanel Title="Turn two-factor sign-in off" OnClose="Close" @key="_open">
+        <form @onsubmit="EndAsync">
+            <p class="hint">The password alone signs you in again. The codes for an emergency no longer work.</p>
+            @PasswordField
             @Problem
-        </ChildContent>
+            <div class="side-actions"><button class="btn btn-primary" type="submit">Turn off</button></div>
+        </form>
     </SidePanel>
 }
 
 @code {
     private UserDto? _me;
-    private IReadOnlyList<UserDto>? _users;
     private string? _open, _error, _done;
-    private string _current = "", _next = "", _resetPassword = "", _newDisplay = "", _newUser = "", _newPassword = "";
-    private bool _newAdmin, _resetting;
+    private string _current = "", _next = "", _name = "", _number = "", _picture = "";
+    private TwoFactorKeyDto? _key;
+    private IReadOnlyList<string>? _codes;
+
+    private bool IsLocal => _me?.Source == "local";
+
+    private RenderFragment Elsewhere => @<span class="hint">Managed where your account comes from: @Users.SourceName(_me!.Source).</span>;
 
     private RenderFragment Problem => @<text>@if (_error is not null) { <p class="error-text" role="alert">@_error</p> }</text>;
 
-    private static RenderFragment Face(string name) => @<span class="face" aria-hidden="true">@(name.Trim() is { Length: > 0 } n ? char.ToUpperInvariant(n[0]) : '?')</span>;
+    private RenderFragment PasswordField => @<text>
+        <label for="own-password">Your password</label>
+        <input id="own-password" class="af-input" type="password" autocomplete="current-password" @bind="_current" />
+    </text>;
 
     protected override Task OnInitializedAsync() => TryAsync(LoadAsync, null);
+
+    private async Task LoadAsync() => _me = await Api.GetMeAsync();
 
     /// <summary>What was typed into another form, such as a password, does not stay.</summary>
     private void Open(string what)
     {
         Close();
-        (_open, _done) = (what, null);
+        (_open, _done, _name) = (what, null, _me!.DisplayName);
     }
 
     private void Close()
     {
-        (_open, _error, _resetting, _newAdmin) = (null, null, false, false);
-        _current = _next = _resetPassword = _newDisplay = _newUser = _newPassword = "";
+        (_open, _error, _key, _codes) = (null, null, null, null);
+        _current = _next = _name = _number = _picture = "";
     }
 
-    private async Task LoadAsync()
+    private Task ChangeNameAsync() => TryAsync(async () =>
     {
-        _me = await Api.GetMeAsync();
-        _users = _me.IsAdmin ? await Api.ListUsersAsync() : null;
-    }
+        await Api.ChangeMeAsync(new ChangeMeRequest(_name));
+        Navigation.Refresh(forceReload: true); // The name stands in the header as well.
+    }, null);
 
     private Task ChangePasswordAsync() => TryAsync(async () =>
     {
@@ -136,25 +168,27 @@ else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
         Close();
     }, "The password is changed. Other browsers are signed out.");
 
-    private Task UpdateAsync(UserDto user, UpdateUserRequest request) => TryAsync(async () =>
+    private Task StartAsync() => TryAsync(async () =>
     {
-        await Api.UpdateUserAsync(user.Id, request);
+        _key = await Api.StartTwoFactorAsync(new PasswordRequest(_current));
+        using var data = QRCoder.QRCodeGenerator.GenerateQrCode(_key.Address, QRCoder.QRCodeGenerator.ECCLevel.M);
+        _picture = new QRCoder.SvgQRCode(data).GetGraphic(4); // Always dark on white: that is what cameras read.
+        _current = "";
+    }, null);
+
+    private Task ConfirmAsync() => TryAsync(async () =>
+    {
+        _codes = (await Api.ConfirmTwoFactorAsync(new TwoFactorCodeRequest(_number))).Codes;
+        (_key, _picture, _number) = (null, "", "");
         await LoadAsync();
     }, null);
 
-    private Task ResetAsync(UserDto user) => TryAsync(async () =>
+    private Task EndAsync() => TryAsync(async () =>
     {
-        await Api.UpdateUserAsync(user.Id, new UpdateUserRequest(NewPassword: _resetPassword));
+        await Api.EndTwoFactorAsync(new PasswordRequest(_current));
         Close();
         await LoadAsync();
-    }, "The password is set; the user is signed out everywhere.");
-
-    private Task CreateAsync() => TryAsync(async () =>
-    {
-        await Api.CreateUserAsync(new CreateUserRequest(_newUser, _newDisplay, _newPassword, _newAdmin));
-        Close();
-        await LoadAsync();
-    }, "The user is created.");
+    }, "Two-factor sign-in is off.");
 
     private async Task TryAsync(Func<Task> action, string? done)
     {
@@ -174,5 +208,4 @@ else if (_users?.FirstOrDefault(u => u.Id.ToString() == _open) is { } user)
         }
     }
 
-    private static string SourceName(string source) => source switch { "ldap" => "company directory", "oidc" => "company account", _ => "own user" };
 }

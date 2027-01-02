@@ -16,8 +16,11 @@ colors or spacing in components.
 
 ## Color
 
-Dark is the default theme; a light variant follows `prefers-color-scheme:
-light` unless `[data-theme="dark"]` is set on the root element.
+A person chooses the colours in the own settings (issue #85): **AgentFlow Code**, the
+default with its green, light or dark as the system is; **Light** and **Dark**, calm and with
+one quiet blue (`wwwroot/themes.css`, the same tokens). `js/theme.js` sets `data-theme`
+(`code`, `light`, `dark`) and `data-scheme` (`light`, `dark`) on the root before the first
+paint. Styles for a light ground ask for `data-scheme`, never for `prefers-color-scheme`.
 
 | Token (dark) | Value | Use |
 |---|---|---|
@@ -91,7 +94,7 @@ as well.
   run view inside the details drawer.
 - **Sidebar navigation** (ADR 0017, styled in `MainLayout.razor.css`) — a
   left `af-sidebar` (surface background, border, 240 px) with the logo +
-  "AgentFlowCode" wordmark, one inline-SVG icon per `NavLink`
+  "AgentFlow Code" wordmark ("Code" in `--accent-text`), one inline-SVG icon per `NavLink`
   (`--text-muted`, `--accent-soft` + `--accent-text` when active) and a
   footer with the version and a collapse toggle. From 768 px the toggle
   collapses the sidebar to a 72 px icon rail (labels hidden, `title`
@@ -99,6 +102,13 @@ as well.
   hamburger button, with a `--overlay` backdrop. The logo is the same
   three-node flow motif everywhere: muted source/branch nodes, one
   `--accent` target with glow.
+- **Head of a page** (`PageHead`, ADR 0061) — a header with the title and a muted note, and at
+  the right, from the layout, help, account and sign out. Below it a sub header with
+  what can be done on the page: views and filters at the left, the main action at the right
+  (`.page-sub-end`). Without operations there is no sub header. Both stay while the page scrolls.
+- **Lists** — one line per thing, all texts start at the top. 50 lines first, `MoreRows` loads
+  the rest while one scrolls. Rows that change by themselves stand in a `LiveArea` with
+  `data-live` (key), `data-mark` (what may change) and, in columns, `data-lane`.
 
 ## Version display
 
@@ -144,3 +154,10 @@ these names must be consumed by components instead of raw values:
 `--pulse-run`, `--pulse-wait`, `--pulse-fail`,
 `--radius-card`, `--radius-control`, `--radius-pill`, `--space-1`,
 `--space-2`, `--space-3`, `--space-4`, `--space-6`.
+
+## Who does a step
+
+Every step shows who does it (issue #89), by form, sign and word: an **agent** has a round card and a spark,
+the **system** a square one and a gear, a **person** a card with a round left side and a head. Only what a
+model does wears the accent; the colour of a border stays for the state. The rule is in `StepActors`, the
+sign in `ActorMark`, the key beside a chart in `ActorLegend`.

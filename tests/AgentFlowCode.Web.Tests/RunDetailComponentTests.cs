@@ -29,9 +29,56 @@ public sealed class RunDetailComponentTests
 
         cut.FindAll(".flow-view").Count.ShouldBe(1);
         cut.FindAll(".wf-node").Count.ShouldBe(2);
+        cut.Find("h1").TextContent.ShouldBe("AgentFlow default workflow"); // The ticket stands below it (issue #108).
+        cut.Find(".page-head p").TextContent.ShouldBe("Workflow run");
         cut.Find(".status-pill").TextContent.ShouldContain("Implementer running");
         cut.Find(".act .dtitle").TextContent.ShouldBe("Implementer");
+        cut.FindAll(".activity-row").ShouldBeEmpty("what happened stands in the table");
+    }
+
+    [Fact]
+    public void Table_HasARowForEachStep_AndWhatHappensInIt()
+    {
+        var cut = this.RenderPage();
+
+        Button(cut, "Table").Click();
+
+        cut.FindAll(".flow-view").ShouldBeEmpty();
+        cut.FindAll("[data-step]").Select(r => r.GetAttribute("data-step")).ShouldBe(["architect", "implementer"]);
+        cut.Find("[data-step=architect] .what").TextContent.Trim().ShouldBe("plan", "the result of the step");
+        cut.FindAll(".activity-row .text").Select(r => r.TextContent).ShouldBe(["implementer working"], "only the step at work is open by itself");
+
+        cut.Find("[data-step=architect] .step-open").Click();
         cut.FindAll(".activity-row").Count.ShouldBe(2);
+        cut.Find("[data-step=implementer] .step-open").Click();
+        cut.FindAll(".activity-row .text").Single().TextContent.ShouldBe("plan written");
+
+        cut.Find("[data-step=architect]").Click();
+        cut.Find(".act .dtitle").TextContent.ShouldBe("Architect");
+    }
+
+    [Fact]
+    public void Table_IsLive_AndAsksLikeTheChart()
+    {
+        var cut = this.RenderPage();
+        Button(cut, "Table").Click();
+
+        this.handler.Responses[RunPath] = RunJson(withOpenQuestion: true);
+        this.events.Send(RunId);
+
+        cut.WaitForAssertion(() => cut.Find(".task-list .question-dialog").TextContent.ShouldContain("Proceed with the plan?"));
+        cut.Find(".task-scroll").HasAttribute("inert").ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("table")]
+    [InlineData(null)]
+    public void View_IsTheOneChosenLast(string? last)
+    {
+        var cut = this.RenderPage(last: last);
+
+        Button(cut, last is null ? "Chart" : "Table").GetAttribute("aria-pressed").ShouldBe("true");
+        cut.FindAll(".step-table").Count.ShouldBe(last is null ? 0 : 1);
     }
 
     [Fact]
@@ -100,10 +147,14 @@ public sealed class RunDetailComponentTests
 
     private static string RunPath => $"api/tasks/{TaskId}/runs/latest";
 
-    private IRenderedComponent<RunDetail> RenderPage(bool withOpenQuestion = false)
+    private static AngleSharp.Dom.IElement Button(IRenderedComponent<RunDetail> cut, string text) => cut.FindAll(".ops-switch button").Single(b => b.TextContent == text);
+
+    private IRenderedComponent<RunDetail> RenderPage(bool withOpenQuestion = false, string? last = null)
     {
         this.handler.Responses[RunPath] = RunJson(withOpenQuestion);
         var context = NewContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.JSInterop.Setup<string?>("agentFlowSteps.get").SetResult(last);
         context.Services.AddSingleton(new ApiClient(new HttpClient(this.handler) { BaseAddress = new Uri("http://localhost/") }));
         context.Services.AddSingleton<RunEventClient>(this.events);
         return context.Render<RunDetail>(parameters => parameters.Add(p => p.TaskId, TaskId));

@@ -104,6 +104,36 @@ public sealed class BacklogRunTests : IDisposable
         changes.ShouldContain(c => c.Item == "two" && c.What == "state" && c.By == "close");
     }
 
+    /// <summary>Own items have parts and can be rewritten; every run of one is in the list (issue #74, #77).</summary>
+    [Fact]
+    public async Task OwnItems_HaveParts_AndEveryRunIsListed()
+    {
+        var ticket = await this.PostAsync<WorkflowSummaryDto>("/api/workflows", new { name = "parts", description = "", version = "1", yaml = Ticket.Replace("id: ticket", "id: parts", StringComparison.Ordinal) });
+        var project = await this.PostAsync<ProjectDetailDto>("/api/projects", new CreateProjectRequest("Parts", string.Empty, null, null));
+        var backlog = await this.PostAsync<ProjectBacklogDto>($"/api/projects/{project.Id}/backlogs", new SaveBacklogRequest("b", "local", null, null, null, [], ticket.Id));
+        var path = $"/api/projects/{project.Id}/backlogs/{backlog.Id}";
+        var whole = await this.PostAsync<BacklogItemDto>($"{path}/items", new CreateBacklogItemRequest("whole", null, "Epic"));
+        var part = await this.PostAsync<BacklogItemDto>($"{path}/items", new CreateBacklogItemRequest("part", null, null, whole.Id));
+        part.ParentId.ShouldBe(whole.Id);
+
+        (await this.api.PutAsJsonAsync($"{path}/items/{whole.Id}", new SaveBacklogItemRequest("whole", null, "Epic", part.Id), this.token)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await this.api.PutAsJsonAsync($"{path}/items/{part.Id}", new SaveBacklogItemRequest("the part", "text", "Bug", whole.Id), this.token)).EnsureSuccessStatusCode();
+        var kept = (await this.api.GetFromJsonAsync<List<BacklogItemDto>>($"{path}/items/kept", this.token))!;
+        kept.Single(i => i.Id == part.Id).ShouldSatisfyAllConditions(i => (i.Title, i.Description, i.ItemTypeName, i.ParentId).ShouldBe(("the part", "text", "Bug", whole.Id)));
+        (await this.api.GetFromJsonAsync<List<BacklogChangeDto>>($"{path}/changes", this.token))!.Where(c => c.ItemId == part.Id).Select(c => c.What).ShouldContain("title");
+
+        (await this.api.GetFromJsonAsync<RunListDto>($"/api/runs?projectId={project.Id}", this.token))!.All.ShouldBe(0);
+        var task = await this.PostAsync<TaskCreatedResponse>("/api/tasks", new { projectId = project.Id, backlogItemId = part.Id, title = "the part", description = "" });
+        await this.WaitAsync(task.Task.Id, r => r.State is "Completed");
+        (await this.api.PostAsJsonAsync($"/api/tasks/{task.Task.Id}/runs", new { }, this.token)).EnsureSuccessStatusCode();
+
+        var runs = (await this.api.GetFromJsonAsync<RunListDto>($"/api/runs?projectId={project.Id}", this.token))!;
+        runs.Runs.Select(r => (r.Title, r.Number, r.Of)).ShouldBe([("the part", 2, 2), ("the part", 1, 2)]);
+        (await this.api.GetFromJsonAsync<RunListDto>($"/api/runs?projectId={project.Id}&take=1", this.token))!.ShouldSatisfyAllConditions(r => r.Runs.Count.ShouldBe(1), r => r.Found.ShouldBe(2));
+        (await this.api.GetFromJsonAsync<RunDto>($"/api/tasks/{task.Task.Id}/runs/{runs.Runs[1].RunId}", this.token))!.State.ShouldBe("Completed"); // The older one is still there to look at.
+        (await this.api.GetFromJsonAsync<List<ProjectSummaryDto>>("/api/projects", this.token))!.Single(p => p.Id == project.Id).BacklogCount.ShouldBe(2);
+    }
+
     [Fact]
     public async Task Person_PlansAnItem_AtAnyTime()
     {

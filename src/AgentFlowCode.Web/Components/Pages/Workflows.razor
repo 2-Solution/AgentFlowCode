@@ -8,10 +8,7 @@
 
 <PageTitle>Workflows</PageTitle>
 <div class="ops is-wide">
-<header class="page-head">
-    <div><h1>Workflows</h1><p>How work is done, step by step. A project chooses which one its tickets use.</p></div>
-    <div class="ops-actions"><button type="button" class="btn btn-primary" @onclick="Open">New workflow</button></div>
-</header>
+<PageHead Title="Workflows" Note="How work is done, step by step. A project chooses which one its tickets use."><button type="button" class="btn btn-primary page-sub-end" @onclick="Open">New workflow</button></PageHead>
 
 @if (_formOpen)
 {

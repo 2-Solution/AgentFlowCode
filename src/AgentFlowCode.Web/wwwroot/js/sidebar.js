@@ -43,9 +43,10 @@
 
     // The start page is the talk itself, so there the button only leads to it.
     const tell = () => {
-        if (follower && !leaving && told !== shown()) {
-            told = shown();
-            follower.invokeMethodAsync('Opened', told).catch(() => { });
+        const now = `${shown()} ${shown() && fits()}`;
+        if (follower && !leaving && told !== now) {
+            told = now;
+            follower.invokeMethodAsync('Placed', shown(), shown() && fits()).catch(() => { });
         }
     };
     const setTalk = value => {
@@ -66,11 +67,11 @@
     let leaving = null, running = [];
     const part = name => document.querySelector(name);
     const moved = x => ({ transform: `translateX(${x}px)` });
-    const glide = (element, from, to = { transform: 'none' }, stay = false) => {
+    const glide = (element, from, to = { transform: 'none' }, stay = false, duration = MS) => {
         if (!element) {
             return Promise.resolve();
         }
-        const way = element.animate([from, to], { duration: MS, easing: 'cubic-bezier(.22, .8, .24, 1)', fill: stay ? 'forwards' : 'none' });
+        const way = element.animate([from, to], { duration, easing: 'cubic-bezier(.22, .8, .24, 1)', fill: stay ? 'forwards' : 'none' });
         running.push(way);
         return way.finished.catch(() => { });
     };
@@ -81,8 +82,17 @@
         leaving = null;
         part('.af-shell')?.removeAttribute('data-moving');
     };
+    const middle = box => box.left + box.width / 2;
+    // The menu gets its new width at once as well; what it gained comes into sight while the rest moves.
+    const widen = change => {
+        const menu = part('.af-sidebar'), was = menu.getBoundingClientRect().width;
+        part('.af-shell')?.setAttribute('data-moving', '');
+        change();
+        const more = menu.getBoundingClientRect().width - was;
+        return more > 1 ? glide(menu, { clipPath: `inset(0 ${more}px 0 0)` }, { clipPath: 'inset(0)' }) : Promise.resolve();
+    };
     // change: shows or hides the talk, or has put another page in its place already.
-    // arrives: null when the page stays, 'start' when it came from the start page, else 'page'.
+    // arrives: null when the page stays, 'start' when the talk of the start page brought it, else 'page'.
     const move = (change, arrives = null) => {
         if (calm()) {
             return change();
@@ -92,10 +102,8 @@
         const was = dock?.getBoundingClientRect(), left = page?.getBoundingClientRect().left;
         const before = was?.width > 0;
         leaving = before ? () => { } : null; // What is said stays in sight until the talk is gone.
-        change();
+        const all = [widen(change)];
         const now = dock?.getBoundingClientRect();
-        part('.af-shell')?.setAttribute('data-moving', '');
-        const all = [];
         if (!before && now?.width > 0) {
             // From the start page it comes from the middle, where the talk just was.
             const from = arrives === 'start' ? (innerWidth + now.left) / 2 - now.width / 2 - now.left : -now.width;
@@ -113,7 +121,7 @@
         if (arrives === 'start') {
             all.push(glide(page, { ...moved(innerWidth - page.getBoundingClientRect().left), opacity: .5 }));
         } else if (arrives && before === now?.width > 0) {
-            all.push(glide(page, { ...moved(24), opacity: 0 }));
+            all.push(glide(page, { opacity: 0 }, { opacity: 1 }, false, 160)); // Chosen in the menu: it is just there.
         } else if (Math.abs(left - page.getBoundingClientRect().left) > 1) {
             all.push(glide(page, moved(left - page.getBoundingClientRect().left)));
         }
@@ -127,16 +135,13 @@
     };
     // Called once the next page stands there.
     const arrive = () => {
+        apply(); // The next page came without the classes; what is measured is how it stood.
         const from = path;
-        path = location.pathname;
-        rest();
-        if (path === '/') {
-            over = false;
-            apply();
-            if (!calm()) {
-                glide(part('.talk'), { opacity: 0 }, { opacity: 1 }).then(rest);
-            }
+        if (location.pathname === '/') {
+            settle();
         } else {
+            path = location.pathname;
+            rest();
             const alone = straight, here = path;
             path = from; // What is measured first is how it stood.
             move(() => {
@@ -146,24 +151,56 @@
                     keep(!alone);
                 }
                 apply();
-            }, from === '/' ? 'start' : 'page');
+            }, from === '/' && !alone ? 'start' : 'page');
         }
         straight = false;
     };
-    // The page leaves to the right, and the talk goes to the middle, where the start page has it.
-    const close = async () => {
+    // The start page stands there. A talk that was beside the page goes to the middle and turns into it on the way.
+    const settle = async () => {
+        const dock = part('.af-dock'), at = dock?.getBoundingClientRect(), page = part('.af-main');
+        const mine = running;
+        const show = () => {
+            path = '/';
+            over = false;
+            apply();
+        };
+        if (calm() || !at?.width) {
+            rest();
+            show();
+            if (!calm()) {
+                glide(page, { opacity: 0 }, { opacity: 1 }, false, 160).then(rest);
+            }
+            return;
+        }
+        // It stays where it is until the other one has something to show.
+        page.style.opacity = 0;
+        for (const until = performance.now() + 1500; part('.talk.is-unknown') && performance.now() < until;) {
+            await new Promise(requestAnimationFrame);
+        }
+        page.style.opacity = '';
+        if (mine !== running || location.pathname !== '/') {
+            return; // Something else was asked for meanwhile.
+        }
+        rest();
+        dock.style.cssText = `display:flex;position:fixed;top:0;bottom:0;left:${at.left}px;width:${at.width}px;z-index:1;pointer-events:none`;
+        leaving = () => dock.style.cssText = '';
+        const all = [widen(show)];
+        const by = middle(part('.talk').getBoundingClientRect()) - middle(at), its = running;
+        all.push(
+            glide(dock, { transform: 'none', opacity: 1 }, { ...moved(by), opacity: 0 }, true),
+            glide(page, { ...moved(-by), opacity: 0 }, { transform: 'none', opacity: 1 }));
+        Promise.all(all).then(() => {
+            if (its === running) {
+                rest();
+                tell();
+            }
+        });
+    };
+    // The page goes at once; the talk follows when the start page is there.
+    const close = () => {
         if (!calm()) {
             rest();
-            const dock = part('.af-dock'), at = dock.getBoundingClientRect();
-            part('.af-shell')?.setAttribute('data-moving', '');
-            const mine = running;
-            await Promise.all([
-                glide(part('.af-main'), { transform: 'none' }, { ...moved(innerWidth - at.right), opacity: 0 }, true),
-                glide(dock, { transform: 'none' }, moved((innerWidth + at.left) / 2 - at.width / 2 - at.left), true),
-            ]);
-            if (mine !== running) {
-                return; // Something else was asked for meanwhile.
-            }
+            glide(part('.af-main'), { opacity: 1 }, { opacity: 0 }, true, 160);
         }
         go('/');
     };
@@ -172,27 +209,49 @@
         follow: dotnet => { follower = dotnet; told = null; tell(); },
         page: () => location.pathname,
         // The talk shows a page that fits what was said: from the start page, or in place of one it brought before.
+        brings: page => {
+            const to = '/' + page.replace(/^\//, '');
+            return to !== path && fits(to) && (path === '/' || (brought && shown()));
+        },
         bring: page => {
             const to = '/' + page.replace(/^\//, '');
-            if (to !== path && fits(to) && (path === '/' || (brought && shown()))) {
+            if (window.agentFlowTalk.brings(page)) {
                 straight = false;
                 brought = true;
                 go(to);
             }
         },
-        toEnd: end => end?.isConnected && follow(end.parentElement),
+        // opens: the talk just came into sight. mine: the person said it, so it is looked at in any case.
+        toEnd: (end, opens, mine) => {
+            const lines = end?.isConnected && end.parentElement;
+            if (!lines) {
+                return;
+            }
+            if (!opens && !mine && away) {
+                lines.parentElement.dataset.news = ''; // Who reads further up is not pulled away.
+            } else {
+                follow(lines, opens);
+            }
+        },
     };
     const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // Moves the talk up to what was said last. An answer longer than the window
     // stops at the question, so it is read from its beginning. Shown parts load
     // after the text: it follows them for a moment, unless the person scrolls.
-    let unfollow = () => { };
-    const follow = lines => {
+    // A talk that opens stands at its end at once, whatever still loads (issue #95).
+    let unfollow = () => { }, away = false;
+    const boxOf = lines => getComputedStyle(lines).overflowY === 'auto' ? lines : document.scrollingElement;
+    const follow = (lines, opens = false) => {
         unfollow();
-        const own = getComputedStyle(lines).overflowY === 'auto';
+        delete lines.parentElement.dataset.news;
+        away = false;
+        const box = boxOf(lines), own = box === lines;
         const go = () => {
-            const box = own ? lines : document.scrollingElement;
+            if (opens) {
+                box.scrollTo({ top: box.scrollHeight, behavior: 'instant' });
+                return;
+            }
             const asked = [...lines.querySelectorAll('.chat-line.is-person')].pop();
             const edge = own ? lines.getBoundingClientRect().top + 8 : innerWidth < 768 ? 76 : 24;
             const top = asked ? box.scrollTop + asked.getBoundingClientRect().top - edge : Infinity;
@@ -202,17 +261,48 @@
         for (const child of lines.children) {
             watch.observe(child);
         }
+        if (!own) {
+            watch.observe(document.body); // What stands above the talk loads on its own.
+        }
         const timer = setTimeout(() => unfollow(), 4000);
-        const stops = ['wheel', 'touchmove', 'pointerdown'];
+        const stops = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
+        let on = true;
+        const stop = event => {
+            if (event.type !== 'keydown' || ['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+                unfollow();
+            }
+        };
         unfollow = () => {
+            on = false;
             watch.disconnect();
             clearTimeout(timer);
-            stops.forEach(name => removeEventListener(name, unfollow));
+            stops.forEach(name => removeEventListener(name, stop));
             unfollow = () => { };
         };
-        stops.forEach(name => addEventListener(name, unfollow, { passive: true }));
+        stops.forEach(name => addEventListener(name, stop, { passive: true }));
         go();
+        // Going to another page sets the scroll position back to the top, at a moment nobody tells.
+        const until = performance.now() + 1500;
+        const hold = () => {
+            if (on && opens && lines.isConnected && performance.now() < until) {
+                if (box.scrollHeight - box.clientHeight - box.scrollTop > 2) {
+                    go();
+                }
+                requestAnimationFrame(hold);
+            }
+        };
+        hold();
     };
+    addEventListener('scroll', () => {
+        const lines = document.querySelector('.af-dock .chat-lines') ?? document.querySelector('.chat-lines');
+        if (lines) {
+            const box = boxOf(lines);
+            away = box.scrollHeight - box.clientHeight - box.scrollTop > 240;
+            if (!away) {
+                delete lines.parentElement.dataset.news;
+            }
+        }
+    }, { capture: true, passive: true });
 
     // The input of the start page glides to the bottom once something is typed,
     // and what stood below it moves up. The page keeps its place afterwards.
@@ -251,7 +341,9 @@
             }
         }
         const action = event.target.closest?.('[data-nav]')?.dataset.nav;
-        if (action === 'collapse') {
+        if (action === 'collapse' && innerWidth < 768) {
+            open = false;
+        } else if (action === 'collapse') {
             wide = narrow();
             collapsed = !wide;
             try { localStorage.setItem(KEY, collapsed ? '1' : '0'); } catch { /* lasts for this page */ }
@@ -265,6 +357,8 @@
             } else {
                 move(() => setTalk(!shown()));
             }
+        } else if (action === 'talk-end') {
+            follow(event.target.closest('.chat').querySelector('.chat-lines'), true);
         } else if (action === 'talk-close') {
             move(() => setTalk(false));
             document.querySelector('.af-sidebar [data-nav=talk]')?.focus();
@@ -275,14 +369,14 @@
         }
         apply();
     });
-    // The list of projects closes after a choice, a click beside it, and Escape.
-    document.addEventListener('click', event => document.querySelectorAll('.af-project[open]').forEach(list => {
-        if (!event.target.closest?.('.af-project summary')) {
+    // The list of projects and the menu of the account close after a choice, a click beside it, and Escape.
+    document.addEventListener('click', event => document.querySelectorAll('.af-project[open], .af-user-menu[open]').forEach(list => {
+        if (!list.querySelector('summary').contains(event.target)) {
             list.open = false;
         }
     }));
     document.addEventListener('keydown', event => {
-        const list = event.key === 'Escape' && document.querySelector('.af-project[open]');
+        const list = event.key === 'Escape' && document.querySelector('.af-project[open], .af-user-menu[open]');
         if (list) {
             list.open = false;
             list.querySelector('summary').focus();

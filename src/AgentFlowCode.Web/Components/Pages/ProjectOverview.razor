@@ -1,7 +1,6 @@
 @page "/projects/{Id:guid}"
 @rendermode InteractiveServer
 @inherits ProjectPage
-@implements IDisposable
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 @* Where the project stands: what waits for a person first, then what runs, then what it is made of. *@
@@ -9,10 +8,7 @@
 <ProjectFrame Title="@(Project?.Name ?? "Project")" Note="@(string.IsNullOrWhiteSpace(Project?.Description) ? "Overview" : Project.Description)" Project="Project" NotFound="NotFound" Errors="Errors" Notice="@Notice">
     <div class="over">
         <section class="over-main">
-            @Runs("Needs you", _tasks.Where(t => t.Run?.State is "WaitingForUser" or "Failed"))
-            @Runs("Running", _tasks.Where(t => t.Run?.State is "Running" or "Pending" or "Paused"))
-            @Runs("Done lately", _tasks.Where(t => t.Run?.State == "Completed").Take(5))
-            @if (_loaded && _tasks.All(t => t.Run is null)) { <p>Nothing has run yet. Start with a ticket of the <a href="projects/@Id/backlog">backlog</a>.</p> }
+            <Dashboard ProjectId="Id" @key="Id" />
         </section>
         <aside class="over-side">
             <h2><a href="projects/@Id/backlog">Backlog</a></h2>
@@ -25,9 +21,6 @@
             <h2><a href="projects/@Id/repositories">Repositories</a></h2>
             @foreach (var repository in Project.Repositories) { <div class="over-line"><span>@repository.Name</span><ConnectionDot State="@_states.GetValueOrDefault(repository.Id)?.State" /></div> }
             @if (Project.Repositories.Count == 0) { <p class="hint">None yet: without one, agents have no code to work on.</p> }
-            <h2><a href="projects/@Id/stages">Stages</a></h2>
-            @foreach (var stage in _stages) { <div class="over-line"><span>@stage.Name</span><span class="hint">@stage.Kind</span></div> }
-            @if (_loaded && _stages.Count == 0) { <p class="hint">None yet.</p> }
             <h2><a href="projects/@Id/settings">Workflow</a></h2>
             <div class="over-line"><span>@(_workflow ?? (_loaded ? "None chosen" : "..."))</span></div>
         </aside>
@@ -35,31 +28,15 @@
 </ProjectFrame>
 
 @code {
-    private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<Guid, BacklogItemsResponse?> _items = [];
     private readonly Dictionary<Guid, ConnectionStateResponse?> _states = [];
-    private IReadOnlyList<TaskDto> _tasks = [];
-    private IReadOnlyList<StageDto> _stages = [];
     private string? _workflow;
     private bool _loaded;
-
-    private RenderFragment Runs(string title, IEnumerable<TaskDto> tasks) => __builder =>
-    {
-        var shown = tasks.ToList();
-        if (shown.Count > 0)
-        {
-            <h2>@title</h2>
-            <ul class="over-runs">@foreach (var task in shown) { <li @key="task.Id"><a href="tasks/@task.Id">@task.Title</a><TaskStateBadge Run="task.Run" /></li> }</ul>
-        }
-    };
 
     /// <summary>Each part comes by itself, so a server that is away leaves only its own part empty.</summary>
     protected override async Task LoadAsync()
     {
-        await Task.WhenAll(
-            QuietAsync(ReadTasksAsync),
-            QuietAsync(async () => _stages = (await Api.GetStagesAsync(Id))?.Stages ?? []),
-            QuietAsync(async () => _workflow = (await Api.ListWorkflowsAsync()).FirstOrDefault(w => w.Id == Project!.DefaultWorkflowId) is { } workflow ? workflow.Title ?? workflow.Name : null));
+        await QuietAsync(async () => _workflow = (await Api.ListWorkflowsAsync()).FirstOrDefault(w => w.Id == Project!.DefaultWorkflowId) is { } workflow ? workflow.Title ?? workflow.Name : null);
         _loaded = true;
         StateHasChanged();
         await Task.WhenAll([
@@ -73,28 +50,4 @@
         catch (HttpRequestException) { }
         StateHasChanged();
     }
-
-    private async Task ReadTasksAsync() => _tasks = [.. (await Api.ListTasksAsync(_stop.Token)).Where(t => t.ProjectId == Id).OrderByDescending(t => t.Run?.Since)];
-
-    protected override void OnAfterRender(bool firstRender)
-    {
-        if (firstRender) { _ = FollowAsync(); }
-    }
-
-    /// <summary>Keeps the runs up to date while the page is open.</summary>
-    private async Task FollowAsync()
-    {
-        try
-        {
-            while (true)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(5), _stop.Token);
-                try { await InvokeAsync(async () => { await ReadTasksAsync(); StateHasChanged(); }); }
-                catch (HttpRequestException) { } // The API restarts; the next round shows it again.
-            }
-        }
-        catch (OperationCanceledException) { } // The page was left.
-    }
-
-    public void Dispose() => _stop.Cancel();
 }

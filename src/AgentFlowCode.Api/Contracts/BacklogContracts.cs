@@ -22,4 +22,4 @@ public sealed record StartBacklogRunRequest(Guid WorkflowId, IReadOnlyList<Guid>
 public sealed record BacklogProgressDto(BacklogItemDto Item, string? RunState);
 
 public sealed record BacklogChangeDto(
-    DateTimeOffset At, string Item, string By, bool IsRun, string What, string? Before, string? After, string? Problem);
+    DateTimeOffset At, string Item, string By, bool IsRun, string What, string? Before, string? After, string? Problem, Guid? ItemId = null);

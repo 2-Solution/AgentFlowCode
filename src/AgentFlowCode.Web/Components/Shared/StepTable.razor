@@ -1,0 +1,42 @@
+@using AgentFlowCode.Web.Services.RunView
+@* The steps of a workflow without a run as a table (issue #93): who does a step, what comes next and where it can go back to. *@
+<div class="step-table">
+    <table>
+        <thead><tr><th scope="col">Step</th><th scope="col">Done by</th><th scope="col">Next</th><th scope="col">Back to</th>@if (RowEnd is not null) { <th><span class="sr-only">Change</span></th> }</tr></thead>
+        <tbody>
+        @foreach (var row in Rows)
+        {
+            <tr @key="row.Id" class="@(OnSelect.HasDelegate ? "is-clickable" : "") @(row.Id == SelectedId ? "is-active" : "") @(row.IsTogether ? "is-together" : "")" @onclick="() => OnSelect.InvokeAsync(row.Id)">
+                <td>
+                    @if (OnSelect.HasDelegate)
+                    {
+                        @* For the keyboard; its click reaches the row. *@
+                        <button type="button" class="step-name" aria-pressed="@(row.Id == SelectedId ? "true" : "false")">@row.Title</button>
+                    }
+                    else
+                    {
+                        <span class="step-name">@row.Title</span>
+                    }
+                    @if (row.IsTogether) { <span class="sr-only">, at the same time as others</span> }
+                    <small class="mono">@row.Id</small>
+                </td>
+                <td><ActorMark Kind="row.Kind" />@if (row.Kind == RunCardKind.Agent) { <small>@(row.Harness == "parallel" ? "Several at the same time" : RunCardMapper.HarnessName(row.Harness))</small> }</td>
+                <td>@(row.Next.Count == 0 ? "–" : string.Join(", ", row.Next))</td>
+                <td>@(row.Back.Count == 0 ? "–" : string.Join(", ", row.Back))</td>
+                @if (RowEnd is not null) { <td class="step-end" @onclick:stopPropagation="true">@RowEnd(row)</td> }
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<StepRow> Rows { get; set; } = [];
+
+    [Parameter] public string? SelectedId { get; set; }
+
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+
+    /// <summary>What can be done with a step, at the end of its row.</summary>
+    [Parameter] public RenderFragment<StepRow>? RowEnd { get; set; }
+}

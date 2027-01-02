@@ -1,0 +1,27 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inherits PanelForm
+<SidePanel Title="@(Type.Id == Guid.Empty ? "New stage type" : $"Edit {Type.Name}")" OnClose="OnClose">
+    <label class="af-label" for="type-name">Name</label>
+    <input id="type-name" class="af-input" @bind="_name" placeholder="Staging" />
+    <label class="af-label" for="type-order">Position on the way to production</label>
+    <input id="type-order" class="af-input" type="number" @bind="_order" />
+    <label class="af-check"><input type="checkbox" @bind="_production" /> This is production</label>
+    <div class="hint">It counts for all stages of this type: load tests, for example, never run against production.</div>
+    <FormErrors Errors="Errors" />
+    <div class="side-actions">
+        <button type="button" class="btn btn-primary" @onclick="() => TryAsync(() => Api.SaveStageTypeAsync(new StageTypeDto(Type.Id, _name, _order, _production)))" disabled="@Busy">@(Type.Id == Guid.Empty ? "Add stage type" : "Save stage type")</button>
+        <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+        @if (Type.Id != Guid.Empty) { <button type="button" class="btn" @onclick="() => TryAsync(() => Api.DeleteStageTypeAsync(Type.Id))" disabled="@Busy">Delete</button> }
+    </div>
+</SidePanel>
+
+@code {
+    private string _name = string.Empty;
+    private int _order;
+    private bool _production;
+
+    [Parameter, EditorRequired] public StageTypeDto Type { get; set; } = null!;
+
+    protected override void OnInitialized() => (_name, _order, _production) = (Type.Name, Type.Order, Type.IsProduction);
+}

@@ -56,6 +56,17 @@ public abstract class BrowserTest(RunningApp app)
         }
     }
 
+    /// <summary>Goes to a page of the settings; their menu takes the place of the normal one (issue #71).</summary>
+    protected static async Task SettingsAsync(IPage page, string entry)
+    {
+        if (await page.Locator(".af-nav a[title=Configuration]:not(.active)").CountAsync() > 0)
+        {
+            await page.ClickAsync(".af-nav a[title=Configuration]:not(.active)");
+        }
+
+        await page.ClickAsync($".af-nav a[title={entry}]");
+    }
+
     /// <summary>Opens a page and waits until it reacts: its connection has delivered and is quiet.</summary>
     protected static async Task OpenAsync(IPage page, string path)
     {
