@@ -33,8 +33,18 @@ public sealed class RunTests(RunningApp app) : BrowserTest(app)
         // The first review finds something, so the implementer works twice.
         await Expect(Node("consolidate", "COMPLETED")).ToBeVisibleAsync(patient);
         await Expect(Node("implementer", "RUNNING")).ToBeVisibleAsync(patient);
-        await Expect(Node("ready-for-pr", "WAITING_FOR_APPROVAL")).ToBeVisibleAsync(patient);
-        await Node("ready-for-pr", "WAITING_FOR_APPROVAL").Locator("button.success").ClickAsync();
+
+        // The same run as a table, live, decided there; the page does not scroll, and the choice is kept.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Table", Exact = true }).ClickAsync();
+        var last = page.Locator("[data-step=ready-for-pr]");
+        await Expect(last.Locator(".step-decide .success")).ToBeVisibleAsync(patient);
+        await Expect(page.Locator("[data-step=implementer] .round")).ToHaveTextAsync("2");
+        await page.Locator("[data-step=implementer] .step-open").ClickAsync();
+        await Expect(page.Locator(".step-activity h4").First).ToHaveTextAsync("Round 2");
+        (await page.EvaluateAsync<int>("() => document.documentElement.scrollHeight - innerHeight")).ShouldBeLessThanOrEqualTo(0, "the page scrolls");
+        await LooksRightAsync(page);
+        await page.ReloadAsync();
+        await last.Locator(".step-decide .success").ClickAsync();
         await Expect(page.Locator(".status-pill.done")).ToBeVisibleAsync(patient);
 
         await OpenAsync(page, "/tasks");

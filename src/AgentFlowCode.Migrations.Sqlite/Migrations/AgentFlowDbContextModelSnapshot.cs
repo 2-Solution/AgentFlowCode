@@ -703,12 +703,17 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.Property<string>("Target")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("TypeId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("VersionAddress")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ConnectionId");
+
+                    b.HasIndex("TypeId");
 
                     b.HasIndex("ProjectId", "Name")
                         .IsUnique();
@@ -861,6 +866,31 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                     b.ToTable("stage_records", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.StageType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsProduction")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("stage_types", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.Suggestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -978,6 +1008,10 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EmergencyCodes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("FailedSignIns")
                         .HasColumnType("INTEGER");
 
@@ -1005,6 +1039,16 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("TwoFactorKey")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("TwoFactorSince")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("TwoFactorStep")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("UserName")
                         .IsRequired()
@@ -1323,6 +1367,11 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("AgentFlowCode.Domain.StageType", null)
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.Responsibility", b =>

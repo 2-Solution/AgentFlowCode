@@ -43,9 +43,10 @@
 
     // The start page is the talk itself, so there the button only leads to it.
     const tell = () => {
-        if (follower && !leaving && told !== shown()) {
-            told = shown();
-            follower.invokeMethodAsync('Opened', told).catch(() => { });
+        const now = `${shown()} ${shown() && fits()}`;
+        if (follower && !leaving && told !== now) {
+            told = now;
+            follower.invokeMethodAsync('Placed', shown(), shown() && fits()).catch(() => { });
         }
     };
     const setTalk = value => {
@@ -208,27 +209,49 @@
         follow: dotnet => { follower = dotnet; told = null; tell(); },
         page: () => location.pathname,
         // The talk shows a page that fits what was said: from the start page, or in place of one it brought before.
+        brings: page => {
+            const to = '/' + page.replace(/^\//, '');
+            return to !== path && fits(to) && (path === '/' || (brought && shown()));
+        },
         bring: page => {
             const to = '/' + page.replace(/^\//, '');
-            if (to !== path && fits(to) && (path === '/' || (brought && shown()))) {
+            if (window.agentFlowTalk.brings(page)) {
                 straight = false;
                 brought = true;
                 go(to);
             }
         },
-        toEnd: end => end?.isConnected && follow(end.parentElement),
+        // opens: the talk just came into sight. mine: the person said it, so it is looked at in any case.
+        toEnd: (end, opens, mine) => {
+            const lines = end?.isConnected && end.parentElement;
+            if (!lines) {
+                return;
+            }
+            if (!opens && !mine && away) {
+                lines.parentElement.dataset.news = ''; // Who reads further up is not pulled away.
+            } else {
+                follow(lines, opens);
+            }
+        },
     };
     const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // Moves the talk up to what was said last. An answer longer than the window
     // stops at the question, so it is read from its beginning. Shown parts load
     // after the text: it follows them for a moment, unless the person scrolls.
-    let unfollow = () => { };
-    const follow = lines => {
+    // A talk that opens stands at its end at once, whatever still loads (issue #95).
+    let unfollow = () => { }, away = false;
+    const boxOf = lines => getComputedStyle(lines).overflowY === 'auto' ? lines : document.scrollingElement;
+    const follow = (lines, opens = false) => {
         unfollow();
-        const own = getComputedStyle(lines).overflowY === 'auto';
+        delete lines.parentElement.dataset.news;
+        away = false;
+        const box = boxOf(lines), own = box === lines;
         const go = () => {
-            const box = own ? lines : document.scrollingElement;
+            if (opens) {
+                box.scrollTo({ top: box.scrollHeight, behavior: 'instant' });
+                return;
+            }
             const asked = [...lines.querySelectorAll('.chat-line.is-person')].pop();
             const edge = own ? lines.getBoundingClientRect().top + 8 : innerWidth < 768 ? 76 : 24;
             const top = asked ? box.scrollTop + asked.getBoundingClientRect().top - edge : Infinity;
@@ -238,17 +261,48 @@
         for (const child of lines.children) {
             watch.observe(child);
         }
+        if (!own) {
+            watch.observe(document.body); // What stands above the talk loads on its own.
+        }
         const timer = setTimeout(() => unfollow(), 4000);
-        const stops = ['wheel', 'touchmove', 'pointerdown'];
+        const stops = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
+        let on = true;
+        const stop = event => {
+            if (event.type !== 'keydown' || ['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+                unfollow();
+            }
+        };
         unfollow = () => {
+            on = false;
             watch.disconnect();
             clearTimeout(timer);
-            stops.forEach(name => removeEventListener(name, unfollow));
+            stops.forEach(name => removeEventListener(name, stop));
             unfollow = () => { };
         };
-        stops.forEach(name => addEventListener(name, unfollow, { passive: true }));
+        stops.forEach(name => addEventListener(name, stop, { passive: true }));
         go();
+        // Going to another page sets the scroll position back to the top, at a moment nobody tells.
+        const until = performance.now() + 1500;
+        const hold = () => {
+            if (on && opens && lines.isConnected && performance.now() < until) {
+                if (box.scrollHeight - box.clientHeight - box.scrollTop > 2) {
+                    go();
+                }
+                requestAnimationFrame(hold);
+            }
+        };
+        hold();
     };
+    addEventListener('scroll', () => {
+        const lines = document.querySelector('.af-dock .chat-lines') ?? document.querySelector('.chat-lines');
+        if (lines) {
+            const box = boxOf(lines);
+            away = box.scrollHeight - box.clientHeight - box.scrollTop > 240;
+            if (!away) {
+                delete lines.parentElement.dataset.news;
+            }
+        }
+    }, { capture: true, passive: true });
 
     // The input of the start page glides to the bottom once something is typed,
     // and what stood below it moves up. The page keeps its place afterwards.
@@ -287,7 +341,9 @@
             }
         }
         const action = event.target.closest?.('[data-nav]')?.dataset.nav;
-        if (action === 'collapse') {
+        if (action === 'collapse' && innerWidth < 768) {
+            open = false;
+        } else if (action === 'collapse') {
             wide = narrow();
             collapsed = !wide;
             try { localStorage.setItem(KEY, collapsed ? '1' : '0'); } catch { /* lasts for this page */ }
@@ -301,6 +357,8 @@
             } else {
                 move(() => setTalk(!shown()));
             }
+        } else if (action === 'talk-end') {
+            follow(event.target.closest('.chat').querySelector('.chat-lines'), true);
         } else if (action === 'talk-close') {
             move(() => setTalk(false));
             document.querySelector('.af-sidebar [data-nav=talk]')?.focus();
@@ -311,14 +369,14 @@
         }
         apply();
     });
-    // The list of projects closes after a choice, a click beside it, and Escape.
-    document.addEventListener('click', event => document.querySelectorAll('.af-project[open]').forEach(list => {
-        if (!event.target.closest?.('.af-project summary')) {
+    // The list of projects and the menu of the account close after a choice, a click beside it, and Escape.
+    document.addEventListener('click', event => document.querySelectorAll('.af-project[open], .af-user-menu[open]').forEach(list => {
+        if (!list.querySelector('summary').contains(event.target)) {
             list.open = false;
         }
     }));
     document.addEventListener('keydown', event => {
-        const list = event.key === 'Escape' && document.querySelector('.af-project[open]');
+        const list = event.key === 'Escape' && document.querySelector('.af-project[open], .af-user-menu[open]');
         if (list) {
             list.open = false;
             list.querySelector('summary').focus();

@@ -129,10 +129,10 @@ public sealed class WorkflowDetailComponentTests : IDisposable
         // the chosen step.
         cut.FindAll(".canvas-surface").Count.ShouldBe(1);
         cut.FindAll(".canvas-surface ~ #node-id, .wf-panel #spec-id").Count.ShouldBe(1);
-        cut.FindAll("button").Single(b => b.TextContent == "Structured forms").Click();
+        cut.FindAll("button").Single(b => b.TextContent == "Table").Click();
         cut.FindAll("tr.is-clickable")[1].Click();
         cut.Find("#node-id").GetAttribute("value").ShouldBe("implementer");
-        cut.FindAll("button").Single(b => b.TextContent == "Canvas").Click();
+        cut.FindAll("button").Single(b => b.TextContent == "Chart").Click();
         cut.Find(".wf-panel #node-id").GetAttribute("value").ShouldBe("implementer");
 
         // The YAML tab shows what is not saved yet, so no preview is needed.

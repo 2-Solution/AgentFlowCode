@@ -61,6 +61,11 @@ public sealed class ModelAccessTests : IDisposable
         using var member = this.factory.CreateClient();
         var session = await (await member.PostAsJsonAsync("/api/auth/sign-in", new SignInRequest("mia", AgentFlowWebApplicationFactory.Password), this.token)).Content.ReadFromJsonAsync<SessionDto>(this.token);
         member.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.Token);
+        // Issue #107: who names the variable of a key and the address it goes to must be an administrator.
+        var server = new SaveInferenceSystemRequest("Mine", "openai-compatible", "http://localhost/v1", "m", [], "SOME_KEY", null, false);
+        (await member.PostAsJsonAsync("/api/inference-systems", server, this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await member.PutAsJsonAsync($"/api/inference-systems/{Guid.NewGuid()}", server, this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await member.DeleteAsync($"/api/inference-systems/{Guid.NewGuid()}", this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await member.PutAsJsonAsync("/api/agents/claude/access", new SaveAgentAccessRequest("subscription", null, null), this.token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 

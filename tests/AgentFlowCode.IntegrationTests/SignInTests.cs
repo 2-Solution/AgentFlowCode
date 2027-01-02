@@ -100,6 +100,76 @@ public sealed class SignInTests : IDisposable
             .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    /// <summary>Issue #111: with an authenticator app the password alone opens nothing.</summary>
+    [Fact]
+    public async Task TwoFactor_AsksForANumber_ThatWorksOnce_AndCanBeTurnedOff()
+    {
+        const string Password = AgentFlowWebApplicationFactory.Password;
+        var admin = this.factory.CreateClient();
+        var mia = (await (await admin.PostAsJsonAsync("/api/users", new CreateUserRequest("mia", "Mia", Password, false), this.token)).Content.ReadFromJsonAsync<UserDto>(this.token))!;
+        var member = await this.SignInAsync("mia", Password);
+        var elsewhere = await this.SignInAsync("mia", Password);
+        var anonymous = this.factory.AnonymousClient();
+        Task<HttpResponseMessage> Post(HttpClient client, string route, object body) => client.PostAsJsonAsync("/api/auth/" + route, body, this.token);
+        async Task<SessionDto> KnowsPasswordAsync() => (await (await Post(anonymous, "sign-in", new SignInRequest("mia", Password))).Content.ReadFromJsonAsync<SessionDto>(this.token))!;
+        static string Number(string key, int ahead = 0) => TwoFactor.NumberAt(key, TwoFactor.StepAt(DateTimeOffset.UtcNow) + ahead);
+
+        (await Post(member, "two-factor", new PasswordRequest("wrong"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var key = (await (await Post(member, "two-factor", new PasswordRequest(Password))).Content.ReadFromJsonAsync<TwoFactorKeyDto>(this.token))!.Key;
+        (await KnowsPasswordAsync()).Token.ShouldNotBeEmpty("it counts only once it is confirmed");
+        (await Post(member, "two-factor/confirm", new TwoFactorCodeRequest("abc"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var confirmed = Number(key);
+        var codes = (await (await Post(member, "two-factor/confirm", new TwoFactorCodeRequest(confirmed))).Content.ReadFromJsonAsync<EmergencyCodesDto>(this.token))!.Codes;
+
+        (await elsewhere.GetAsync("/api/auth/me", this.token)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var me = await (await member.GetAsync("/api/auth/me", this.token)).Content.ReadAsStringAsync(this.token);
+        me.ShouldContain("\"hasTwoFactor\":true");
+        me.ShouldNotContain(key);
+
+        var asked = await KnowsPasswordAsync();
+        asked.Token.ShouldBeEmpty();
+        (await Post(anonymous, "sign-in/two-factor", new TwoFactorSignInRequest("made up", Number(key)))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await Post(anonymous, "sign-in/two-factor", new TwoFactorSignInRequest(asked.Challenge, confirmed))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized, "used already");
+        var session = (await (await Post(anonymous, "sign-in/two-factor", new TwoFactorSignInRequest(asked.Challenge, Number(key, 1)))).Content.ReadFromJsonAsync<SessionDto>(this.token))!;
+        session.Token.ShouldNotBeEmpty();
+        (await Post(anonymous, "sign-in/two-factor", new TwoFactorSignInRequest(asked.Challenge, codes[0]))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Post(anonymous, "sign-in/two-factor", new TwoFactorSignInRequest(asked.Challenge, codes[0]))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        // An administrator helps who lost the device.
+        (await admin.PutAsJsonAsync($"/api/users/{mia.Id}", new UpdateUserRequest(WithoutTwoFactor: true), this.token)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await KnowsPasswordAsync()).Token.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public async Task WrongNumbers_LockTheUser_AlsoWithTheRightPasswordInBetween()
+    {
+        const string Password = AgentFlowWebApplicationFactory.Password;
+        var person = this.factory.CreateClient();
+        var key = (await (await person.PostAsJsonAsync("/api/auth/two-factor", new PasswordRequest(Password), this.token)).Content.ReadFromJsonAsync<TwoFactorKeyDto>(this.token))!.Key;
+        var codes = (await (await person.PostAsJsonAsync("/api/auth/two-factor/confirm", new TwoFactorCodeRequest(TwoFactor.NumberAt(key, TwoFactor.StepAt(DateTimeOffset.UtcNow))), this.token)).Content.ReadFromJsonAsync<EmergencyCodesDto>(this.token))!.Codes;
+        var anonymous = this.factory.AnonymousClient();
+        string? challenge = null;
+        for (var i = 0; i < 5; i++)
+        {
+            challenge = (await (await anonymous.PostAsJsonAsync("/api/auth/sign-in", new SignInRequest("tester", Password), this.token)).Content.ReadFromJsonAsync<SessionDto>(this.token))!.Challenge;
+            (await anonymous.PostAsJsonAsync("/api/auth/sign-in/two-factor", new TwoFactorSignInRequest(challenge, "WRONG-WRONG"), this.token)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        (await anonymous.PostAsJsonAsync("/api/auth/sign-in/two-factor", new TwoFactorSignInRequest(challenge, codes[0]), this.token)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        // Who is signed in can still not turn it off without the password.
+        (await person.PostAsJsonAsync("/api/auth/two-factor/off", new PasswordRequest("wrong"), this.token)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task OwnName_IsChangedByThePerson()
+    {
+        var person = this.factory.CreateClient();
+        (await person.PutAsJsonAsync("/api/auth/me", new ChangeMeRequest(" "), this.token)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await person.PutAsJsonAsync("/api/auth/me", new ChangeMeRequest("Tess T."), this.token)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await person.GetFromJsonAsync<UserDto>("/api/auth/me", this.token))!.DisplayName.ShouldBe("Tess T.");
+    }
+
     [Fact]
     public async Task LiveConnection_WorksWithTheSession()
     {

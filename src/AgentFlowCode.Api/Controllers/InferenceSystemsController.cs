@@ -3,7 +3,9 @@ namespace AgentFlowCode.Api.Controllers;
 using System.Diagnostics;
 using System.Text.Json;
 using AgentFlowCode.Api.Contracts;
+using AgentFlowCode.Api.Security;
 using AgentFlowCode.Application.Stores;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 /// <summary>
@@ -128,6 +130,7 @@ public sealed class InferenceSystemsController(
 
     /// <summary>Register an inference server.</summary>
     [HttpPost]
+    [Authorize(Roles = SessionAuthenticationHandler.AdminRole)] // The variable named for the key can hold the credential of something else (issue #107).
     [ProducesResponseType(typeof(InferenceSystemDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status409Conflict)]
@@ -158,6 +161,7 @@ public sealed class InferenceSystemsController(
 
     /// <summary>Update an inference server.</summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = SessionAuthenticationHandler.AdminRole)]
     [ProducesResponseType(typeof(InferenceSystemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDto), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -196,6 +200,7 @@ public sealed class InferenceSystemsController(
 
     /// <summary>Remove an inference server from the registry.</summary>
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = SessionAuthenticationHandler.AdminRole)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)

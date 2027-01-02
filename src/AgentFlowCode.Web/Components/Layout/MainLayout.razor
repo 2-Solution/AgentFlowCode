@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Sections
 @* Rendered statically, only the pages are interactive: the menu works through
    wwwroot/js/sidebar.js, never through Blazor events (issue #32). *@
 
@@ -17,7 +18,7 @@
         </button>
         <Brand Href="/" />
         <AuthorizeView>
-            <button type="button" class="af-hamburger af-talk-mobile" data-nav="talk" aria-controls="af-dock" aria-expanded="false" aria-label="Talk to the AI">
+            <button type="button" class="af-hamburger af-talk-mobile" data-nav="talk" aria-controls="af-dock" aria-expanded="false" aria-label="Open chat">
                 <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M3 4h12v8.500H9L5.500 15.500V12.500H3zM6.500 8.200h5" />
                 </svg>
@@ -30,29 +31,32 @@
             <Brand Href="/" />
         </div>
 
-        <AuthorizeView><ProjectMenu /></AuthorizeView>
-
         <AuthorizeView>
-            <button type="button" class="af-talk" data-nav="talk" aria-controls="af-dock" aria-expanded="false" title="Talk to the AI">
-                <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 4h12v8.500H9L5.500 15.500V12.500H3zM6.500 8.200h5" />
-                </svg>
-                <span class="af-nav-label">Talk to the AI</span>
-            </button>
+            <ProjectMenu>
+                <Foot Context="configuration">
+                    <button type="button" class="af-talk" data-nav="talk" aria-controls="af-dock" aria-expanded="false" title="Open chat">
+                        <svg class="af-nav-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 4h12v8.500H9L5.500 15.500V12.500H3zM6.500 8.200h5" />
+                        </svg>
+                        <span class="af-nav-label">Open chat</span>
+                    </button>
+                    <div class="af-sidebar-footer">
+                        @configuration
+                        <button type="button" class="af-collapse-toggle"
+                                title="Make the menu narrow or wide"
+                                aria-expanded="true"
+                                aria-controls="af-sidebar"
+                                data-nav="collapse">
+                            <svg class="chevron" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">
+                                <path d="M11 4l-5 5 5 5" fill="none" stroke="currentColor"
+                                      stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                            <span class="af-nav-label">Close</span>
+                        </button>
+                    </div>
+                </Foot>
+            </ProjectMenu>
         </AuthorizeView>
-
-        <div class="af-sidebar-footer">
-            <button type="button" class="af-collapse-toggle"
-                    aria-label="Collapse or expand the navigation sidebar"
-                    aria-expanded="true"
-                    aria-controls="af-sidebar"
-                    data-nav="collapse">
-                <svg class="chevron" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false">
-                    <path d="M11 4l-5 5 5 5" fill="none" stroke="currentColor"
-                          stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-            </button>
-        </div>
     </aside>
 
     <div class="af-backdrop" data-nav="close"></div>
@@ -63,25 +67,31 @@
         <AuthorizeView>
             @* The title beside it comes from the page (PageHead). *@
             <div class="af-top">
+                <SectionOutlet SectionName="project" />
                 <div class="af-page-bar">
                     <a class="chat-tool" href="/" title="Close the page and go on with the conversation">
                         <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4.500 4.500l9 9M13.500 4.500l-9 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
                         Close page
                     </a>
                 </div>
+                <span class="af-version" title="Version of AgentFlowCode">@AppVersion.Value</span>
                 <a class="af-help" href="https://github.com/2-Solution/AgentFlowCode/blob/main/docs/DOCUMENTATION.md" target="_blank" rel="noopener" title="Help" aria-label="Help">
                     <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2a7 7 0 1 0 .01 0M7 7a2 2 0 1 1 3 1.700c-.7.400-1 .8-1 1.600M9 12.800v.1" /></svg>
                 </a>
-                <a class="af-user-name" href="account" title="@($"Signed in as {context.User.Identity?.Name} ({context.User.FindFirst("user-name")?.Value})")">
+                <a class="af-user-name" href="account" title="@($"Your settings, signed in as {context.User.Identity?.Name} ({context.User.FindFirst("user-name")?.Value})")">
                     <span class="af-avatar" aria-hidden="true">@Initials(context.User.Identity?.Name)</span>
                     <span class="af-account">@context.User.Identity?.Name</span>
                 </a>
-                <form method="post" action="/sign-out" data-enhance="false">
-                    <AntiforgeryToken />
-                    <button type="submit" class="af-sign-out" title="Sign out" aria-label="Sign out">
-                        <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H4v12h3M11 6l3 3-3 3M14 9H7" /></svg>
-                    </button>
-                </form>
+                <details class="af-user-menu">
+                    <summary title="Users and log out" aria-label="More of the account"><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M5 7.500l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
+                    <div class="af-user-list">
+                        @if (context.User.IsInRole("admin")) { <a href="users">Users</a> }
+                        <form method="post" action="/sign-out" data-enhance="false">
+                            <AntiforgeryToken />
+                            <button type="submit" class="af-sign-out">Log out</button>
+                        </form>
+                    </div>
+                </details>
             </div>
         </AuthorizeView>
         <div class="af-container">

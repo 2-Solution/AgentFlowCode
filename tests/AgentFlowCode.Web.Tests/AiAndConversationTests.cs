@@ -84,8 +84,55 @@ public sealed class AiAndConversationTests : IDisposable
         var cut = this.context.Render<Account>();
 
         cut.FindAll(".side").ShouldBeEmpty();
-        cut.Find(".page-sub .btn").Click();
+        cut.FindAll(".person").ShouldBeEmpty(); // The users have a page of their own (issue #110).
+        cut.Find("[aria-label=Password] .btn").Click();
         cut.FindAll("input[type=password]").Count.ShouldBe(2);
+
+        var users = this.context.Render<Users>();
+        users.FindAll(".person").Count.ShouldBe(1);
+        users.FindAll(".side").ShouldBeEmpty();
+        users.Find(".page-sub .btn").Click();
+        users.FindAll("input[type=password]").Count.ShouldBe(1);
+    }
+
+    /// <summary>Issue #111: password, picture and number, then the codes that are seen once.</summary>
+    [Fact]
+    public void TwoFactor_IsTurnedOnStepByStep()
+    {
+        const string Me = """{"id":"00000000-0000-0000-0000-000000000001","userName":"mia","displayName":"Mia","source":"local","isAdmin":false,"isDisabled":false,"isLocked":false}""";
+        this.backend.Answers["GET api/auth/me"] = Me;
+        this.backend.Answers["GET api/access-keys"] = "[]";
+        this.backend.Answers["POST api/auth/two-factor"] = """{"key":"GEZDGNBVGY3TQOJQ","address":"otpauth://totp/AgentFlowCode:mia?secret=GEZDGNBVGY3TQOJQ&issuer=AgentFlowCode"}""";
+        this.backend.Answers["POST api/auth/two-factor/confirm"] = """{"codes":["AAAAA-BBBBB","CCCCC-DDDDD"]}""";
+        var cut = this.context.Render<Account>();
+
+        cut.Find("[aria-label='Two-factor sign-in'] .btn").Click();
+        cut.FindAll(".own-code").ShouldBeEmpty();
+        cut.Find("#own-password").Change("a long first password");
+        cut.Find(".side form").Submit();
+        cut.Find(".own-code svg").ShouldNotBeNull();
+        cut.Find(".side pre").TextContent.ShouldBe("GEZDGNBVGY3TQOJQ");
+
+        this.backend.Answers["GET api/auth/me"] = Me.Replace("\"isLocked\":false", "\"isLocked\":false,\"hasTwoFactor\":true");
+        cut.Find("#own-number").Change("123456");
+        cut.Find(".side form").Submit();
+        cut.Find(".side pre").TextContent.ShouldBe("AAAAA-BBBBB\nCCCCC-DDDDD");
+        cut.FindAll(".own-code").ShouldBeEmpty();
+        cut.Find("[aria-label='Two-factor sign-in'] .btn").TextContent.ShouldBe("Turn off");
+
+        cut.Find(".side .btn-primary").Click();
+        cut.Markup.ShouldNotContain("AAAAA-BBBBB");
+    }
+
+    [Fact]
+    public void Account_OfADirectory_IsManagedThere()
+    {
+        this.backend.Answers["GET api/access-keys"] = "[]";
+        this.backend.Answers["GET api/auth/me"] = """{"id":"00000000-0000-0000-0000-000000000001","userName":"mia","displayName":"Mia","source":"ldap","isAdmin":false,"isDisabled":false,"isLocked":false}""";
+        var cut = this.context.Render<Account>();
+
+        cut.FindAll(".own-row .btn").ShouldBeEmpty();
+        cut.Find("[aria-label=Password]").TextContent.ShouldContain("company directory");
     }
 
     [Theory]
@@ -137,6 +184,59 @@ public sealed class AiAndConversationTests : IDisposable
         this.backend.Sent.ShouldNotContain(s => s.StartsWith("POST", StringComparison.Ordinal));
         cut.Find(".chat-decide .btn-primary").Click();
         this.backend.Sent.ShouldContain(s => s.StartsWith($"POST api/assistant/suggestions/{Suggestion}/accept", StringComparison.Ordinal));
+    }
+
+    /// <summary>A credential goes with the yes, and never into the conversation (issue #103).</summary>
+    [Fact]
+    public void ASuggestionThatNeedsAToken_HasAFieldForIt()
+    {
+        this.Talk($$"""{"id":2,"fromPerson":false,"text":"Shall we?","at":"2027-01-01T10:00:00Z","shows":[],"questions":[],"suggestions":[{"id":"{{Suggestion}}","title":"Connect a system","effect":[{"name":"Name","value":"Code"},{"name":"Token","value":"You enter it here.","isSecret":true}],"state":"Open"}]}""");
+        this.backend.Answers[$"POST api/assistant/suggestions/{Suggestion}/accept"] = "{}";
+        var cut = this.context.Render<Conversation>();
+
+        cut.Find(".chat-decide .btn-primary").HasAttribute("disabled").ShouldBeTrue();
+        cut.Find(".chat-suggestion input[type=password]").Input("s3cret-token");
+        cut.Find(".chat-decide .btn-primary").Click();
+
+        this.backend.Sent.ShouldContain(s => s.StartsWith($"POST api/assistant/suggestions/{Suggestion}/accept", StringComparison.Ordinal) && s.Contains("s3cret-token", StringComparison.Ordinal));
+        cut.Markup.ShouldNotContain("s3cret-token");
+    }
+
+    [Fact]
+    public void AMessageWithACredential_IsNotSent_ButOffersTheField()
+    {
+        const string Hub = "00000000-0000-0000-0000-000000000021";
+        this.Talk();
+        this.backend.Answers["GET api/connections"] = $$"""{"isAdministrator":true,"connections":[{"id":"{{Hub}}","name":"Hub","kind":"GitHub","credential":"token","forAllProjects":true,"projects":[],"uses":[],"mayChangeAccess":true,"mayChangeUse":true}]}""";
+        this.backend.Answers[$"PUT api/connections/{Hub}"] = $$"""{"id":"{{Hub}}","name":"Hub"}""";
+        var cut = this.context.Render<Conversation>();
+
+        cut.Find(".talk-compose textarea").Input("my token: abcdef123456");
+        cut.Find(".talk-compose").Submit();
+        this.backend.Sent.ShouldNotContain(s => s.StartsWith("POST", StringComparison.Ordinal));
+
+        cut.Find("textarea").GetAttribute("value").ShouldBe("my ...");
+        cut.Find(".chat-secret input[type=password]").Input("abcdef123456");
+        cut.Find(".chat-secret form").Submit();
+        this.backend.Sent.ShouldContain(s => s.StartsWith($"PUT api/connections/{Hub}", StringComparison.Ordinal) && s.Contains("abcdef123456", StringComparison.Ordinal));
+        cut.Find(".chat-secret").TextContent.ShouldContain("Hub has its new token");
+    }
+
+    /// <summary>What the page beside it shows is only named in the chat (issue #101).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BesideAPage_ThePartIsOnlyNamed(bool beside)
+    {
+        this.backend.Answers["GET api/agents"] = "[]";
+        this.backend.Answers["GET api/workflows"] = "[]";
+        this.backend.Answers["GET api/inference-systems"] = "[]";
+        this.Talk("""{"id":2,"fromPerson":false,"text":"Here.","at":"2027-01-01T10:00:00Z","shows":[{"kind":"ai","id":null}],"questions":[],"suggestions":[]}""");
+
+        var cut = this.context.Render<Conversation>(p => p.Add(c => c.Beside, beside));
+
+        cut.FindAll(".chat-part").Count.ShouldBe(beside ? 1 : 0);
+        cut.FindAll(".part-live").Count.ShouldBe(beside ? 0 : 1);
     }
 
     [Fact]

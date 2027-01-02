@@ -59,9 +59,9 @@ public abstract class BrowserTest(RunningApp app)
     /// <summary>Goes to a page of the settings; their menu takes the place of the normal one (issue #71).</summary>
     protected static async Task SettingsAsync(IPage page, string entry)
     {
-        if (await page.Locator(".af-nav a[title=Settings]").CountAsync() > 0)
+        if (await page.Locator(".af-nav a[title=Configuration]:not(.active)").CountAsync() > 0)
         {
-            await page.ClickAsync(".af-nav a[title=Settings]");
+            await page.ClickAsync(".af-nav a[title=Configuration]:not(.active)");
         }
 
         await page.ClickAsync($".af-nav a[title={entry}]");

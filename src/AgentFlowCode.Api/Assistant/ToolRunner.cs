@@ -55,27 +55,81 @@ public sealed class ToolRunner(IHttpClientFactory clients, IServer server, IConf
                 JsonValueKind.String => argument.Type == "string" || (argument.Type == "id" && Guid.TryParse(value.GetValue<string>(), out _)),
                 JsonValueKind.Number => argument.Type == "integer" && value.AsValue().TryGetValue<int>(out _),
                 JsonValueKind.True or JsonValueKind.False => argument.Type == "boolean",
+                JsonValueKind.Array => argument.Type is "ids" or "strings" && value.AsArray().All(v => v?.GetValueKind() == JsonValueKind.String && (argument.Type == "strings" || Guid.TryParse(v.GetValue<string>(), out _))),
                 _ => false,
             };
             if (!fits)
             {
-                return $"'{argument.Name}' must be {(argument.Type == "id" ? "an id from one of the lists" : $"of type {argument.Type}")}.";
+                return $"'{argument.Name}' must be {(argument.Type == "id" ? "an id from one of the lists" : argument.Type == "ids" ? "a list of ids" : argument.Type == "strings" ? "a list of texts" : $"of type {argument.Type}")}.";
+            }
+
+            if (argument.OneOf is { } values && !values.Contains(value.ToString(), StringComparer.OrdinalIgnoreCase))
+            {
+                return $"'{argument.Name}' is one of: {string.Join(", ", values)}.";
             }
         }
 
         return null;
     }
 
-    public async Task<ToolResult> RunAsync(AppTool tool, JsonObject arguments, string token, CancellationToken cancellationToken)
+    /// <param name="secret">What a person entered for it. It goes to the API and nowhere else.</param>
+    public async Task<ToolResult> RunAsync(AppTool tool, JsonObject arguments, string token, CancellationToken cancellationToken, string? secret = null)
     {
         if (WhyRefused(tool, arguments) is { } reason)
         {
             return new ToolResult(false, reason);
         }
 
-        return tool.Name == AppTools.StartWork
-            ? await this.StartWorkAsync(arguments, token, cancellationToken)
-            : await this.SendAsync(tool.Method, tool.Route, arguments, token, cancellationToken);
+        if (tool.Name == AppTools.StartWork)
+        {
+            return await this.StartWorkAsync(arguments, token, cancellationToken);
+        }
+
+        var (before, problem) = await this.BeforeAsync(tool, arguments, token, cancellationToken);
+        if (problem is not null)
+        {
+            return new ToolResult(false, problem);
+        }
+
+        var named = new JsonObject(arguments.Where(a => a.Value is not null && !tool.Route.Contains($"{{{a.Key}}}", StringComparison.Ordinal)).Select(a => KeyValuePair.Create(a.Key, a.Value?.DeepClone())));
+        var body = tool.Before?.Body is { } make ? make(before!, named) : Over(tool.Defaults, before, named);
+        if (secret is not null && tool.Secret is { } wanted)
+        {
+            body[wanted.Field] = secret;
+        }
+
+        var result = await this.SendAsync(tool.Method, tool.Route, arguments, token, cancellationToken, body);
+        return secret is null ? result : result with { Text = result.Text.Replace(secret, "***", StringComparison.Ordinal) };
+    }
+
+    /// <summary>How the thing is that a tool changes; both are null when the tool does not ask.</summary>
+    public async Task<(JsonObject? Before, string? Problem)> BeforeAsync(AppTool tool, JsonObject arguments, string token, CancellationToken cancellationToken)
+    {
+        if (tool.Before is not { } known)
+        {
+            return (null, null);
+        }
+
+        var (root, problem) = await this.LookAsync(known.Route, arguments, token, cancellationToken);
+        return root is null ? (null, problem) : known.Find(root, arguments) is { } before ? (before, null) : (null, "This does not exist.");
+    }
+
+    /// <summary>Reads for the system itself: nothing is left out or cut off. Never for an AI.</summary>
+    public async Task<(JsonNode? Found, string? Problem)> LookAsync(string route, JsonObject arguments, string token, CancellationToken cancellationToken)
+    {
+        var result = await this.SendAsync("GET", route, arguments, token, cancellationToken, isWhole: true);
+        return result.Succeeded ? (JsonNode.Parse(result.Text), null) : (null, result.Text);
+    }
+
+    private static JsonObject Over(params JsonObject?[] layers)
+    {
+        var all = new JsonObject();
+        foreach (var (name, value) in layers.SelectMany(l => l ?? []))
+        {
+            all[name] = value?.DeepClone();
+        }
+
+        return all;
     }
 
     /// <summary>Reads one address of the API, for example to see whether something exists.</summary>
@@ -123,7 +177,7 @@ public sealed class ToolRunner(IHttpClientFactory clients, IServer server, IConf
         return started;
     }
 
-    private async Task<ToolResult> SendAsync(string method, string route, JsonObject arguments, string token, CancellationToken cancellationToken)
+    private async Task<ToolResult> SendAsync(string method, string route, JsonObject arguments, string token, CancellationToken cancellationToken, JsonNode? made = null, bool isWhole = false)
     {
         var body = new JsonObject();
         foreach (var (name, value) in arguments)
@@ -144,14 +198,14 @@ public sealed class ToolRunner(IHttpClientFactory clients, IServer server, IConf
         request.Headers.Add(PassHeader, Pass);
         if (method is "POST" or "PUT")
         {
-            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            request.Content = new StringContent((made ?? body).ToJsonString(), Encoding.UTF8, "application/json");
         }
 
         using var response = await client.SendAsync(request, cancellationToken);
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
         if (response.IsSuccessStatusCode)
         {
-            return new ToolResult(true, Shorten(text));
+            return new ToolResult(true, isWhole ? text : Shorten(text));
         }
 
         return new ToolResult(false, Errors(text) ?? (int)response.StatusCode switch

@@ -40,7 +40,7 @@ public sealed class AgentFlowWebApplicationFactory : WebApplicationFactory<Agent
     {
         var signIn = this.Services.GetRequiredService<SignInService>();
         await signIn.CreateAsync("tester", "Tess Tester", Password, isAdmin: true, CancellationToken.None);
-        return (await signIn.SignInAsync("tester", Password, CancellationToken.None))!;
+        return (await signIn.SignInAsync("tester", Password, CancellationToken.None))!.Token;
     }).GetAwaiter().GetResult());
 
     public const string Password = "correct horse battery";

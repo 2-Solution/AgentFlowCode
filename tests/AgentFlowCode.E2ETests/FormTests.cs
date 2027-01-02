@@ -24,7 +24,8 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
             ($"/projects/{project}/settings/repositories", ["New repository"]),
             ($"/projects/{project}/settings/stages", ["New stage"]),
             ($"/projects/{project}/settings", ["Edit", "New wiring"]),
-            ("/account", ["Change password", "Add user"]),
+            ("/account", ["Change name", "Change password", "Turn on"]),
+            ("/users", ["Add user"]),
         })
         {
             await OpenAsync(page, path);
@@ -61,7 +62,7 @@ public sealed class FormTests(RunningApp app) : BrowserTest(app)
         await Expect(page.Locator(".side")).ToHaveCountAsync(0);
         await Expect(page.Locator(".item-row")).ToContainTextAsync("Show opening hours");
 
-        await page.ClickAsync(".af-nav a[title=Settings]");
+        await page.ClickAsync(".af-nav a[title=Configuration]");
         await page.Locator("#project-workflow").SelectOptionAsync(new SelectOptionValue { Label = "AgentFlow default workflow" });
         await page.ClickAsync(".af-nav a[title^='Back to']");
         await page.ClickAsync(".af-nav a[title=Runs]");

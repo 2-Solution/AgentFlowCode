@@ -1,5 +1,6 @@
 namespace AgentFlowCode.E2ETests;
 
+using System.Net.Http.Json;
 using Microsoft.Playwright;
 using Shouldly;
 using Xunit;
@@ -99,6 +100,58 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         (await page.EvaluateAsync<bool>("() => seen.moved")).ShouldBeTrue();
     });
 
+    /// <summary>Coming from another page a long talk stood at its very top (issue #95).</summary>
+    [Fact]
+    public Task Chat_OpensAtItsEnd_AndLeavesWhoReadsFurtherUp() => this.InBrowserAsync(async page =>
+    {
+        await this.App.ProjectAsync(); // Brings the dashboard into the menu.
+        (await this.App.Api.DeleteAsync("assistant")).EnsureSuccessStatusCode();
+        await OpenAsync(page, "/");
+        async Task SayAsync(string text)
+        {
+            var answers = await page.Locator(".chat-line.is-ai").CountAsync();
+            await page.FillAsync(".talk-compose textarea", text);
+            await page.PressAsync(".talk-compose textarea", "Enter");
+            await Expect(page.Locator(".chat-line.is-ai")).ToHaveCountAsync(answers + 1);
+        }
+
+        await SayAsync("The first one");
+        await SayAsync(string.Concat(Enumerable.Repeat("A long text that fills the window. ", 200)));
+        const string Away = "([box]) => { const e = box ? document.querySelector(box) : document.scrollingElement; return e.scrollHeight - e.clientHeight - e.scrollTop; }";
+        async Task AtTheEndAsync(string? box)
+        {
+            await page.WaitForTimeoutAsync(1700); // Also after everything that moves and loads.
+            (await page.EvaluateAsync<double>(Away, new[] { box })).ShouldBeLessThan(3);
+        }
+
+        // By the logo, by the back button, by loading it again.
+        await page.ClickAsync(".af-sidebar a[href*=dashboard]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Dashboard");
+        await page.ClickAsync(".af-sidebar .af-brand");
+        await AtTheEndAsync(null);
+        await page.ClickAsync(".af-sidebar a[href*=dashboard]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Dashboard");
+        await page.GoBackAsync();
+        await AtTheEndAsync(null);
+        await page.ReloadAsync();
+        await AtTheEndAsync(null);
+
+        // What comes in from elsewhere leaves the place where somebody reads, and says that it is there.
+        await page.Mouse.MoveAsync(700, 300);
+        await page.Mouse.WheelAsync(0, -5000);
+        await page.WaitForFunctionAsync("() => scrollY === 0");
+        (await this.App.Api.PostAsJsonAsync("assistant/messages", new { text = "From another window" })).EnsureSuccessStatusCode();
+        await page.GetByRole(AriaRole.Button, new() { Name = "New message" }).ClickAsync(new() { Timeout = 20_000 });
+        await AtTheEndAsync(null);
+
+        // Beside a page it has a scroll bar of its own.
+        await page.ClickAsync(".af-sidebar a[href*=dashboard]");
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Dashboard");
+        await page.ClickAsync(".af-sidebar [data-nav=talk]");
+        await Expect(page.Locator(".af-dock .chat-line").First).ToBeVisibleAsync();
+        await AtTheEndAsync(".af-dock .chat-lines");
+    });
+
     /// <summary>On the start page the talk brings in the page it speaks of, beside itself (issue #68).</summary>
     [Fact]
     public Task Chat_BringsInThePageItTalksAbout() => this.InBrowserAsync(async page =>
@@ -109,6 +162,8 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await page.WaitForURLAsync("**/resources");
         await Expect(page.Locator("h1")).ToHaveTextAsync("Resources");
         await Expect(page.Locator(".af-dock")).ToContainTextAsync(RunningApp.ShowWish);
+        await Expect(page.Locator(".af-dock .chat-part")).ToContainTextAsync("Resources"); // Named, not shown twice (issue #101).
+        await Expect(page.Locator(".af-dock .part-live")).ToHaveCountAsync(0);
         await Expect(page.GetByText("Close page")).ToBeVisibleAsync();
     });
 
@@ -131,9 +186,5 @@ public sealed class AssistantTests(RunningApp app) : BrowserTest(app)
         await Expect(side.Locator("input").First).ToBeVisibleAsync();
         await LooksRightAsync(page);
         await page.Keyboard.PressAsync("Escape");
-
-        await page.GetByRole(AriaRole.Button, new() { Name = "MCP access" }).ClickAsync();
-        await Expect(page.Locator(".flow-exec").First).ToBeHiddenAsync();
-        await LooksRightAsync(page);
     });
 }

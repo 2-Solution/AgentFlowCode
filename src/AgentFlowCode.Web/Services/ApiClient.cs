@@ -39,11 +39,31 @@ public sealed class ApiClient
     public Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken = default) =>
         SendAsync(http.PostAsJsonAsync("api/auth/password", request, cancellationToken));
 
+    public Task ChangeMeAsync(ChangeMeRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PutAsJsonAsync("api/auth/me", request, cancellationToken));
+
+    public Task<TwoFactorKeyDto> StartTwoFactorAsync(PasswordRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync<TwoFactorKeyDto>(http.PostAsJsonAsync("api/auth/two-factor", request, cancellationToken));
+
+    public Task<EmergencyCodesDto> ConfirmTwoFactorAsync(TwoFactorCodeRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync<EmergencyCodesDto>(http.PostAsJsonAsync("api/auth/two-factor/confirm", request, cancellationToken));
+
+    public Task EndTwoFactorAsync(PasswordRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync("api/auth/two-factor/off", request, cancellationToken));
+
     public Task CreateUserAsync(CreateUserRequest request, CancellationToken cancellationToken = default) =>
         SendAsync(http.PostAsJsonAsync("api/users", request, cancellationToken));
 
     public Task UpdateUserAsync(Guid id, UpdateUserRequest request, CancellationToken cancellationToken = default) =>
         SendAsync(http.PutAsJsonAsync($"api/users/{id}", request, cancellationToken));
+
+    private static async Task<T> SendAsync<T>(Task<HttpResponseMessage> sending)
+    {
+        using var response = await sending;
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<T>())!;
+    }
 
     private static async Task SendAsync(Task<HttpResponseMessage> sending)
     {
@@ -60,8 +80,8 @@ public sealed class ApiClient
     public Task SayAsync(SayRequest request, CancellationToken cancellationToken = default) =>
         SendAsync(http.PostAsJsonAsync("api/assistant/messages", request, cancellationToken));
 
-    public Task DecideAsync(Guid suggestionId, bool yes, CancellationToken cancellationToken = default) =>
-        SendAsync(http.PostAsync($"api/assistant/suggestions/{suggestionId}/{(yes ? "accept" : "decline")}", null, cancellationToken));
+    public Task DecideAsync(Guid suggestionId, bool yes, string? secret = null, CancellationToken cancellationToken = default) =>
+        SendAsync(http.PostAsJsonAsync($"api/assistant/suggestions/{suggestionId}/{(yes ? "accept" : "decline")}", new AcceptRequest(secret), cancellationToken));
 
     public Task ForgetConversationAsync(CancellationToken cancellationToken = default) =>
         SendAsync(http.DeleteAsync("api/assistant", cancellationToken));
@@ -341,6 +361,25 @@ public sealed class ApiClient
 
     public async Task<StageStateDto?> GetStageStateAsync(Guid projectId, Guid stageId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StageStateDto>($"api/projects/{projectId}/stages/{stageId}/state", cancellationToken);
+
+    public Task<StageTypesResponse?> GetStageTypesAsync(CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<StageTypesResponse>("api/stage-types", cancellationToken);
+
+    public async Task SaveStageTypeAsync(StageTypeDto type, CancellationToken cancellationToken = default)
+    {
+        var response = type.Id == Guid.Empty
+            ? await http.PostAsJsonAsync("api/stage-types", type, cancellationToken)
+            : await http.PutAsJsonAsync($"api/stage-types/{type.Id}", type, cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task DeleteStageTypeAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var response = await http.DeleteAsync($"api/stage-types/{id}", cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+    }
 
     public async Task SaveStageAsync(Guid projectId, StageDto stage, CancellationToken cancellationToken = default)
     {

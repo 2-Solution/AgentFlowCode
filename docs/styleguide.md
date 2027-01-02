@@ -16,7 +16,7 @@ colors or spacing in components.
 
 ## Color
 
-A person chooses the colours on the account page (issue #85): **AgentFlow Code**, the
+A person chooses the colours in the own settings (issue #85): **AgentFlow Code**, the
 default with its green, light or dark as the system is; **Light** and **Dark**, calm and with
 one quiet blue (`wwwroot/themes.css`, the same tokens). `js/theme.js` sets `data-theme`
 (`code`, `light`, `dark`) and `data-scheme` (`light`, `dark`) on the root before the first
