@@ -247,6 +247,8 @@ public static class ConfigurationTools
 
         Set("models", "allow_agent_host", "Let agents reach a host", "Adds it to the list of hosts the agents reach, such as that of an inference server.", "POST", "api/agent-hosts", "ai", null, new ToolArgument("address", "string", "Address with http or https, host and port.")) with { PersonOnly = true },
 
+        Set("models", "forbid_agent_host", "Take a host away from the agents", "Removes an address from the hosts somebody allowed them.", "DELETE", "api/agent-hosts?address={address}", "ai", null, new ToolArgument("address", "string", "The address, as it was allowed.")) with { PersonOnly = true },
+
         // ------------------------------------------------------------ devices
         Set("connections", "add_device", "Write down a device", "A server, computer, phone or service that is there, also when nothing is set up with it.", "POST", "api/devices", "resources", null, DeviceFields) with { PersonOnly = true },
         Set("connections", "change_device", "Change a device", "Name, kind, address, how to get to it, and what it is connected with.", "PUT", "api/devices/{deviceId}", "resources",
