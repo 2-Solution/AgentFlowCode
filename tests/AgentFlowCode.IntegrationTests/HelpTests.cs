@@ -145,6 +145,7 @@ public sealed class HelpTests : IDisposable
     [Fact]
     public async Task AFact_IsRecordedAfterAYes_AndTheConversationKnowsIt()
     {
+        await this.BacklogWithoutWorkflowAsync();
         this.model.Steps.Enqueue(_ => Call("remember", new { text = "Works in the evening.", source = "said in the conversation" }));
         this.model.Steps.Enqueue(_ => Say("I would record it."));
         var suggestion = (await this.SayAsync("I work in the evening", "/")).Messages[^1].Suggestions.ShouldHaveSingleItem();
