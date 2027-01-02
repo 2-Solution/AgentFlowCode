@@ -337,6 +337,18 @@ public sealed class ApiClient
     public async Task<ConnectionContentDto?> GetConnectionContentAsync(Guid id, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<ConnectionContentDto>($"api/connections/{id}/content", cancellationToken);
 
+    /// <summary>What a tool server offers (ADR 0067).</summary>
+    public async Task<IReadOnlyList<OfferedToolDto>> ListOfferedToolsAsync(Guid connectionId, CancellationToken cancellationToken = default)
+    {
+        var response = await http.GetAsync($"api/connections/{connectionId}/tools", cancellationToken);
+        await EnsureNotValidationProblemAsync(response);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<OfferedToolDto>>(cancellationToken) ?? [];
+    }
+
+    public async Task<IReadOnlyList<ToolUseDto>> ListToolUsesAsync(Guid runId, CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<ToolUseDto>>($"api/runs/{runId}/tools", cancellationToken) ?? [];
+
     /// <returns>Its id.</returns>
     public async Task<Guid> SaveConnectionAsync(SaveConnectionRequest request, Guid? id, CancellationToken cancellationToken = default)
     {

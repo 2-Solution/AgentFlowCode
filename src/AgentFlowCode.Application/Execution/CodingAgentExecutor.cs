@@ -49,7 +49,8 @@ internal sealed class CodingAgentExecutor(
 
     private async Task<string> WorkAsync(RunWorktree worktree, string prompt, CancellationToken cancellationToken)
     {
-        var answer = await agents.RunAsync(new CodingStep(harness, worktree with { Needs = needs ?? [] }, prompt, this.MayWrite, this.MayUseShell), cancellationToken);
+        await using var extra = await StepToolbox.OpenAsync(this.Id, tools, dossier, cancellationToken);
+        var answer = await agents.RunAsync(new CodingStep(harness, worktree with { Needs = needs ?? [] }, prompt, this.MayWrite, this.MayUseShell) { Tools = extra }, cancellationToken);
         if (this.MayWrite && (await agents.CheckpointAsync(worktree, $"Checkpoint of {this.Id}", cancellationToken)).Length == 0)
         {
             throw new InvalidOperationException($"Node '{this.Id}' finished without changing a file; there is nothing to review.");
@@ -64,6 +65,7 @@ internal sealed class CodingAgentExecutor(
     /// </summary>
     private async Task<string> WorkInPackagesAsync(FlowMessage message, RunWorktree worktree, CancellationToken cancellationToken)
     {
+        await using var extra = await StepToolbox.OpenAsync(this.Id, tools, dossier, cancellationToken);
         var packages = dossier.Packages;
         var answers = new Dictionary<WorkPackage, string>();
         using var places = new SemaphoreSlim(parallel);
@@ -71,7 +73,7 @@ internal sealed class CodingAgentExecutor(
         {
             var changes = await agents.ChangesAsync(worktree, cancellationToken);
             Task<string> DoAsync(RunWorktree place, WorkPackage package, string? note = null) => agents.RunAsync(
-                new CodingStep(harness, place with { Needs = needs ?? [] }, $"{this.Prompt(message, place, worktree.BaseCommit, changes)}\n\n{Describe(package, packages, note)}", this.MayWrite, this.MayUseShell), cancellationToken);
+                new CodingStep(harness, place with { Needs = needs ?? [] }, $"{this.Prompt(message, place, worktree.BaseCommit, changes)}\n\n{Describe(package, packages, note)}", this.MayWrite, this.MayUseShell) { Tools = extra }, cancellationToken);
 
             if (group.Count == 1)
             {
@@ -163,6 +165,11 @@ internal sealed class CodingAgentExecutor(
         if (changes.Length > 0)
         {
             parts.Add($"The work so far is the difference to {baseCommit} (git diff {baseCommit}):\n{changes}");
+        }
+
+        if (StepToolbox.Describe(tools, dossier) is { } about)
+        {
+            parts.Add(about);
         }
 
         if (!this.MayWrite && dossier.PullRequest is { } pull)

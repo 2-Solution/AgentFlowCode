@@ -55,7 +55,21 @@ public sealed class RemoteAgentProcesses : IAgentProcesses, IDisposable
     {
         try
         {
-            using var response = await this.http.PostAsJsonAsync("/run", request, cancellationToken);
+            using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var id = request.Tools is null ? (Guid?)null : Guid.NewGuid();
+            var answering = id is null ? Task.CompletedTask : this.AnswerAsync(id.Value, request.Tools!, ended.Token);
+            HttpResponseMessage response;
+            try
+            {
+                response = await this.http.PostAsJsonAsync("/run", request with { ToolsId = id }, cancellationToken);
+            }
+            finally
+            {
+                await ended.CancelAsync();
+                await answering;
+            }
+
+            using var _ = response;
             return response.IsSuccessStatusCode
                 ? await response.Content.ReadFromJsonAsync<ProcessResult>(cancellationToken) ?? throw new InvalidOperationException("The container of the agents gave no result.")
                 : throw new InvalidOperationException($"The container of the agents refused: {await response.Content.ReadAsStringAsync(cancellationToken)}");
@@ -63,6 +77,57 @@ public sealed class RemoteAgentProcesses : IAgentProcesses, IDisposable
         catch (HttpRequestException e)
         {
             throw new InvalidOperationException($"The container of the agents does not answer at {this.socket}: {e.Message}", e);
+        }
+    }
+
+    /// <summary>Fetches what the agent asks its tools; the container cannot come to us.</summary>
+    private async Task AnswerAsync(Guid step, ToolAnswer answer, CancellationToken cancellationToken)
+    {
+        async Task ReplyAsync(ToolRelay.Message message)
+        {
+            try
+            {
+                System.Text.Json.Nodes.JsonNode? said = null;
+                try
+                {
+                    said = await answer(message.Body, cancellationToken);
+                }
+                finally
+                {
+                    using var _ = await this.http.PostAsJsonAsync($"/tools/{step}/{message.Id}", new ToolReply(said), cancellationToken);
+                }
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException)
+            {
+                // The step has ended, or the next question will tell.
+            }
+        }
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                using var response = await this.http.GetAsync($"/tools/{step}", cancellationToken);
+                if (response.StatusCode == System.Net.HttpStatusCode.OK && await response.Content.ReadFromJsonAsync<ToolRelay.Message>(cancellationToken) is { } message)
+                {
+                    _ = ReplyAsync(message);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (HttpRequestException)
+            {
+                try
+                {
+                    await Task.Delay(500, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
         }
     }
 
@@ -83,3 +148,6 @@ public sealed class RemoteAgentProcesses : IAgentProcesses, IDisposable
         }
     }
 }
+
+/// <param name="Body">Null when nothing is to be said.</param>
+public sealed record ToolReply(System.Text.Json.Nodes.JsonNode? Body);

@@ -96,6 +96,11 @@ public sealed class RunDossier(string title, string description)
     /// <summary>The backlog this run works on or has its ticket from; null without one.</summary>
     public Backlogs.BacklogWork? Backlog { get; init; }
 
+    /// <summary>Keeps which tools the agents used (ADR 0067).</summary>
+    public IToolUseStore? ToolUses { get; init; }
+
+    public IToolServers? ToolServers { get; init; }
+
     /// <summary>Parts that were commented on the ticket already.</summary>
     public HashSet<string> Posted { get; } = [];
 

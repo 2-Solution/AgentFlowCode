@@ -338,7 +338,7 @@ public sealed partial class CodingAgents(IOptions<CodingAgentOptions> options, I
         {
             result = await this.processes.RunAsync(
                 new AgentRequest(step.Worktree.Path, await CommonDirectoryAsync(step.Worktree, cancellationToken), step.Harness, step.Prompt, step.MayWrite, step.MayUseShell,
-                    await this.ConnectionAsync(step.Harness, cancellationToken)) { Needs = step.Worktree.Needs },
+                    await this.ConnectionAsync(step.Harness, cancellationToken)) { Needs = step.Worktree.Needs, Tools = step.Tools is null ? null : ToolDialog.For(step.Tools) },
                 timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

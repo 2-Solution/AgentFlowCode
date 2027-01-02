@@ -409,6 +409,18 @@ public sealed class AgentFlowDbContext(DbContextOptions<AgentFlowDbContext> opti
             entity.HasIndex(s => new { s.RunId, s.NodeId, s.Number }).IsUnique();
         });
 
+        modelBuilder.Entity<ToolUse>(entity =>
+        {
+            entity.ToTable("tool_uses");
+            entity.HasKey(u => u.Id);
+            entity.Property(u => u.NodeId).HasMaxLength(200).IsRequired();
+            entity.Property(u => u.Tool).HasMaxLength(200).IsRequired();
+            entity.Property(u => u.About).HasMaxLength(200);
+            entity.Property(u => u.Problem).HasMaxLength(500);
+            entity.HasOne<WorkflowRun>().WithMany().HasForeignKey(u => u.RunId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(u => new { u.RunId, u.At });
+        });
+
         modelBuilder.Entity<EventMark>(entity =>
         {
             entity.ToTable("event_marks");

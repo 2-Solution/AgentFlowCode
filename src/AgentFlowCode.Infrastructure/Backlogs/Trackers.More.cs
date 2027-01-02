@@ -9,7 +9,14 @@ public sealed partial class Trackers
 {
     private static ITracker More(HttpClient http, ProjectBacklog backlog, string token)
     {
-        void Authorize(System.Net.Http.Headers.HttpRequestHeaders headers) => TrackerToken.Authorize(backlog.SourceType, headers, token);
+        void Authorize(System.Net.Http.Headers.HttpRequestHeaders headers)
+        {
+            if (token.Length > 0)
+            {
+                TrackerToken.Authorize(backlog.SourceType, headers, token);
+            }
+        }
+
         string Server() => TrackerToken.Server(backlog) ?? throw NotSetUp();
         return backlog.SourceType switch
         {
@@ -27,7 +34,7 @@ public sealed partial class Trackers
 
     private static InvalidOperationException NoStatus(BacklogItemState state) => new($"The tracker has no status that fits '{state}'.");
 
-    private sealed class Gitea(HttpClient http, string repository, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
+    private sealed partial class Gitea(HttpClient http, string repository, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
     {
         private string Issue(string externalId) => $"{repository}/issues/{Number(externalId)}";
 
@@ -85,7 +92,7 @@ public sealed partial class Trackers
         public Task<bool> OrderAsync(IReadOnlyList<string> externalIds, CancellationToken cancellationToken) => Task.FromResult(false);
     }
 
-    private sealed class Linear(HttpClient http, string api, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
+    private sealed partial class Linear(HttpClient http, string api, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
     {
         private const string Find = """
             query($id: String!) { issue(id: $id) { id sortOrder state { type } labels { nodes { id name } }
@@ -182,7 +189,7 @@ public sealed partial class Trackers
         }
     }
 
-    private sealed class YouTrack(HttpClient http, string api, string project, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
+    private sealed partial class YouTrack(HttpClient http, string api, string project, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
     {
         public Task CommentAsync(string externalId, string text, CancellationToken cancellationToken) =>
             this.SendAsync(HttpMethod.Post, $"{api}/issues/{Uri.EscapeDataString(externalId)}/comments", new { text }, cancellationToken);
@@ -222,7 +229,7 @@ public sealed partial class Trackers
             this.SendAsync(HttpMethod.Post, $"{api}/commands", new { query, issues = new[] { new { idReadable = externalId } } }, cancellationToken);
     }
 
-    private sealed class OpenProject(HttpClient http, string api, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
+    private sealed partial class OpenProject(HttpClient http, string api, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
     {
         public Task CommentAsync(string externalId, string text, CancellationToken cancellationToken) =>
             this.SendAsync(HttpMethod.Post, $"{api}/work_packages/{Number(externalId)}/activities", new { comment = new { raw = text } }, cancellationToken);
@@ -240,7 +247,7 @@ public sealed partial class Trackers
         public Task<bool> OrderAsync(IReadOnlyList<string> externalIds, CancellationToken cancellationToken) => Task.FromResult(false);
     }
 
-    private sealed class Redmine(HttpClient http, string server, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
+    private sealed partial class Redmine(HttpClient http, string server, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
     {
         private string Issue(string externalId) => $"{server}/issues/{Number(externalId)}.json";
 
@@ -265,7 +272,7 @@ public sealed partial class Trackers
         public Task<bool> OrderAsync(IReadOnlyList<string> externalIds, CancellationToken cancellationToken) => Task.FromResult(false);
     }
 
-    private sealed class ServiceNow(HttpClient http, string table, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
+    private sealed partial class ServiceNow(HttpClient http, string table, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
     {
         public Task CommentAsync(string externalId, string text, CancellationToken cancellationToken) =>
             this.ChangeAsync(externalId, _ => new { work_notes = text }, cancellationToken);
@@ -294,7 +301,7 @@ public sealed partial class Trackers
     }
 
     /// <summary>Tells another system what changed, in the words of its own ids.</summary>
-    private sealed class Webhook(HttpClient http, string address, Guid backlogId, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
+    private sealed partial class Webhook(HttpClient http, string address, Guid backlogId, Action<System.Net.Http.Headers.HttpRequestHeaders> authorize) : Client(http, authorize), ITracker
     {
         public Task CommentAsync(string externalId, string text, CancellationToken cancellationToken) => this.TellAsync(new { backlogId, @event = "comment", id = externalId, text }, cancellationToken);
 

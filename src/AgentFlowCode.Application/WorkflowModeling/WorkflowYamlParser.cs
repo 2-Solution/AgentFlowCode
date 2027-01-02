@@ -539,10 +539,10 @@ public sealed class WorkflowYamlParser
             return null;
         }
 
-        var unknown = tools.Except(AgentTool.All, StringComparer.Ordinal).ToList();
+        var unknown = tools.Where(t => !AgentTool.IsKnown(t)).ToList();
         if (unknown.Count > 0 || !tools.Contains(AgentTool.Read))
         {
-            errors.Add($"action '{label}'.agent.tools must contain 'read' and may contain 'write' and 'shell'.");
+            errors.Add($"action '{label}'.agent.tools must contain 'read' and may contain 'write', 'shell', 'tickets', 'comment', and 'mcp:' or 'mcp-write:' with the name of a tool server.");
         }
 
         return tools;

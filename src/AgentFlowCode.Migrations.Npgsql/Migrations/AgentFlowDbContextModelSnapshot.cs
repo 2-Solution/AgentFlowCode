@@ -354,6 +354,10 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.PrimitiveCollection<List<string>>("ChangeTools")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<string>("CredentialEnvVar")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -377,6 +381,10 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
 
                     b.Property<string>("ProtectedToken")
                         .HasColumnType("text");
+
+                    b.PrimitiveCollection<List<string>>("ReadTools")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.HasKey("Id");
 
@@ -1112,6 +1120,43 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.ToTable("tasks", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.ToolUse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("About")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Tool")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId", "At");
+
+                    b.ToTable("tool_uses", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1574,6 +1619,15 @@ namespace AgentFlowCode.Migrations.Npgsql.Migrations
                     b.Navigation("Project");
 
                     b.Navigation("Workflow");
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.ToolUse", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.WorkflowRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.UserSession", b =>

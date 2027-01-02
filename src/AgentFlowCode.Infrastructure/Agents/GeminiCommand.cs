@@ -15,11 +15,12 @@ internal static class GeminiCommand
 
     private const string KeyVariable = "GEMINI_API_KEY";
 
-    public static HarnessCommand For(CodingStep step, string[] model, IReadOnlyList<string>? extra, OwnServer? server = null) => new(
+    public static HarnessCommand For(CodingStep step, string[] model, IReadOnlyList<string>? extra, OwnServer? server = null, string? tools = null) => new(
         [
-            "--output-format", "json", "--skip-trust", "--extensions", "none", "--allowed-mcp-server-names", "agentflowcode-none",
+            "--output-format", "json", "--skip-trust", "--extensions", "none", "--allowed-mcp-server-names", tools is null ? "agentflowcode-none" : ToolDialog.ServerName,
             "--admin-policy", $"{Directory}/base.toml",
             .. step.MayWrite ? ["--admin-policy", $"{Directory}/write.toml"] : Array.Empty<string>(),
+            .. tools is null ? Array.Empty<string>() : ["--admin-policy", $"{Directory}/tools.toml"],
             .. step.MayUseShell ? ["--admin-policy", $"{Directory}/shell.toml"] : Array.Empty<string>(),
             .. model, .. extra ?? [],
         ],
@@ -28,6 +29,7 @@ internal static class GeminiCommand
     {
         Environment = new Dictionary<string, string>(server is null ? [] : [new("GOOGLE_GEMINI_BASE_URL", server.Root)])
         {
+            ["AGENTFLOW_TOOLS_URL"] = tools ?? "http://127.0.0.1:9/none",
             ["GEMINI_CLI_SYSTEM_SETTINGS_PATH"] = $"{Directory}/settings.json",
             // Read by settings.json: a key goes before a subscription.
             ["AGENTFLOW_GEMINI_AUTH"] = server is null && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(KeyVariable)) ? "oauth-personal" : "gemini-api-key",

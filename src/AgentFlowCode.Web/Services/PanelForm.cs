@@ -66,6 +66,7 @@ public abstract class PanelForm : ComponentBase
         "redmine" => "Redmine",
         "servicenow" => "ServiceNow",
         "webhook" => "Other system",
+        "mcp" => "Tool server (MCP)",
         "ssh" => "Server by SSH",
         "docker" => "Docker host",
         "kubernetes" => "Kubernetes",

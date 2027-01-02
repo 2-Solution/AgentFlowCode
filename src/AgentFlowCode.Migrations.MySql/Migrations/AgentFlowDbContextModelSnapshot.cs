@@ -384,6 +384,10 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .HasColumnType("varchar(500)")
                         .UseCollation("utf8mb4_bin");
 
+                    b.PrimitiveCollection<string>("ChangeTools")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
                     b.Property<string>("CredentialEnvVar")
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)")
@@ -411,6 +415,10 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                     b.Property<string>("ProtectedToken")
                         .HasColumnType("longtext")
                         .UseCollation("utf8mb4_bin");
+
+                    b.PrimitiveCollection<string>("ReadTools")
+                        .IsRequired()
+                        .HasColumnType("longtext");
 
                     b.HasKey("Id");
 
@@ -1219,6 +1227,47 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                     b.ToTable("tasks", (string)null);
                 });
 
+            modelBuilder.Entity("AgentFlowCode.Domain.ToolUse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("About")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Tool")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId", "At");
+
+                    b.ToTable("tool_uses", (string)null);
+                });
+
             modelBuilder.Entity("AgentFlowCode.Domain.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1706,6 +1755,15 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                     b.Navigation("Project");
 
                     b.Navigation("Workflow");
+                });
+
+            modelBuilder.Entity("AgentFlowCode.Domain.ToolUse", b =>
+                {
+                    b.HasOne("AgentFlowCode.Domain.WorkflowRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.UserSession", b =>

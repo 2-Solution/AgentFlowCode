@@ -4,6 +4,7 @@
   "skills": { "enabled": false },
   "experimental": { "enableAgents": false },
   "tools": { "discoveryCommand": "", "callCommand": "" },
+  "mcpServers": { "agentflow": { "httpUrl": "$AGENTFLOW_TOOLS_URL", "headers": { "Authorization": "Bearer $AGENTFLOW_TOOLS_KEY" } } },
   "context": { "fileName": ["GEMINI.md", "AGENTS.md"] },
   "advanced": { "ignoreLocalEnv": true },
   "general": { "enableAutoUpdate": false, "enableAutoUpdateNotification": false },

@@ -105,6 +105,8 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<IStepTypeStore, EfStepTypeStore>();
         services.AddSingleton<StepTrial>();
         services.AddSingleton<IConnectionStore, EfConnectionStore>();
+        services.AddSingleton<IToolUseStore, EfToolUseStore>();
+        services.AddSingleton<IToolServers, ToolServers>();
         services.AddSingleton<IResponsibilityStore, EfResponsibilityStore>();
         services.AddSingleton<Connections>();
         services.AddSingleton<ConnectionContents>();

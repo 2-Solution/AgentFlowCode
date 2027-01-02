@@ -43,7 +43,11 @@ public sealed record RunWorktree(string Path, string Branch, string BaseCommit, 
 /// <param name="Prompt">The whole briefing.</param>
 /// <param name="MayWrite">True when the step may change files.</param>
 /// <param name="MayUseShell">True when the step may run commands.</param>
-public sealed record CodingStep(string Harness, RunWorktree Worktree, string Prompt, bool MayWrite, bool MayUseShell = true);
+public sealed record CodingStep(string Harness, RunWorktree Worktree, string Prompt, bool MayWrite, bool MayUseShell = true)
+{
+    /// <summary>What it may use besides its files (ADR 0067).</summary>
+    public IStepTools? Tools { get; init; }
+}
 
 /// <param name="Problem">Why it cannot run here at all.</param>
 /// <param name="By">"subscription", "API key", "own server", or null when it has no access to a model.</param>

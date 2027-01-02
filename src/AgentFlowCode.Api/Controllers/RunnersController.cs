@@ -177,6 +177,25 @@ public sealed class RunnerWorkController(IRunnerStore store, Distributor distrib
         await this.RunnerAsync(cancellationToken) is not { } runner ? this.Unauthorized()
         : await distributor.TakeAsync(runner.Id, step, this.Request.Body, cancellationToken) ? this.NoContent() : this.NotFound();
 
+    /// <summary>The agent of a step asks its tools (ADR 0067).</summary>
+    [HttpPost("steps/{step:guid}/tools")]
+    [RequestSizeLimit(1_000_000)]
+    public async Task<IActionResult> Tools(Guid step, CancellationToken cancellationToken)
+    {
+        if (await this.RunnerAsync(cancellationToken) is not { } runner)
+        {
+            return this.Unauthorized();
+        }
+
+        if (await this.ReadAsync<System.Text.Json.Nodes.JsonNode>(cancellationToken) is not { } message)
+        {
+            return this.BadRequest();
+        }
+
+        var (found, answer) = await distributor.AskToolsAsync(runner.Id, step, message, cancellationToken);
+        return !found ? this.NotFound() : answer is null ? this.NoContent() : this.Json(answer);
+    }
+
     [HttpPost("events")]
     [RequestSizeLimit(200_000_000)]
     public async Task<IActionResult> Event(CancellationToken cancellationToken)

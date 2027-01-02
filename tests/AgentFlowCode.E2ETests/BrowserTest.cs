@@ -77,7 +77,19 @@ public abstract class BrowserTest(RunningApp app)
             Interlocked.Increment(ref frames);
             Interlocked.Exchange(ref last, Environment.TickCount64);
         };
+        // What the page before still hears does not count.
+        var hasLeft = false;
+        void Left(object? sender, IFrame frame)
+        {
+            if (!hasLeft && frame == page.MainFrame)
+            {
+                hasLeft = true;
+                Interlocked.Exchange(ref frames, 0);
+            }
+        }
+
         page.WebSocket += Connected;
+        page.FrameNavigated += Left;
         try
         {
             (await page.GotoAsync(path)).ShouldNotBeNull().Status.ShouldBe(200, $"{path} failed");
@@ -89,6 +101,7 @@ public abstract class BrowserTest(RunningApp app)
         finally
         {
             page.WebSocket -= Connected;
+            page.FrameNavigated -= Left;
         }
     }
 

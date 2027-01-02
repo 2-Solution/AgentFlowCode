@@ -214,6 +214,21 @@ public sealed class BacklogDesk(
         return first;
     }
 
+    /// <summary>For reading only; what changes goes through here.</summary>
+    public ITracker ReadingAt(ProjectBacklog backlog) => trackers.ForReading(backlog);
+
+    /// <summary>An agent comments on the ticket of its run, or on one linked with it.</summary>
+    /// <param name="item">The ticket of the run; the record is kept there.</param>
+    /// <returns>What did not work, or null.</returns>
+    public async Task<string?> CommentAsync(ProjectBacklog backlog, BacklogItem item, string key, string text, BacklogActor actor, CancellationToken cancellationToken)
+    {
+        var problem = BacklogRules.WhyNot(actor, BacklogAct.Comment, item.Id) is { } refused ? $"Refused: {refused}"
+            : !backlog.WritesBack ? "writing to the tracker is switched off for this backlog"
+            : await this.TryAsync(() => trackers.For(backlog).CommentAsync(key, text, cancellationToken));
+        await plans.AddChangesAsync([Change(item, actor, "comment", null, $"{text.Length} characters on {key}", problem)], cancellationToken);
+        return problem;
+    }
+
     private static bool Writes(ProjectBacklog backlog) => backlog is { WritesBack: true, SourceType: not BacklogSourceType.Local };
 
     private static string Worker(BacklogWorker worker, string? name) => worker == BacklogWorker.Agents ? "agents" : name is null ? "a person" : $"a person ({name})";

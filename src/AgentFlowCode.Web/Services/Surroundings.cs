@@ -11,6 +11,9 @@ public enum NodeKind
     AgentProvider,
     CodeHost,
     Tracker,
+
+    /// <summary>A server with tools for agents.</summary>
+    ToolServer,
 }
 
 public enum NodeState
@@ -116,6 +119,7 @@ public static class Surroundings
     {
         "Ssh" or "Docker" or "Kubernetes" => NodeKind.Stage,
         "Jira" or "Linear" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" or "Webhook" => NodeKind.Tracker,
+        "Mcp" => NodeKind.ToolServer,
         _ => NodeKind.CodeHost,
     };
 

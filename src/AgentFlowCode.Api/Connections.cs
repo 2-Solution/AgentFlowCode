@@ -2,6 +2,7 @@ namespace AgentFlowCode.Api;
 
 using AgentFlowCode.Application;
 using AgentFlowCode.Application.Backlogs;
+using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Domain;
 using AgentFlowCode.Infrastructure.Stages;
@@ -9,7 +10,7 @@ using Microsoft.AspNetCore.DataProtection;
 
 /// <summary>What the controllers need around connections (ADR 0055): choosing one, its token, and whether it answers.</summary>
 public sealed class Connections(
-    IConnectionStore store, IDataProtectionProvider protection, IHttpClientFactory clients, ILogger<Connections> logger)
+    IConnectionStore store, IDataProtectionProvider protection, IHttpClientFactory clients, IToolServers toolServers, ILogger<Connections> logger)
 {
     private readonly IDataProtector protector = protection.CreateProtector("connection-token");
 
@@ -101,6 +102,19 @@ public sealed class Connections(
         if (connection.Kind == ConnectionKind.Git)
         {
             return (null, "Its repositories tell whether it answers.", null);
+        }
+
+        if (connection.Kind == ConnectionKind.Mcp)
+        {
+            try
+            {
+                var tools = await toolServers.OfferedAsync(connection, cancellationToken);
+                return (true, $"answers, offers {tools.Count} tools", null);
+            }
+            catch (InvalidOperationException e)
+            {
+                return (false, char.ToUpperInvariant(e.Message[0]) + e.Message[1..], e.Message.Contains("token", StringComparison.Ordinal) ? Duty.Access : Duty.Outage);
+            }
         }
 
         var token = Credentials.Read(connection.CredentialEnvVar);

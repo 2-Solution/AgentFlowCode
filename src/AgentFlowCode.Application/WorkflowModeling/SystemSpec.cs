@@ -125,7 +125,23 @@ public static class AgentTool
     public const string Write = "write";
     public const string Shell = "shell";
 
+    /// <summary>The ticket of the run and what is linked with it, read only (ADR 0067).</summary>
+    public const string Tickets = "tickets";
+
+    /// <summary>Comments on them.</summary>
+    public const string Comment = "comment";
+
+    /// <summary>Before the name of a tool server: what only reads, or everything it may be used for.</summary>
+    public const string Server = "mcp:";
+    public const string ServerWrite = "mcp-write:";
+
     public static readonly IReadOnlyList<string> All = [Read, Write, Shell];
+
+    public static bool IsKnown(string tool) => All.Contains(tool) || tool is Tickets or Comment || ServerOf(tool) is { Length: > 0 };
+
+    /// <summary>The tool server it names, or null.</summary>
+    public static string? ServerOf(string tool) =>
+        tool.StartsWith(ServerWrite, StringComparison.Ordinal) ? tool[ServerWrite.Length..].Trim() : tool.StartsWith(Server, StringComparison.Ordinal) ? tool[Server.Length..].Trim() : null;
 
     /// <summary>Only the implementer writes unless the workflow says otherwise.</summary>
     public static IReadOnlyList<string> DefaultFor(string role) =>

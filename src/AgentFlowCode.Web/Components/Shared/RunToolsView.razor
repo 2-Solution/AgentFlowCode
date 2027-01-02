@@ -1,0 +1,44 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inject ApiClient Api
+@* Which tools the agents of a run used besides their files (ADR 0067). *@
+@if (_uses is null)
+{
+    <p class="muted">@(_failed ? "The tools could not be loaded." : "Loading ...")</p>
+}
+else if (_uses.Count == 0)
+{
+    <p class="muted">No agent used a ticket or a tool server in this run.</p>
+}
+else
+{
+    <table class="tool-table">
+        <thead><tr><th>Time</th><th>Step</th><th>Tool</th></tr></thead>
+        <tbody>
+            @foreach (var use in _uses)
+            {
+                <tr class="@(use.Problem is null ? "" : "is-bad")">
+                    <td class="mono">@use.At.ToLocalTime().ToString("HH:mm:ss")</td>
+                    <td>@(Run.Graph.Nodes.FirstOrDefault(n => n.Id == use.NodeId)?.Title ?? use.NodeId)</td>
+                    <td><span class="mono">@use.Tool</span>@if (use.About is not null) { <span class="hint">@use.About</span> }@if (use.Problem is not null) { <span class="error-text">@use.Problem</span> }</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<ToolUseDto>? _uses;
+    private bool _failed;
+    private int _events = -1;
+
+    [Parameter, EditorRequired] public RunDto Run { get; set; } = null!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_events == Run.Events.Count) { return; }
+        _events = Run.Events.Count;
+        try { _uses = await Api.ListToolUsesAsync(Run.Id); }
+        catch (HttpRequestException) { _failed = true; }
+    }
+}

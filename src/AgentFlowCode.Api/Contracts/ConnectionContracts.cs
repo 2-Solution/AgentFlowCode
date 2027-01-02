@@ -15,7 +15,17 @@ public sealed record ConnectionDto(
     IReadOnlyList<PersonDto> Projects,
     IReadOnlyList<ConnectionUseDto> Uses,
     bool MayChangeAccess,
-    bool MayChangeUse);
+    bool MayChangeUse,
+    IReadOnlyList<string>? ReadTools = null,
+    IReadOnlyList<string>? ChangeTools = null);
+
+/// <summary>A tool a tool server offers (ADR 0067).</summary>
+/// <param name="Changes">It does not say of itself that it only reads.</param>
+public sealed record OfferedToolDto(string Name, string Description, bool Changes);
+
+/// <summary>An agent of a run used a tool.</summary>
+/// <param name="About">The ticket or page it was about.</param>
+public sealed record ToolUseDto(string NodeId, string Tool, string? About, DateTimeOffset At, string? Problem);
 
 /// <param name="Kind">Repository, Backlog or Stage.</param>
 public sealed record ConnectionUseDto(string Kind, Guid Id, string Name, Guid ProjectId, string ProjectName);
@@ -25,6 +35,8 @@ public sealed record ConnectionsResponse(IReadOnlyList<ConnectionDto> Connection
 
 /// <param name="Credential">none, variable or token.</param>
 /// <param name="Token">Empty keeps the stored one.</param>
+/// <param name="ReadTools">Accepted tools of a tool server that only read; null keeps them.</param>
+/// <param name="ChangeTools">Accepted tools that change something; null keeps them.</param>
 public sealed record SaveConnectionRequest(
     string Name,
     string Kind,
@@ -33,7 +45,9 @@ public sealed record SaveConnectionRequest(
     string? CredentialVariable,
     string? Token,
     bool ForAllProjects,
-    IReadOnlyList<Guid>? ProjectIds);
+    IReadOnlyList<Guid>? ProjectIds,
+    IReadOnlyList<string>? ReadTools = null,
+    IReadOnlyList<string>? ChangeTools = null);
 
 /// <param name="Duty">Outage, Access or Use.</param>
 public sealed record ResponsibilityDto(Guid ResourceId, string Duty, Guid UserId);
