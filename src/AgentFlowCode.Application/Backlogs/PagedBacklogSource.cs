@@ -73,7 +73,7 @@ public abstract class PagedBacklogSource(IHttpClientFactory clients) : IBacklogS
                 return new BacklogItemsResult(false, "unreadable", []); // Data, but not that of this tracker.
             }
 
-            if (found.Count == 0)
+            if (found.Count == 0 && cursor is null)
             {
                 break; // Tickets this token may not see are counted, but not given.
             }

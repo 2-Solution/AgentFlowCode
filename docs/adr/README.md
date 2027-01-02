@@ -75,6 +75,7 @@ gets one; cross-reference them instead of repeating.
 | [0068](0068-processes.md) | Processes above the workflows, and recurring work |
 | [0069](0069-the-ai-speaks-up.md) | The AI speaks up by itself, by rules of the person, and both share what they know |
 | [0070](0070-devices.md) | Devices are written down, and the server remembers since when something is away |
+| [0071](0071-project-boards.md) | A project board of GitHub is a backlog |
 
 Rules referenced by several ADRs live once: `docs/DOCUMENTATION.md`
 (architecture and test rules, observability privacy), `docs/styleguide.md`

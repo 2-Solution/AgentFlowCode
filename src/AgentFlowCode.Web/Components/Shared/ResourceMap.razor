@@ -86,7 +86,7 @@ else
             switch (_form)
             {
                 case RepositoryForm f: <RepositoryPanel ProjectId="f.Project.Id" Repository="f.Repository" Proposed="f.Proposed" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
-                case BacklogForm f: <BacklogPanel ProjectId="f.Project.Id" Backlog="f.Backlog" Proposed="f.Proposed" Repositories="f.Project.Repositories" Workflows="_workflows" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
+                case BacklogForm f: <BacklogPanel ProjectId="f.Project.Id" Backlog="f.Backlog" Proposed="f.Proposed" ProposedName="@f.Title" Repositories="f.Project.Repositories" Workflows="_workflows" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case StageForm f: <StagePanel ProjectId="f.Project.Id" Stage="f.Stage" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case ModelForm f: <EndpointPanel Model="f.Model" Live="@(f.Model is null ? null : _modelStates.GetValueOrDefault(f.Model.Id))" IsFirst="_systems.Count == 0" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
                 case ConnectionForm f: <ConnectionPanel Kind="@f.Kind" Projects="ProjectNames" IsAdministrator="_mayConnect" OnClose="Back" OnChanged="SavedAsync" @key="_form" />; break;
@@ -210,7 +210,7 @@ else
     /// <summary>A form at the side; a null part makes a new one.</summary>
     private sealed record RepositoryForm(ProjectDetailDto Project, ProjectRepositoryDto? Repository, (string, Guid, string)? Proposed = null);
 
-    private sealed record BacklogForm(ProjectDetailDto Project, ProjectBacklogDto? Backlog, (string, Guid, string)? Proposed = null);
+    private sealed record BacklogForm(ProjectDetailDto Project, ProjectBacklogDto? Backlog, (string, Guid, string)? Proposed = null, string? Title = null);
 
     private sealed record StageForm(ProjectDetailDto Project, StageDto? Stage);
 
@@ -360,7 +360,7 @@ else
     {
         if (_setups.FirstOrDefault(s => s.Project.Id == projectId)?.Project is { } project)
         {
-            OpenForm(place.Address is { } address ? new RepositoryForm(project, null, (connection.Kind, connection.Id, address)) : new BacklogForm(project, null, (connection.Kind, connection.Id, place.Name)));
+            OpenForm(place.Address is { } address ? new RepositoryForm(project, null, (connection.Kind, connection.Id, address)) : new BacklogForm(project, null, (connection.Kind, connection.Id, place.Name), place.Title));
         }
     }
 

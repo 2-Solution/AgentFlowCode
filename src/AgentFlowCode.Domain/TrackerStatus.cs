@@ -29,6 +29,9 @@ public static partial class TrackerStatuses
         };
     }
 
+    /// <summary>For a tracker that does not say which status ends a ticket.</summary>
+    public static bool IsFinished(string name) => Finished().IsMatch(name.Trim());
+
     [GeneratedRegex("progress|doing|develop|arbeit|cours|curso", RegexOptions.IgnoreCase)]
     private static partial Regex WorkedOn();
 

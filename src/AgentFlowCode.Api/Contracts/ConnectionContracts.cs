@@ -71,4 +71,4 @@ public sealed record ConnectionPlaceDto(string Name, string? Title, string? Addr
 
 /// <param name="IsListed">False when this kind of connection has nothing to list.</param>
 /// <param name="IsComplete">False when the account reaches more.</param>
-public sealed record ConnectionContentDto(bool IsListed, string? Account, IReadOnlyList<ConnectionPlaceDto> Places, bool IsComplete, string? Problem);
+public sealed record ConnectionContentDto(bool IsListed, string? Account, IReadOnlyList<ConnectionPlaceDto> Places, bool IsComplete, string? Problem, string? Note = null);

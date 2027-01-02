@@ -63,7 +63,7 @@ public sealed class ConnectionsController(
         }
 
         return this.Ok(await contents.ReadAsync(connection, cancellationToken) is { } content
-            ? new ConnectionContentDto(true, content.Account, [.. content.Places.Select(p => new ConnectionPlaceDto(p.Name, p.Title, p.Address, p.HasTickets, p.IsReadOnly))], content.IsComplete, content.Problem)
+            ? new ConnectionContentDto(true, content.Account, [.. content.Places.Select(p => new ConnectionPlaceDto(p.Name, p.Title, p.Address, p.HasTickets, p.IsReadOnly))], content.IsComplete, content.Problem, content.Note)
             : new ConnectionContentDto(false, null, [], true, null));
     }
 

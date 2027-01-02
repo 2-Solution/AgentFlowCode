@@ -23,6 +23,11 @@ public sealed class GithubBacklogSource(IHttpClientFactory httpClientFactory) : 
     public async Task<BacklogItemsResult> GetItemsAsync(
         ProjectBacklog backlog, CancellationToken cancellationToken = default)
     {
+        if (GithubBoard.Read(backlog.ProjectKey) is not null)
+        {
+            return await new GithubBoardSource(httpClientFactory).GetItemsAsync(backlog, cancellationToken);
+        }
+
         if (!TryParseRepository(backlog.ProjectKey, out var owner, out var repository))
         {
             return new BacklogItemsResult(false, "misconfigured", []);

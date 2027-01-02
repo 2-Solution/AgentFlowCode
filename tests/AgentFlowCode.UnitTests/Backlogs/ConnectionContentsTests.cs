@@ -34,6 +34,19 @@ public sealed class ConnectionContentsTests : IDisposable
     }
 
     [Fact]
+    public async Task GitHub_ListsOpenBoards_AndSaysWhichRightIsMissingForTheOthers()
+    {
+        this.server.Answers["/user"] = """{"login":"ada"}""";
+        this.server.Answers["/user/repos?sort=pushed&per_page=100&page=1"] = "[]";
+        this.server.Answers["/graphql"] = """{"errors":[{"type":"INSUFFICIENT_SCOPES"}],"data":{"viewer":{"login":"ada","projectsV2":null,"organizations":{"nodes":[null,{"login":"acme","projectsV2":{"nodes":[{"number":4,"title":"Shop","closed":false,"viewerCanUpdate":true},{"number":5,"title":"Old","closed":true}]}}]}}}}""";
+
+        var content = (await this.ReadAsync(ConnectionKind.GitHub, null)).ShouldNotBeNull();
+
+        content.Places.ShouldBe([new("orgs/acme/projects/4", "Shop", null, true)]);
+        content.Note.ShouldNotBeNull().ShouldContain("'project'");
+    }
+
+    [Fact]
     public async Task ALongList_SaysThatThereIsMore()
     {
         this.server.Answers["/user"] = """{"login":"ada"}""";

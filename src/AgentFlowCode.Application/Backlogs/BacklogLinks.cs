@@ -17,7 +17,7 @@ public static partial class BacklogLinks
         foreach (var item in items)
         {
             var named = Key().Matches(item.Description ?? string.Empty).Select(m => m.Value);
-            foreach (var other in item.LinkKeys.Concat(named).Select(k => byKey.GetValueOrDefault(k)).OfType<BacklogItem>())
+            foreach (var other in item.LinkKeys.Concat(named).Select(k => byKey.GetValueOrDefault(GithubBoard.Within(item.ExternalId ?? string.Empty, k))).OfType<BacklogItem>())
             {
                 if (other.Id != item.Id && other.ParentId != item.Id && item.ParentId != other.Id)
                 {
@@ -35,7 +35,7 @@ public static partial class BacklogLinks
     {
         static string Project(string key) => key.Contains('#') ? "#" : key[..Math.Max(key.LastIndexOf('-'), 0)];
         return [.. Key().Matches(text ?? string.Empty).Select(m => m.Value).Where(k => Project(k).Equals(Project(own), StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase).Take(50)];
+            .Select(k => GithubBoard.Within(own, k)).Distinct(StringComparer.OrdinalIgnoreCase).Take(50)];
     }
 
     /// <summary>An item cannot be a part of itself, also not around a few corners.</summary>
@@ -67,6 +67,7 @@ public static partial class BacklogLinks
         var server = TrackerToken.Server(backlog);
         var address = backlog.SourceType switch
         {
+            BacklogSourceType.GitHub when GithubBoard.Issue(key) is { } issue => $"{(server is null ? "https://github.com" : new Uri(GithubBoard.Api(backlog)).Host is "api.github.com" ? "https://github.com" : server)}/{issue.Owner}/{issue.Repository}/issues/{number}",
             BacklogSourceType.GitHub => $"{server ?? "https://github.com"}/{place}/issues/{number}".Replace("https://api.github.com/", "https://github.com/", StringComparison.Ordinal),
             BacklogSourceType.GitLab => $"{server ?? "https://gitlab.com"}/{place}/-/issues/{number}",
             BacklogSourceType.AzureDevOps => AzureDevOpsBacklogSource.ProjectUrl(backlog) is { } project ? $"{project}_workitems/edit/{number}" : null,
