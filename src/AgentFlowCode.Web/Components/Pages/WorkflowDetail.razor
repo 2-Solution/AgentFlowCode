@@ -94,7 +94,7 @@ else
                 <div class="wf-canvas">
                     @if (_mode == EditorMode.Canvas)
                     {
-                    <WorkflowCanvas Spec="_spec" SelectedNodeId="_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
+                    <WorkflowCanvas Spec="_spec" SelectedNodeId="@_canvasSelectedNode" SelectedNodeIdChanged="OnCanvasNodeSelected" SpecChanged="OnCanvasChanged"
                                     Layout="_cardLayout" OnLayoutChanged="SaveLayoutAsync" OnUndo="Undo" />
                     }
                     else

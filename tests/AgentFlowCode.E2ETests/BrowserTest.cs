@@ -123,6 +123,8 @@ public abstract class BrowserTest(RunningApp app)
     /// <summary>What a picture shows at once and a component test cannot see: covered text, and a page wider than the window.</summary>
     protected static async Task LooksRightAsync(IPage page)
     {
+        // What glides to its place covers others on its way.
+        await page.WaitForFunctionAsync("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)");
         (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - innerWidth")).ShouldBeLessThanOrEqualTo(0, "the page is wider than the window");
         (await page.EvaluateAsync<string[]>(
             """
