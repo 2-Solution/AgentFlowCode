@@ -108,17 +108,18 @@
             var data = await Api.GetStagesAsync(ProjectId);
             var types = (await Api.GetStageTypesAsync())?.Types ?? [];
             var devices = (await Api.ListDevicesAsync()).Where(d => d.Address?.StartsWith("http", StringComparison.OrdinalIgnoreCase) == true).ToList();
-            _labels = [.. (await Api.ListRunnersAsync()).SelectMany(r => r.Labels).Distinct().Order()];
             (_data, _types, _devices) = (data, types, devices);
             if (Stage is null)
             {
                 _edit.TypeId = types.FirstOrDefault(t => data?.Stages.All(s => s.TypeId != t.Id) == true && !t.IsProduction)?.Id;
                 _edit.Order = (data?.Stages.Select(s => s.Order).DefaultIfEmpty(0).Max() ?? 0) + 1;
             }
+
+            _labels = [.. (await Api.ListRunnersAsync()).SelectMany(r => r.Labels).Distinct().Order()]; // Only suggestions.
         }
         catch (HttpRequestException)
         {
-            _data = null; // Saving says what is wrong.
+            // Saving says what is wrong.
         }
 
         _loading = false;
