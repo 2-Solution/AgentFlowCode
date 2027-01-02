@@ -33,7 +33,7 @@ else
                         }
                         @foreach (var part in Parts)
                         {
-                            <tr @key="part.Key"><td><button type="button" class="net-pick" @onclick="() => Choose(part.Key)"><span class="net-mark"><NetIcon /></span> @part.Name</button></td><td>@L.T("All projects")</td><td class="mono">@part.Service</td><td>@L.T("AgentFlowCode")</td><td>@L.T("built in")</td><td><span class="net-state"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span>@part.Text</span></td></tr>
+                            <tr @key="part.Key"><td><button type="button" class="net-pick" @onclick="() => Choose(part.Key)"><span class="net-mark"><NetIcon /></span> @part.Name</button></td><td>@L.T("All projects")</td><td class="mono">@part.Service</td><td>@("AgentFlowCode")</td><td>@L.T("built in")</td><td><span class="net-state"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span>@part.Text</span></td></tr>
                         }
                         @foreach (var item in ProjectItems)
                         {
@@ -55,8 +55,8 @@ else
 
                 @if (_viewer is not null) { @Box(_viewer, 0, 17, WebY - NodeHeight / 2) <span class="net-link" style="left:17.4%;top:@(WebY - 11)px">@_viewer.Link</span> }
 
-                <section class="net-host @(_chosen == HostKey ? "is-chosen" : null)" style="top:@(HostTop)px" aria-label="@L.T("AgentFlowCode")">
-                    <button type="button" class="net-host-head" aria-pressed="@(_chosen == HostKey ? "true" : "false")" @onclick="() => Choose(HostKey)"><NetIcon /><strong>@L.T("AgentFlowCode")</strong></button>
+                <section class="net-host @(_chosen == HostKey ? "is-chosen" : null)" style="top:@(HostTop)px" aria-label="AgentFlowCode">
+                    <button type="button" class="net-host-head" aria-pressed="@(_chosen == HostKey ? "true" : "false")" @onclick="() => Choose(HostKey)"><NetIcon /><strong>@("AgentFlowCode")</strong></button>
                     @foreach (var part in Parts)
                     {
                         <button type="button" class="net-service" aria-pressed="@(_chosen == part.Key ? "true" : "false")" @key="part.Key" @onclick="() => Choose(part.Key)"><span class="led is-@(part.State.ToString().ToLowerInvariant())"></span><strong>@part.Name</strong><span class="hint">@part.Text</span></button>
@@ -183,7 +183,7 @@ else
         }
         else if (!Compact && _chosen == HostKey)
         {
-            <SidePanel Title="@L.T("AgentFlowCode")" OnClose="() => _chosen = null" @key="HostKey">
+            <SidePanel Title="AgentFlowCode" OnClose="() => _chosen = null" @key="HostKey">
                 <dl>
                     <dt>@L.T("UI")</dt><dd class="mono">@Navigation.BaseUri</dd>
                     <dt>@L.T("Version")</dt><dd class="mono">@AppVersion.Value</dd>

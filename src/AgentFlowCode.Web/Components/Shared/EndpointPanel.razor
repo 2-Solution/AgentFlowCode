@@ -18,7 +18,7 @@
                 <input id="is-model" class="af-input mono" @bind="_model" placeholder="qwen3:32b" list="is-served" />
                 <datalist id="is-served">@foreach (var model in Live?.Models ?? []) { <option value="@model"></option> }</datalist>
                 <label for="is-name">@L.T("Name in workflows")</label>
-                <input id="is-name" class="af-input" @bind="_name" placeholder="@L.T("local")" />
+                <input id="is-name" class="af-input" @bind="_name" placeholder="local" />
                 <label for="is-envvar">@L.T("Variable with the API key") <span class="hint">@L.T("(its name, not the key)")</span></label>
                 <input id="is-envvar" class="af-input mono" @bind="_keyVariable" placeholder="@L.T("none")" />
                 <label class="side-check"><input type="checkbox" @bind="_isDefault" /> @L.T("Default, also for the conversation")</label>

@@ -145,27 +145,25 @@ public sealed class HelpTests : IDisposable
     [Fact]
     public async Task AFact_IsRecordedAfterAYes_AndTheConversationKnowsIt()
     {
-        var (project, _) = await this.BacklogWithoutWorkflowAsync();
-        this.model.Steps.Enqueue(_ => Call("remember", new { text = "The tests need a database.", projectId = project, source = "said in the conversation" }));
+        this.model.Steps.Enqueue(_ => Call("remember", new { text = "Works in the evening.", source = "said in the conversation" }));
         this.model.Steps.Enqueue(_ => Say("I would record it."));
-        var suggestion = (await this.SayAsync("Our tests need a database", $"/projects/{project}")).Messages[^1].Suggestions.ShouldHaveSingleItem();
-        (await this.FactsAsync(project)).ShouldBeEmpty();
+        var suggestion = (await this.SayAsync("I work in the evening", "/")).Messages[^1].Suggestions.ShouldHaveSingleItem();
+        (await this.FactsAsync()).ShouldBeEmpty();
         (await this.person.PostAsync($"/api/assistant/suggestions/{suggestion.Id}/accept", null, this.token)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        var fact = (await this.FactsAsync(project)).ShouldHaveSingleItem();
-        (fact.Text, fact.Source).ShouldBe(("The tests need a database.", "said in the conversation"));
-        (await this.FactsAsync(null)).ShouldBeEmpty();
+        var fact = (await this.FactsAsync()).ShouldHaveSingleItem();
+        (fact.Text, fact.Source).ShouldBe(("Works in the evening.", "said in the conversation"));
 
         this.model.Steps.Enqueue(messages =>
         {
-            messages[0].Text.ShouldContain("- this project: The tests need a database.");
+            messages[0].Text.ShouldContain("- Works in the evening.");
             return Say("Yes.");
         });
-        await this.SayAsync("Do you know?", $"/projects/{project}/backlog");
+        await this.SayAsync("Do you know?", "/");
 
-        (await this.person.PostAsJsonAsync("/api/facts", new SaveFactRequest("The token is ghp_abcdefghijklmnopqrstuvwxyz0123", null, null), this.token)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await this.person.PostAsJsonAsync("/api/facts", new SaveFactRequest("The token is ghp_abcdefghijklmnopqrstuvwxyz0123", null), this.token)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await this.person.DeleteAsync($"/api/facts/{fact.Id}", this.token)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await this.FactsAsync(project)).ShouldBeEmpty();
+        (await this.FactsAsync()).ShouldBeEmpty();
     }
 
     [Fact]
@@ -235,7 +233,7 @@ public sealed class HelpTests : IDisposable
 
     private async Task<HelpDto> HelpAsync() => (await this.person.GetFromJsonAsync<HelpDto>("/api/help", this.token))!;
 
-    private async Task<List<FactDto>> FactsAsync(Guid? project) => (await this.person.GetFromJsonAsync<List<FactDto>>("/api/facts" + (project is null ? "" : $"?projectId={project}"), this.token))!;
+    private async Task<List<FactDto>> FactsAsync() => (await this.person.GetFromJsonAsync<List<FactDto>>("/api/facts", this.token))!;
 
     private async Task<List<DeviceDto>> DevicesAsync() => (await this.person.GetFromJsonAsync<List<DeviceDto>>("/api/devices", this.token))!;
 

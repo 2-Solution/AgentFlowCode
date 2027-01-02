@@ -149,7 +149,6 @@ be in `docker/agents/allowed-hosts.txt`. A check that fails makes no ticket and 
 - The AI looks at facts by itself while somebody has the app open, at most every 15 minutes and only when
   something changed (ADR 0069). It asks the default inference server. `Hints__Minutes` changes that, `0` switches
   it off for everybody; each person can switch it off under **Your settings, Help from the AI**.
-- What is recorded about a project is in **Configuration, Known facts**.
 - The server asks stages, connections and devices every 5 minutes whether they answer (`Reach__Minutes`, `0` off;
   ADR 0070). An address of a device must be reachable from the service `api`.
 

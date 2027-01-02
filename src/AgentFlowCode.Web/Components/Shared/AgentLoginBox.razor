@@ -14,7 +14,7 @@
         else
         {
             <p>@L.T("{0} Run this in the folder of", _why) <span class="mono">compose.yaml</span>:</p>
-            <CopyText Text="@(L.T("docker compose exec agents agent-login {0}", Harness))" />
+            <CopyText Text="@($"docker compose exec agents agent-login {Harness}")" />
         }
     }
     else

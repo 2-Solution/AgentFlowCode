@@ -50,7 +50,7 @@
                 <label class="af-label" for="runner-name">@L.T("Name")</label>
                 <input id="runner-name" class="af-input" @bind="_name" />
                 <label class="af-label" for="runner-labels">@L.T("Labels")</label>
-                <input id="runner-labels" class="af-input" @bind="_labels" placeholder="@L.T("gpu, office")" />
+                <input id="runner-labels" class="af-input" @bind="_labels" placeholder="gpu, office" />
                 <div class="hint">@L.T("A step that needs a label runs only where it is set. \"{0}\" is always there.", Runner.System)</div>
                 <label class="af-check"><input type="checkbox" @bind="_isPaused" /> @L.T("Paused: gets no new steps")</label>
             </div></div>

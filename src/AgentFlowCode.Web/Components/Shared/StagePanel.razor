@@ -35,7 +35,7 @@
             <select id="stage-reach" class="af-input" @bind="_edit.ReachedBy" @bind:after="() => (_edit.ConnectionId, _edit.Target) = (Guid.Empty, null)">
                 <option value="Address">@L.T("Only an address (something else deploys)")</option>
                 <option value="Pipeline">@L.T("Pipeline of the code host")</option>
-                <option value="Ssh">@L.T("SSH")</option>
+                <option value="Ssh">@("SSH")</option>
                 <option value="Docker">Docker</option>
                 <option value="Kubernetes">Kubernetes</option>
                 <option value="Runner">@L.T("A runner that reaches it")</option>

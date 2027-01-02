@@ -100,16 +100,12 @@ public sealed class HelpLook
     public string? Problem { get; set; }
 }
 
-/// <summary>Something person and AI both know: about a project, or about the person (ADR 0069).</summary>
+/// <summary>Something the AI knows about a person, who sees and changes it (ADR 0069).</summary>
 public sealed class KnownFact
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>Null when it is about the person.</summary>
-    public Guid? ProjectId { get; set; }
-
-    /// <summary>Null when it is about a project.</summary>
-    public Guid? UserId { get; set; }
+    public Guid UserId { get; set; }
 
     public string Text { get; set; } = string.Empty;
 

@@ -77,6 +77,7 @@ gets one; cross-reference them instead of repeating.
 | [0070](0070-devices.md) | Devices are written down, and the server remembers since when something is away |
 | [0071](0071-project-boards.md) | A project board of GitHub is a backlog |
 | [0072](0072-agents-without-a-shell.md) | Agents are signed in and let out on the page |
+| [0073](0073-several-languages.md) | The pages speak the language of the person |
 | [0074](0074-team-channels.md) | Team channels are connections |
 | [0075](0075-deploy-by-one-command.md) | One command brings a version live and takes it back |
 | [0076](0076-one-place-per-runner.md) | Complete separation of runs is a runner with one place |

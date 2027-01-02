@@ -117,7 +117,6 @@
                     @foreach (var project in Projects) { <option value="@project.Id">@project.Name</option> }
                 </select></label>
             }
-            else if (CanTalk) { <span class="chat-hint chat-keys">@L.T("Alt + Enter for a new line")</span> }
             <span class="chat-send">
                 @if (CanTalk && Projects.Count > 0)
                 {

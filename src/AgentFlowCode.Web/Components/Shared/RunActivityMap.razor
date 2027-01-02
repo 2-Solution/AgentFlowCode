@@ -65,7 +65,7 @@
             @Text("am-ctx", Cx, Cy - Half + 17, "middle", 8.5, L.T("not started"))
         }
         @Text("am-core" + (Card.State == RunCardState.Pending ? "" : " on"), Cx, Cy + 5, "middle", NameSize, HullName)
-        @Text(Waiting ? L.T("am-sub wait") : "am-sub", Cx, Cy + 20, "middle", Waiting ? 9 : 8.5, Waiting ? L.T("waiting for you") : Card.Harness)
+        @Text(Waiting ? "am-sub wait" : "am-sub", Cx, Cy + 20, "middle", Waiting ? 9 : 8.5, Waiting ? L.T("waiting for you") : Card.Harness)
         @if (Card.State == RunCardState.Completed)
         {
             <path class="am-check" d="@Invariant($"M{Cx - 5} {Cy + 32}l3.5 3.5l6.5 -7")" />

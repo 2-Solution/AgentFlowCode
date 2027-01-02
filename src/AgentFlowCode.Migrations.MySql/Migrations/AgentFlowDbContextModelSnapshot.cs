@@ -756,9 +756,6 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
-                    b.Property<Guid?>("ProjectId")
-                        .HasColumnType("char(36)");
-
                     b.Property<DateTimeOffset>("SavedAt")
                         .HasColumnType("datetime(6)");
 
@@ -779,12 +776,10 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
                         .HasColumnType("varchar(500)")
                         .UseCollation("utf8mb4_bin");
 
-                    b.Property<Guid?>("UserId")
+                    b.Property<Guid>("UserId")
                         .HasColumnType("char(36)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("ProjectId");
 
                     b.HasIndex("UserId");
 
@@ -2084,15 +2079,11 @@ namespace AgentFlowCode.Migrations.MySql.Migrations
 
             modelBuilder.Entity("AgentFlowCode.Domain.KnownFact", b =>
                 {
-                    b.HasOne("AgentFlowCode.Domain.Project", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade);
-
                     b.HasOne("AgentFlowCode.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.NodeRun", b =>

@@ -44,7 +44,7 @@
             @if (_items.Count == 0) { @if (!_reading) { <p>@L.T("The backlog is empty.{0}", (_backlog.SourceType == "Local" ? L.T(" Add the first item: what should change?") : ""))</p> } }
             else if (IsBoard)
             {
-                <LiveArea Arrived="Arrived" Class="@(_process is null ? "board" : L.T("board is-process"))" @key="@("board" + _backlog.Id)">
+                <LiveArea Arrived="Arrived" Class="@(_process is null ? "board" : "board is-process")" @key="@("board" + _backlog.Id)">
                     @foreach (var (lane, text) in Lanes)
                     {
                         var cards = _items.Where(i => LaneOf(i) == lane && (Filter with { State = "all" }).Matches(i)).ToList();

@@ -116,7 +116,6 @@ html.af-talk-beside .af-page-bar { display: flex; }
 
 /* ----------------------------------------- AI: who works for the person */
 @media (prefers-reduced-motion: reduce) { .chat-thinking span, .chat-line, .chat-fresh { animation: none; } }
-@media (pointer: coarse) { .chat-keys { display: none; } }
 
 /* -------------------------------------------- AI, resources, account (ADR 0053) */
 :root { --flow-local: #2dd4bf; --flow-provider: #a78bfa; --flow-stub: #8b8b93; }
@@ -252,7 +251,7 @@ html.af-talk-beside .af-page-bar { display: flex; }
 .af-project summary:hover, .af-project[open] summary { background: var(--surface-raised); } .af-project summary .af-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .af-project summary svg { flex: none; }
 .af-project-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 700; }
 .af-projects { position: absolute; z-index: 45; width: 240px; max-height: 60vh; overflow-y: auto; margin-top: 6px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-raised); box-shadow: 0 12px 40px var(--overlay); }
-.af-projects a { border-radius: 8px; color: var(--text); font-size: 13px; text-decoration: none; padding: 9px 12px; white-space: normal; overflow-wrap: anywhere; } .af-projects a:hover { background: var(--surface); } .af-projects a[aria-current] { color: var(--accent-text); font-weight: 600; } .af-projects-all { margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px !important; }
+.af-projects a { border-radius: 8px; color: var(--text); font-size: 13px; text-decoration: none; padding: 9px 12px; white-space: normal; overflow-wrap: anywhere; } .af-projects a:hover { background: var(--surface); } .af-projects a[aria-current] { color: var(--accent-text); font-weight: 600; }
 @media (min-width: 768px) { html.af-nav-collapsed .af-nav-head { padding-inline: 0; font-size: 0; } }
 
 /* ------------------------------------------------ pages of a project */

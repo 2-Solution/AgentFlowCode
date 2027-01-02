@@ -679,9 +679,6 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("ProjectId")
-                        .HasColumnType("TEXT");
-
                     b.Property<DateTimeOffset>("SavedAt")
                         .HasColumnType("TEXT");
 
@@ -699,12 +696,10 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("UserId")
+                    b.Property<Guid>("UserId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("ProjectId");
 
                     b.HasIndex("UserId");
 
@@ -1899,15 +1894,11 @@ namespace AgentFlowCode.Migrations.Sqlite.Migrations
 
             modelBuilder.Entity("AgentFlowCode.Domain.KnownFact", b =>
                 {
-                    b.HasOne("AgentFlowCode.Domain.Project", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade);
-
                     b.HasOne("AgentFlowCode.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AgentFlowCode.Domain.NodeRun", b =>

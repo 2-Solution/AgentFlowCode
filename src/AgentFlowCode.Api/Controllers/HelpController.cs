@@ -97,37 +97,28 @@ public sealed class HelpController(HintService hints, IHelpStore store) : Contro
     private Guid UserId => Guid.Parse(this.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 }
 
-/// <summary>What person and AI both know (ADR 0069).</summary>
+/// <summary>What the AI knows about the person who is signed in (ADR 0069).</summary>
 [ApiController]
 [Route("api/facts")]
 [Produces("application/json")]
-public sealed class FactsController(IFactStore facts, IProjectStore projects) : ControllerBase
+public sealed class FactsController(IFactStore facts) : ControllerBase
 {
     private const int Longest = 500;
     private const int Most = 100;
 
-    /// <summary>Those of a project, or without one those about the person.</summary>
     [HttpGet]
-    public async Task<IReadOnlyList<FactDto>> List([FromQuery] Guid? projectId, CancellationToken cancellationToken) =>
-        [.. (await facts.ListAsync(projectId is null ? this.UserId : null, projectId, cancellationToken)).Select(f => new FactDto(f.Id, f.ProjectId, f.Text, f.Source, f.SavedBy, f.SavedAt))];
+    public async Task<IReadOnlyList<FactDto>> List(CancellationToken cancellationToken) =>
+        [.. (await facts.ListAsync(this.UserId, cancellationToken)).Select(f => new FactDto(f.Id, f.Text, f.Source, f.SavedBy, f.SavedAt))];
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) =>
-        await this.FindAsync(id, cancellationToken) is { } f ? this.Ok(new FactDto(f.Id, f.ProjectId, f.Text, f.Source, f.SavedBy, f.SavedAt)) : this.NotFound();
+        await this.FindAsync(id, cancellationToken) is { } f ? this.Ok(new FactDto(f.Id, f.Text, f.Source, f.SavedBy, f.SavedAt)) : this.NotFound();
 
     [HttpPost]
-    public async Task<IActionResult> Add([FromBody] SaveFactRequest request, CancellationToken cancellationToken)
-    {
-        if (request.ProjectId is { } project && await projects.GetAsync(project, cancellationToken) is null)
-        {
-            return this.NotFound();
-        }
-
-        var owner = request.ProjectId is null ? this.UserId : (Guid?)null;
-        return (await facts.ListAsync(owner, request.ProjectId, cancellationToken)).Count >= Most
+    public async Task<IActionResult> Add([FromBody] SaveFactRequest request, CancellationToken cancellationToken) =>
+        (await facts.ListAsync(this.UserId, cancellationToken)).Count >= Most
             ? this.BadRequest(new ValidationProblemDto([$"At most {Most} facts. Remove what is not needed first."]))
-            : await this.SaveAsync(new KnownFact { ProjectId = request.ProjectId, UserId = owner }, request, cancellationToken);
-    }
+            : await this.SaveAsync(new KnownFact { UserId = this.UserId }, request, cancellationToken);
 
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Change(Guid id, [FromBody] SaveFactRequest request, CancellationToken cancellationToken) =>
@@ -139,7 +130,7 @@ public sealed class FactsController(IFactStore facts, IProjectStore projects) : 
 
     /// <summary>What is about another person does not exist here.</summary>
     private async Task<KnownFact?> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        await facts.GetAsync(id, cancellationToken) is { } fact && (fact.UserId is null || fact.UserId == this.UserId) ? fact : null;
+        await facts.GetAsync(id, cancellationToken) is { } fact && fact.UserId == this.UserId ? fact : null;
 
     private async Task<IActionResult> SaveAsync(KnownFact fact, SaveFactRequest request, CancellationToken cancellationToken)
     {
@@ -153,7 +144,7 @@ public sealed class FactsController(IFactStore facts, IProjectStore projects) : 
 
         (fact.Text, fact.Source, fact.SavedBy, fact.SavedAt) = (text, source.Length == 0 ? "Written by hand" : source, this.User.Identity?.Name, DateTimeOffset.UtcNow);
         await facts.SaveAsync(fact, cancellationToken);
-        return this.Ok(new FactDto(fact.Id, fact.ProjectId, fact.Text, fact.Source, fact.SavedBy, fact.SavedAt));
+        return this.Ok(new FactDto(fact.Id, fact.Text, fact.Source, fact.SavedBy, fact.SavedAt));
     }
 
     private Guid UserId => Guid.Parse(this.User.FindFirstValue(ClaimTypes.NameIdentifier)!);

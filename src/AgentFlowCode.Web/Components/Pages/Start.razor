@@ -6,7 +6,7 @@
 @inject NavigationManager Navigation
 @implements IDisposable
 
-<PageTitle>@L.T("AgentFlowCode")</PageTitle>
+<PageTitle>@("AgentFlowCode")</PageTitle>
 @* Without a talk the input stands below the greeting; sidebar.js lets it glide down with the first letter. *@
 <div class="talk @(_talking switch { null => "is-unknown", true => "is-talking", _ => "is-fresh" })">
     <h1>@Greeting</h1>

@@ -97,7 +97,7 @@ public static class Surroundings
             var host = ProviderHost(agent);
             nodes.Add(new NetNode(
                 "agent:" + agent.Harness, AgentName(agent.Harness), NodeKind.AgentProvider, false, NodeState.Good, L.T("ready"),
-                host, "agents", L.T("https via proxy"), [], [(L.T("Auth"), agent.SignedInBy!), (L.T("Host"), host), (L.T("Egress"), L.T("agent-proxy, allow list"))], null, (L.T("Configure"), "ai")));
+                host, "agents", "https via proxy", [], [(L.T("Auth"), agent.SignedInBy!), (L.T("Host"), host), (L.T("Egress"), L.T("agent-proxy, allow list"))], null, (L.T("Configure"), "ai")));
         }
 
         foreach (var connection in connections)
@@ -127,7 +127,7 @@ public static class Surroundings
         var (state, text) = device.MissingSince is { } since ? (NodeState.Bad, L.T("stopped {0}", When.Ago(since)))
             : device.LastReached is not null ? (NodeState.Good, "answers") : (NodeState.Unknown, device.Address is null ? L.T("written down") : L.T("not checked"));
         return new NetNode($"device:{device.Id}", device.Name, NodeKind.Device, host is null || IsInNetwork(host), state, text, device.Address ?? device.Kind, "api",
-            device.Address is null ? device.Kind.ToLowerInvariant() : device.Address.Contains("://", StringComparison.Ordinal) ? LinkOf(device.Address) : L.T("tcp :") + device.Address.Split(':')[^1],
+            device.Address is null ? device.Kind.ToLowerInvariant() : device.Address.Contains("://", StringComparison.Ordinal) ? LinkOf(device.Address) : "tcp :" + device.Address.Split(':')[^1],
             [], [(L.T("Connected with"), string.Join(", ", all.Where(d => device.ConnectedWith.Contains(d.Id)).Select(d => d.Name)))]);
     }
 
@@ -188,7 +188,7 @@ public static class Surroundings
     }
 
     private static string LinkOf(string address) =>
-        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? $"{uri.Scheme} :{(uri.Port > 0 ? uri.Port : 22)}" : L.T("https :443");
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? $"{uri.Scheme} :{(uri.Port > 0 ? uri.Port : 22)}" : "https :443";
 
     private static string StageLink(StageDto stage) => stage.ReachedBy == "Pipeline" ? "pipeline" : stage.Address is null ? "https" : LinkOf(stage.Address);
 

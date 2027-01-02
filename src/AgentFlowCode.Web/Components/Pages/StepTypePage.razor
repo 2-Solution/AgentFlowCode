@@ -162,7 +162,7 @@
                 Take(_type.Versions[0].Yaml, null);
                 if (Saved) { _notice = L.T("Saved as version 1."); }
             }
-            else if (!_gone) { _draft = new StepDraft { Script = L.T("echo \"Hello\"\n") }; }
+            else if (!_gone) { _draft = new StepDraft { Script = "echo \"Hello\"\n" }; }
             _projects = await Api.ListProjectsAsync(_stop.Token);
             if (_projects.Count > 0) { await ChooseAsync(_projects[0].Id); }
         }

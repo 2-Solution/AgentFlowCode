@@ -450,8 +450,8 @@ public sealed class ApiClient
     public Task DeleteHelpRuleAsync(Guid id) => SendAsync(http.DeleteAsync($"api/help/rules/{id}"));
 
     /// <param name="projectId">Null lists what is known about the person.</param>
-    public async Task<IReadOnlyList<FactDto>> ListFactsAsync(Guid? projectId, CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<List<FactDto>>("api/facts" + (projectId is null ? string.Empty : $"?projectId={projectId}"), cancellationToken) ?? [];
+    public async Task<IReadOnlyList<FactDto>> ListFactsAsync(CancellationToken cancellationToken = default) =>
+        await http.GetFromJsonAsync<List<FactDto>>("api/facts", cancellationToken) ?? [];
 
     public Task SaveFactAsync(Guid? id, SaveFactRequest request) =>
         SendAsync(id is null ? http.PostAsJsonAsync("api/facts", request) : http.PutAsJsonAsync($"api/facts/{id}", request));

@@ -12,7 +12,7 @@
     <label class="af-label" for="device-kind">@L.T("Kind")</label>
     <select id="device-kind" class="af-input" disabled="@(!MayChange)" @bind="_kind">@foreach (var kind in Kinds) { <option value="@kind">@kind</option> }</select>
     <label class="af-label" for="device-address">@L.T("Address")</label>
-    <input id="device-address" class="af-input mono" placeholder="@L.T("https://build.example.org or 192.168.1.20:22")" disabled="@(!MayChange)" @bind="_address" />
+    <input id="device-address" class="af-input mono" placeholder="https://build.example.org or 192.168.1.20:22" disabled="@(!MayChange)" @bind="_address" />
     <div class="hint">@L.T("The server asks every few minutes whether it answers. Without an address nobody asks.")</div>
     <label class="af-label" for="device-access">@L.T("How to get to it")</label>
     <input id="device-access" class="af-input" maxlength="500" placeholder="@L.T("By ssh from the office network")" disabled="@(!MayChange)" @bind="_access" />

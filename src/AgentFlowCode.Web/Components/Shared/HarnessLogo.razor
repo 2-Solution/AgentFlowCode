@@ -9,7 +9,7 @@
 }
 else
 {
-    <span class="harness-logo @(Kind == RunCardKind.Agent ? "generic" : Kind == RunCardKind.System ? L.T("generic is-system") : "gate")" title="@Title">
+    <span class="harness-logo @(Kind == RunCardKind.Agent ? "generic" : Kind == RunCardKind.System ? "generic is-system" : "gate")" title="@Title">
         <svg width="14" height="14" viewBox="@(Kind == RunCardKind.Agent ? "0 0 24 24" : "0 0 18 18")" fill="none" stroke="currentColor" stroke-width="@(Kind == RunCardKind.Agent ? "2.3" : "1.7")"
              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="@Glyph" />

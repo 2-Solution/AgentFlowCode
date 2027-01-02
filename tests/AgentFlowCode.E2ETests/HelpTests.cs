@@ -56,16 +56,15 @@ public sealed class HelpTests(RunningApp app) : BrowserTest(app)
         await changed.GetByRole(AriaRole.Button, new() { Name = "Take back" }).ClickAsync();
         await Expect(page.Locator("[aria-label=Rules] li p").Filter(new() { HasText = "When I seem unhappy" }).First).ToBeVisibleAsync();
 
-        var (project, _, _) = await this.App.ProjectAsync();
-        await OpenAsync(page, $"/projects/{project}/settings/facts");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Add a fact" }).ClickAsync();
-        await page.GetByLabel("New fact").FillAsync("The tests need a database.");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Add", Exact = true }).ClickAsync();
-        await Expect(page.Locator(".fact-list")).ToContainTextAsync("Written by hand");
+        var about = page.GetByLabel("What it knows about you");
+        await about.GetByRole(AriaRole.Button, new() { Name = "Add a fact" }).ClickAsync();
+        await page.GetByLabel("New fact").FillAsync("Works in the evening.");
+        await about.GetByRole(AriaRole.Button, new() { Name = "Add", Exact = true }).ClickAsync();
+        await Expect(about.Locator(".fact-list")).ToContainTextAsync("Written by hand");
         await LooksRightAsync(page);
         await ShotAsync(page, "facts");
-        await page.Locator(".fact-list").GetByRole(AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
-        await Expect(page.GetByText("Nothing is recorded yet.")).ToBeVisibleAsync();
+        await about.GetByRole(AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
+        await Expect(page.GetByText("Nothing is recorded about you.")).ToBeVisibleAsync();
     });
 
     [Fact]

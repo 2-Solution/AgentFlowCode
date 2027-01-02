@@ -20,8 +20,8 @@
             @if (Backlog is null) { <div class="hint">@L.T("You see the address here once the backlog is saved.")</div> }
             else
             {
-                <code class="inbox-address" id="backlog-inbox">@L.T("POST {0}/api/projects/{1}/backlogs/{2}/inbox", ApiAddress, ProjectId, Backlog.Id)</code>
-                <div class="hint">@L.T("With the header") <code>@L.T("Authorization: Bearer")</code> @L.T("and the token of the connection, and a body such as")
+                <code class="inbox-address" id="backlog-inbox">@($"POST {ApiAddress}/api/projects/{ProjectId}/backlogs/{Backlog.Id}/inbox")</code>
+                <div class="hint">@L.T("With the header") <code>@("Authorization: Bearer")</code> @L.T("and the token of the connection, and a body such as")
                     <code>{"id": "T-1", "title": "...", "description": "...", "state": "open"}</code>@L.T(". The same id changes the same ticket.")</div>
             }
             <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> @L.T("Report plan, state and comments back to the address of the connection")</label>

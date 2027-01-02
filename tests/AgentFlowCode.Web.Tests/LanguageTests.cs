@@ -70,7 +70,7 @@ public sealed partial class LanguageTests
     private static string Root([System.Runtime.CompilerServices.CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
 
     /// <summary>Names and examples are the same in every language.</summary>
-    private static readonly HashSet<string> Names = ["compose.yaml", "Story", "Docker", "Kubernetes"];
+    private static readonly HashSet<string> Names = ["AgentFlowCode", "SSH", "compose.yaml", "Story", "Docker", "Kubernetes"];
 
     [GeneratedRegex(@"^@code\b", RegexOptions.Multiline)]
     private static partial Regex Code();

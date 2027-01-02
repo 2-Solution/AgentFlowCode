@@ -1,7 +1,7 @@
 @using AgentFlowCode.Api.Contracts
 @using AgentFlowCode.Web.Services
 @inject ApiClient Api
-@* What person and AI both know (ADR 0069): short sentences, each with where it came from. *@
+@* What the AI knows about the person (ADR 0069): short sentences, each with where it came from. *@
 <ul class="fact-list">
     @foreach (var fact in _facts)
     {
@@ -34,22 +34,19 @@ else { <button type="button" class="btn btn-small" @onclick="@(() => (_edit, _te
     private string? _error;
     private bool _busy, _loaded;
 
-    /// <summary>Null shows what is known about the person.</summary>
-    [Parameter] public Guid? ProjectId { get; set; }
-
     [Parameter, EditorRequired] public string Nothing { get; set; } = string.Empty;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
-        try { (_facts, _loaded) = (await Api.ListFactsAsync(ProjectId), true); }
+        try { (_facts, _loaded) = (await Api.ListFactsAsync(), true); }
         catch (HttpRequestException) { _error = L.T("The server does not answer."); }
     }
 
     private void Close() => (_edit, _error) = (null, null);
 
-    private Task SaveAsync() => TryAsync(() => Api.SaveFactAsync(_edit == Guid.Empty ? null : _edit, new SaveFactRequest(_text, ProjectId, null)));
+    private Task SaveAsync() => TryAsync(() => Api.SaveFactAsync(_edit == Guid.Empty ? null : _edit, new SaveFactRequest(_text, null)));
 
     private async Task TryAsync(Func<Task> action)
     {
