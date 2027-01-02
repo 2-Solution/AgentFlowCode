@@ -77,7 +77,7 @@
                 </table>
             }
             <SectionDisclosure Open="_mappingFormOpen" OpenChanged="value => { _mappingFormOpen = value; }"
-                OpenLabel="New wiring" Title="@(L.T("New wiring in {0}", _selectedBacklog.Name))" Errors="Errors">
+                OpenLabel="@L.T("New wiring")" Title="@(L.T("New wiring in {0}", _selectedBacklog.Name))" Errors="Errors">
                 <ChildContent>
                     <label class="af-label" for="mapping-type">@L.T("Item type")</label>
                     <input id="mapping-type" class="af-input" @bind="_mappingItemType" placeholder="Story" />

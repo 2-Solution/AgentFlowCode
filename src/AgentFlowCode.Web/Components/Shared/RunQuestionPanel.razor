@@ -48,7 +48,7 @@
                         @onfocus="() => _hover = index" @onblur="() => _hover = null">
                     <span class="dc-kbd">@(index + 1)</span>
                     <span class="dc-label">
-                        <span>@choice</span>
+                        <span>@RunCard.Choice(choice)</span>
                         @if (choice == Recommended)
                         {
                             <span class="dc-pick">@L.T("Agent's pick")</span>

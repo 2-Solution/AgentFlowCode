@@ -24,6 +24,7 @@ public sealed class SidebarNavigationTests : IDisposable
     {
         this.context.AddAuthorization().SetAuthorized("Tess Tester");
         this.context.JSInterop.Mode = JSRuntimeMode.Loose;
+        this.context.Services.AddScoped<NeedsYou>();
         this.context.Services.AddSingleton(new ApiClient(new HttpClient(this.backend) { BaseAddress = new Uri("http://localhost/") }));
         this.backend.Answers["GET api/projects"] = $$"""
             [{"id":"{{Shop}}","name":"Shop","description":"","repositoryCount":1,"backlogCount":1,"createdAt":"2027-01-01T10:00:00Z"},
@@ -57,7 +58,7 @@ public sealed class SidebarNavigationTests : IDisposable
         var cut = this.RenderLayout();
 
         cut.FindAll("[aria-label='Main navigation'] > a").Select(a => a.GetAttribute("title")).ShouldBe(
-            ["Dashboard", "Overview", "Backlog", "Process", "Repositories", "Pull requests", "Stages", "Runs"]);
+            ["Needs you", "Dashboard", "Backlog", "Process", "Repositories", "Pull requests", "Stages", "Runs"]);
         cut.Find(".af-nav > a.active").GetAttribute("href").ShouldBe($"projects/{Shop}/backlog");
         cut.Find(".af-top .af-project summary").TextContent.ShouldContain("Shop");
         cut.FindAll(".af-sidebar .af-project").ShouldBeEmpty(); // Chosen in the header only (issue #109).

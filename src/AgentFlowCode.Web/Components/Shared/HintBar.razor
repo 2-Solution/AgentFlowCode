@@ -50,9 +50,9 @@
     private Guid? _about;
     private bool _busy, _said;
 
-    private bool IsDashboard => _path == "/dashboard" || (_path.StartsWith("/projects/", StringComparison.Ordinal) && _path.Count(c => c == '/') == 2);
+    private bool IsDashboard => _path.StartsWith("/projects/", StringComparison.Ordinal) && _path.Count(c => c == '/') == 2;
 
-    private IReadOnlyList<HintDto> Here => [.. _hints.Where(h => h.Weight == "Risk" || IsOn(h.Page) || (h.Weight == "Important" && IsDashboard && (_path == "/dashboard" || h.Page.StartsWith(_path + "/", StringComparison.Ordinal))))];
+    private IReadOnlyList<HintDto> Here => [.. _hints.Where(h => h.Weight == "Risk" || IsOn(h.Page) || (h.Weight == "Important" && IsDashboard))];
 
     /// <summary>A risk elsewhere lies over the page instead of moving it.</summary>
     private bool IsOver => !IsDashboard && Here.All(h => !IsOn(h.Page));

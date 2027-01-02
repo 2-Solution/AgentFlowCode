@@ -2,24 +2,34 @@
 @using AgentFlowCode.Web.Services
 @implements IDisposable
 @inject ApiClient Api
-@* What matters now: first what a person has to do, then what runs, then how it stands (issue #87). Without a project, of all of them. *@
+@* How it stands: the chosen project first, then what runs, who works, and the other projects (issues #87, #122). What waits for a person has a page of its own. *@
 @if (_data is null) { <p class="hint" role="status">@(_failed ? L.T("The server does not answer. It is asked again.") : L.T("Loading ..."))</p> }
 else
 {
     <LiveArea Arrived="_arrived">
-        @if (_data.NeedsYou.Count + Broken.Count > 0)
+        @if (_data.Projects.FirstOrDefault(p => p.Id == ProjectId) is { } one && (one.ToDo + one.InProgress + one.Done > 0 || one.Stages.Count > 0))
         {
             <section class="dash-part">
-                <h2>@L.T("Needs you") <span class="hint">@(_data.NeedsYou.Count + Broken.Count)</span></h2>
-                @foreach (var (key, text, hint, link) in Broken)
-                {
-                    <a class="dash-row" href="@link" @key="key" data-live="@key"><strong>@text</strong><span class="badge badge-failed">@hint</span></a>
-                }
-                @foreach (var run in _data.NeedsYou.Take(_all ? int.MaxValue : Few)) { @Row(run) }
-                @if (!_all && _data.NeedsYou.Count > Few) { <button type="button" class="btn btn-small" @onclick="() => _all = true">@L.T("Show all {0}", _data.NeedsYou.Count)</button> }
+                <h2>@one.Name</h2>
+                <div class="dash-focus">
+                    @if (one.ToDo + one.InProgress + one.Done > 0) { @Progress(one) }
+                    @if (one.Stages.Count > 0) { <div class="dash-stages is-way">@foreach (var (stage, before) in one.Stages.Select((s, i) => (s, i > 0 ? one.Stages[i - 1] : null))) { @if (before is not null) { <span class="way-gap @(Waits(before, stage) ? "is-open" : "")" title="@(Waits(before, stage) ? L.T("{0} has something newer", before.Name) : L.T("Nothing newer on {0}", before.Name))">@(Waits(before, stage) ? L.T("not here yet") : "")</span> } @Stage(one, stage) }</div> }
+                </div>
             </section>
         }
-        else { <p class="dash-calm">@L.T("Nothing waits for you.")</p> }
+        @if (_pulls.Count > 0)
+        {
+            <section class="dash-part">
+                <h2><a href="projects/@ProjectId/pull-requests">@L.T("Open pull requests")</a> <span class="hint">@_pulls.Count</span></h2>
+                @foreach (var (repository, pull) in _pulls.Take(Few))
+                {
+                    <a class="dash-row" href="@pull.Url" target="_blank" rel="noopener" @key="@($"{repository} {pull.Id}")" data-live="@($"pull-{repository}-{pull.Id}")" data-mark="@Standing(pull).Text">
+                        <strong>@pull.Title</strong><span class="hint">@repository</span>
+                        <span>@if (Standing(pull) is { Text.Length: > 0 } standing) { <span class="badge @standing.Css">@standing.Text</span> }</span>
+                    </a>
+                }
+            </section>
+        }
         @if (_data.Running.Count > 0)
         {
             <section class="dash-part"><h2>@L.T("Running") <span class="hint">@_data.Running.Count</span></h2>@foreach (var run in _data.Running.Take(20)) { @Row(run) }</section>
@@ -58,52 +68,31 @@ else
                 }
             </section>
         }
-        @if (_pulls.Count > 0)
+        @if (Others.Count > 0)
         {
             <section class="dash-part">
-                <h2><a href="projects/@ProjectId/pull-requests">@L.T("Open pull requests")</a> <span class="hint">@_pulls.Count</span></h2>
-                @foreach (var (repository, pull) in _pulls.Take(Few))
+                <h2>@L.T("Other projects")</h2>
+                @foreach (var project in Others.Take(_projects))
                 {
-                    <a class="dash-row" href="@pull.Url" target="_blank" rel="noopener" @key="@($"{repository} {pull.Id}")" data-live="@($"pull-{repository}-{pull.Id}")" data-mark="@Standing(pull).Text">
-                        <strong>@pull.Title</strong><span class="hint">@repository</span>
-                        <span>@if (Standing(pull) is { Text.Length: > 0 } standing) { <span class="badge @standing.Css">@standing.Text</span> }</span>
-                    </a>
-                }
-            </section>
-        }
-        @if (ProjectId is null && _data.Projects.Count > 0)
-        {
-            <section class="dash-part">
-                <h2>@L.T("Projects")</h2>
-                @foreach (var project in _data.Projects.Take(_projects))
-                {
-                    <div class="dash-project" @key="project.Id" data-live="@project.Id" data-mark="@($"{project.NeedsYou} {project.Running} {project.InProgress} {project.Done} {string.Join(' ', project.Stages.Select(s => s.Commit))}")">
+                    <div class="dash-project" @key="project.Id" data-live="@project.Id" data-mark="@($"{project.Running} {project.InProgress} {project.Done} {string.Join(' ', project.Stages.Select(s => s.Commit))}")">
                         <a class="dash-name" href="projects/@project.Id">@project.Name</a>
                         <div class="dash-work">
                             @if (project.ToDo + project.InProgress + project.Done > 0) { @Progress(project) }
                             else { <span class="hint">@L.T("No tickets yet")</span> }
                         </div>
                         <div class="dash-facts">
-                            @if (project.NeedsYou > 0) { <a href="projects/@project.Id/runs">@L.N(project.NeedsYou, "{0} needs you", "{0} need you")</a> }
                             @if (project.Running > 0) { <a href="projects/@project.Id/runs">@L.T("{0} running", project.Running)</a> }
                         </div>
                         <div class="dash-stages">@foreach (var stage in project.Stages) { @Stage(project, stage) }</div>
                     </div>
                 }
-                <MoreRows Shown="Math.Min(_projects, _data.Projects.Count)" Total="_data.Projects.Count" OnMore="() => _projects += MoreRows.Step" />
+                <MoreRows Shown="Math.Min(_projects, Others.Count)" Total="Others.Count" OnMore="() => _projects += MoreRows.Step" />
             </section>
-        }
-        else if (_data.Projects is [{ } one])
-        {
-            <div class="dash-pair">
-                @if (one.ToDo + one.InProgress + one.Done > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/backlog">@L.T("Progress")</a></h2>@Progress(one)</section> }
-                @if (one.Stages.Count > 0) { <section class="dash-part"><h2><a href="projects/@one.Id/stages">@L.T("Stages")</a></h2><div class="dash-stages is-way">@foreach (var (stage, before) in one.Stages.Select((s, i) => (s, i > 0 ? one.Stages[i - 1] : null))) { @if (before is not null) { <span class="way-gap @(Waits(before, stage) ? "is-open" : "")" title="@(Waits(before, stage) ? L.T("{0} has something newer", before.Name) : L.T("Nothing newer on {0}", before.Name))">@(Waits(before, stage) ? L.T("not here yet") : "")</span> } @Stage(one, stage) }</div></section> }
-            </div>
         }
         @if (_data.Days.Any(d => d.Finished + d.Failed > 0))
         {
             <section class="dash-part">
-                <h2><a href="@Runs">@L.T("Finished runs")</a> <span class="hint">@L.T("last {0} days", _data.Days.Count)</span></h2>
+                <h2><a href="tasks">@L.T("Finished runs")</a> <span class="hint">@L.T("last {0} days", _data.Days.Count)</span></h2>
                 <div class="dash-legend"><span class="is-finished">@L.T("{0} finished", _data.Days.Sum(d => d.Finished))</span><span class="is-failed">@L.T("{0} failed", _data.Days.Sum(d => d.Failed))</span></div>
                 <div class="dash-days" role="table" aria-label="@L.T("Runs that ended, by day")">
                     @{ var most = Math.Max(1, _data.Days.Max(d => d.Finished + d.Failed)); }
@@ -125,7 +114,6 @@ else
         {
             <section class="dash-part"><h2>@L.T("Done lately")</h2>@foreach (var run in _data.Done) { @Row(run) }</section>
         }
-        @if (ProjectId is null && _data.Projects.Count == 0) { <p>@L.T("No project yet.") <a href="projects">@L.T("Create the first one")</a>.</p> }
     </LiveArea>
 }
 
@@ -133,26 +121,16 @@ else
     private const int Few = 8;
     private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<Guid, StageStateDto?> _states = [];
-    private IReadOnlyList<(ConnectionDto Connection, StageStateDto? State)> _connections = [];
     private IReadOnlyList<(string Repository, PullRequestDto Pull)> _pulls = [];
     private DashboardDto? _data;
     private DateTimeOffset _looked;
     private int _arrived, _projects = 20;
-    private bool _all, _failed, _looking, _following;
+    private bool _failed, _looking, _following;
 
-    /// <summary>Null shows all projects.</summary>
-    [Parameter] public Guid? ProjectId { get; set; }
+    /// <summary>The chosen one: it is shown first and with more of it.</summary>
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
 
-    private string Runs => ProjectId is { } id ? $"projects/{id}/runs" : "tasks";
-
-    /// <summary>Servers that do not do what they should, with the way to them.</summary>
-    private IReadOnlyList<(string Key, string Text, string Hint, string Link)> Broken =>
-    [
-        .. _data!.Projects.SelectMany(p => p.Stages.Where(s => _states.GetValueOrDefault(s.Id)?.IsHealthy == false)
-            .Select(s => ($"stage-{s.Id}", ProjectId is null ? L.T("{0} of {1}", s.Name, p.Name) : s.Name, L.T("Does not answer"), $"projects/{p.Id}/stages"))),
-        .. _data.Runners.Where(r => r.IsMissed).Select(r => ($"missed-{r.Id}", r.Name, L.T("Not connected, a run waits for it"), "resources")),
-        .. _connections.Where(c => c.State?.IsHealthy == false).Select(c => ($"connection-{c.Connection.Id}", c.Connection.Name, L.T("Not reached"), "resources")),
-    ];
+    private IReadOnlyList<DashboardProjectDto> Others => [.. _data!.Projects.Where(p => p.Id != ProjectId)];
 
     protected override Task OnInitializedAsync() => ReadAsync();
 
@@ -163,7 +141,7 @@ else
 
     private async Task ReadAsync()
     {
-        try { (_data, _failed) = (await Api.GetDashboardAsync(ProjectId, _stop.Token), false); }
+        try { (_data, _failed) = (await Api.GetDashboardAsync(null, _stop.Token), false); }
         catch (HttpRequestException) { _failed = true; } // What is shown stays until it answers again.
     }
 
@@ -189,12 +167,10 @@ else
         _looking = true;
         try
         {
-            var connections = (await Api.ListConnectionsAsync(_stop.Token))?.Connections.Where(c => ProjectId is null || c.ForAllProjects || c.Projects.Any(p => p.Id == ProjectId)).ToList() ?? [];
             await Task.WhenAll([
-                .. ProjectId is { } project ? [NoteAsync(async () => _pulls = [.. (await Api.ListPullRequestsAsync(project, _stop.Token))
-                    .SelectMany(r => r.PullRequests.Where(p => p.State == "Open").Select(p => (r.Repository, p))).OrderByDescending(x => x.p.Changed)])] : Array.Empty<Task>(),
-                .. _data!.Projects.SelectMany(p => p.Stages.Where(s => s.IsWatched).Select(s => NoteAsync(async () => _states[s.Id] = await Api.GetStageStateAsync(p.Id, s.Id, _stop.Token)))),
-                .. connections.Select(c => NoteAsync(async () => { var state = await Api.GetConnectionStateAsync(c.Id, _stop.Token); _connections = [.. _connections.Where(x => x.Connection.Id != c.Id), (c, state)]; }))]);
+                NoteAsync(async () => _pulls = [.. (await Api.ListPullRequestsAsync(ProjectId, _stop.Token))
+                    .SelectMany(r => r.PullRequests.Where(p => p.State == "Open").Select(p => (r.Repository, p))).OrderByDescending(x => x.p.Changed)]),
+                .. _data!.Projects.SelectMany(p => p.Stages.Where(s => s.IsWatched).Select(s => NoteAsync(async () => _states[s.Id] = await Api.GetStageStateAsync(p.Id, s.Id, _stop.Token))))]);
             _looked = DateTimeOffset.UtcNow;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException) { }
@@ -238,7 +214,7 @@ else
 
     private RenderFragment Row(DashboardRunDto run) =>
         @<a class="dash-row" href="tasks/@run.TaskId?run=@run.RunId" @key="run.RunId" data-live="@run.RunId" data-mark="@($"{run.Run.State} {run.Run.Step}")">
-            <strong>@run.Title</strong>@if (ProjectId is null && run.Project is not null) { <span class="hint">@run.Project</span> }<TaskStateBadge Run="run.Run" />
+            <strong>@run.Title</strong>@if (run.Project is not null) { <span class="hint">@run.Project</span> }<TaskStateBadge Run="run.Run" />
         </a>;
 
     private static RenderFragment Progress(DashboardProjectDto project) =>

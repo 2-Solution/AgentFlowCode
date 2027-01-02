@@ -52,7 +52,26 @@ public sealed record RunCard(
     bool AcceptsFeedback = false)
 {
     /// <summary>The state as the badge writes it ("WAITING FOR USER").</summary>
-    public string Badge => this.State.Replace('_', ' ');
+    public string Badge => this.State switch
+    {
+        RunCardState.WaitingForUser => L.T("WAITING FOR USER"),
+        RunCardState.WaitingForApproval => L.T("WAITING FOR APPROVAL"),
+        RunCardState.Completed => L.T("COMPLETED"),
+        RunCardState.Running => L.T("RUNNING"),
+        RunCardState.Failed => L.T("FAILED"),
+        RunCardState.Pending => L.T("PENDING"),
+        var other => other.Replace('_', ' '),
+    };
+
+    /// <summary>The usual choices of an approval in the language of the person; what a workflow or an agent calls its own way stays.</summary>
+    public static string Choice(string choice) => choice switch
+    {
+        "approve" => L.T("Approve"),
+        "revise" => L.T("Revise"),
+        "reject" => L.T("Reject"),
+        "" => choice,
+        _ => char.ToUpperInvariant(choice[0]) + choice[1..],
+    };
 }
 
 /// <summary>Maps the run DTOs to the cards of the run canvas. Pure functions.</summary>

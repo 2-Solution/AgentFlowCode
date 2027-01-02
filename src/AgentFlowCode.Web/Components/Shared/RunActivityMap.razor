@@ -119,7 +119,7 @@
     {
         var own = Entries.Where(e => e.Station == station.Id).ToList();
         var active = own.Any(e => e.EndedAt is null);
-        var second = active ? "now" : own.Count > 0 ? RunActivity.Calls(own.Count) : string.Empty;
+        var second = active ? L.T("now") : own.Count > 0 ? RunActivity.Calls(own.Count) : string.Empty;
         var errors = own.Count(e => e.Failed);
         if (station.Side == 0)
         {

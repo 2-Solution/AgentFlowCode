@@ -22,14 +22,14 @@
                             <small><ActorMark Kind="row.Kind" />@if (row.Kind == RunCardKind.Agent) { <text> · @card.Subtitle</text> }@if (row.IsTogether) { <span class="sr-only">@L.T(", at the same time as others")</span> }</small></span>
                         </span>
                     </td>
-                    <td><span class="badge @card.State">@(RunCardState.IsWaiting(card.State) ? "WAITING" : card.Badge)</span></td>
+                    <td><span class="badge @card.State">@(RunCardState.IsWaiting(card.State) ? L.T("WAITING") : card.Badge)</span></td>
                     <td class="what @(card.Error is null ? "" : "is-bad")"><span title="@What(row, card)">@What(row, card)</span>
                         @if (card.Choices.Count > 0)
                         {
                             <div class="step-decide" @onclick:stopPropagation="true">
                                 @foreach (var choice in card.Choices)
                                 {
-                                    <button type="button" class="sm @(choice == card.Choices[0] ? "success" : "")" disabled="@_busy" @onclick="() => AnswerAsync(row.Id, choice)">@(char.ToUpperInvariant(choice[0]) + choice[1..])</button>
+                                    <button type="button" class="sm @(choice == card.Choices[0] ? "success" : "")" disabled="@_busy" @onclick="() => AnswerAsync(row.Id, choice)">@RunCard.Choice(choice)</button>
                                 }
                                 @if (card.AcceptsFeedback) { <button type="button" class="sm" disabled="@_busy" @onclick="() => OnWrite.InvokeAsync(row.Id)">@L.T("Request changes…")</button> }
                             </div>

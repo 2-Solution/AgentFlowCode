@@ -26,14 +26,14 @@
         @Entry("resources", L.T("Resources"), "M3 3h7.500v7H3zM4 13h5M6.500 10v3M12.500 6h4v8.500h-4z")
         @Entry("stage-types", L.T("Stage types"), "M3 4h12M3 9h12M3 14h12M6 2.500v3M11 7.500v3M8 12.500v3")
         @Entry("step-types", L.T("Step types"), "M3 3.500h12v11H3zM5.800 7l2.300 2-2.300 2M9.800 11.200h2.700")
-        @Entry("ai", "AI", "M5.500 6h7a2 2 0 0 1 2 2v4.500a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 3v3M7 10v.5M11 10v.5M1.500 9.500v2M16.500 9.500v2")
+        @Entry("ai", L.T("AI"), "M5.500 6h7a2 2 0 0 1 2 2v4.500a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 3v3M7 10v.5M11 10v.5M1.500 9.500v2M16.500 9.500v2")
     }
     else
     {
-        @if (_projects.Count > 0) { @Entry("dashboard", L.T("Dashboard"), "M3.300 13.500a6.500 6.500 0 1 1 11.400 0M9 11l3-3.500") }
+        @if (_projects.Count > 0) { @Entry("needs-you", L.T("Needs you"), "M4 12.500V8a5 5 0 0 1 10 0v4.500l1 1H3zM7.500 15.800h3") }
         @if (_project is { } project)
         {
-            @Entry($"projects/{project.Id}", L.T("Overview"), "M3 3h5v6H3zM10 3h5v3.5h-5zM10 8.500h5v6.500h-5zM3 11h5v4H3z", true)
+            @Entry($"projects/{project.Id}", L.T("Dashboard"), "M3.300 13.500a6.500 6.500 0 1 1 11.400 0M9 11l3-3.500", true)
             @Entry($"projects/{project.Id}/backlog", L.T("Backlog"), "M6.500 4.500H15M6.500 9H15M6.500 13.500H15M3 4.500h.5M3 9h.5M3 13.500h.5")
             @Entry($"projects/{project.Id}/process", L.T("Process"), "M2.500 6h4v6h-4zM11.500 6h4v6h-4zM6.500 9h1.200M10.300 9h1.200M9 7.700L10.300 9 9 10.300 7.700 9z")
             @Entry($"projects/{project.Id}/repositories", L.T("Repositories"), "M5 5.500v7M5 5.500a1.500 1.500 0 1 0-.01 0M5 15.500a1.500 1.500 0 1 0-.01 0M13 7.500a1.500 1.500 0 1 0-.01 0M13 7.500c0 3-8 1.500-8 5")
@@ -105,15 +105,23 @@
                 Remember(id);
             }
 
-            _projects = [.. (await Api.ListProjectsAsync()).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)];
-            id ??= Guid.TryParse(Http?.Request.Cookies[Cookie], out var last) ? last : null;
-            _project = _projects.FirstOrDefault(x => x.Id == id) ?? _projects.FirstOrDefault();
+            _projects = InOrder(await Api.ListProjectsAsync());
+            _project = Choose(_projects, id, Http);
             _loaded = true;
         }
         catch (HttpRequestException)
         {
             // The page itself says that the API does not answer; the rest of the menu stays.
         }
+    }
+
+    private static List<ProjectSummaryDto> InOrder(IReadOnlyList<ProjectSummaryDto> projects) => [.. projects.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)];
+
+    /// <summary>The project of the address, else the one worked on last, else the first.</summary>
+    internal static ProjectSummaryDto? Choose(IReadOnlyList<ProjectSummaryDto> projects, Guid? id, HttpContext? http)
+    {
+        id ??= Guid.TryParse(http?.Request.Cookies[Cookie], out var last) ? last : null;
+        return projects.FirstOrDefault(x => x.Id == id) ?? InOrder(projects).FirstOrDefault();
     }
 
     private void Remember(Guid? id)

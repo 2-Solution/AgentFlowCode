@@ -396,6 +396,9 @@ public sealed class ApiClient
     public async Task<StagesResponse?> GetStagesAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<StagesResponse>($"api/projects/{projectId}/stages", cancellationToken);
 
+    public Task<NeedsYouDto?> GetNeedsYouAsync(CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<NeedsYouDto>("api/needs-you", cancellationToken);
+
     public Task<DashboardDto?> GetDashboardAsync(Guid? projectId, CancellationToken cancellationToken = default) =>
         http.GetFromJsonAsync<DashboardDto>($"api/dashboard{(projectId is null ? string.Empty : $"?projectId={projectId}")}", cancellationToken);
 

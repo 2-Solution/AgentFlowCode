@@ -96,7 +96,7 @@ public static class RunActivity
         {
             var asked = entries.LastOrDefault(e => e.Station == You && e.EndedAt is null);
             return new("is-wait", You, L.T("Waiting for you"), asked?.Label ?? L.T("A question for you"),
-                L.T("The run cannot go on until you answer."), asked?.StartedAt, null, "waiting");
+                L.T("The run cannot go on until you answer."), asked?.StartedAt, null, L.T("waiting"));
         }
 
         return card.State switch

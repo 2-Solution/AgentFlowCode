@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
-/// <summary>What waits for the person is answered where it is listed; a changed line is asked about in the chat (issue #48).</summary>
+/// <summary>What runs shows how far it is; a changed line is asked about in the chat (issue #48).</summary>
 public sealed class RunsNowTests : IDisposable
 {
     private const string Task = "00000000-0000-0000-0000-000000000051", Run = "00000000-0000-0000-0000-000000000052", Question = "00000000-0000-0000-0000-000000000053";
@@ -33,27 +33,12 @@ public sealed class RunsNowTests : IDisposable
         """;
 
     [Fact]
-    public void AQuestion_IsAnsweredWithOneClick()
+    public void WhatRuns_ShowsItsSteps()
     {
-        this.backend.Answers[$"POST api/tasks/{Task}/runs/{Run}/questions/{Question}/answer"] = """{"answer":"A week","state":"Running"}""";
         var cut = this.context.Render<RunsNow>();
 
-        cut.Find(".now-question").TextContent.ShouldBe("Keep the cart for how long?");
-        cut.Find(".now-answers .btn-primary").TextContent.ShouldContain("A week");
-        cut.Find(".now-answers .btn-primary").Click();
-
-        cut.WaitForAssertion(() => this.backend.Sent.ShouldContain(s => s.StartsWith("POST", StringComparison.Ordinal) && s.Contains("A week", StringComparison.Ordinal)));
-    }
-
-    [Fact]
-    public void APlan_IsSeenBeforeItIsDecided()
-    {
-        this.backend.Answers[$"GET api/tasks/{Task}/runs/{Run}"] = RunWith("OnBacklog");
-
-        var cut = this.context.Render<RunsNow>();
-
-        cut.FindAll(".now-answers button").ShouldBeEmpty();
-        cut.Find(".now-more").GetAttribute("href").ShouldBe($"tasks/{Task}?run={Run}");
+        cut.Find("a.now-card").GetAttribute("href").ShouldBe($"tasks/{Task}?run={Run}");
+        cut.Find(".now-step").TextContent.ShouldBe("Architect");
     }
 
     [Fact]

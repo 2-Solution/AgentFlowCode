@@ -1,0 +1,159 @@
+@page "/needs-you"
+@rendermode InteractiveServer
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Application.WorkflowModeling
+@using AgentFlowCode.Web.Services
+@using AgentFlowCode.Web.Services.RunView
+@implements IDisposable
+@inject ApiClient Api
+@inject NeedsYou Waiting
+@* Everything that does not go on without a person, of all projects, to be answered right here (issue #122). *@
+
+<PageTitle>@L.T("Needs you")</PageTitle>
+<div class="ops is-wide">
+    <PageHead Title="@L.T("Needs you")" Note="@L.T("All projects")" />
+    @if (Waiting.Now is not { } now) { <p class="hint" role="status">@(_failed ? L.T("The server does not answer. It is asked again.") : L.T("Loading ..."))</p> }
+    else
+    {
+        @if (Waiting.Count == 0) { <p class="todo-calm">@L.T("Nothing waits for you.")</p> }
+        @if (Open.Count > 0)
+        {
+            <section class="now" aria-labelledby="todo-open">
+                <h2 id="todo-open">@L.T("Waits for your answer") <span class="hint">@Open.Count</span></h2>
+                @foreach (var item in Open.Take(_shown))
+                {
+                    var run = _runs.GetValueOrDefault(item.RunId).Run;
+                    var plan = run?.Graph.TriggerKind == WorkflowSpec.OnBacklog;
+                    var questions = run?.Questions.Where(q => q.AnsweredAt is null).OrderBy(q => q.AskedAt).ToList() ?? [];
+                    <article class="now-card is-waiting" @key="item.RunId">
+                        <header><a href="@To(item)">@item.Title</a><span class="hint">@string.Join(" · ", new[] { item.Project, item.Run.Step, When.Ago(item.Run.Since) }.Where(t => !string.IsNullOrEmpty(t)))</span></header>
+                        @foreach (var question in questions)
+                        {
+                            <div class="todo-question" @key="question.Id">
+                                <p class="now-question">@question.Prompt</p>
+                                @if (!plan)
+                                {
+                                    <div class="todo-choices">
+                                        @foreach (var choice in question.Choices)
+                                        {
+                                            <button type="button" class="talk-choice" disabled="@(_sending is not null)" @onclick="() => AnswerAsync(item, question, choice, null)">
+                                                <strong>@RunCard.Choice(choice)</strong>
+                                                @if (choice == question.RecommendedChoice) { <span class="badge badge-accent">@L.T("Recommended")</span> }
+                                                @if (question.ChoiceDetails?.GetValueOrDefault(choice) is { } detail) { <span class="hint">@detail</span> }
+                                            </button>
+                                        }
+                                    </div>
+                                    @if (question.AcceptsFreeText)
+                                    {
+                                        <form class="talk-own" @onsubmit="() => AnswerAsync(item, question, null, _own.GetValueOrDefault(question.Id)?.Trim())">
+                                            <input class="af-input" aria-label="@Own(question)" placeholder="@Own(question)" maxlength="4000" value="@_own.GetValueOrDefault(question.Id)" @oninput="e => _own[question.Id] = (string?)e.Value ?? string.Empty" />
+                                            <button type="submit" class="btn" disabled="@(_sending is not null || string.IsNullOrWhiteSpace(_own.GetValueOrDefault(question.Id)))">@L.T("Send")</button>
+                                        </form>
+                                    }
+                                }
+                                @if (_problem is { } problem && problem.Question == question.Id) { <p class="error-text" role="alert">@problem.Text</p> }
+                            </div>
+                        }
+                        <a class="now-more" href="@To(item)">@(plan ? L.T("Look at the plan and decide") : L.T("Look at the work first"))</a>
+                    </article>
+                }
+                <MoreRows Shown="Math.Min(_shown, Open.Count)" Total="Open.Count" OnMore="MoreAsync" />
+            </section>
+        }
+        @if (now.Broken.Count > 0)
+        {
+            <section class="dash-part">
+                <h2>@L.T("Does not answer") <span class="hint">@now.Broken.Count</span></h2>
+                @foreach (var broken in now.Broken)
+                {
+                    <a class="dash-row" href="@(broken.Kind == "stage" ? $"projects/{broken.ProjectId}/stages" : "resources")" @key="broken.Id">
+                        <strong>@(broken.Project is null ? broken.Name : L.T("{0} of {1}", broken.Name, broken.Project))</strong>
+                        <span class="hint">@(broken.Since is { } since ? L.T("since {0}", When.Ago(since)) : "")</span>
+                        <span class="badge badge-failed">@(broken.Kind == "runner" ? L.T("Not connected, a run waits for it") : L.T("Not reached"))</span>
+                    </a>
+                }
+            </section>
+        }
+        @if (Failed.Count > 0)
+        {
+            <section class="dash-part">
+                <h2>@L.T("Failed") <span class="hint">@Failed.Count</span></h2>
+                @foreach (var item in Failed.Take(_failures))
+                {
+                    <a class="dash-row" href="@To(item)" @key="item.RunId"><strong>@item.Title</strong><span class="hint">@item.Project</span><TaskStateBadge Run="item.Run" /></a>
+                }
+                <MoreRows Shown="Math.Min(_failures, Failed.Count)" Total="Failed.Count" OnMore="() => _failures += MoreRows.Step" />
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private const int First = 10;
+    private readonly Dictionary<Guid, (TaskRunDto State, RunDto? Run)> _runs = [];
+    private readonly Dictionary<Guid, string> _own = [];
+    private (Guid Question, string Text)? _problem;
+    private Guid? _sending;
+    private int _shown = First, _failures = First;
+    private bool _failed, _gone;
+
+    private IReadOnlyList<DashboardRunDto> Open => [.. Waiting.Now!.Runs.Where(r => r.Run.State != "Failed")];
+
+    private IReadOnlyList<DashboardRunDto> Failed => [.. Waiting.Now!.Runs.Where(r => r.Run.State == "Failed")];
+
+    /// <summary>A text beside the choices of an approval sends the work back.</summary>
+    private static string Own(QuestionDto question) => question.Choices.Contains("approve") ? L.T("What should be different?") : L.T("Your own answer");
+
+    private static string To(DashboardRunDto run) => $"tasks/{run.TaskId}?run={run.RunId}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Waiting.Changed += Follow;
+        try { await Waiting.ReadAsync(); }
+        catch (HttpRequestException) { _failed = true; } // The header asks again and tells this page.
+    }
+
+    private void Follow() => _ = InvokeAsync(async () =>
+    {
+        if (_gone) { return; }
+        await QuestionsAsync();
+        StateHasChanged();
+    });
+
+    private async Task MoreAsync()
+    {
+        _shown += MoreRows.Step;
+        await QuestionsAsync();
+    }
+
+    /// <summary>Reads what is asked; only of a run that moved on again.</summary>
+    private async Task QuestionsAsync()
+    {
+        foreach (var item in Open.Take(_shown).Where(i => !_runs.TryGetValue(i.RunId, out var known) || known.State != i.Run).ToList())
+        {
+            try { _runs[item.RunId] = (item.Run, await Api.GetRunAsync(item.TaskId, item.RunId)); }
+            catch (HttpRequestException) { return; } // Asked again at the next look.
+        }
+    }
+
+    private async Task AnswerAsync(DashboardRunDto item, QuestionDto question, string? choice, string? text)
+    {
+        if (_sending is not null || (choice is null && string.IsNullOrWhiteSpace(text))) { return; }
+        (_sending, _problem) = (question.Id, null);
+        try
+        {
+            if (await Api.AnswerQuestionAsync(item.TaskId, item.RunId, question.Id, choice, text) is null) { _problem = (question.Id, L.T("Somebody answered this already.")); }
+            _own.Remove(question.Id);
+            _runs.Remove(item.RunId);
+            await Waiting.ReadAsync();
+        }
+        catch (HttpRequestException) { _problem = (question.Id, L.T("The answer did not arrive. Try it again.")); }
+        finally { _sending = null; }
+    }
+
+    public void Dispose()
+    {
+        _gone = true;
+        Waiting.Changed -= Follow;
+    }
+}

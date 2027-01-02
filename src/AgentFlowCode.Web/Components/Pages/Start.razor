@@ -13,43 +13,6 @@
 
     @if (_loaded)
     {
-        @if (_waiting.Count > 0)
-        {
-            var (task, run, question) = _waiting[Math.Min(_at, _waiting.Count - 1)];
-            <section class="talk-turn" aria-label="@L.T("Waiting for you")">
-                <p class="talk-says">@(_waiting.Count == 1 ? L.T("One thing needs you before the work goes on.") : L.T("{0} things need you before the work goes on.", _waiting.Count))</p>
-                <div class="talk-card talk-question" @key="question.Id">
-                    @if (_waiting.Count > 1)
-                    {
-                        <div class="talk-steps">
-                            <span>@L.T("{0} of {1}", Math.Min(_at, _waiting.Count - 1) + 1, _waiting.Count)</span>
-                            <button type="button" class="btn btn-small" disabled="@(_at == 0)" @onclick="() => Go(-1)">@L.T("Back")</button>
-                            <button type="button" class="btn btn-small" disabled="@(_at >= _waiting.Count - 1)" @onclick="() => Go(1)">@L.T("Later, next one")</button>
-                        </div>
-                    }
-                    <div class="hint"><a href="tasks/@task.Id">@task.Title</a>@L.T("{0}, asked by {1}", (task.ProjectName is null ? "" : L.T(" in {0}", task.ProjectName)), (run.Graph.Nodes.FirstOrDefault(n => n.Id == question.NodeId)?.Title ?? question.NodeId))</div>
-                    <h2>@question.Prompt</h2>
-                    @foreach (var choice in question.Choices)
-                    {
-                        <button type="button" class="talk-choice" disabled="@_sending" @onclick="() => AnswerAsync(task, run, question, choice, null)">
-                            <strong>@choice</strong>
-                            @if (choice == question.RecommendedChoice) { <span class="badge badge-accent">@L.T("Recommended")</span> }
-                            @if (question.ChoiceDetails?.GetValueOrDefault(choice) is { } detail) { <span class="hint">@detail</span> }
-                        </button>
-                    }
-                    @if (question.AcceptsFreeText)
-                    {
-                        <div class="talk-own">
-                            <input class="af-input" aria-label="@L.T("Your own answer")" placeholder="@L.T("Your own answer")" maxlength="4000" @bind="_answer" @bind:event="oninput" />
-                            <button type="button" class="btn" disabled="@(_sending || string.IsNullOrWhiteSpace(_answer))" @onclick="() => AnswerAsync(task, run, question, null, _answer.Trim())">@L.T("Send")</button>
-                        </div>
-                    }
-                    @if (_answerError is not null) { <div class="validation-errors" role="alert">@_answerError</div> }
-                    <a href="tasks/@task.Id">@L.T("Look at the work first")</a>
-                </div>
-            </section>
-        }
-
         @if (_running.Count > 0)
         {
             <section class="talk-turn" aria-label="@L.T("Running")">
@@ -70,7 +33,7 @@
         @if (_ended.Count > 0 && _talking != true)
         {
             <section class="talk-turn" aria-label="@L.T("Finished")">
-                <p class="talk-says">@(_waiting.Count + _running.Count == 0 ? L.T("Nothing is running. This came out last.") : L.T("This came out last."))</p>
+                <p class="talk-says">@(_running.Count == 0 ? L.T("Nothing is running. This came out last.") : L.T("This came out last."))</p>
                 <ul class="talk-list">
                     @foreach (var task in _ended)
                     {
@@ -80,7 +43,7 @@
                 <a href="tasks">@L.T("All runs")</a>
             </section>
         }
-        else if (_waiting.Count + _running.Count == 0)
+        else if (_running.Count == 0 && !_any)
         {
             <section class="talk-turn">
                 <p class="talk-says">@(_projects.Count == 0 ? L.T("Let us begin with a project: it says where your code is.") : L.T("Nothing has been built yet. Say what you would like to have."))</p>
@@ -101,14 +64,10 @@
     private string? _name;
     private bool _loaded;
     private bool _failed;
-    private List<(TaskDto Task, RunDto Run, QuestionDto Question)> _waiting = [];
     private List<(TaskDto Task, RunDto? Run)> _running = [];
     private List<TaskDto> _ended = [];
+    private bool _any;
     private IReadOnlyList<ProjectSummaryDto> _projects = [];
-    private int _at;
-    private string _answer = string.Empty;
-    private string? _answerError;
-    private bool _sending;
     private bool? _talking;
 
     private string Greeting => _name is null ? L.T("What shall we build?") : L.T("What shall we build, {0}?", _name);
@@ -163,50 +122,17 @@
         try
         {
             var tasks = (await Api.ListTasksAsync(_stop.Token)).Where(t => t.Run is not null).OrderByDescending(t => t.Run!.Since).ToList();
-            var active = tasks.Where(t => t.Run!.State is "WaitingForUser" or "Running" or "Pending" or "Paused").Take(12).ToList();
+            var active = tasks.Where(t => t.Run!.State is "Running" or "Pending").Take(12).ToList();
             var runs = await Task.WhenAll(active.Select(async t => (Task: t, Run: await Api.GetRunAsync(t.Id, null, _stop.Token))));
 
-            // The longest waiting first, and in the same order on every look.
-            _waiting = [.. runs.Where(r => r.Run is not null && r.Task.Run!.State == "WaitingForUser")
-                .SelectMany(r => r.Run!.Questions.Where(q => q.AnsweredAt is null).Select(q => (r.Task, r.Run!, q))).OrderBy(w => w.q.AskedAt)];
-            _running = [.. runs.Where(r => _waiting.All(w => w.Task.Id != r.Task.Id)).Select(r => (r.Task, r.Run))];
+            _running = [.. runs.Select(r => (r.Task, r.Run))];
+            _any = tasks.Count > 0;
             _ended = [.. tasks.Where(t => t.Run!.State is "Completed" or "Failed").Take(4)];
-            _at = Math.Clamp(_at, 0, Math.Max(0, _waiting.Count - 1));
             (_loaded, _failed) = (true, false);
         }
         catch (HttpRequestException)
         {
             _failed = true;
-        }
-    }
-
-    private void Go(int step)
-    {
-        _at = Math.Clamp(_at + step, 0, Math.Max(0, _waiting.Count - 1));
-        (_answer, _answerError) = (string.Empty, null);
-    }
-
-    private async Task AnswerAsync(TaskDto task, RunDto run, QuestionDto question, string? choice, string? text)
-    {
-        _sending = true;
-        _answerError = null;
-        try
-        {
-            if (await Api.AnswerQuestionAsync(task.Id, run.Id, question.Id, choice, text) is null)
-            {
-                _answerError = L.T("Somebody answered this already.");
-            }
-
-            _answer = string.Empty;
-            await LoadAsync();
-        }
-        catch (HttpRequestException)
-        {
-            _answerError = L.T("The answer did not arrive. Try it again.");
-        }
-        finally
-        {
-            _sending = false;
         }
     }
 

@@ -54,7 +54,7 @@
                 @foreach (var choice in card.Choices)
                 {
                     <button type="button" class="sm @(choice == card.Choices[0] ? "success" : "")" disabled="@_busy"
-                            @onclick="() => AnswerAsync(choice)">@Capitalized(choice)</button>
+                            @onclick="() => AnswerAsync(choice)">@RunCard.Choice(choice)</button>
                 }
                 @if (card.AcceptsFeedback)
                 {
@@ -113,5 +113,4 @@
         }
     }
 
-    private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

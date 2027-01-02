@@ -149,7 +149,7 @@
         }
     }
 
-    private Task SaveAsync() => TryAsync(() => _edit.TypeId is null && _types.Count > 0 ? throw new WorkflowValidationException(["Choose the type of the stage."]) : Api.SaveStageAsync(ProjectId, _edit.ToDto()));
+    private Task SaveAsync() => TryAsync(() => _edit.TypeId is null && _types.Count > 0 ? throw new WorkflowValidationException([L.T("Choose the type of the stage.")]) : Api.SaveStageAsync(ProjectId, _edit.ToDto()));
 
     private sealed class Form
     {

@@ -112,7 +112,7 @@
         _busy = true;
         await TryAsync(async () =>
         {
-            var backlog = Project!.Backlogs.FirstOrDefault(b => b.SourceType == "Local") ?? throw new WorkflowValidationException(["The project has no backlog of its own to put the ticket into."]);
+            var backlog = Project!.Backlogs.FirstOrDefault(b => b.SourceType == "Local") ?? throw new WorkflowValidationException([L.T("The project has no backlog of its own to put the ticket into.")]);
             var ticket = await Api.ExportWorkflowTaskAsync(Id, backlog.Id, new ExportWorkflowTaskRequest(Save().Name, Save().Yaml));
             Notice = L.T("\"{0}\" is in {1} now.", ticket?.Title, backlog.Name);
         });

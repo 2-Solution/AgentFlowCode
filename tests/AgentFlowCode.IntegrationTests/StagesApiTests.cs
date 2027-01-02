@@ -148,7 +148,8 @@ public sealed class StagesApiTests : IDisposable
             }
 
             board.Projects.ShouldHaveSingleItem().Stages.Select(s => (s.Name, s.Commit)).ShouldBe([("old", null), ("test", second), ("live", first)]);
-            (board.NeedsYou.Count, board.Done.Count, board.Days.Count, board.Days[^1].Finished).ShouldBe((0, 3, 14, 3));
+            (board.Done.Count, board.Days.Count, board.Days[^1].Finished).ShouldBe((3, 14, 3));
+            (await client.GetFromJsonAsync<NeedsYouDto>("/api/needs-you", this.token))!.Runs.ShouldBeEmpty();
             (await client.GetFromJsonAsync<List<WorkflowSummaryDto>>("/api/workflows", this.token))!.Count(w => w.Name.StartsWith("Release to", StringComparison.Ordinal)).ShouldBe(2);
         }
         finally

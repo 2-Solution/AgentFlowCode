@@ -286,7 +286,7 @@ public sealed class ProjectPagesTests : IDisposable
             """{"state": "connected"}""";
 
         using var context = this.ContextWith(new BunitContext());
-        var cut = context.Render<ProjectOverview>(parameters => parameters
+        var cut = context.Render<DashboardPage>(parameters => parameters
             .Add(p => p.Id, Guid.Parse(ProjectId)));
 
         // A dot with its text, never the colour alone; the backlog tells its number of tickets instead.
