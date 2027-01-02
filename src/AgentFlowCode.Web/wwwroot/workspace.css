@@ -231,10 +231,12 @@ html.af-talk-beside .af-page-bar { display: flex; }
 .net-scope { grid-column: 3; grid-row: 2; justify-self: start; max-width: 130px; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; line-height: 17px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .net-scope.is-all { border-color: transparent; background: var(--surface-raised); }
 .net-node:has(.net-scope) > .net-address { grid-column: 2; grid-row: 2; }
+.net-mark.is-toolserver { color: var(--flow-provider); }
 .net-mark.is-tracker { color: var(--flow-provider); }
 .net-filter.af-input { width: 150px; }
 .net-items { list-style: none; padding: 0; } .net-items li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
 .side fieldset { border: 0; margin: 14px 0 0; padding: 0; } .side legend { padding: 0; font-weight: 600; font-size: 13px; }
+.tool-table { width: 100%; border-collapse: collapse; } .tool-table th { text-align: left; font-weight: 500; color: var(--text-muted); } .tool-table td, .tool-table th { padding: 8px 8px 8px 0; vertical-align: top; border-bottom: 1px solid var(--border); } .tool-table .hint, .tool-table .error-text { display: block; margin: 2px 0 0; overflow-wrap: anywhere; }
 .scope-list { max-height: 220px; overflow: auto; margin-left: 24px; }
 .duties { margin-top: 18px; } .side .duties dl { display: block; } .duties dd { margin: 0 0 8px; } .duties .is-now { color: var(--status-failed); font-weight: 600; }
 

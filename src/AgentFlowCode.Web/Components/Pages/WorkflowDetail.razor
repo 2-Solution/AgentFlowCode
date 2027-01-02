@@ -367,6 +367,20 @@ else
                         @(tool == AgentTool.Write ? "Change files" : "Run commands")
                     </label>
                 }
+                @if (AgentFlowCode.Application.Execution.CodingHarness.IsKnown(node.Harness))
+                {
+                    <label class="af-check"><input type="checkbox" checked="@ToolsOf(node).Contains(AgentTool.Tickets)" @onchange="e => SetTool(node, AgentTool.Tickets, (bool)e.Value!)" /> Read the ticket and those linked with it</label>
+                    <label class="af-check"><input type="checkbox" checked="@ToolsOf(node).Contains(AgentTool.Comment)" @onchange="e => SetTool(node, AgentTool.Comment, (bool)e.Value!)" /> Comment on them</label>
+                    @foreach (var server in _toolServers.Union(ToolsOf(node).Select(AgentTool.ServerOf).OfType<string>(), StringComparer.OrdinalIgnoreCase))
+                    {
+                        <label class="af-label" for="@($"tools-{server}")">Tools of @server</label>
+                        <select id="@($"tools-{server}")" class="af-input" value="@ServerUse(node, server)" @onchange="e => SetServer(node, server, (string)e.Value!)">
+                            <option value="">None</option>
+                            <option value="@AgentTool.Server">Those that only read</option>
+                            <option value="@AgentTool.ServerWrite">All accepted ones, also those that change something</option>
+                        </select>
+                    }
+                }
             </div>
             }
         </div>
@@ -547,7 +561,21 @@ else
     private static IReadOnlyList<string> ToolsOf(WorkflowNodeSpec node) => node.Tools ?? AgentTool.DefaultFor(node.Role);
 
     private static void SetTool(WorkflowNodeSpec node, string tool, bool allowed) =>
-        node.Tools = [.. AgentTool.All.Where(t => t == tool ? allowed : ToolsOf(node).Contains(t))];
+        node.Tools = [.. ToolsOf(node).Where(t => t != tool), .. allowed ? new[] { tool } : []];
+
+    private IReadOnlyList<string> _toolServers = [];
+
+    private static string ServerUse(WorkflowNodeSpec node, string server) =>
+        ToolsOf(node).Where(t => string.Equals(AgentTool.ServerOf(t), server, StringComparison.OrdinalIgnoreCase)).Select(t => t.StartsWith(AgentTool.ServerWrite, StringComparison.Ordinal) ? AgentTool.ServerWrite : AgentTool.Server).Min(StringComparer.Ordinal) ?? string.Empty;
+
+    private static void SetServer(WorkflowNodeSpec node, string server, string use) =>
+        node.Tools = [.. ToolsOf(node).Where(t => !string.Equals(AgentTool.ServerOf(t), server, StringComparison.OrdinalIgnoreCase)), .. use.Length > 0 ? new[] { use + server } : []];
+
+    private async Task LoadToolServersAsync()
+    {
+        try { _toolServers = [.. ((await Api.ListConnectionsAsync())?.Connections ?? []).Where(c => c.Kind == "Mcp").Select(c => c.Name)]; }
+        catch (HttpRequestException) { } // The step keeps what it has.
+    }
 
     private enum EditorMode
     {
@@ -597,6 +625,7 @@ else
             // Only a help for typing.
         }
 
+        await LoadToolServersAsync();
         try
         {
             _own = OwnSteps.For(await Api.GetStepTypesAsync(), _workflow.ProjectId);

@@ -109,6 +109,18 @@ step types". They run where the agents run.
   label and name it under **Runner must have**.
 - Hosts a script reaches must be in `docker/agents/allowed-hosts.txt`.
 
+## Tickets and tool servers for agents
+
+A step uses them only where its workflow says so (ADR 0067); in the designer under **Tools of the agent**.
+
+- **Tickets** need nothing but the backlog. Comments need a token that may write, and the backlog must
+  be allowed to write into the tracker.
+- **Tool servers** (MCP over HTTP) are connected under **Resources**. Then choose which of their tools
+  agents may use; until then they get none. Workflows name a server by its name, so renaming it
+  stops their steps until the name is changed there too.
+- The server must be reachable from the service `api`. Agents never reach it themselves.
+- What agents used is in the details of the run under **Tools**.
+
 ## Faults
 
 | Seen | Likely cause |

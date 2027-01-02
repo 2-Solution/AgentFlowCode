@@ -31,7 +31,8 @@
             <label class="af-label" for="backlog-key">@KeyName</label>
             <input id="backlog-key" class="af-input mono" @bind="_key" placeholder="@KeyForm" />
             <label class="af-check"><input id="backlog-writes" type="checkbox" @bind="_writes" /> Write plan, state and comments into the tracker</label>
-            <div class="hint">Needs a token that may write. Only the system writes, never an agent.@(_source is "openProject" or "redmine" or "serviceNow" ? " It has no labels, so waves stay here." : "")</div>
+            <div class="hint">Needs a token that may write. The system writes; an agent only comments, and only where a workflow allows it.</div>
+            @if (Instead is { Length: > 0 } instead) { <div class="hint">What @KindName(_source) cannot do: @instead.</div> }
         }
     }
     <label class="af-label" for="backlog-default-workflow">Default workflow</label>
@@ -71,6 +72,10 @@
 
     /// <summary>What a new one starts with: kind and id of the connection, and the key.</summary>
     [Parameter] public (string Kind, Guid Connection, string Key)? Proposed { get; set; }
+
+    /// <summary>What the tracker lacks, and what happens instead (ADR 0067).</summary>
+    private string Instead => Enum.TryParse<AgentFlowCode.Domain.BacklogSourceType>(_source, true, out var type)
+        ? string.Join("; ", AgentFlowCode.Application.Backlogs.TrackerAbilities.Missing(type).Select(a => AgentFlowCode.Application.Backlogs.TrackerAbilities.InsteadOf(type, a)).OfType<string>()) : string.Empty;
 
     private static readonly string[] Sources =
         ["local", "github", "gitlab", "azureDevOps", "gitea", "jira", "linear", "youTrack", "openProject", "redmine", "serviceNow", "webhook"];

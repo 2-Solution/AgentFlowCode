@@ -167,6 +167,7 @@ public sealed class AssistantTests : IDisposable
         ["POST api/runner/register"] = "what a runner says itself",
         ["POST api/runner/poll"] = "what a runner says itself",
         ["POST api/runner/events"] = "what a runner says itself",
+        ["POST api/runner/steps/{}/tools"] = "what an agent on a runner asks its tools",
         ["PUT api/runner/steps/{}/code"] = "what a runner says itself",
         ["POST api/projects/{}/backlogs/{}/inbox"] = "for other systems, with their token",
         ["PUT api/tasks/{}/runs/{}/plan"] = "a table a person goes through; page of the run",

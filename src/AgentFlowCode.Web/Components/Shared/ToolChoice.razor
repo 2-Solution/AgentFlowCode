@@ -1,0 +1,74 @@
+@using AgentFlowCode.Api.Contracts
+@using AgentFlowCode.Web.Services
+@inherits PanelForm
+@* Which tools of a tool server agents may get (ADR 0067). A tool nobody accepted is offered to nobody. *@
+<section class="tool-choice">
+    <h3>Tools for agents</h3>
+    @if (_offered is null)
+    {
+        <p>@(Accepted == 0 ? "No tool is accepted yet, so no agent can use this server." : $"{Connection.ReadTools!.Count} that read, {Connection.ChangeTools!.Count} that change something.") A workflow says which step may use them.</p>
+        @if (MayChange) { <div class="side-actions"><button type="button" class="btn btn-small" disabled="@_asking" @onclick="LoadAsync">@(_asking ? "Asking the server ..." : "Choose tools")</button></div> }
+    }
+    else
+    {
+        <table class="tool-table">
+            <thead><tr><th>Tool</th><th>Agents may</th></tr></thead>
+            <tbody>
+                @foreach (var tool in _offered)
+                {
+                    <tr @key="tool.Name">
+                        <td><span class="mono">@tool.Name</span><span class="hint">@Short(tool.Description)</span></td>
+                        <td>
+                            <select class="af-input" aria-label="@tool.Name" value="@_chosen.GetValueOrDefault(tool.Name, "")" @onchange="e => _chosen[tool.Name] = (string)e.Value!">
+                                <option value="">not use it</option>
+                                <option value="read">use it, it only reads</option>
+                                <option value="change">use it to change things</option>
+                            </select>
+                            @if (tool.Changes && _chosen.GetValueOrDefault(tool.Name) == "read") { <span class="hint">The server does not say that it only reads.</span> }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_offered.Count == 0) { <p>The server offers no tools.</p> }
+        <div class="side-actions"><button type="button" class="btn btn-small btn-primary" disabled="@Busy" @onclick="SaveAsync">Save tools</button><button type="button" class="btn btn-small" @onclick="() => _offered = null">Cancel</button></div>
+    }
+    <FormErrors Errors="@(_problems.Count > 0 ? _problems : Errors)" />
+</section>
+
+@code {
+    private IReadOnlyList<OfferedToolDto>? _offered;
+    private bool _asking;
+    private IReadOnlyList<string> _problems = [];
+    private Dictionary<string, string> _chosen = [];
+
+    [Parameter, EditorRequired] public ConnectionDto Connection { get; set; } = null!;
+
+    [Parameter] public bool MayChange { get; set; }
+
+    private int Accepted => (Connection.ReadTools?.Count ?? 0) + (Connection.ChangeTools?.Count ?? 0);
+
+    private static string Short(string text) => text.Length <= 160 ? text : text[..160] + "…";
+
+    private async Task LoadAsync()
+    {
+        (_asking, _problems) = (true, []);
+        try
+        {
+            _chosen = (Connection.ReadTools ?? []).Select(t => (t, "read")).Concat((Connection.ChangeTools ?? []).Select(t => (t, "change"))).ToDictionary(t => t.t, t => t.Item2);
+            _offered = await Api.ListOfferedToolsAsync(Connection.Id);
+        }
+        catch (WorkflowValidationException e) { _problems = [.. e.Errors]; }
+        catch (HttpRequestException) { _problems = ["The server could not be asked."]; }
+        finally { _asking = false; }
+    }
+
+    private Task SaveAsync() => TryAsync(async () =>
+    {
+        // What the server does not offer any more is not kept: it could come back as something else.
+        List<string> Of(string use) => [.. _offered!.Select(t => t.Name).Where(n => _chosen.GetValueOrDefault(n) == use)];
+        await Api.SaveConnectionAsync(
+            new SaveConnectionRequest(Connection.Name, Connection.Kind, Connection.Address, Connection.Credential, Connection.CredentialVariable, null, Connection.ForAllProjects, [.. Connection.Projects.Select(p => p.Id)], Of("read"), Of("change")), Connection.Id);
+        _offered = null;
+    });
+}

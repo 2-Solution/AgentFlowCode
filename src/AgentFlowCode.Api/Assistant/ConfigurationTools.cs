@@ -75,6 +75,8 @@ public static class ConfigurationTools
         new("credentialVariable", "string", "The NAME of that variable, never the credential.", true),
         new("forAllProjects", "boolean", "Whether every project may use it."),
         new("projectIds", "ids", "Otherwise the projects that may.", true),
+        new("readTools", "strings", "Only for Mcp, a tool server: all its tools agents may use that only read.", true),
+        new("changeTools", "strings", "Only for Mcp: all its tools that change something and agents may use where a workflow says so.", true),
     ];
 
     private static readonly ToolArgument[] ModelFields =
@@ -152,7 +154,7 @@ public static class ConfigurationTools
             [ConnectionFields[0], new("kind", "string", "What it is.", OneOf: Enum.GetNames<ConnectionKind>()), .. ConnectionFields[1..]]) with { PersonOnly = true, Secret = Token },
         Set("connections", "change_connection", "Change a connection", "Changes address, credential or who may use it.", "PUT", "api/connections/{connectionId}", "resources",
             new ToolBase("api/connections", (root, arguments) => Entry(root["connections"], arguments["connectionId"]) is { } found
-                ? Only(found, "name", "kind", "address", "credential", "credentialVariable", "forAllProjects",
+                ? Only(found, "name", "kind", "address", "credential", "credentialVariable", "forAllProjects", "readTools", "changeTools",
                     ("projectIds", new JsonArray([.. (found["projects"]?.AsArray() ?? []).Select(p => p!["id"]!.DeepClone())])))
                 : null),
             [Connection, .. Optional(ConnectionFields), new("newToken", "boolean", "true: the person enters a new token.", true)]) with { PersonOnly = true, Secret = Token },

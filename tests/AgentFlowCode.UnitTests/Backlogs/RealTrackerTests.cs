@@ -52,6 +52,13 @@ public sealed class RealTrackerTests
         var tracker = new Trackers(this.clients).For(backlog);
 
         await tracker.CommentAsync(item.ExternalId!, "A comment", this.token);
+        var ticket = (await tracker.ReadAsync(item.ExternalId!, this.token)).ShouldNotBeNull();
+        (ticket.Title, ticket.Text).ShouldBe((title, "text"));
+        if (type.Can(TrackerAbility.ReadComments))
+        {
+            (await tracker.CommentsAsync(item.ExternalId!, this.token)).ShouldContain(c => c.Text.Contains("A comment"));
+        }
+
         await tracker.SetStateAsync(item.ExternalId!, BacklogItemState.InProgress, this.token);
         (await ReadAsync())!.State.ShouldBe(BacklogItemState.InProgress);
         if (type.HasLabels())

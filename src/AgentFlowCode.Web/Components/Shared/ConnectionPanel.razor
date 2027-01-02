@@ -74,6 +74,7 @@
                 </div>
             }
             <FormErrors Errors="Errors" />
+            @if (Kind == "Mcp") { <ToolChoice Connection="Connection" MayChange="IsAdministrator" OnChanged="OnChanged" /> }
             @ChildContent
         }
     </ChildContent>
@@ -113,7 +114,7 @@
         "Ssh" => "Server",
         "Docker" => "Docker host",
         "Kubernetes" => "Context, or context/namespace",
-        "Jira" or "Gitea" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" or "Git" => "URL",
+        "Jira" or "Gitea" or "YouTrack" or "OpenProject" or "Redmine" or "ServiceNow" or "Git" or "Mcp" => "URL",
         "Webhook" => "URL to report changes to (empty: none)",
         _ => "URL (empty: the public service)",
     };
@@ -133,6 +134,7 @@
         "ServiceNow" => "https://example.service-now.com",
         "Webhook" => "https://tickets.example.com/hook",
         "Git" => "https://git.example.com or ssh://git@server",
+        "Mcp" => "https://tools.example.com/mcp",
         "Ssh" => "deploy@server",
         "Docker" => "ssh://deploy@server",
         _ => "cluster/namespace",
@@ -151,6 +153,7 @@
         "ServiceNow" => "An API key, or user:password of an account for this purpose.",
         "Git" when IsSshKey => "A private key without a passphrase, for this purpose alone.",
         "Git" => "A token, or user:password.",
+        "Mcp" => "The token this server expects. Agents never see it.",
         "Webhook" => "Think up a long one and enter it in both systems.",
         _ => "Cloud: mail:token. Own server: a personal access token.",
     };

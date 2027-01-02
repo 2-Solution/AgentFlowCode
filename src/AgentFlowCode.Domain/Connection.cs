@@ -24,6 +24,9 @@ public enum ConnectionKind
 
     /// <summary>A git server without pull requests, by https or ssh (ADR 0058).</summary>
     Git,
+
+    /// <summary>A server with tools for agents (MCP, ADR 0067).</summary>
+    Mcp,
 }
 
 /// <summary>
@@ -53,11 +56,17 @@ public sealed class Connection
     /// <summary>The projects that may use it, when not all may.</summary>
     public List<Guid> ProjectIds { get; set; } = [];
 
+    /// <summary>A tool server: the tools agents may use that only read.</summary>
+    public List<string> ReadTools { get; set; } = [];
+
+    /// <summary>A tool server: the tools that change something and steps may use where the workflow says so.</summary>
+    public List<string> ChangeTools { get; set; } = [];
+
     public bool IsServer => Kind is ConnectionKind.Ssh or ConnectionKind.Docker or ConnectionKind.Kubernetes;
 
     /// <summary>There is no public service of this kind, only servers of their own.</summary>
     public bool NeedsAddress => Kind is ConnectionKind.Jira or ConnectionKind.Gitea or ConnectionKind.YouTrack
-        or ConnectionKind.OpenProject or ConnectionKind.Redmine or ConnectionKind.ServiceNow or ConnectionKind.Git;
+        or ConnectionKind.OpenProject or ConnectionKind.Redmine or ConnectionKind.ServiceNow or ConnectionKind.Git or ConnectionKind.Mcp;
 
     public bool IsFor(Guid projectId) => this.ForAllProjects || this.ProjectIds.Contains(projectId);
 

@@ -5,6 +5,7 @@ using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Api.Security;
 using AgentFlowCode.Application;
 using AgentFlowCode.Application.Backlogs;
+using AgentFlowCode.Application.Execution;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Application.Users;
 using AgentFlowCode.Domain;
@@ -21,7 +22,7 @@ using Microsoft.AspNetCore.Mvc;
 [Route("api/connections")]
 [Produces("application/json")]
 public sealed class ConnectionsController(
-    IConnectionStore store, IResponsibilityStore responsibilities, IProjectStore projects, Connections connections, ConnectionContents contents, ILogger<ConnectionsController> logger) : ControllerBase
+    IConnectionStore store, IResponsibilityStore responsibilities, IProjectStore projects, Connections connections, ConnectionContents contents, IToolServers toolServers, ILogger<ConnectionsController> logger) : ControllerBase
 {
     private bool IsAdministrator => this.User.IsInRole(SessionAuthenticationHandler.AdminRole);
 
@@ -37,7 +38,7 @@ public sealed class ConnectionsController(
             c.ProtectedToken is not null ? "token" : c.CredentialEnvVar is not null ? "variable" : "none", c.ProtectedToken is null ? c.CredentialEnvVar : null,
             c.ForAllProjects, [.. c.ProjectIds.Where(names.ContainsKey).Select(id => new PersonDto(id, names[id])).OrderBy(p => p.Name)],
             [.. uses[c.Id].Select(u => new ConnectionUseDto(u.Kind.ToString(), u.Id, u.Name, u.ProjectId, u.ProjectName))],
-            this.IsAdministrator || mine.Contains((c.Id, Duty.Access)), this.IsAdministrator || mine.Contains((c.Id, Duty.Use))))], this.IsAdministrator));
+            this.IsAdministrator || mine.Contains((c.Id, Duty.Access)), this.IsAdministrator || mine.Contains((c.Id, Duty.Use)), c.ReadTools, c.ChangeTools))], this.IsAdministrator));
     }
 
     [HttpGet("{id:guid}/state")]
@@ -66,6 +67,26 @@ public sealed class ConnectionsController(
             : new ConnectionContentDto(false, null, [], true, null));
     }
 
+    /// <summary>What a tool server offers, for the one who chooses what agents get.</summary>
+    [HttpGet("{id:guid}/tools")]
+    [Authorize(Roles = SessionAuthenticationHandler.AdminRole)]
+    public async Task<IActionResult> Tools(Guid id, CancellationToken cancellationToken)
+    {
+        if (await store.GetAsync(id, cancellationToken) is not { Kind: ConnectionKind.Mcp } connection)
+        {
+            return this.NotFound();
+        }
+
+        try
+        {
+            return this.Ok((await toolServers.OfferedAsync(connection, cancellationToken)).Select(t => new OfferedToolDto(t.Name, t.Description, t.Changes)).ToList());
+        }
+        catch (InvalidOperationException e)
+        {
+            return this.BadRequest(new ValidationProblemDto([char.ToUpperInvariant(e.Message[0]) + e.Message[1..]]));
+        }
+    }
+
     [HttpPost]
     [Authorize(Roles = SessionAuthenticationHandler.AdminRole)]
     public async Task<IActionResult> Add([FromBody] SaveConnectionRequest request, CancellationToken cancellationToken)
@@ -90,6 +111,12 @@ public sealed class ConnectionsController(
 
         if (!this.IsAdministrator)
         {
+            // What agents may do in another system is not a question of access or of use.
+            if ((request.ReadTools is { } read && !read.ToHashSet().SetEquals(connection.ReadTools)) || (request.ChangeTools is { } change && !change.ToHashSet().SetEquals(connection.ChangeTools)))
+            {
+                return this.Forbid();
+            }
+
             var mine = await this.DutiesAsync(cancellationToken);
             var credential = connection.ProtectedToken is not null ? "token" : connection.CredentialEnvVar is not null ? "variable" : "none";
             var access = Text(request.Address) != connection.Address || request.Credential != credential || Text(request.Token) is not null
@@ -221,6 +248,16 @@ public sealed class ConnectionsController(
                 break;
         }
 
+        var (readTools, changeTools) = (request.ReadTools ?? connection.ReadTools, request.ChangeTools ?? connection.ChangeTools);
+        if (connection.Kind != ConnectionKind.Mcp && readTools.Count + changeTools.Count > 0)
+        {
+            errors.Add("Only a tool server has tools.");
+        }
+        else if (readTools.Count + changeTools.Count > 200 || readTools.Concat(changeTools).Any(t => t is null or { Length: 0 or > 200 }) || readTools.Intersect(changeTools).Any())
+        {
+            errors.Add("Name at most 200 tools, each as reading or as changing.");
+        }
+
         if (errors.Count > 0)
         {
             return this.BadRequest(new ValidationProblemDto(errors));
@@ -228,6 +265,7 @@ public sealed class ConnectionsController(
 
         (connection.Name, connection.Address, connection.ForAllProjects, connection.ProjectIds) = (name!, address, request.ForAllProjects, projectIds);
         (connection.CredentialEnvVar, connection.ProtectedToken) = (reference, kept);
+        (connection.ReadTools, connection.ChangeTools) = ([.. readTools.Distinct()], [.. changeTools.Distinct()]);
         await store.SaveAsync(connection, cancellationToken);
         if (kept is null)
         {
