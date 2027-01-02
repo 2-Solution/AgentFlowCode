@@ -437,30 +437,6 @@ public sealed class ApiClient
         return answer.StatusCode == System.Net.HttpStatusCode.NotFound ? null : await answer.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<AgentLoginDto>();
     }
 
-    public Task<HintsResponse?> GetHintsAsync(CancellationToken cancellationToken = default) => http.GetFromJsonAsync<HintsResponse>("api/help/hints", cancellationToken);
-
-    public Task DecideHintAsync(Guid id, bool yes, string? secret = null) =>
-        SendAsync(http.PostAsJsonAsync($"api/help/hints/{id}/{(yes ? "accept" : "decline")}", new AcceptRequest(secret)));
-
-    public Task<HelpDto?> GetHelpAsync(CancellationToken cancellationToken = default) => http.GetFromJsonAsync<HelpDto>("api/help", cancellationToken);
-
-    public Task SaveHelpAsync(SaveHelpRequest request) => SendAsync(http.PutAsJsonAsync("api/help", request));
-
-    /// <param name="id">Null makes a new one.</param>
-    public Task SaveHelpRuleAsync(Guid? id, SaveHelpRuleRequest request) =>
-        SendAsync(id is null ? http.PostAsJsonAsync("api/help/rules", request) : http.PutAsJsonAsync($"api/help/rules/{id}", request));
-
-    public Task DeleteHelpRuleAsync(Guid id) => SendAsync(http.DeleteAsync($"api/help/rules/{id}"));
-
-    /// <param name="projectId">Null lists what is known about the person.</param>
-    public async Task<IReadOnlyList<FactDto>> ListFactsAsync(CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<List<FactDto>>("api/facts", cancellationToken) ?? [];
-
-    public Task SaveFactAsync(Guid? id, SaveFactRequest request) =>
-        SendAsync(id is null ? http.PostAsJsonAsync("api/facts", request) : http.PutAsJsonAsync($"api/facts/{id}", request));
-
-    public Task DeleteFactAsync(Guid id) => SendAsync(http.DeleteAsync($"api/facts/{id}"));
-
     public async Task<IReadOnlyList<DeviceDto>> ListDevicesAsync(CancellationToken cancellationToken = default) =>
         await http.GetFromJsonAsync<List<DeviceDto>>("api/devices", cancellationToken) ?? [];
 

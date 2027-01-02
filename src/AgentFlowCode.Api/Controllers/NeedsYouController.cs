@@ -2,7 +2,7 @@ namespace AgentFlowCode.Api.Controllers;
 
 using AgentFlowCode.Api.Contracts;
 using AgentFlowCode.Application;
-using AgentFlowCode.Application.Hints;
+using AgentFlowCode.Application.Devices;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Application.Stores;
 using AgentFlowCode.Domain;

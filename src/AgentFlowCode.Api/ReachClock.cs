@@ -1,7 +1,7 @@
 namespace AgentFlowCode.Api;
 
 using System.Net.Sockets;
-using AgentFlowCode.Application.Hints;
+using AgentFlowCode.Application.Devices;
 using AgentFlowCode.Application.Stages;
 using AgentFlowCode.Application.Stores;
 
